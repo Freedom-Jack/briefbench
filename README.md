@@ -2,7 +2,7 @@
 
 A prompt improver you use every day, and a small bench that checks on your own tasks whether it helps, at no cost beyond the Claude or ChatGPT plan you already have.
 
-**[Prompt advice leaderboard](bench/campaign.md)** · 59 entries by source. See which techniques helped on specific tasks, which produced mixed results, which showed no gain, and where an effect against an ordinary request is still unmeasured. Each row also records whether the advice was added to `brief`.
+**[Prompt advice leaderboard](bench/campaign.md)** · 59 entries by source. See which techniques helped on specific tasks, which produced mixed results, which showed no gain, and where an effect against an ordinary request is still unmeasured. Each row also shows whether the behavior already exists in `brief`, is partly covered, or was added.
 
 Earlier rounds tested the skill's own instructions, not posted advice: round 1 was worse and nothing was adopted; round 2's final result remains owed ([record](claims/results/questions-first.md)). See the [build plan](docs/build-plan.md) for release gates.
 
