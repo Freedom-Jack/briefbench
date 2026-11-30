@@ -2,7 +2,7 @@
 
 A prompt improver you use every day, and a small bench that checks on your own tasks whether it helps, at no cost beyond the Claude or ChatGPT plan you already have.
 
-> **Status, 23 Nov 2026:** `brief` 0.2.0 and the subscription-only bench are built; no improved skill release or adopted trick is claimed. The default bench host is Codex, with fresh, reusable controls and confined session interviews. The interview screen completed with no clear difference; the outcome screen completed and was flagged as worth a full test, but its tested form cannot enter the skill. See the [Codex scoreboard](bench/board-2-codex.md) and [all 18 queued claims](docs/status/2026-11-23-article-queue.md). These are development results, not adoption evidence. Settings claims still need evaluation support. Five real-request acceptance cases are selected privately; interactive acceptance in both hosts and installation from GitHub remain pending. Both personal skill files match the source; that alone does not establish host acceptance.
+**[Prompt advice leaderboard](bench/campaign.md)** · 59 entries by source. See which techniques helped on specific tasks, which produced mixed results, which showed no gain, and where an effect against an ordinary request is still unmeasured. Each row also records whether the advice was added to `brief`.
 
 Earlier rounds tested the skill's own instructions, not posted advice: round 1 was worse and nothing was adopted; round 2's final result remains owed ([record](claims/results/questions-first.md)). See the [build plan](docs/build-plan.md) for release gates.
 
