@@ -8,7 +8,7 @@ Did the advice help compared with sending the ordinary request? These 59 entries
 
 **Baseline handled these cases** means the usual model and the resources named in the row already met the relevant check or never triggered the proposed intervention. The extra technique was never run in those cases. **No gain observed** means the technique was actually tried. A **mixed** result varied by task, host or outcome.
 
-These are November 2026 development runs on Codex and Claude Code. An interview can obtain extra facts from a scripted requester. For standing instructions both sides received the same user messages. Settings, tools and workflow rows report their own comparison. Human learning, time and preferences need participant observations; code, reports and forecast prerequisites can be checked independently.
+These are November 2026 development runs on Codex and Claude Code. An interview can obtain extra facts from a scripted requester. For standing instructions both sides received the same user messages. Settings, tools and workflow rows report their own comparison. Human learning, time and preferences need participant observations. Code, reports and forecast prerequisites can be checked independently.
 
 ## Boris Cherny — Building Claude Code
 
@@ -37,7 +37,7 @@ These are November 2026 development runs on Codex and Claude Code. An interview 
 
 | Advice | Finding | What happened on these tasks | In brief? |
 | --- | --- | --- | --- |
-| <a id="f08"></a>**F08** Build an objective pass/fail check first | Baseline handled these cases | The feed request already required runnable tests. Both Codex suites caught both planted bugs. The two Claude suites failed the original full grade but caught both bugs when rechecked on supported inputs. The test-first instruction never ran. | Not added |
+| <a id="f08"></a>**F08** Build an objective pass/fail check first | Baseline handled these cases | On three requests with no test-file instruction, all six ordinary runs met the behavior checks. Five edited a file the grader protected. On a feed that required tests, both Codex suites caught both bugs. Both Claude suites failed the full grade but caught both bugs on supported inputs. Test-first was never tried. | Not added |
 | <a id="f09"></a>**F09** Have the agent draft a specification; review its top-level decisions | Participant outcome untested | No project owner reviewed a draft and corrected the decisions that mattered to them. B01 measured whether an interview recovered known requirements from a scripted requester, a narrower outcome. | Not added |
 | <a id="f10"></a>**F10** Keep a small private evaluation set and rerun it when models change | Required data or setup missing | There was no before/after model transition with the same private evaluation set. | Not added |
 | <a id="f11"></a>**F11** Retain your understanding of the work when delegating thinking | Participant outcome untested | No follow-up tested whether people retained enough understanding to diagnose a problem independently. | Not added |
@@ -96,7 +96,7 @@ These are November 2026 development runs on Codex and Claude Code. An interview 
 | Advice | Finding | What happened on these tasks | In brief? |
 | --- | --- | --- | --- |
 | <a id="b01"></a>**B01** When the user does not yet know exactly what they want, interview them until a specification can be written | Mixed | On underspecified features, Codex passed 2/4 and Claude 4/4 with interviews versus 0/8 plain runs per host. Codex skipped all four complete feature requests; Claude interviewed on three and lost three separate wrong-belief tasks. A scripted requester supplied missing decisions only when asked. | Partly present (asks focused questions) |
-| <a id="b02"></a>**B02** Reserve maximum effort for hard problems handled independently | Partial comparison | On the feed task both settings failed the full check. Both high-effort runs delivered working implementations; the one maximum-effort run produced no patch in five minutes. Its final usage was missing and the routine comparison never ran. | Not added |
+| <a id="b02"></a>**B02** Reserve maximum effort for hard problems handled independently | Partial comparison | On the feed task both settings failed the full check. Both high-effort runs delivered working implementations. The one maximum-effort run produced no patch in five minutes. Its final usage was missing and the routine comparison never ran. | Not added |
 | <a id="b03"></a>**B03** Raise effort when correctness depends on easily missed cases | Setting or workflow tested | Same prompt, different effort. All 6 high-effort Opus runs and 12 medium-effort runs passed. High effort used 21.6% more tokens and took 39.4% longer at the median. | Not added |
 | <a id="b04"></a>**B04** Use a smaller model for routine coding work | Setting or workflow tested | Same prompt, different model. Sonnet and Opus passed all eight Claude Code tasks; on the six routine ones Sonnet used 10.6% fewer tokens and took 55.3% less time at the median. An earlier Codex comparison had three apparent losses and a grading limitation. | Not added |
 | <a id="b05"></a>**B05** Use low effort for quick exchanges where a person reviews every result | Participant outcome untested | No timed human editing session compared effort settings during rapid exchanges. | Not added |
@@ -135,7 +135,7 @@ These are November 2026 development runs on Codex and Claude Code. An interview 
 
 | Advice | Finding | What happened on these tasks | In brief? |
 | --- | --- | --- | --- |
-| <a id="d01"></a>**D01** Start at default effort and raise it when deeper planning or analysis is needed | Setting or workflow tested | All ten tasks passed at both fixed effort settings. These runs measured the settings; they did not test whether a worker could choose the right moment to escalate. | Not added |
+| <a id="d01"></a>**D01** Start at default effort and raise it when deeper planning or analysis is needed | Setting or workflow tested | All ten tasks passed at both fixed effort settings. These runs measured the settings. They did not test whether a worker could choose the right moment to escalate. | Not added |
 | <a id="d02"></a>**D02** Use multi-agent mode for work that divides into meaningful independent parts | Required data or setup missing | Seven tasks and dry runs exercised the setup. No fully metered native delegation comparison measured the effect on completed work. | Not added |
 
 ## Gabriel Anhaia — One Command per Kind of Task
