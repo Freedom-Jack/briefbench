@@ -2,7 +2,7 @@
 
 A prompt improver you use every day, and a small bench that checks on your own tasks whether it helps, at no cost beyond the Claude or ChatGPT plan you already have.
 
-**[Prompt advice leaderboard](bench/campaign.md)** · 59 entries by source. See which techniques helped on specific tasks, which produced mixed results, which showed no gain, and where an effect against an ordinary request is still unmeasured. Each row also shows whether the behavior already exists in `brief`, is partly covered, or was added.
+The **[prompt advice leaderboard](bench/campaign.md)** groups 59 entries by source. Each row shows what happened when the advice was tried, when the ordinary setup already handled the task, or what evidence is still missing. It also shows whether the behavior is in `brief`.
 
 Earlier rounds tested the skill's own instructions, not posted advice: round 1 was worse and nothing was adopted; round 2's final result remains owed ([record](claims/results/questions-first.md)). See the [build plan](docs/build-plan.md) for release gates.
 
@@ -78,6 +78,17 @@ You need Python 3.11 or later, [uv](https://docs.astral.sh/uv/), git, and Claude
 | `briefbench score [--json]` | Wins, losses and ties, the net preference, the test's verdict, fidelity failures and the extra time and tokens |
 | `briefbench clean` | Removes finished trial worktrees |
 
+**Trying the bench for the first time?** From the clone, run `uv run briefbench bench make` and then
+`uv run briefbench bench board` to prepare and preview the shared tasks. Both commands use zero model calls.
+For a listed trick, the recipe selects the task count. For example, the default question-asking screen
+selects ten tasks from a bank of 32. A fresh checkout flags the first source review. After that review,
+the run shows its planned usage and asks whether to proceed.
+
+**Testing your own prompt-rewriting skill?** Use `uv run briefbench init my-skill --b skill:./path/to/skill`
+from the clone, replacing the path with the skill folder. The baseline is the original request.
+Each `briefbench ab` trial compares one task. The default stopping rule is already set.
+A fixed-size study, including one scored by automated checks alone, needs a count selected in advance.
+
 The standard shared-bank workflow is documented in [the bench guide](docs/bench.md).
 Use `uv run briefbench bench ...` from this source checkout; `uv run` launches the
 same backend command. Advanced study operations (`init`, `ab`, `tasks`, `score`,
@@ -98,7 +109,7 @@ checked only when the backend is used. A due review pauses model work until its
 completion is recorded; it creates no schedule or automatic experiment. Follow
 [the maintenance procedure](docs/maintenance.md).
 
-`init` asks for anything you leave out and shows the exact commands before freezing them. Treatments: `original`, `brief` (your installed skill), `skill:<folder>` (another version), `snippet:<file>` (your prompt plus a claimed tip), and `clarified` (your prompt plus the skill's questions and your answers, unrewritten, which separates the information from the rewriting). The default rule is two-step, which stops early when the answer is clear; `--rule fixed:50` runs exactly 50 trials and tests once, for a claim you want to publish; a published result also follows the method in [docs/design.md](docs/design.md), "A method for public results". An optional judge from a third vendor (`--judge claude-code` when Codex does the work) rules after your pick, only in repos where you allow it, and never decides. Run `briefbench ab --aa` on a few tasks first: the same treatment in both arms shows how noisy your setup is.
+`init` asks for anything you leave out and shows the exact commands before freezing them. Treatments: `original`, `brief` (your installed skill), `skill:<folder>` (another version), `snippet:<file>` (your prompt plus a claimed tip), and `clarified` (your prompt plus the skill's questions and your answers, unrewritten, which separates the information from the rewriting). The default two-step rule can stop early. For a fixed-size study, `--rule fixed:50` sets one analysis after 50 trials. Each `ab` invocation still runs one trial. A published result also follows the method in [docs/design.md](docs/design.md), "A method for public results". An optional judge from a third vendor (`--judge claude-code` when Codex does the work) rules after your pick, only in repos where you allow it, and never decides. Run `briefbench ab --aa` on a few tasks first: the same treatment in both arms shows how noisy your setup is.
 
 On a tiny task, a Codex arm used about 80,000 to 100,000 tokens of plan usage, each headless call to the rewriter about 20,000 to 40,000, and each judge call about 20,000.
 
