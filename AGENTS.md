@@ -10,6 +10,11 @@ Use the [agent walkthrough](docs/design.md#agent-walkthrough) to find behavior, 
 
 [BACKLOG.md](BACKLOG.md) is the standing pending-work queue for sources, maintainer ideas, command/workflow proposals, current and retired claims, and prerequisites. **Every bench continuation must read its "Resume here" section and follow its standard continuation procedure**, even when the user does not name a candidate. Resume the first unblocked authorized task unless the user gives another priority; update its state, blocker and next action before handing off. Do not require the user to reconstruct the article list. The 18 current claim cards are not the full backlog. Keep ideas such as model/effort recommendations and `/goal`/`/loop` command advice visible with their provenance and scope status; tracking them does not relax the rules below or authorize execution.
 
+For a first-time request such as “bench my skill,” use the [bench quick start](README.md#the-bench).
+For a registered trick the shared recipe selects the tasks. For a custom prompt-rewriting skill use
+`briefbench init` with its folder and the default stopping rule. If the target is unclear, establish
+which skill or trick to test. Discuss a trial count when the chosen study needs a fixed sample size.
+
 ## Rules
 
 - **Two public entry points.** `brief` is the only frontend skill; `briefbench` is the only backend executable. Use `uv run briefbench bench ...` for the shared bank and its other subcommands for maintenance/studies. Helper scripts, host manifests and experimental variants are internal support, not separate products. Do not add another public entry point without a demonstrated need and maintainer agreement.
