@@ -19,6 +19,7 @@ import os
 import shutil
 import subprocess
 import sys
+import runpy
 from collections import Counter
 from pathlib import Path
 from statistics import median
@@ -721,10 +722,34 @@ def read_card(card_id: str) -> dict:
 
 # ----------------------------------------------------------------------------- main
 
+def replay_study(args, parser):
+    if args.study == "model-choice":
+        if args.history:
+            parser.error("--history belongs to the retail-lead replay")
+        rows = read(ROOT / "bench/results/2026-12-02.json")["model_selection_cases"]
+        cases = {(row["family"], row["case"]): row["workers"] for row in rows}
+        replay = runpy.run_path(str(ROOT / "scripts/model_selection_replay.py"))["replay"]
+        result = {metric: replay(cases, metric) for metric in ("seconds", "tokens")}
+    else:
+        if not args.history:
+            parser.error("retail-lead requires --history with a normalized historical retail CSV")
+        study = runpy.run_path(str(ROOT / "scripts/retail_lead_replay.py"))
+        try:
+            history = study["load"](args.history)
+            result = [study["replay"](history, lead) for lead in (1, 7)]
+        except (OSError, ValueError) as exc:
+            parser.error(str(exc))
+    print(json.dumps(result, indent=2))
+    return 0
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--bench", type=Path, default=RECIPE, help="the bench's recipe (default bench/bench-2-codex.json)")
     commands = parser.add_subparsers(dest="command", required=True)
+    replay = commands.add_parser("replay", help="recompute a published development comparison without model calls")
+    replay.add_argument("study", choices=("model-choice", "retail-lead"))
+    replay.add_argument("--history", type=Path, help="normalized historical retail CSV for the lead-time replay")
     commands.add_parser("make", help="make the bench's tasks, once; no model is called")
     p = commands.add_parser("plain", help="the plain prompt, twice on each task")
     r = commands.add_parser("run", help="a trick, once on each task it can change")
@@ -740,6 +765,8 @@ def main(argv=None) -> int:
     b = commands.add_parser("board", help="the table of every trick")
     b.add_argument("--write", action="store_true", help="also write it to bench/board.md")
     args = parser.parse_args(argv)
+    if args.command == "replay":
+        return replay_study(args, parser)
     if getattr(args, "max_tokens", None) is not None and args.max_tokens <= 0:
         parser.error("--max-tokens must be positive")
     if getattr(args, "limit", 0) < 0:
