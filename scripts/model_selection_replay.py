@@ -61,6 +61,8 @@ def replay(cells, objective):
                 for policy, name in (("Opus", "Opus"), ("selected", selected)):
                     for metric in totals[policy]:
                         totals[policy][metric] += cell[name][metric]
+    for total in totals.values():
+        total["seconds"] = round(total["seconds"], 3)
     return {"choices": choices, "totals": totals}
 
 
