@@ -60,3 +60,7 @@ which skill or trick to test. Discuss a trial count when the chosen study needs 
 - The headless request templates in `treatments.py` and the judge prompt are part of the treatments and the evaluation. `init` freezes their hashes (`templates` in the experiment), and `ab` refuses to run an experiment after they change, so a change needs new experiments: say so in the commit message, and bump `experiment.RENDER` when the way a skill becomes a prompt changes.
 - The log and experiment formats are a contract with later stages ([docs/data-formats.md](docs/data-formats.md)): add fields, but never rename, remove or reinterpret them.
 - Claim cards follow [claims/README.md](claims/README.md). Research cards may describe prompt-driven workflows and command recommendations. Domain-method and workflow execution instructions cannot enter the brief; any optional command recommendation needs separate conditional fit, host availability and adoption evidence. Format tests do not establish research eligibility or efficacy.
+
+## Git attribution
+
+Omit automatic AI co-author trailers, attribution footers, and session links from commit messages and pull request titles or descriptions. Preserve existing authorship and human co-author credits.
