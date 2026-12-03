@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "tricks": [
+    {
+      "id": "multi-agent-for-divisible-work",
+      "treatment": null,
+      "kinds": ["combined-journals/1:independent"],
+      "waits": "Task materials are frozen. Native delegation still needs protected complete usage and observed independent work."
+    }
+  ]
+}

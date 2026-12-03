@@ -1,0 +1,27 @@
+{
+  "format": 1,
+  "name": "article-retail-review-1-codex",
+  "about": "Quarterly retail decisions with summaries or summaries plus read-only transaction detail.",
+  "worker": {"agent": "codex", "model": "gpt-6.1-sol", "effort": "medium"},
+  "timeout_minutes": 5,
+  "max_tokens": 6000000,
+  "human_review": "retail-detail",
+  "sets": [
+    {
+      "set": "retail-review/1",
+      "generator": "scripts/materials/retail_review.py",
+      "seed": 1125004,
+      "work": "evidence synthesis",
+      "evaluation": "human",
+      "kinds": [
+        {"name": "quarterly", "flag": "--quarterly", "tasks": 1, "needs_answers": false,
+         "label": "Quarterly review", "about": "Explain material changes and propose a grounded action."},
+        {"name": "routine", "flag": "--routine", "tasks": 1, "needs_answers": false,
+         "label": "Routine totals", "about": "Compare two signed amounts already available in the summaries."}
+      ]
+    }
+  ],
+  "screen": {"sentinels": 0},
+  "tricks": "bench/article-retail-review-tricks.json",
+  "board": "board-article-retail-review-1-codex.md"
+}

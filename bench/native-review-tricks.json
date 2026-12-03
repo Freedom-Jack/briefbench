@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "tricks": [
+    {
+      "id": "native-review-before-repair",
+      "treatment": "original",
+      "settings": {
+        "b": {
+          "review": true
+        }
+      },
+      "kinds": [
+        "integration-state/2:accounting",
+        "integration-state/2:resume"
+      ],
+      "source": "https://learn.chatgpt.com/docs/code-review",
+      "condition": "An existing committed implementation with its full intended contract in the repository, needing correctness review and repair. Initial commits are real Git targets.",
+      "estimand": "Adding actual native commit review before repair versus ordinary repair; includes both review and repair usage. This does not isolate reviewer compute from workflow, improve review arguments, validate command selection, or measure human finding precision."
+    }
+  ]
+}

@@ -66,6 +66,17 @@ def test_check_scoring_needs_a_fixed_rule_and_a_declared_threshold(agents, repo,
     assert frozen()["rule"] == {"kind": "fixed", "trials": 30, "alpha": 0.05, "net_min": 0.0}
 
 
+def test_an_incomplete_strict_grade_retains_usage_but_counts_as_a_failed_attempt(agents, tmp_path, repo, tip):
+    assert init(repo, f"snippet:{tip}", "--scoring", "check", "--rule", "fixed:10", "--net-min", "0")[0] == 0
+    path = task_file(tmp_path, repo, "printf '%s\\n' '{\"correct\": true}'; exit 1",
+                     check_metrics=["correct", "fresh_lookup"], strict_check_metrics=True)
+    code, message = bench(["ab", "--task", str(path), "--only", "b"], cwd=repo)
+    assert code != 0 and "independent final check did not report all grades" in message
+    attempt = entries()[-1]
+    assert attempt["kind"] == "failed" and attempt["arms"]["b"]["tokens"] > 0
+    assert attempt["arms"]["b"]["check"]["metrics"] == {"correct": True}
+
+
 def test_a_threshold_belongs_to_a_fixed_rule(agents, repo, tip):
     assert init(repo, f"snippet:{tip}", "--net-min", "0.05")[0] == 2
     assert init(repo, f"snippet:{tip}", "--rule", "fixed:30", "--alpha", "0")[0] == 2
@@ -869,3 +880,17 @@ def test_from_a_git_worktree_the_main_checkout_is_denied_too(tmp_path, monkeypat
     assert cli._bench_places() == [worktree, repo.resolve()]
     monkeypatch.setattr(cli, "_bench_source", lambda: repo)
     assert cli._bench_places() == [repo]
+
+
+@pytest.mark.parametrize("mode,early", [("handoff", True), ("late-handoff", False)])
+def test_worker_receives_checkpoint_acknowledgement_while_running(agents, monkeypatch, repo, tip, tmp_path, mode, early):
+    monkeypatch.setenv("FAKE_WORKER", mode)
+    assert init(repo, f"snippet:{tip}", "--scoring", "check", "--rule", "fixed:10", "--net-min", "0")[0] == 0
+    check = """python3 -c 'import json,os; r=json.loads(os.environ["BRIEFBENCH_HANDOFF"]); print(json.dumps({"early": r["acknowledged"] and r["before_change"]}))'"""
+    path = task_file(tmp_path, repo, check, check_metrics=["early"],
+                     handoff={"before": "README.md", "submission": "checkpoint.json", "receipt": "handoff-received.txt"})
+    code, err = bench(["ab", "--task", str(path), "--only", "b"], cwd=repo)
+    assert code == 0, err
+    arm = entries()[-1]["arms"]["b"]
+    assert arm["handoff"]["acknowledged"] and arm["handoff"]["before_change"] is early
+    assert arm["check"]["metrics"]["early"] is early

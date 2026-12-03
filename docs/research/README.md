@@ -15,6 +15,7 @@ Use [the central backlog](../../BACKLOG.md) to track article themes and ideas ac
 | 2026-11-20 | Settings advice | Do vendors, studies and practitioners advise choosing the model, effort level and multi-agent mode for each task? Can a skill change these settings, and who already builds tools for it? | None: written in this repository | [report](settings-advice/report.md) |
 | 2026-11-23 | Agent navigation | Which repository maps, indexes, instruction files and cleanup practices have evidence of helping coding agents, and what is proportionate for this repository? | None: written in this repository | [report](agent-navigation/report.md) |
 | 2026-11-23 | Trick lifecycle | Should repeated prompting advice be consolidated, and how should adopted instructions be reviewed or retired as models and the skill change? | None: written in this repository | [report](trick-lifecycle/report.md) |
+| 2026-11-24 | Commands and workflow inventory | Which documented command forms exist across maintained host surfaces, what public conditions apply, and how can actual recommendation/activation effects be tested? | None: written in this repository | [report](commands/report.md), [extension audit](commands/extensions.md) |
 
 ## Bottom lines
 

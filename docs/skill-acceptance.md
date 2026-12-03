@@ -1,10 +1,10 @@
 # Brief skill acceptance
 
-The skill's source is [skills/brief/SKILL.md](../skills/brief/SKILL.md), version 0.2.0. Its version is independent of the bench's. The skill has no runtime dependency on the bench.
+The local daily skill is [version 0.2.1](../skills/brief/SKILL.md). Its version is independent of the bench's. The skill has no runtime dependency on the bench.
 
 ## Validation record
 
-All checks so far used synthetic or made-up prompts. None is real-use acceptance, and none shows that a brief improves results.
+Five real prompts ran in both supported interactive hosts on 0.2.0. The requester clarified the expected behavior for one case. Both hosts missed it. The revised instructions passed a focused retest on both hosts. The other four original cases await the requester's judgment.
 
 | Date | Text checked | Check | Result |
 | --- | --- | --- | --- |
@@ -14,16 +14,76 @@ All checks so far used synthetic or made-up prompts. None is real-use acceptance
 | 2026-11-05 | 0.2.0 | The bench's two headless calls, live through Claude Code 2.1.317 and Codex 0.166.0-alpha.6, on a clear prompt (rename a variable in one file) | Both listed no questions and returned the prompt unchanged, as the skill says for a sufficient prompt |
 | 2026-11-05 | 0.2.0 | Three demonstration prompts written for [examples/](../examples/README.md), headless through Claude Code 2.1.317, with answers written for the skill's actual questions | Vague request: three relevant questions, including where the missing results are; the brief added only what the answers gave. Required method: the paired t-test kept; a skipped question left open, though the brief asks the agent to state the criterion it used, a possible added requirement. Clear request: unchanged, though it didn't mention that the file it names was missing. Both doubtful points are open for the real-use review |
 | 2026-11-06 | 0.2.0 | Installed as a plugin from a local copy of the repo, in throwaway home folders, with Claude Code 2.1.317 and Codex 0.167.0-alpha.3.2. No prompt went to a model | Both installed 0.2.0 and found the one skill. Claude Code: `/brief:brief` loaded it; in `claude -p`, `/brief` reached Claude Code's own brief-mode command instead, while a linked copy in `~/.claude/skills/brief` did take `/brief`. Codex listed it as `brief:brief` and kept it from the model unless called |
+| 2026-11-26 | 0.2.0, installed from personal links | Five frozen real prompts per host through the interactive skill pickers in Claude Code 2.1.330 (Opus 5.5, medium) and Codex 0.171.0-alpha.13.2 (GPT-6.1-Sol, medium) | Skill delivery confirmed in 10/10 sessions. Nine returned a fenced brief. One asked for clarification and awaits an answer. Of the two replies to the already-adequate draft, zero preserved it verbatim. Human ratings remain open. |
+| 2026-11-29 | Instructions packaged locally as 0.2.1, tested as `0.2.1-acceptance.1` | One real-request replay and two synthetic contrasts per host | Both hosts loaded the candidate in all six sessions. All six met the [required-input criteria](#required-input-29-november). |
 
-Inputs and replies from these checks were kept outside the repository. Synthetic cases are not a sample of real work, and subagent contexts are not host integrations.
+**Pending** are the remaining human acceptance decisions, interactive invocation following installation from GitHub in both hosts, and controlled evidence of better downstream results.
 
-**Pending:** real-use acceptance; installing from GitHub and calling the skill in an interactive session, in two hosts; and any evidence of better downstream results.
+On 29 November, Codex 0.171.0-alpha.13.2 and Claude Code 2.1.330 each installed `brief@briefbench` from the GitHub marketplace in a fresh isolated profile. GitHub `main` resolved to `06c6a76c4adf06e3d8207cee4c86898d56289e04`. Each host listed 0.2.0 as enabled. Both installed skill files matched the packaged source byte for byte. These installation checks used zero model calls. The interactive captures below used the personal installations.
 
-On 23 Nov 2026 the maintainer delegated selection of the acceptance prompts. Five real-request candidates were frozen privately from existing briefbench conversations and the current Codex work: an adequate coding request, a consequential reference ambiguity, missing comparison material, a project-direction investigation, and a request with a required bench method. The packet's SHA-256 is `8ac726b16c4f86b923d6de50b7daff370ba243d96cbf3163c68975fc925f7ba5`. It includes each request's provenance, bounded context and review criteria; some are bounded replays rather than reproductions of every earlier conversation turn. The raw text is outside this repository. **Selection is complete; interactive runs and human acceptance are not.** This narrow project-specific set does not establish behavior across unrelated domains.
+On 23 Nov 2026 the maintainer delegated selection of the acceptance prompts. Five real-request candidates were frozen privately from existing briefbench conversations and the current Codex work: an adequate coding request, a consequential reference ambiguity, missing comparison material, a project-direction investigation, and a request with a required bench method. The packet's SHA-256 is `8ac726b16c4f86b923d6de50b7daff370ba243d96cbf3163c68975fc925f7ba5`. It includes each request's provenance, bounded context and review criteria; some are bounded replays rather than reproductions of every earlier conversation turn. The raw text is outside this repository. This narrow project-specific set does not establish behavior across unrelated domains.
 
-The same day, both personal installation files were checked again and matched the current 56-line source exactly. This is current filesystem evidence only; it does not establish interactive discovery, installation from GitHub or acceptance.
+The same day, both personal installation files matched the 56-line source exactly.
+
+On 26 Nov 2026, two offline builds of version 0.2.0 produced an identical
+5,883-byte ZIP with SHA-256 `c4cd4a229145ad7e2fcd5c1a6750ef1a2afba98490b3f5c95e48c10d0c696cd5`.
+The generic skill scaffold validator rejects the required host-specific manual-invocation field. The standard fields passed separately on a temporary copy with that single extension removed. The repository’s distribution validator checks that field and both supported hosts loaded it in the recorded sessions. The archive contains `brief/SKILL.md` and `brief/agents/openai.yaml`. Both
+files matched the source byte for byte. The extracted skill and both personal
+installation folders matched the [changelog's folder hash](../CHANGELOG.md).
+All 26 packaging and distribution tests passed. The
+[article leaderboard](../bench/campaign.md) records zero adoptions. The
+private acceptance packet still matched the 23 November digest above.
+
+### Interactive captures on 26 November
+
+The native menus and transcripts confirmed invocation through `$brief` in
+Codex and `/brief` in Claude Code. Both hosts received the same frozen draft
+and context in every case. Both stripped one final newline from the same
+draft. No requester supplied clarification answers. The Codex session that
+asked a question remains open for human review alongside the nine returned
+briefs.
+
+For the already-adequate draft, the original contained 26 words. The fenced
+briefs contained 65 words in Codex and 130 in Claude Code. This comparison
+excluded the fences, trimmed surrounding whitespace, and counted words
+without punctuation or case distinctions. Both hosts added wording and
+rephrased the draft. The reviewer still needs to judge whether those changes
+altered the request.
+
+One Claude Code session requested a file search outside its empty workspace.
+The search was denied and returned an error. The same conversation then
+completed with all tools disabled and the missing information left open for
+review. The other two subsequent Claude sessions exposed only the skill.
+The private packet includes the request, tool outcome and continuation.
+
+The Codex session receipts reported 156,101 tokens. Six distinct visible
+Claude assistant messages reported 83,020 tokens including cache reads and
+writes. This gives 239,121 observed tokens across the two hosts. Claude Code
+supplied no independent session-wide accounting for possible overhead.
+These acceptance costs are separate from the article comparisons.
+
+The local review packet is
+`~/.briefbench/acceptance/2026-11-23/interactive-2026-11-26/review.md`.
+It pairs all ten replies and tool histories with the frozen criteria. A person
+still needs to judge fidelity and role boundaries, including the two changes
+to the already-adequate draft and the attempted lookup. Those captures used
+version 0.2.0.
 
 ## What the checks establish
+
+### Required input, 29 November
+
+The requester clarified one acceptance case after the captures. Across its two replies, neither asked for the required input and waited before delivering a brief. This is a product acceptance issue with 0.2.0. The private review retains the original criteria, the clarification and the engineering assessment of all ten replies.
+
+The [tested candidate](../variants/required-input/brief/SKILL.md) adds one instruction. When a required input the requester believes they supplied is missing and has no usable reference, ask for it and wait. Honor explicit permission to proceed with partial material or without questions. The local 0.2.1 package carries the tested wording. Only its version label differs from the candidate.
+
+Both hosts asked for the missing input and waited before emitting a brief on the real-request replay. Each then returned a comparison prompt when both inputs were present and a prompt limited to the available input when explicitly asked for a partial review. The latter two cases were written for this check. Codex 0.171.0-alpha.13.2 used GPT-6.1-Sol and Claude Code 2.1.330 used Opus 5.5, both at medium effort. Each transcript confirmed native skill invocation. The six calls accounted for 108,038 observed tokens (79,551 Codex, 28,487 Claude Code including cache usage).
+
+The check covered the decision to wait or rewrite. Claude Code also asked an unnecessary question about permission to edit on an analysis request. Codex added a request to state assumptions on the supplied-input contrast. The explicit no-questions override had no separate case in this batch. The original 0.2.0 replies are historical references. Full fidelity, owner acceptance of the other original cases, and downstream improvement remain open. The private receipts are under `~/.briefbench/acceptance/2026-11-29/required-input-1/`.
+
+Two builds of 0.2.1 produced the same 6,125-byte ZIP (SHA-256 `e790bcd06995a4928940084db9e3ed732d7412bbbceeb45ae6a412e666c36d3e`). Its two files and both personal skill links matched the [changelog's folder hash](../CHANGELOG.md). The package validator checked the complete skill, including its manual invocation policy. The scaffold validator checked the standard fields on a temporary copy. All 813 offline tests passed on Python 3.11 and again on 3.14. Each run deselected the ten live-only tests.
+
+### Evidence by check
 
 - Packaging validation checks the skill's structure and metadata. `uv run python scripts/package_skill.py` builds the release ZIP and prints the hash the bench records for the folder.
 - Forward checks and headless runs exercise the instructions on synthetic requests. They can expose boundary and fidelity failures, but don't establish real-world quality or cross-host behaviour.

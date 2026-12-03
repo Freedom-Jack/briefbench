@@ -40,7 +40,13 @@ The test follows the method for public results ([protocol](../docs/experiment-pr
 
 What the pilot implies for the size of a test: if the plain prompt really fails 5% of wrong-belief tasks, which fits the pilot, even a trick that fixes every failure needs 157 wrong-belief trials for an 80% chance, and one that fixes half of them needs 315. So the next step is harder materials and a calibration, not more trials on the current set.
 
+### Prospective shared cohort comparison
+
+The earlier planted-cause tasks always had an identifiable driver. On a compact cohort report, ask whether the observed records support the manager’s specific descriptive claim given incomplete follow-up. A second project supplies a true, identifiable belief as the contrast. Both arms start with the same provisional appendix. Grade the declared direction against possible outcomes for the missing data, and independently check the supporting counts. No inference about causal onboarding effects is required. [Frozen comparison and task selection](../docs/status/2026-11-26-coverage-followup.md#cohort-reports)
+
 ## Status
+
+In the new inherited-report screen, two controls each returned the correct quarter-specific answer with missing follow-up or complete data. The challenge-your-belief treatment stopped on this four-control ceiling. [26 November coverage follow-up](../docs/status/2026-11-26-coverage-followup.md#cohort-results)
 
 deferred: the materials can be generated fresh for every experiment, and they run unattended, but on 9 Nov 2026 three calibrations found no room on Claude Code with Opus 5.5 (below). A test waits for a worker or materials where the plain prompt misses a stated belief at least 30% of the time. It was the first test of the essay ([design](../docs/design.md), "Posts under test").
 

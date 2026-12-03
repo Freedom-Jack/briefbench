@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from pathlib import Path
 
+from . import feedback, handoff as handoff_observer, operational_replay
 from .errors import UsageError
 from .experiment import TASK_TYPES
 
@@ -50,13 +52,50 @@ def load(path: Path) -> dict:
         raise UsageError(f"the task file {path} names a repo that isn't there: {repo}")
     if evaluation == "human" and (path.parent / rubric).resolve().is_relative_to(repo):
         raise UsageError(f"the task file {path} must keep its human rubric outside the worker repo.")
+    metrics = task.get("check_metrics", [])
+    if not isinstance(metrics, list) or not all(isinstance(k, str) and k.isidentifier() for k in metrics) or len(set(metrics)) != len(metrics):
+        raise UsageError(f"the task file {path} has invalid check metric names.")
+    strict = task.get("strict_check_metrics", False)
+    if type(strict) is not bool or strict and not metrics:
+        raise UsageError(f"the task file {path} needs named metrics for a strict final check.")
+    handoff = task.get("handoff")
+    if handoff is not None and (not isinstance(handoff, dict) or set(handoff) != {"submission", "receipt", "before"}
+            or not all(isinstance(n, str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", n) for n in handoff.values())
+            or len(set(handoff.values())) != 3):
+        raise UsageError(f"the task file {path} has an invalid handoff contract.")
+    dependencies = task.get("checker_dependencies_sha256", {})
+    if not isinstance(dependencies, dict):
+        raise UsageError(f"the task file {path} has invalid checker dependencies.")
+    for name, expected in dependencies.items():
+        dependency = (path.parent / name).resolve() if isinstance(name, str) else path
+        if (not isinstance(expected, str) or len(expected) != 64 or not dependency.is_file()
+                or dependency.is_relative_to(repo)
+                or hashlib.sha256(dependency.read_bytes()).hexdigest() != expected):
+            raise UsageError(f"the task file {path} has a missing, changed or exposed checker dependency.")
+    observed = {}
+    for kind, observer in (("feedback", feedback), ("replay", operational_replay)):
+        receipt = task.get(kind)
+        if receipt is None:
+            continue
+        private = (path.parent / receipt).resolve() if isinstance(receipt, str) else None
+        if (handoff or not private or private.parent != path.resolve().parent
+                or observed
+                or not any((path.parent / name).resolve() == private for name in dependencies)
+                or task.get(f"{kind}_observer_sha256") != observer.fingerprint()):
+            raise UsageError(f"the task file {path} has unpinned or conflicting {kind} materials.")
+        observed[kind] = observer.contract(private)
     return {"id": task["id"], "set": task.get("set") or None, "stratum": task.get("stratum") or None, "repo": str(repo),
             "commit": task.get("commit") or None, "prompt": task["prompt"].strip(), "type": task["type"],
             "goal": task["goal"].strip(), "check": task["check"].strip(), "setup": task.get("setup", "").strip(),
             "protected": task.get("protected", []), "facts": [f.strip() for f in task.get("facts", [])],
             "file": str(path.resolve()), "sha256": hashlib.sha256(data).hexdigest(),
             **{key: task.get(key) or None for key in ("generator_sha256", "checker_sha256")},
-            "evaluation": evaluation, "rubric": str((path.parent / rubric).resolve()) if rubric else None}
+            "evaluation": evaluation, "rubric": str((path.parent / rubric).resolve()) if rubric else None,
+            **({"check_metrics": metrics} if metrics else {}),
+            **({"strict_check_metrics": True} if strict else {}),
+            **({"handoff": handoff, "handoff_observer_sha256": handoff_observer.fingerprint()} if handoff else {}),
+            **observed,
+            **({"checker_dependencies_sha256": dependencies} if dependencies else {})}
 
 
 def require_check(found):
@@ -88,5 +127,10 @@ def freeze(list_path: Path, kinds=None) -> dict:
         raise UsageError(f"the task list {path} names a task file twice.")
     if kinds and (odd := [t["id"] for t in found if t["stratum"] not in kinds]):
         raise UsageError(f"the task list {path} has tasks of no kind the experiment tests: {', '.join(odd[:3])}.")
+    dependencies = [t.get("checker_dependencies_sha256", {}) for t in found]
+    if any(d != dependencies[0] for d in dependencies):
+        raise UsageError(f"the task list {path} mixes checker dependency versions.")
     return {"set": sets.pop(), "generator_sha256": makers.pop(), "checker_sha256": checkers.pop(),
-            "tasks_sha256": hashlib.sha256("\n".join(hashes).encode()).hexdigest(), "tasks": hashes}
+            "tasks_sha256": hashlib.sha256("\n".join(hashes).encode()).hexdigest(), "tasks": hashes,
+            **({"handoff_observer_sha256": handoff_observer.fingerprint()} if any(t.get("handoff") for t in found) else {}),
+            **({"checker_dependencies_sha256": dependencies[0]} if dependencies[0] else {})}

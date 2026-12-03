@@ -21,9 +21,98 @@ Revised 2026-11-23 after [bench-1's usage review](status/2026-11-23-bench-usage.
 
 ## Upcoming work queue
 
+The 23 November [research expansion](design.md#research-scope-and-product-boundary)
+puts I01 settings recommendations and I02 command recommendations first. The
+[active package](status/2026-11-23-settings-commands.md) tracks implementation and
+new matching comparisons. The completed bench-2 screens below retain their frozen
+one-shot conditions; they do not establish native command or workflow effects.
+
 [BACKLOG.md](../BACKLOG.md#resume-here) is the standing queue for upcoming candidates and their prerequisites, including all 24 suggestions from the five practitioner articles and both maintainer ideas. Its unchecked entries are pending work, not automatically runnable comparisons. Claim cards and boards supply the detailed status and evidence.
 
 Every continuation of bench work starts with that queue's resume procedure. A request such as "continue bench work" is enough to locate the next task: follow the user's priority or resume unblocked preparation, record blockers, and update the queue at the stopping point. The maintainer need not name or reconstruct the sources each time. Before running models, still report expected usage and establish authorization for the concrete comparison. No scheduler, automatic sweep or adoption follows from being queued.
+
+## Design a screen and update the bank
+
+1. Draft the [comparison on the claim card](../claims/README.md#planning-a-new-screen)
+   before writing the treatment or building tasks. Describe both arms and the
+   result that would distinguish them on the source's kind of work. For example,
+   a goal-versus-steps comparison needs a credible steps arm even if the bank
+   already contains suitable coding tasks. [F02's earlier screen](../claims/goal-brief-over-steps.md#proposed-comparison)
+   answers a different question about rewriting the original request.
+2. Inspect the default and opt-in recipes, requests and graders. Match the real
+   situation and what the grader can observe. Select the matching task kinds,
+   contrasting cases and fixed regression checks before seeing treatment results.
+   Prior ties or failures alone do not justify adding or removing a task.
+3. If coverage is missing, describe the gap on the card and build the smallest
+   reusable task or family that fills it. Add it to a newly named shared recipe.
+   If an existing task fits and only the comparison or grader is missing, address
+   that gap directly. A changed grader needs versioned materials and new controls.
+4. Estimate the work for the selected screen. For a fresh treatment against the
+   plain prompt, count one treatment worker per selected task plus two plain workers
+   per task lacking compatible controls. If the design calls for a different
+   baseline, budget that arm explicitly. Add interview, selection or review calls as applicable.
+   Check [reuse requirements](#execution-and-reuse) and obtain the usual run approval.
+   Adding materials does not expand earlier screens or queue repeat runs.
+
+If both ordinary controls already pass, record that the effect is unknown on those tasks. Check the article again for a plausible mistake the current cases cannot expose. For a genuine gap, follow steps 1–4 above and keep the earlier results. Close a screen when the proposed next task would repeat what is already measured or would require unavailable people, systems or long-term outcomes. Artificially degrading a control would answer a different question.
+
+### Processing the article queue
+
+A maintainer or agent reads the article, records a stable ID for each distinct recommendation and checks prior work. There is no URL importer. For each comparison, record a source condition, a plausible mistake, an observable consequence, and what would show harm. Try the grader on a correct submission and a submission with that mistake before committing plan usage. If an article requires a person, a native feature or a sequence of sessions, preserve that requirement and record what remains.
+
+The [article recipe](../bench/article-3-codex.json) freezes task-specific prompt material for four small coding comparisons. The control always has the same visible project. The stock, refund and capacity projects vary the input contract and public output shape. The fourth project is a routine, completely specified count. The bench receives the submitted checkpoint while the worker is active, observes whether the report still matches its starter, and acknowledges receipt. A human decision would require a separate study.
+
+| Comparison | Extra material in the worker request | Relevant check on the source tasks |
+| --- | --- | --- |
+| F23 supplied code | A fixed excerpt of visible producer or caller code | Correct values on unseen inputs or preservation of the supplied field through a recorded trial. Also run one routine and one existing accounting contrast. |
+| F24 inline example | The visible sibling output example | The requested output convention, independently of numerical correctness |
+| F05 written delegation | The same six requester facts repeated with field labels | The agreed checkpoint received while the report was still at its starter version and compliance with the allowed changes |
+| F01 and F13 verification | An executable check of a public input and expected number available to both workers | Numeric behavior checked on independent inputs. Record any observed use separately. F21's required feedback loop remains open. |
+
+Each comparison also records the whole job's pass/fail outcome. If both plain executions pass the relevant check on every source task, the packet runner stops before the treatment. It stops for missing grades as well. A positive flag needs the ordinary three net source-task gains and three net gains on the claim-specific checks. Human actions, long-running projects and the persistent-rules part of F24 remain outside these screens. [Full processing run](article-run.md)
+
+The [follow-up regression recipe](../bench/article-regressions-1-codex.json) shares authored projects and plain controls across the test-first and test-and-repair treatments. The parent project test suite and unseen grader each catch a plausible regression in the source cases. The optional submitted acceptance test is checked against known-good and known-bad implementations, independently of the final task score. The [source-native settings recipe](../bench/article-settings-1-claude.json) reuses task materials from the public-contract v2 bank with fresh Claude Code controls. [Combined estimate and prerequisites](status/2026-11-24-article-next.md)
+
+The [desk decision bank](../bench/article-decisions-1-claude.json) combines the existing order controls with three local mock cases. A published price or booking supports a complete answer; a discoverable record may supersede or confirm it. These tasks grade the final amount or date. The [O01 comparison](../claims/explore-broadly.md#prospective-decision-screen-27-november) uses them with a native system instruction and reports worker time, processed tokens and tool invocations separately.
+
+When a recipe freezes claim-specific checks, those checks determine its
+no-room stop. A passing whole-job grade can coexist with room on a separate
+check, such as verifying the correct shipped release in the
+[incident screen](../claims/affected-runtime-replay.md).
+
+The [F08/F21 control review](status/2026-11-26-regression-results.md) found that
+all six source controls passed both behavioral checks. Five failed the whole-job
+grade solely for editing a test file the visible request did not identify as
+protected. The original grades stay on the board. A reviewed stop in the trick
+registry binds each decision to the frozen comparison, its selected tasks and
+the exact saved control receipts. Estimates and resumed runs skip treatment on
+that evidence, including with `--anyway`. Other materials and controls have
+their own headroom assessment.
+
+The [report-contract recipe](../bench/article-contracts-1-codex.json) shares new
+controls across pasted API notes and direct publishing rules. Both arms can read
+the same pinned docs and literal publisher guide. The API and format checks use
+independent inputs to prevent one from masking mistakes in the other. That
+comparison has its own [estimate and approval](status/2026-11-24-article-next.md#prepared-successor-on-report-contracts).
+
+### Retiring a task
+
+Review possible retirements whenever proposing an addition or finding a grading
+defect. Retire a task from future screens when its grader mismeasures the required
+behavior, its scenario is obsolete for the intended work, or a cheaper task covers
+the same behavior and regression risks. Keep easy cases that detect harm. A
+disappointing result or a full bank is insufficient reason to drop a case.
+
+Record the decision in the change to the bank or its linked status record. Give
+the date, affected recipe and task or kind, reason and supporting evidence,
+replacement (or remaining coverage gap), and which future recipe omits it.
+When a defect affects an earlier conclusion, link the limitation from its claim
+or results record. Preserve the frozen recipe, grader, raw outcomes and denominator.
+Omit retired sets from the next recipe. To replace part of a frozen set, version
+the changed set and retain the old one for its original runs. Carry forward
+unaffected sets and their compatible controls using the existing reuse mechanism.
+The [integration grader audit](status/2026-11-24-grading-audit.md#evidence) and
+[successor recipe](../bench/settings-policy-1-codex.json) show this in practice.
 
 ## Run a completed screen
 
@@ -48,11 +137,69 @@ Only missing baselines are run: two plain runs per selected task, shared by ever
 
 ## Execution and reuse
 
-Task workers use explicit medium effort and a five-minute timeout, without loaded skills, plugins, memory, MCP servers or multi-agent mode. Claude Code has four tools (Bash, Read, Edit and Write); Codex uses its native command/edit tools. The same configuration applies to controls and treatments within a host. These replace bench-1's larger inherited context; neither host's controls can be compared against another configuration's controls.
+The separate [settings-1-codex recipe](../bench/settings-1-codex.json) declares a
+fixed ten-task development scope: four fully specified features, four integration/
+state repairs and two mechanical edits. Its first components compare Sol medium
+with Sol xhigh, then Sol medium with Luna medium, using identical prompts. The
+twenty plain executions are shared once. These new task hashes cannot reuse
+bench-2 controls. The small set contains repeated authored designs with numeric
+variants, not ten independent real-work holdouts.
+
+For this settings recipe, all declared kinds are selected before outcomes. A
+quality ceiling does not suppress a resource comparison. Report correctness and
+completeness separately from elapsed time and tokens; ties do not establish
+equivalence and savings cannot compensate for known correctness regressions.
+This recipe neither activates all of bank 3 nor changes the default bench-2
+source-family/sentinel recipe. Model and effort components do not establish the
+effectiveness of recommending settings by task.
+
+The subsequent [settings-policy-1-codex](../bench/settings-policy-1-codex.json)
+recipe measures the whole source-based selection policy: one read-only selector
+chooses a frozen chore/feature/deep profile from the visible request and project,
+then B executes the unchanged request with those actual settings. A remains Sol
+medium. It imports the same six feature/mechanical tasks, preserving exact hashes
+and twelve compatible controls. Four integration-state/2 tasks use explicit
+public contracts and behavior checks, addressing the [grading audit](status/2026-11-24-grading-audit.md)
+without changing v1 or regrading earlier results. Their eight controls are missing.
+Before any calls, recheck actual installed versions and all compatibility gates.
+
+The first [native-review batch](../bench/native-review-1-codex.json) imports those
+four integration tasks and their eight matching controls. Its existing committed
+implementations carry the full intended contract in README, so actual native
+commit review can read the requirements without a custom prompt overriding the
+native target. B then repairs using the original request and the fallible native
+findings. This tests activation of the whole review/repair workflow, not argument
+improvement or deciding when to recommend it. It does not complete I02. Other
+command categories retain their [recorded prerequisites](research/commands/report.md).
+
+Selectors and native reviewers have separate frozen ten-minute deadlines;
+workers retain five minutes. All preparation, worker, failed and retried calls
+count toward the persistent six-million-token ceiling per comparison. Unknown
+usage stops before the repair/selected worker. Preparation is reported separately
+from briefing and included once in execution totals. New recipes remain development
+work. Both full suites passed 641 tests before the subsequent calls. The policy
+completed ten tasks; native review stopped on its first preparation with unknown
+usage, before repair. The [execution record](status/2026-11-24-policy-native-batches.md)
+retains all known consumption and that missing total; no retry is ready.
+
+Exact sharing is explicit: `reuse_from` points to a frozen source set, and
+`controls_experiment` names its baseline pool. Imported sets must exist and pass
+their unchanged full manifest; they cannot be regenerated under the new recipe.
+Task, grading and worker identity must match before controls transfer. Changed
+integration tasks need fresh controls; unchanged feature/mechanical tasks do not.
+
+Board usage includes matching shared-pool controls only for the exact tasks in
+that bank, and retains its treatment versions and failures. Numeric token cells
+are known subtotals, not complete totals when any call is unknown. In guarded
+screens, unknown usage changes the incomplete reading to an accounting stop, without a generic retry
+invitation. Preparation contributes to workflow overhead and is counted once in
+execution consumption. Per-comparison and unique campaign totals are separate.
+
+Default bench-2 task workers use explicit medium effort and a five-minute timeout, without loaded skills, plugins, memory, MCP servers or multi-agent mode. Claude Code has four tools (Bash, Read, Edit and Write); Codex uses its native command/edit tools. The same configuration applies to controls and treatments within a host. These replace bench-1's larger inherited context; neither host's controls can be compared against another configuration's controls.
 
 Codex task roles use a named permission profile, not the older write-only confinement from `--sandbox workspace-write`. It denies filesystem reads by default, allows the CLI's minimal runtime paths plus macOS developer runtime paths, and grants access only to the current clone and its private scratch folder. Keys, records, the bench source, other sessions and other arms remain denied. Workers can edit their clone; interviewers and rewriters cannot. The stand-in's shell and external tools are disabled. Tool network access and approval escalation are disabled. Subscription authentication is checked and forced; no API-key fallback is permitted.
 
-For skill treatments, `--interview session` keeps one confined, read-only CLI process for the whole interview and returns the brief on its final turn. Codex uses its CLI's stdio app server with one ephemeral thread; Claude Code uses stream-json. The skill and prompt are sent once, later turns send only the latest answers, and no separate rewrite call is needed. The stand-in remains a separate call that sees facts but never the hidden goal or check. Each worker starts fresh with only its rendered prompt. There is no session shared across tasks, arms or treatments. Codex's cumulative session usage is differenced before logging each turn, and the wire protocol version is frozen with the experiment.
+For skill treatments, `--interview session` keeps one confined, read-only CLI process for the whole interview and returns the brief on its final turn. Codex uses its CLI's stdio app server with one ephemeral thread. Claude Code uses stream-json. The skill and prompt are sent once, later turns send only the latest answers, and no separate rewrite call is needed. The stand-in remains a separate call that sees facts but never the hidden goal or check. Each worker starts fresh with only its rendered prompt. There is no session shared across tasks, arms or treatments. The Codex transport waits for completion and valid cumulative usage for the acknowledged turn within the existing timeout. It subtracts the preceding turn's count, stops on unknown usage, and freezes the transport version with the experiment.
 
 The skill's own rules still decide whether to ask questions. The ten-turn safety stop produces a failed, incomplete comparison if no brief is ready. It never manufactures a shorter interview to fit a spending limit. Session mode is an optional preset capability; unsupported CLIs refuse it before running. Ordinary interactive experiments retain the fresh-call interface.
 
@@ -139,6 +286,29 @@ unseen requests and new independently authored cases for confirmation; changing 
 the seed does not establish a holdout for broader real-work claims. Any later live
 work still needs a concrete scope, usage estimate and authorization.
 
+## Independent and coupled coding materials
+
+The opt-in [divisible-work-1-codex](../bench/divisible-work-1-codex.json)
+recipe adds a shared workspace with a usage journal and a recovery journal.
+Its [generator](../scripts/materials/combined_journals.py) starts from the two
+authored public-contract integration designs. Each component has its own
+contract, public smoke tests and private grader. The generator verifies
+both starter failures, each singly repaired case and the complete repair.
+Both component grades are required for an overall pass. Project and grader
+copies stay in the local private bank.
+
+The recipe imports the exact four integration-state/2 tasks and two focused
+edits. The seven cases can support settings, delegation and review studies.
+They represent one new independent composition and existing single-path and
+mechanical contrasts. Testing a causal effect of divisibility requires equally
+demanding matched work and more authored cases. These are synthetic designs.
+
+`uv run briefbench bench --bench bench/divisible-work-1-codex.json make`
+prepares the bank with zero worker calls. The [task board](../bench/board-divisible-work-1-codex.md)
+records coverage. For D02, the treatment waits for native delegation with
+complete protected usage, and the shared task files require fresh compatible
+controls at the experiment's actual settings.
+
 ## Historical bench-1 and the task bank
 
 `--bench bench/bench-1.json board` reports the old experiments; `bench/board.md` is their committed table. Bench-1 had 32 tasks and ran every eligible kind per trick. Its 64 controls used 8,912,892 tokens; the interview and outcome variants used 7,047,487 and 6,602,926 respectively. The new worker and render templates require new experiments; old logs remain readable.
@@ -147,4 +317,4 @@ Use `--bench bench/bench-2.json board` for the separate Claude Code attempt (`be
 
 The bank still uses four fixed-seed generator families, with four tasks per kind: `feature-request/1` (gap/no-gap), `missing-fact/1` (gap/no-gap), `planted-cause/6` (belief-wrong/belief-right), and `failing-import/1` (more/only). The seeds and tasks are public designs, not a holdout. Many controls were at 0% or 100% on bench-1, limiting what can be inferred. Better coverage requires better task design, not more repetitions of uninformative tasks.
 
-To add a trick, write its sourced claim card, untuned treatment and `bench/tricks.json` entry naming its source kinds before running it. A new kind joins the shared bank through a generator with the existing `make --seed ... --out ... --keys ...` interface. Never tune a treatment after seeing these tasks' losses and call it posted advice. Settings tricks and open-ended work remain at their existing implementation and human-review gates.
+After [designing the screen](#design-a-screen-and-update-the-bank), register its untuned treatment and source kinds in the recipe's trick file (by default `bench/tricks.json`). A new kind joins the shared bank through a generator with the existing `make --seed ... --out ... --keys ...` interface. Never tune a treatment after seeing these tasks' losses and call it posted advice. Settings tricks and open-ended work remain at their existing implementation and human-review gates.

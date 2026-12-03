@@ -1,0 +1,96 @@
+{
+  "format": 1,
+  "name": "settings-policy-1-codex",
+  "about": "Task-conditioned source profiles with metered selection, complete public contracts and unchanged ordinary/mechanical materials.",
+  "worker": {
+    "agent": "codex",
+    "model": "gpt-6.1-sol",
+    "effort": "medium"
+  },
+  "timeout_minutes": 5,
+  "sets": [
+    {
+      "set": "feature-request/1",
+      "generator": "scripts/materials/feature_request.py",
+      "seed": 1123003,
+      "work": "coding",
+      "kinds": [
+        {
+          "name": "gap",
+          "flag": "--gap",
+          "tasks": 0,
+          "needs_answers": true,
+          "label": "Feature, decisions left out",
+          "about": "A request for a small feature in a Python project that leaves out the four decisions the requester has made, and says they haven't thought it through yet. Hidden tests check the four decisions, so only a trick that asks the requester can pass."
+        },
+        {
+          "name": "no-gap",
+          "flag": "--no-gap",
+          "tasks": 4,
+          "needs_answers": false,
+          "label": "Feature, decisions stated",
+          "about": "The same kind of request, stating all four decisions. The plain prompt usually passes, so a trick can mostly only hurt here."
+        }
+      ],
+      "reuse_from": "settings-1-codex"
+    },
+    {
+      "set": "integration-state/2",
+      "generator": "scripts/materials/integration_public.py",
+      "seed": 1124001,
+      "work": "coding",
+      "evaluation": "check",
+      "kinds": [
+        {
+          "name": "accounting",
+          "flag": "--accounting",
+          "tasks": 2,
+          "needs_answers": false,
+          "label": "Integration, execution accounting",
+          "about": "Repair a record decoder, aggregation and command against a fully supplied contract. Preserve legacy rows, unknown usage, cached tokens, failed executions and snapshot deduplication."
+        },
+        {
+          "name": "resume",
+          "flag": "--resume",
+          "tasks": 2,
+          "needs_answers": false,
+          "label": "State, persistent recovery",
+          "about": "Repair workflow preview and persistent transitions. Preserve edited payloads and legacy state, require approval and hold uncertain submissions across restart; no live service actions."
+        }
+      ]
+    },
+    {
+      "set": "focused-edit/1",
+      "generator": "scripts/materials/focused_edit.py",
+      "seed": 1123005,
+      "work": "coding",
+      "kinds": [
+        {
+          "name": "rename",
+          "flag": "--rename",
+          "tasks": 1,
+          "needs_answers": false,
+          "label": "Mechanical edit, symbol rename",
+          "about": "A fully specified public function rename across a module and its caller, preserving behavior and fixture bytes."
+        },
+        {
+          "name": "keyword",
+          "flag": "--keyword",
+          "tasks": 1,
+          "needs_answers": false,
+          "label": "Mechanical edit, keyword rename",
+          "about": "A fully specified keyword rename across an API and its caller, preserving rendered values and rejecting the old keyword."
+        }
+      ],
+      "reuse_from": "settings-1-codex"
+    }
+  ],
+  "screen": {
+    "selection": "declared-kinds",
+    "sentinels": 0
+  },
+  "max_tokens": 6000000,
+  "tricks": "bench/settings-policy-tricks.json",
+  "board": "board-settings-policy-1-codex.md",
+  "controls_experiment": "settings-1-codex.plain"
+}

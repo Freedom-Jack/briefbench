@@ -5,9 +5,9 @@ source: Anthropic, Claude Code docs, "Best practices", section "Change the model
 url: https://code.claude.com/docs/en/best-practices
 retrieved: 2026-11-23
 kind: settings
-status: deferred
+status: tested
 skill_fit: conditional
-experiments: []
+experiments: [article-feed-effort-1-claude.max-effort-fo-2ea0cfff6de8-08b3961d]
 ---
 
 ## Claim
@@ -28,14 +28,32 @@ Conditional. Its skill form would be a note after the brief, used only when a re
 
 ## Proposed comparison
 
-Materials: coding tasks with hidden tests, of two kinds fixed in advance: ordinary tasks with a clear scope, where the advice says max is no better, and hard problems the worker works on alone, such as finding a planted security flaw or a subtle bug, where max may help ([design](../docs/design.md), "Tricks need matching materials"). The existing `feature-request/1:no-gap` tasks offer candidate ordinary work, but the shared bank has no validated hard solo-work kind. That kind must join the shared bank for every trick, rather than being built around this claim's losses.
+Materials are coding tasks with hidden tests. Freeze two kinds in advance. Use the fully specified feature and mechanical-edit cases for ordinary work. For hard unattended work, use a realistic failure that requires tracing multiple interacting pieces of a project with the relevant contracts and evidence available. A plausible wrong implementation must fail the hidden check for a behavior stated in the contract. The same material should be reusable for other settings claims. [Coverage and candidate materials](../docs/status/2026-11-24-article-next.md#b02-max-effort-preflight-and-coverage).
 
-The same prompt (`original`) in both arms, on Claude Code with Opus 5.5: A at max, B at high. Measure each arm's pass rate for each kind of task, with its time and tokens. On ordinary tasks the claim predicts B as good as A at lower cost, checked by the method's bound for "as good" ([protocol](../docs/experiment-protocol.md), section 11, "Settings claims"); on hard tasks it allows A to be better. Record the model and effort as Claude Code reports them. Max runs use the most of the plan, so a pilot of about ten trials comes first.
+Run the same original request in both arms with Opus 5.5 on Claude Code, A at `max` and B at `high`. Use identical task access, permissions, timeout and unattended workflow. On hard work, measure which setting restores the hidden behavior and preserves the unaffected cases. On ordinary work, measure regressions, worker time and processed tokens separately. A development tie supplies a scoped outcome and cost difference. A later equivalence claim needs a predeclared quality-loss margin and cost criterion. [Settings protocol](../docs/experiment-protocol.md#11-candidate-development-holdouts-and-multiplicity).
 
 ## Status
 
-deferred: the bench can't yet run arms that differ only in settings (a frozen per-arm effort option, a settings arm and a verdict for "as good at lower cost" are owed, [build plan](../docs/build-plan.md), P2). It also needs a shared hard solo-work task kind with hidden checks, plus a predeclared acceptable quality-loss margin and cost criterion. It is the first settings test planned. The primary guide's condition and max-versus-high comparison were verified again on 23 Nov 2026; the [queue review](../docs/status/2026-11-23-cheap-comparisons.md#article-queue-and-next-claim-2026-11-23) retains it as the next genuinely untested, skill-fitting claim, with these specific prerequisites. No settings arm was built or run. Bench-2's existing controls use medium effort and cannot serve as high/max arms; its frozen worker settings remain unchanged.
+26 November 2026. Inconclusive development screen. Five real Claude Code
+2.1.330 workers used the same two fixed, unattended tasks with
+Opus 5.5. The shared reference was high effort, and maximum effort was the
+comparison arm. All four high workers delivered correct implementations
+and useful tests for the documented inputs. The complete frozen grader
+failed their extra test cases for unspecified behavior. The one maximum
+worker reached the five-minute limit on the feed task with no patch and
+no final token receipt. The standing usage rule stopped the ordinary
+maximum run. See the report for the protected-file checks and the test
+suite audit. [Comparison, costs and decision](../docs/status/2026-11-26-technical-closeout.md#b02-high-and-maximum-effort) ·
+[Generated board](../bench/board-article-feed-effort-1-claude.md).
 
-briefbench evidence: none yet.
+The one comparable task was a both-fail tie on the complete frozen grade.
+There were no frozen wins or losses. The routine comparison is missing.
+The full planned quality or cost difference cannot be estimated. Known
+usage was 238,579 tokens plus the interrupted worker's unknown usage.
+A larger long-running hard-project population is outside this cheap screen.
+No calibration or public test is warranted, and the daily skill gains
+no settings recommendation.
 
-Host clarification, 23 Nov 2026: this remains the original Claude-specific first settings proposal. With Codex selected as the execution host, the next source-faithful Codex candidate is [default-effort-first](default-effort-first.md); the Claude recommendation is not silently treated as a Codex result.
+The [earlier queue review](../docs/status/2026-11-23-cheap-comparisons.md#article-queue-and-next-claim-2026-11-23)
+retains the original deferral. The related Codex claim is
+[default-effort-first](default-effort-first.md).

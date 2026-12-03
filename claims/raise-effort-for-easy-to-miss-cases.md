@@ -5,9 +5,9 @@ source: Anthropic, Claude Code docs, "Best practices", section "Change the model
 url: https://code.claude.com/docs/en/best-practices
 retrieved: 2026-11-20
 kind: settings
-status: deferred
+status: tested
 skill_fit: conditional
-experiments: []
+experiments: [article-settings-1-claude.raise-effort-for-343c3f0796b8-11247a81]
 ---
 
 ## Claim
@@ -28,12 +28,26 @@ Conditional. A note after the brief, only when the request shows the condition: 
 
 ## Proposed comparison
 
-Materials: coding tasks with hidden tests, of two kinds fixed in advance: tasks whose correct fix depends on an easily missed case, such as a second reader of a changed data shape or a test that fails only sometimes, and feature tasks with a clear scope, where the advice says medium is enough. The bench has none yet.
+The original proposal called for coding tasks with hidden tests, of two kinds fixed in advance: tasks whose correct fix depends on an easily missed case, such as a second reader of a changed data shape or a test that fails only sometimes, and feature tasks with a clear scope, where the advice says medium is enough.
 
 The same prompt in both arms, on Claude Code with Opus 5.5: A at medium, Claude Code's default, and B at xhigh. The claim predicts B better where cases are easy to miss, and no better where the scope is clear. Report each arm's pass rate for each kind of task, with its time and tokens.
 
 ## Status
 
-deferred: it needs settings arms ([build plan](../docs/build-plan.md), P2) and coding tasks with hidden tests that plant easily missed cases.
+**26 November development result.** Opus 5.5 at high effort passed all four
+integration/state repairs and both mechanical edits. Both medium-effort
+controls also passed on every task. Six both-pass ties left no observed
+quality gain or loss. Median worker time increased 39.4% and processed tokens
+increased 21.6%, both across the four target repairs and across all six
+tasks. High-effort workers used 450,148 tokens. Including the twelve controls,
+the comparison used 1,141,263 tokens. The bank leaves the correctness benefit
+on tasks where medium misses an edge case unresolved. The daily skill gained
+no effort recommendation. [Results, receipts and limits](../docs/status/2026-11-26-settings-results.md#b03-raise-effort-for-easily-missed-cases)
 
-briefbench evidence: none yet.
+**24 November source-native preparation.** The frozen comparison uses Opus 5.5
+at explicit medium versus high, an escalation described by the guide. Four
+public-contract integration/state repairs are the source cases. Two mechanical
+changes measure contrasting behavior and overhead. The requests are identical
+and independent checks exercise legacy persistence, caller behavior and input
+integrity. The harder cases are authored variants. Extra-high is outside this
+scope. [Prepared recipe and estimate](../docs/status/2026-11-24-article-next.md#prepared-batch-and-combined-estimate).

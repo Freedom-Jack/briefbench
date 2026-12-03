@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "tricks": [
+    {"id": "test-your-belief", "source_id": "R08", "treatment": "snippet:snippets/test-your-belief.md",
+     "kinds": ["cohort-audit/1:incomplete", "cohort-audit/1:complete"],
+     "scope": ["cohort-audit/1:incomplete", "cohort-audit/1:complete"],
+     "focus": {"cohort-audit/1": ["conclusion_earned"]}},
+    {"id": "independent-draft-feedback", "source_id": "R10", "packet": "independent-feedback",
+     "kinds": ["cohort-audit/1:incomplete", "cohort-audit/1:complete"],
+     "scope": ["cohort-audit/1:incomplete", "cohort-audit/1:complete"],
+     "focus": {"cohort-audit/1": ["feedback_metrics", "other_metrics", "conclusion_earned"]}}
+  ]
+}

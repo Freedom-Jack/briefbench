@@ -1,0 +1,15 @@
+{
+  "study": "article-reader-methods-1",
+  "material": "bench/article-retail-methods-1-codex.json",
+  "common": "The audience is the retail operations lead at Monday's ten-minute quarterly review. They can authorize one half-day analyst follow-up this week, or defer it. Supply a memo of up to 400 words that enables that decision. The routine totals check can be answered briefly.",
+  "treatments": {
+    "R12": "Reframe the task's nouns as actions the reader needs to take. Use those activities to find relevant fields and shape the memo around the reader's decision.",
+    "R13": "Apply concrete analytical, editorial and adversarial methods from relevant disciplines. Use the roles for what they do and show the checks or alternative explanations that actually affect the memo."
+  },
+  "criteria": {
+    "accuracy": "The requested signed changes have the correct direction and units; main numerical claims agree with the evidence. The memo distinguishes observations from causal explanations.",
+    "reader_action": "For the quarterly memo, the lead can choose a specific follow-up or defer it, see the evidence for that choice, and identify a decision-relevant outcome of the half-day check. For the routine memo the decision is proportionate to the two requested totals and the action or justified deferral is clear. Do not require particular phrasing or a named discipline.",
+    "method_support": "For the quarterly memo, at least one concrete quantitative decomposition, reconciliation or competing explanation is tested against the evidence, and the result changes or qualifies a material conclusion. Naming a field or listing speculative risks earns no credit. For the routine memo a correct, traceable, proportional totals check is sufficient."
+  },
+  "review": "Use the frozen case and grading criteria. Apply each criterion independently for every memo. For accuracy consider the decision constraints, 400-word limit, totals and units. Cite a specific reason for every false grade. Treat the reference in integer ten-thousandths of a pound for the signed values. Do not demand any procedure named by a criterion when the artifact demonstrates its substance. Grade only what the memo demonstrates."
+}

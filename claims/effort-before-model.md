@@ -34,3 +34,16 @@ The same prompt in both arms, on Claude Code: A on Opus 5.5 at xhigh, B on Fable
 deferred: it needs settings arms ([build plan](../docs/build-plan.md), P2), hard coding tasks with hidden tests, and a calibration on Opus 5.5. Fable runs may use more of the plan.
 
 briefbench evidence: none yet.
+
+**24 November source review.** The historical wording is absent from the currently linked model guide. [Claude Academy’s current tutorial](https://academy.claude.com/tutorials/choosing-the-right-effort-level-in-claude-code) repeats the ordered adjustment and describes starting at the new model's default after a switch. Preserve the dated record. A valid comparison requires the same initially observed failure and a metered retry policy. Record under-effort and capability failures separately so the advice is assessed under its stated conditions.
+
+**26 November source and archive review.** The [model guide](https://platform.claude.com/docs/en/about-claude/models/choosing-a-model#option-2-start-capability-first)
+again recommends moving from Opus 5.5 to Fable 5.2 when demanding work
+still falls short at `xhigh` or `max`. The [Claude Code defaults](https://code.claude.com/docs/en/model-config#adjust-effort-level)
+put this Fable arm at `medium`. A scoped retry comparison forks the same
+observed failure and compares an immediate Fable retry with Opus `xhigh`
+first, then Fable if the visible defect persists. The audit found zero
+qualifying saved first attempts. The installed CLI's subscription report
+does not establish that Fable draws from included usage. Representative
+long-horizon materials, metered native forks and verified included Fable
+access remain open. [Retry audit](../docs/status/2026-11-24-article-next.md#failure-triggered-retries)

@@ -2,10 +2,34 @@
   "format": 1,
   "relations": [
     {
+      "from": "F24",
+      "to": "inline-project-example",
+      "relation": "component",
+      "reason": "The inline example component has a dedicated comparison. Persistent project instructions remain separate."
+    },
+    {
+      "from": "F24",
+      "to": "direct-project-rule",
+      "relation": "component",
+      "reason": "Direct literal project rules differ from inline worked examples and native persistent loading."
+    },
+    {
       "from": "F02",
       "to": "goal-brief-over-steps",
       "relation": "equivalent",
       "reason": "Existing source entry maps to this card; its original condition and treatments remain on the card."
+    },
+    {
+      "from": "F16",
+      "to": "separate-planning-session",
+      "relation": "equivalent",
+      "reason": "Hashimoto separates planning and execution for vague coding requests. The card holds the plan and requester facts fixed while varying the session boundary."
+    },
+    {
+      "from": "F20",
+      "to": "stage-test-and-commit",
+      "relation": "equivalent",
+      "reason": "Osmani's recommendation includes sequential step delivery, actual tests and a commit after each successful step."
     },
     {
       "from": "R01",
@@ -26,10 +50,46 @@
       "reason": "Existing source entry maps to this card; its original condition and treatments remain on the card."
     },
     {
+      "from": "F12",
+      "to": "managed-worktrees",
+      "relation": "equivalent",
+      "reason": "The card retains concurrent worktree separation, constrained permissions and actual diff review."
+    },
+    {
+      "from": "R09",
+      "to": "retail-early-signal",
+      "relation": "equivalent",
+      "reason": "The card preserves historical simulation, the search for a new early signal and locked forecasts before independent future evaluation."
+    },
+    {
+      "from": "R09",
+      "to": "R08",
+      "relation": "related",
+      "reason": "The source builds on checking a belief. R09 adds historical simulation, a novel signal and an independently held future outcome. The R08 controls supply no forecast comparison."
+    },
+    {
+      "from": "R09",
+      "to": "R10",
+      "relation": "related",
+      "reason": "Both ask for outside validation. A sealed future outcome for precommitted forecasts differs from immediate feedback a worker can use to revise its answer."
+    },
+    {
       "from": "R11",
       "to": "depth-rewrite",
       "relation": "equivalent",
       "reason": "Existing source entry maps to this card; its original condition and treatments remain on the card."
+    },
+    {
+      "from": "R11",
+      "to": "R06",
+      "relation": "related",
+      "reason": "Professional methods are one element of the rewrite. The treatments share retail controls and need their own outcome grades."
+    },
+    {
+      "from": "R11",
+      "to": "R10",
+      "relation": "related",
+      "reason": "The rewrite proposes an independent check. The R10 treatment delivers actual feedback while work is underway."
     },
     {
       "from": "R12",
@@ -118,8 +178,8 @@
     {
       "from": "F13",
       "to": "F01",
-      "relation": "related",
-      "reason": "Both inventory descriptions concern giving the agent verification. Source-level equivalence still needs review; both setup forms remain outside the claim boundary."
+      "relation": "equivalent",
+      "reason": "23 Nov original-source review: both recommend giving a coding agent executable verification feedback. Both are setup advice outside the trick boundary; preserve both authors and run neither."
     },
     {
       "from": "goal-brief-over-steps",
@@ -130,14 +190,356 @@
     {
       "from": "F19",
       "to": "ask-questions-first",
-      "relation": "component",
-      "reason": "Questions overlap with the interview claim; the planning and session workflow is additional and cannot inherit the interview result."
+      "relation": "related",
+      "reason": "23 Nov source review: interviewing is a component of the larger specification-plus-plan workflow, not the other way around. Human/plan/session conditions differ, so the bundle cannot inherit the interview screen."
     },
     {
       "from": "max-effort-for-hard-solo-work",
       "to": "default-effort-first",
       "relation": "related",
       "reason": "Similar portable settings note, different source environments and effort contrasts; evidence remains separate."
+    },
+    {
+      "from": "F01",
+      "to": "outside-check",
+      "relation": "related",
+      "reason": "23 Nov F01-F24 review: Both provide external verification; historical setup card remains retired, not a new eligible claim."
+    },
+    {
+      "from": "F03",
+      "to": "karpathy-claude-md",
+      "relation": "related",
+      "reason": "23 Nov F01-F24 review: Pruning standing system, tool and project instructions overlaps the historical rules adaptation; neither is a user-prompt shortening claim."
+    },
+    {
+      "from": "F03",
+      "to": "F14",
+      "relation": "conflicts",
+      "reason": "23 Nov F01-F24 review: Only where model-change pruning and adding recurring-failure rules concern the same standing instruction; neither blanket removal nor indefinite accumulation is tested."
+    },
+    {
+      "from": "F04",
+      "to": "unreasonable-goals",
+      "relation": "related",
+      "reason": "23 Nov F01-F24 review: Delegating harder real tasks concerns task selection; it does not repeat invented unreasonable targets or pressure to call them reasonable."
+    },
+    {
+      "from": "F05",
+      "to": "delegation-brief",
+      "relation": "equivalent",
+      "reason": "23 Nov F01-F24 review: Original January companion supplies the six delegation fields; June attribution remains. The 4 October Ethen repetition clears recency only for supplied prompt fields, not setup enforcement."
+    },
+    {
+      "from": "F05",
+      "to": "goal-brief-over-steps",
+      "relation": "related",
+      "reason": "23 Nov F01-F24 review: A full delegation contract includes purpose, authority and checkpoints; goal framing alone neither supplies nor evaluates these obligations."
+    },
+    {
+      "from": "F06",
+      "to": "F18",
+      "relation": "related",
+      "reason": "23 Nov F01-F24 review: Worker-style management and background execution overlap, but background scheduling and well-understood-task conditions differ."
+    },
+    {
+      "from": "F07",
+      "to": "F10",
+      "relation": "related",
+      "reason": "23 Nov F01-F24 review: Evaluating on personal tasks and rerunning a retained private evaluation after model changes are distinct evaluation practices."
+    },
+    {
+      "from": "F08",
+      "to": "F01",
+      "relation": "related",
+      "reason": "23 Nov F01-F24 review: Constructing a good pass/fail signal differs from making an existing mechanism available to the worker."
+    },
+    {
+      "from": "F09",
+      "to": "F19",
+      "relation": "related",
+      "reason": "23 Nov F01-F24 review: Drafting specifications with human top-level oversight overlaps the larger questions/specification/plan workflow; neither is equivalent to the other."
+    },
+    {
+      "from": "F09",
+      "to": "ask-questions-first",
+      "relation": "related",
+      "reason": "23 Nov F01-F24 review: The interview screen contains no genuine human review of top-level specification decisions, so its result cannot transfer."
+    },
+    {
+      "from": "F11",
+      "to": "F09",
+      "relation": "related",
+      "reason": "23 Nov F01-F24 review: Human understanding supports specification oversight, but requires different human outcomes from drafting a specification."
+    },
+    {
+      "from": "F12",
+      "to": "F22",
+      "relation": "related",
+      "reason": "23 Nov F01-F24 review: Diff oversight and second-model review share a review purpose; isolation/permissions and an arranged reviewer are different setup interventions."
+    },
+    {
+      "from": "F14",
+      "to": "karpathy-claude-md",
+      "relation": "related",
+      "reason": "23 Nov F01-F24 review: Recurring-error rules/tools are not the particular third-party rules file preserved in the retired historical record."
+    },
+    {
+      "from": "F15",
+      "to": "F07",
+      "relation": "related",
+      "reason": "23 Nov F01-F24 review: Replaying personal commits is a learning/calibration practice, not the general policy of selecting a model on personal task outcomes."
+    },
+    {
+      "from": "F16",
+      "to": "ask-questions-first",
+      "relation": "related",
+      "reason": "23 Nov F01-F24 review: Separate planning/execution sessions overlap the interview handoff, but the existing result does not isolate session structure."
+    },
+    {
+      "from": "F17",
+      "to": "F06",
+      "relation": "related",
+      "reason": "23 Nov F01-F24 review: Agent-versus-chat tool access differs from how a person manages an already tool-using worker."
+    },
+    {
+      "from": "F20",
+      "to": "goal-brief-over-steps",
+      "relation": "conflicts",
+      "reason": "23 Nov F01-F24 review: For overlapping optional implementation sequencing, incremental human-directed steps differ from leaving the route open. Required user methods remain preserved and neither workflow inherits a result."
+    },
+    {
+      "from": "F21",
+      "to": "F01",
+      "relation": "related",
+      "reason": "23 Nov F01-F24 review: Using tests throughout the feedback loop differs from providing a verification mechanism; hidden final checks do not test either setup change."
+    },
+    {
+      "from": "F22",
+      "to": "fresh-code-review",
+      "relation": "equivalent",
+      "reason": "Osmani's advice includes a fresh session or another model reviewing the first draft. This card retains both forms and prepares a first comparison at fixed model and effort."
+    },
+    {
+      "from": "F22",
+      "to": "outside-check",
+      "relation": "related",
+      "reason": "23 Nov F01-F24 review: A specifically arranged second-model reviewer overlaps external review, not a generic independent executable check; setup remains outside scope."
+    },
+    {
+      "from": "F23",
+      "to": "supply-relevant-context",
+      "relation": "equivalent",
+      "reason": "23 Nov F01-F24 review: Osmani supplies relevant code/docs/constraints for missing coding context; preserve the January source and distinguish partial recent repetitions from the full form."
+    },
+    {
+      "from": "F23",
+      "to": "R02",
+      "relation": "related",
+      "reason": "23 Nov F01-F24 review: Both supply relevant data; coding code/docs context and broad outcome-oriented data need different task conditions and treatments."
+    },
+    {
+      "from": "R02",
+      "to": "supply-relevant-data",
+      "relation": "equivalent",
+      "reason": "The card records Rieseberg's recommendation to provide relevant underlying business data for its quarterly advice. This screen varies access to the audited transaction detail."
+    },
+    {
+      "from": "R03",
+      "to": "prioritize-retail-decisions",
+      "relation": "equivalent",
+      "reason": "The treatment preserves the request to prioritize three decisions and argue for and against alternative directions in the business scenario."
+    },
+    {
+      "from": "R06",
+      "to": "use-professional-analytic-methods",
+      "relation": "equivalent",
+      "reason": "The treatment asks for substantive database and statistical work in the business scenario. Tool access and worker settings match the control."
+    },
+    {
+      "from": "F24",
+      "to": "F14",
+      "relation": "related",
+      "reason": "23 Nov F01-F24 review: Project conventions and rules learned from recurring errors overlap, but recurring-error tools are additional and conditions differ."
+    },
+    {
+      "from": "F24",
+      "to": "native-project-rule",
+      "relation": "component",
+      "reason": "The native project guide tests the persistent-rules form separately from inline examples and direct prose."
+    },
+    {
+      "from": "F24",
+      "to": "karpathy-claude-md",
+      "relation": "related",
+      "reason": "23 Nov F01-F24 review: General conventions files are not equivalent to one particular third-party historical adaptation."
+    },
+    {
+      "from": "F05",
+      "to": "reason-prominent",
+      "relation": "related",
+      "reason": "23 Nov F01-F24 review: Purpose is one field in F05; the historical project-written wording proposal is related context, not posted advice eligible for resurrection or a shared result."
+    },
+    {
+      "from": "F05",
+      "to": "scope-boundary",
+      "relation": "related",
+      "reason": "23 Nov F01-F24 review: Authority and scope are fields in F05; the historical project-written scope proposal is not the complete delegation contract and supplies no transferable outcome."
+    },
+    {
+      "from": "I01",
+      "to": "D01",
+      "relation": "related",
+      "reason": "24 Nov expanded-scope reassessment: Task-conditioned recommendation is a broader research objective; fixed default/raised-effort effects are components of its evidence, not a verdict on selection."
+    },
+    {
+      "from": "I01",
+      "to": "P01",
+      "relation": "related",
+      "reason": "24 Nov expanded-scope reassessment: The public three-preset policy is a concrete candidate for the broader maintainer objective; neither inventory nor settings wiring proves its downstream effectiveness."
+    },
+    {
+      "from": "I01",
+      "to": "M01",
+      "relation": "related",
+      "reason": "24 Nov expanded-scope reassessment: Adaptive effort-before-model escalation differs from a one-shot recommendation and needs visible feedback plus complete sequence resources."
+    },
+    {
+      "from": "I02",
+      "to": "P01",
+      "relation": "related",
+      "reason": "24 Nov expanded-scope reassessment: Named preset commands expose model/effort choices; reuse compatible setting evidence without counting menu aliases or wrappers as independent tests."
+    },
+    {
+      "from": "I02",
+      "to": "B06",
+      "relation": "related",
+      "reason": "24 Nov expanded-scope reassessment: Per-turn native modifiers are part of command-selection coverage; typed-surface activation and headless behavior must be verified separately."
+    },
+    {
+      "from": "I02",
+      "to": "F12",
+      "relation": "related",
+      "reason": "24 Nov expanded-scope reassessment: Worktree, permission and diff commands can support parts of the isolation/review workflow; a bundle result does not establish command selection or every component."
+    },
+    {
+      "from": "I02",
+      "to": "F16",
+      "relation": "related",
+      "reason": "24 Nov expanded-scope reassessment: Native planning/session commands may implement a session split; invoking a command and measuring its appropriateness are separate from the workflow effect."
+    },
+    {
+      "from": "I02",
+      "to": "F20",
+      "relation": "related",
+      "reason": "24 Nov expanded-scope reassessment: Incremental execution and commits may use host commands, but the whole-project workflow cannot be represented by a stepwise wording snippet."
+    },
+    {
+      "from": "I02",
+      "to": "F22",
+      "relation": "related",
+      "reason": "24 Nov expanded-scope reassessment: Native review commands overlap independent-review purposes; same-model native review is not automatically the source second-model intervention."
+    },
+    {
+      "from": "I02",
+      "to": "F24",
+      "relation": "related",
+      "reason": "24 Nov expanded-scope reassessment: Instruction/loading commands concern part of F24; the original also gives direct prompt instructions and examples that do not depend on a rules file."
+    },
+    {
+      "from": "R05",
+      "to": "affected-runtime-replay",
+      "relation": "component",
+      "reason": "This card tests access to the release-linked incident and affected runtime for reproduction and repair verification. Other platforms and ongoing ownership remain open."
+    },
+    {
+      "from": "R05",
+      "to": "F01",
+      "relation": "related",
+      "reason": "24 Nov expanded-scope reassessment: Supplying tools/data enables independent feedback; access provision and verification-loop behavior are distinct interventions."
+    },
+    {
+      "from": "R05",
+      "to": "R10",
+      "relation": "related",
+      "reason": "Affected-runtime crash reproduction and checking a coded repair share feedback purposes with outside draft validation. The information provided and the work differ."
+    },
+    {
+      "from": "R10",
+      "to": "independent-draft-feedback",
+      "relation": "equivalent",
+      "reason": "This card tracks Rieseberg's independent draft validation advice. The first screen covers immediate executable feedback and preserves the other reviewer forms as open."
+    },
+    {
+      "from": "R10",
+      "to": "outside-check",
+      "relation": "related",
+      "reason": "24 Nov expanded-scope reassessment: The recent public post supplies independent outside validation advice; reassessment preserves the retired record and distinguishes tool feedback from a model reviewer."
+    },
+    {
+      "from": "R10",
+      "to": "F22",
+      "relation": "related",
+      "reason": "24 Nov expanded-scope reassessment: Both use independent review, but a runnable outside check need not be a second model. Do not transfer a workflow verdict."
+    },
+    {
+      "from": "H01",
+      "to": "D01",
+      "relation": "related",
+      "reason": "24 Nov expanded-scope reassessment: Starting at a standing default overlaps default-first advice; the source date, host defaults and adaptive task condition differ."
+    },
+    {
+      "from": "H02",
+      "to": "B03",
+      "relation": "related",
+      "reason": "24 Nov expanded-scope reassessment: Raising effort after observed skipped work overlaps edge-case guidance but requires an actual observed trigger rather than a prospective hard-task label."
+    },
+    {
+      "from": "H03",
+      "to": "M01",
+      "relation": "related",
+      "reason": "24 Nov expanded-scope reassessment: Inspecting prompt/tools/skills before a model change is a diagnostic workflow, distinct from escalating effort then model based on task feedback."
+    },
+    {
+      "from": "P01",
+      "to": "D01",
+      "relation": "conflicts",
+      "reason": "24 Nov expanded-scope reassessment: For mechanical chores P01 explicitly chooses Luna/low; the inspected client lists medium as its default, and current model guidance suggests High for Luna. Preserve the source-specific choices rather than silently harmonizing them."
+    },
+    {
+      "from": "F24",
+      "to": "F23",
+      "relation": "related",
+      "reason": "24 Nov expanded-scope reassessment: Supplied examples/conventions can be context, but demonstrating a desired pattern differs from selecting missing implementation facts or changing native loading."
+    },
+    {
+      "from": "I02",
+      "to": "native-review-before-repair",
+      "relation": "related",
+      "reason": "Current official native-review advice supplies one command-activation workflow; inventory, argument quality and recommendation choice remain distinct."
+    },
+    {
+      "from": "F22",
+      "to": "native-review-before-repair",
+      "relation": "related",
+      "reason": "Second-model review and native same-model commit review share a diagnostic purpose, but model/session/workflow conditions differ and no verdict transfers."
+    },
+    {
+      "from": "F01",
+      "to": "worker-verification",
+      "relation": "component",
+      "reason": "This card tests offering an executable check on bounded coding tasks. The long-running app example is outside that sample."
+    },
+    {
+      "from": "F08",
+      "to": "write-check-first",
+      "relation": "component",
+      "reason": "Runnable test-first coding component of agentic verifiability; private evals and broader workflows need separate evidence."
+    },
+    {
+      "from": "F21",
+      "to": "test-feedback-loop",
+      "relation": "component",
+      "reason": "Prescribed use of existing tests after editing and repair on failure tests one part of the supervised workflow."
     }
   ],
   "instructions": [],

@@ -139,14 +139,73 @@ def parse(spec: str, environ: Mapping[str, str], base: Path) -> dict:
         if not (path / "SKILL.md").is_file():
             raise UsageError(f"{spec}: there is no SKILL.md in {where}.")
         return _skill(spec, path)
-    if kind == "snippet" and path:
+    if kind in ("snippet", "packet", "system") and path:
         if not path.is_file():
             raise UsageError(f"{spec}: there is no file {where}.")
         path = path.resolve()
-        return {"spec": spec, "kind": "snippet", "path": str(path), "sha256": _sha256(path.read_bytes()),
+        data = path.read_bytes()
+        if kind == "packet":
+            packet_entries(data)
+        if kind == "system":
+            system_text(data)
+        return {"spec": spec, "kind": kind, "path": str(path), "sha256": _sha256(data),
                 "version": None}
     raise UsageError(f"unknown treatment {spec!r}: use original, clarified, brief, skill:<folder> or "
-                     "snippet:<file>.")
+                     "snippet:<file>, system:<file> or packet:<file>.")
+
+
+def system_text(data: bytes) -> str:
+    try:
+        text = data.decode("utf-8").removesuffix("\n")
+    except UnicodeDecodeError as exc:
+        raise UsageError("A system instruction must be UTF-8 text.") from exc
+    if not text.strip() or len(text.splitlines()) != 1 or "\0" in text or "\r" in text:
+        raise UsageError("Supply one nonempty system instruction on a single line.")
+    return text
+
+
+def packet_entries(data: bytes) -> dict[str, str]:
+    """Only literal user-facing text keyed by the exact task. A packet cannot reference any file."""
+    return _packet(data)["tasks"]
+
+
+def _packet(data):
+    def unique(pairs):
+        value = dict(pairs)
+        if len(value) != len(pairs):
+            raise ValueError("Repeated prompt packet key")
+        return value
+
+    try:
+        record = json.loads(data, object_pairs_hook=unique)
+        entries = record["tasks"]
+        if (set(record) != {"format", "tasks"} or record["format"] not in ("prompt-packet/1", "prompt-packet/2")
+                or not isinstance(entries, dict) or not entries
+                or not all(re.fullmatch(r"[a-f0-9]{64}", key) and isinstance(value, str) and value.strip()
+                           for key, value in entries.items())):
+            raise ValueError()
+    except (KeyError, TypeError, ValueError) as exc:
+        raise UsageError("Invalid prompt packet. Supply a map of task hashes to literal text.") from exc
+    return record
+
+
+def packet_text(treatment, task, *, render=False):
+    try:
+        data = Path(treatment["path"]).read_bytes()
+    except OSError as exc:
+        raise ConfigError("Could not read the frozen prompt packet.") from exc
+    if _sha256(data) != treatment["sha256"]:
+        raise ConfigError("The frozen prompt packet changed. Start a new experiment.")
+    packet = _packet(data)
+    entries = packet["tasks"]
+    if not task or task["sha256"] not in entries:
+        raise UsageError("The frozen prompt packet has no entry for this exact task.")
+    text = entries[task["sha256"]]
+    if not render:
+        return text
+    if packet["format"] == "prompt-packet/2":
+        return text.strip() + "\n"
+    return task["prompt"] + "\n\n" + text.rstrip() + "\n"
 
 
 def check_pair(a: dict, b: dict) -> None:
@@ -186,7 +245,7 @@ def check_unchanged(t: dict) -> None:
     now = None
     if t["kind"] == "skill" and (path / "SKILL.md").is_file():
         now = folder_sha256(path)
-    elif t["kind"] == "snippet" and path.is_file():
+    elif t["kind"] in ("snippet", "packet", "system") and path.is_file():
         now = _sha256(path.read_bytes())
     if now != t["sha256"]:
         raise ConfigError(f"{t['spec']} has changed or gone since `briefbench init`, so trials would no longer "
@@ -261,8 +320,10 @@ def _answers(qa: list[dict]) -> str:
 def render(t: dict, prompt: str, qa: list[dict], rewrite: Callable[[str], str]) -> str:
     """The prompt the worker receives. qa holds the questions the skill asked, each {q, a}, with an empty answer
     when you skipped it. rewrite(request) runs the rewriter agent and returns its reply."""
-    if t["kind"] == "original":
+    if t["kind"] in ("original", "system"):
         return prompt
+    if t["kind"] == "packet":
+        raise UsageError("A prompt packet requires a matching task file.")
     if t["kind"] == "snippet":
         return prompt + "\n\n" + Path(t["path"]).read_text(encoding="utf-8").strip() + "\n"
     if t["kind"] == "clarified":

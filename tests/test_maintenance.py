@@ -275,7 +275,13 @@ def test_bench_and_task_runner_stop_before_work(records, monkeypatch):
 
 def test_public_registry_preserves_existing_claims_without_inventing_adoptions():
     data, cards, entries = maintenance.registry(REPO)
-    assert len(cards) == 18
+    assert len(cards) == 37
+    assert {
+        "write-check-first", "test-feedback-loop", "direct-project-rule", "stage-test-and-commit",
+        "separate-planning-session", "fresh-code-review", "independent-draft-feedback", "affected-runtime-replay",
+    } <= cards.keys()
     assert len(entries) == 59
+    assert cards['test-feedback-loop']['url'].endswith('human-in-the-loop---verify-test-and-review-everything')
+    assert cards['test-feedback-loop']['skill_fit'] == 'no'
     assert len(data['historical']) == 7
     assert data['instructions'] == []

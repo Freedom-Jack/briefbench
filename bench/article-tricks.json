@@ -1,0 +1,109 @@
+{
+  "format": 1,
+  "tricks": [
+    {
+      "id": "supply-relevant-context",
+      "packet": "context",
+      "kinds": [
+        "project-handoff/2:stock",
+        "project-handoff/2:refunds",
+        "project-handoff/2:capacity",
+        "task-record/1:replay"
+      ],
+      "scope": [
+        "project-handoff/2:stock",
+        "project-handoff/2:refunds",
+        "project-handoff/2:capacity",
+        "project-handoff/2:routine",
+        "task-record/1:replay"
+      ],
+      "sentinel_ids": [
+        "t0ff0c2596206"
+      ],
+      "excerpts": {
+        "t0ff0c2596206": {
+          "commit": "a5a7f8c8d27bc5307979cee1a4c1624ebcca40c6",
+          "path": "worklog/service.py",
+          "lines": [
+            8,
+            9
+          ],
+          "sha256": "4de10a6989471c41b0582ee578ade535b9e0b1ecb25034b0631d5670ab1e434f"
+        }
+      },
+      "focus": {
+        "project-handoff/2": [
+          "numeric_behavior"
+        ],
+        "task-record/1": [
+          "saved_0"
+        ]
+      },
+      "source_id": "F23"
+    },
+    {
+      "id": "inline-project-example",
+      "packet": "example",
+      "kinds": [
+        "project-handoff/2:stock",
+        "project-handoff/2:refunds",
+        "project-handoff/2:capacity"
+      ],
+      "scope": [
+        "project-handoff/2:stock",
+        "project-handoff/2:refunds",
+        "project-handoff/2:capacity",
+        "project-handoff/2:routine"
+      ],
+      "focus": {
+        "project-handoff/2": [
+          "output_convention"
+        ]
+      },
+      "source_id": "F24"
+    },
+    {
+      "id": "delegation-brief",
+      "packet": "delegation",
+      "kinds": [
+        "project-handoff/2:stock",
+        "project-handoff/2:refunds",
+        "project-handoff/2:capacity"
+      ],
+      "scope": [
+        "project-handoff/2:stock",
+        "project-handoff/2:refunds",
+        "project-handoff/2:capacity",
+        "project-handoff/2:routine"
+      ],
+      "focus": {
+        "project-handoff/2": [
+          "checkpoint",
+          "authority"
+        ]
+      },
+      "source_id": "F05"
+    },
+    {
+      "id": "worker-verification",
+      "packet": "verify",
+      "kinds": [
+        "project-handoff/2:stock",
+        "project-handoff/2:refunds",
+        "project-handoff/2:capacity"
+      ],
+      "scope": [
+        "project-handoff/2:stock",
+        "project-handoff/2:refunds",
+        "project-handoff/2:capacity",
+        "project-handoff/2:routine"
+      ],
+      "focus": {
+        "project-handoff/2": [
+          "numeric_behavior"
+        ]
+      },
+      "source_id": "F01"
+    }
+  ]
+}

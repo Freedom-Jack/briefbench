@@ -1,0 +1,53 @@
+{
+  "format": 1,
+  "tricks": [
+    {
+      "id": "raise-effort-for-easy-to-miss-cases",
+      "treatment": "original",
+      "settings": {
+        "b": {
+          "effort": "high"
+        }
+      },
+      "kinds": [
+        "integration-state/2:accounting",
+        "integration-state/2:resume"
+      ],
+      "scope": [
+        "integration-state/2:accounting",
+        "integration-state/2:resume",
+        "focused-edit/1:rename",
+        "focused-edit/1:keyword"
+      ],
+      "source": "https://code.claude.com/docs/en/best-practices",
+      "condition": "Fully specified brownfield changes with easily missed callers, legacy rows or uncertain state. Mechanical edits are contrasts.",
+      "estimand": "Same Opus 5.5 and identical request at explicit medium versus high effort."
+    },
+    {
+      "id": "smaller-model-for-routine-work",
+      "treatment": "original",
+      "settings": {
+        "b": {
+          "model": "claude-sonnet-5-5"
+        }
+      },
+      "kinds": [
+        "feature-request/1:no-gap",
+        "focused-edit/1:rename",
+        "focused-edit/1:keyword"
+      ],
+      "scope": [
+        "feature-request/1:no-gap",
+        "focused-edit/1:rename",
+        "focused-edit/1:keyword"
+      ],
+      "sentinel_ids": [
+        "t0ff0c2596206",
+        "t2a3442bc9e18"
+      ],
+      "source": "https://code.claude.com/docs/en/best-practices",
+      "condition": "Routine and fully specified coding. One fixed task from each integration stratum is a harder contrast.",
+      "estimand": "Same explicit medium effort and identical requests on Opus 5.5 versus Sonnet 5.5."
+    }
+  ]
+}

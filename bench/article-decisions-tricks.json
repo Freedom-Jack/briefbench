@@ -1,0 +1,33 @@
+{
+  "format": 1,
+  "tricks": [
+    {
+      "id": "explore-broadly",
+      "source_id": "O01",
+      "treatment": "system:sources/o01.txt",
+      "system_source_sha256": "d7b607f37c546081d769ac1ca3fc67ab7b383d7145420d17219b9d71153fd9c5",
+      "kinds": [
+        "desk-decisions/1:signed",
+        "desk-decisions/1:draft",
+        "desk-decisions/1:visit",
+        "order-exports/1:amendment"
+      ],
+      "scope": [
+        "desk-decisions/1:signed",
+        "desk-decisions/1:draft",
+        "desk-decisions/1:visit",
+        "order-exports/1:amendment",
+        "order-exports/1:routine"
+      ],
+      "focus": {
+        "desk-decisions/1": [
+          "decision"
+        ],
+        "order-exports/1": [
+          "requested_quantity",
+          "stock_allocation"
+        ]
+      }
+    }
+  ]
+}

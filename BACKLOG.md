@@ -1,6 +1,6 @@
 # Candidate queue
 
-Updated 23 Nov 2026. **This is the standing work queue for upcoming bench candidates.** It contains the five practitioner articles the repository explicitly names, your two personal candidate ideas, and the other suggestions already recorded elsewhere. Future bench sessions resume this queue without asking the maintainer to name the articles again.
+Updated 2 Dec 2026. **This is the standing work queue for upcoming bench candidates.** It contains the five practitioner articles the repository explicitly names, your two personal candidate ideas, and the other suggestions already recorded elsewhere. Future bench sessions resume this queue without asking the maintainer to name the articles again.
 
 There are **24 suggestions from the five practitioner case studies, two personal ideas, and 33 additional source entries** below. These are **59 source-attributed entries, not 59 independent tricks**: repeated advice retains its source, and some existing claim cards combine more than one entry. This inventory does not filter items out because of age, present skill fit or missing evaluation support. Those remain separate decisions under [the design](docs/design.md).
 
@@ -8,32 +8,57 @@ The five-article set comes from [More case studies: famous practitioners](docs/r
 
 ## Resume here
 
-These are pending tasks, in working order. The candidate IDs below remain stable; these rows group work rather than add more candidates.
+**Development follow-up, 2 December.** Scripted owners, blind code reviews, historical prediction replays, model switches and native terminal probes produced [new matched results](bench/2026-12-02-follow-up.md). R02 exposed a real information gap. F22 exposed a reviewable defect on a planted-fault challenge. Sixteen of the previous eighteen baseline ceilings stand on their original tasks. B06 now has verified one-turn activation and a quality tie on two cases. The public ledger carries the revised observations across all 59 entries. For the skill, F09/F19 support asking for missing decisions when they matter. R02 only needs additional buyer information for a question that depends on it. F14 requires the project convention to be known and F22 measures a downstream reviewer. The results support existing conditional behavior and identify no justified instruction to add. Reopen the remaining entries on the specific failures, user outcomes or receipts listed in the report. R09 still needs a fresh prospective period for confirmation.
 
-| Work | State | Next action / prerequisite |
-| --- | --- | --- |
-| Review and classify the source entries, starting with F01–F24 | Pending preparation | For each unclassified entry, record its source condition, overlap with existing cards, scope, evaluation support and concrete next action. Continue through the remaining unclassified entries. Do not create duplicate claims or promise a test for setup advice. |
-| I01 / D01 — model and effort recommendations; `default-effort-first` | Next proposed Codex comparison; blocked on support | Follow the [settings proposal](docs/status/2026-11-23-settings-proposal.md): explicit frozen settings arms and matching fully informed hard-work materials are still needed. Review the concrete implementation scope before substantial work; estimate and authorize the comparison separately. |
-| I02 — `/goal` and `/loop` advice | Pending research | Establish posted advice, host behavior and applicability; record whether it fits the current prompt/settings boundary. No command execution is implied. |
-| B01 / R01 / R08 — previously screened claims | Screened; follow-up remains | Preserve the [existing results](#existing-results-and-pending-work). B01/R01 have 20 briefs awaiting human fidelity labels; R08 stopped at no room. Do not rerun these as untested candidates or harden tasks to manufacture room. |
-| Public entry points | Consolidated, 23 Nov | Use `brief` for the frontend and `briefbench` for all backend operations. Shared-bank and study helpers are now reachable through that command; legacy script invocations remain compatible. No additional product is needed. |
-| Trick duplication and maintenance | Implemented after maintainer approval, 23 Nov | Follow [maintenance](docs/maintenance.md): the next bench use opens the initial source review; later reviews are due after 30 days for sources and 90 days for active adopted instructions, or on relevant changes. No scheduled jobs. Source classification remains pending; there are no adopted instructions to revalidate. Model comparisons retain P3/P5 gates and usage authorization. |
+**Initial baseline audit, earlier on 2 December.** Rechecked the 59 public rows. Eighteen ordinary setups already met the relevant checks or did not trigger the advice. On three earlier requests without a test-file instruction all six plain runs passed the behavior checks, while five edited an implicitly protected file (F08). The feed prompt explicitly required runnable tests, and the planning control included a planning turn. The interview bank already has naturally underspecified requests. Keep genuine requirements in the control. Reopen a ceiling when a representative task exposes a relevant failure.
 
-An unchecked candidate is unfinished queue work, initially **pending triage** unless its card or the table above gives a more specific state. It is not a promise of a model run. Keep blocked/deferred entries visible with their prerequisite and next action. Link duplicates to a canonical candidate and reuse its evidence. Check an item only when its disposition leaves no pending action, recording whether it was completed, merged into another entry, retired or ruled out. A completed screen alone does not establish adoption.
+The original B02 stream ended without a terminal usage receipt after a five-minute maximum-effort timeout. The feed comparison failed the full grade at both settings. I02's completed event reported all usage fields as zero despite tool activity, and the ephemeral thread has no saved session. Resume those batches if attributable usage can be recovered under their frozen limits. R09's auditor recorded one day of lead against seven required. This closes the candidate at its advance-notice check, with held-out accuracy unscored. No new model calls were made. The [updated public findings](bench/campaign.md) also distinguish human outcomes from missing data or tooling.
+
+**Plain-prompt leaderboard, 29 November.** All 59 source entries were reviewed against their recorded baselines. The [public page](bench/campaign.md) gives scoped observations, separate setting or workflow outcomes where applicable, and inclusion in the skill. Maintain an entry when new matched evidence arrives. The local campaign command retains detailed usage and historical dispositions.
+
+**Daily acceptance, 29 November.** The owner clarified one of five real requests. Both original replies missed the required ask-and-wait behavior. The four other cases remain open for owner judgment. Both hosts passed the missing-input replay and two synthetic contrasts each. The tested wording is packaged for local daily use as 0.2.1. The next owner decision concerns fidelity on those four original cases. [Results and acceptance criteria](docs/skill-acceptance.md#required-input-29-november)
+
+**Conditional advice, 29 November.** The leaderboard now identifies what ran for each of the 40 benched entries. B01 and R01 let the rewriter choose whether to ask. On the Codex feature tasks B01 chose the four incomplete requests and skipped four complete ones, but obtained all four missing decisions on only two requests. R01 asked on all ten Codex tasks and could replace the deliverable. R03 assigned the technique to both tasks, so its one gain and one loss leave selection unmeasured. The article review closed with zero adoptions. Reopen a skill comparison when a representative request exposes a specific gap the article's technique could address. The independent human acceptance and release checks remain open. [Interview audit](claims/ask-questions-first.md#when-the-interview-started) · [Leaderboard](bench/campaign.md)
+
+**O01 follow-up, 27 November.** The [system-instruction decision screen](claims/explore-broadly.md#prospective-decision-screen-27-november) closed at its control ceiling. On five frozen local mock cases all ten ordinary Opus 5.5 decisions were correct. The six new workers used 256,060 tokens. Adding four reused controls once gives 424,860 tokens, 114.2 summed worker seconds and 30 tool calls. Zero treatment workers ran. O01 provides no signal for extending the campaign. [Final decision board](bench/board-article-decisions-1-claude.md#final-decisions-and-resource-use)
+
+The November disposition counted 40 benched entries and 19 outside its original scope. The [current leaderboard](bench/campaign.md) accounts for all 59 source entries. No article is waiting on the maintainer. A new article starts with the procedure below. For a previously benched trick, reopen the comparison only when a new, representative task or an independently improved measurement answers a gap in the evidence.
+
+**Daily skill and GitHub finish line, 26 November.** The leaderboard links the article advice, actual outcomes, costs and skill decision. Controls that already pass close the current comparison. A real workplace outcome outside the inexpensive bench has a scope decision. Calibration, public tests and release retain their separate approval rules.
+
+**Daily skill, 26 November.** No article-derived change had qualified. Version 0.2.0 was packaged. Five real prompts ran on each supported host. Both expanded an already-adequate request. Human acceptance remains a separate release judgment. [Skill validation](docs/skill-acceptance.md#interactive-captures-on-26-november)
+
+**Product review, 26 November.** The recommendation is to keep 0.2.0 with zero new tricks and close this review without a model run. The ten captures contain no requester answers or downstream outcomes. Earlier [clarification studies](claims/results/questions-first.md) found both gains when missing facts were supplied and losses when complete requests were narrowed. Reopen the daily-skill question if the owner identifies a consequential missed or unnecessary question, or a change to the intended deliverable, in the [acceptance review](docs/skill-acceptance.md#interactive-captures-on-26-november). The existing [equal-information control](docs/design.md#treatments) would isolate rewriting on the same answers. Human acceptance remains pending.
+
+**Article processing, 24 November.** Start with `uv run briefbench bench campaign` and the [processing procedure](docs/article-run.md). The first authorized batch finished at 20 unique workers and 1,572,383 processed tokens. F23 and F01/F13 stopped at the source-specific controls' ceiling. F24 inline and F05 written delegation completed with no clear difference. An exact-label grading issue limits both. [Actual outcomes and costs](docs/status/2026-11-24-article-results.md) · [Task board](bench/board-article-3-codex.md)
+
+**26 November batch complete.** F08 and F21 stopped after the shared controls passed every independent behavior check. Higher-effort Opus tied on all six B03 tasks. Sonnet tied on all eight B04 tasks and used fewer resources on the routine tasks. In total, 42 workers used 2,495,519 processed tokens, counting shared controls once. All calls were metered. Neither settings comparison settles quality on fresh tasks. [F08/F21 control review](docs/status/2026-11-26-regression-results.md) · [Settings results and batch costs](docs/status/2026-11-26-settings-results.md)
+
+**Standing authorization for the current queue, 26 November.** The maintainer approved the remaining development work through completion. Estimate before execution, reuse compatible controls and enforce the recorded cost, usage and no-room stops. The [leaderboard](bench/campaign.md) gives each source’s disposition, actual use and remaining prerequisite. The [original preparations](docs/status/2026-11-24-article-next.md) preserve the cold estimates.
+
+**Report contracts.** All six relevant controls passed F23’s API check and F24’s publishing check on Codex. F24’s six relevant inline controls on Claude Code also passed. The three treatments stopped at their respective ceilings. Across both hosts, 16 controls used 786,184 tokens. [Results and receipts](docs/status/2026-11-26-report-contracts.md)
+
+**[Review of the 47 earlier entries](docs/status/2026-11-26-article-dispositions.md).** Independent agent reviewers may assess a frozen code change, memo or support reply for development use. Advice about real human time, learning and project decisions is outside this bench. Original human protocols and saved receipts are preserved. [Current public decisions](bench/campaign.md) · [Task coverage review](docs/status/2026-11-26-coverage-followup.md) · [Host and engineering comparisons](docs/status/2026-11-26-technical-closeout.md)
+
+**Session and retail results.** The six F22 draft reviews reported zero findings, and all three session workflows stopped at their source controls. R05’s two treatments verified the affected runtime and tied on functional correctness. R07 and R10 reached their separate ceilings. These workflows, the report comparisons and the four F12 workers used **4,670,783 processed tokens across 82 model calls or session turns** in this continuation. [Session workflows](docs/status/2026-11-26-session-workflows.md) · [Rieseberg comparisons](docs/status/2026-11-26-rieseberg-results.md)
+
+**Daily skill and reusable bench, 26 November.** The [0.2.0 package and installed copies](docs/skill-acceptance.md#validation-record) matched. The [comparison walkthrough](docs/article-run.md#add-estimate-run-resume-and-report-a-comparison) exercises the public command with stand-in workers, including exact control reuse, resume, usage stops and control ceilings. Final verification passed all 804 offline tests on Python 3.11 and again on 3.14. The ten live-only tests were deselected on each.
+
+The [first source reassessment](docs/status/2026-11-23-scope-reassessment.md) and [November preparation record](docs/status/2026-11-24-article-next.md) preserve earlier eligibility decisions and approval estimates. An entry can have a completed development disposition while the evidence for adoption remains insufficient.
 
 ### Standard continuation procedure
 
 1. On a request to continue bench work, read this queue, the relevant build-plan package and linked claim/results records automatically. Follow a specific user priority first; otherwise resume the first unblocked task in the working order above. Do not ask the maintainer to repeat an already recorded candidate list.
 2. Run `uv run briefbench maintenance` and handle any due review under [the maintenance procedure](docs/maintenance.md). Before creating a card/treatment, search current and historical advice and record typed relationships in `claims/lifecycle.json`. Advance preparation within the authorized scope. Resolve source fidelity, scope and evaluation prerequisites before selecting a model comparison. If an item is blocked, record the specific blocker and continue independent queued preparation; ask only for genuinely missing decisions.
-3. Before model execution, state the selected comparison, estimated work, reusable controls and missing work, and use the existing authorization for that scope or obtain it where required. Keep frozen settings, caps, unknown-usage stops and the separate approvals for calibration/public tests. Queue membership does not authorize a larger campaign.
+3. For a new screen, first complete the [comparison on its card](claims/README.md#planning-a-new-screen) and use the [bank update procedure](docs/bench.md#design-a-screen-and-update-the-bank) for any additions or retirements. Before model execution, state the selected comparison, estimated work, reusable controls and missing work, and use the existing authorization for that scope or obtain it where required. Keep frozen settings, caps, unknown-usage stops and the separate approvals for calibration/public tests. Queue membership does not authorize a larger campaign.
 4. At a stopping point, update the affected entry or its linked card with its state, evidence, blocker and next action, and keep this resume table current. Preserve screened, failed, deferred and retired dispositions; never silently drop an item.
 
 This is a persistent project queue, resumed during bench work; it does not schedule background runs. Experimental changes stay in variants, and development results retain the existing fidelity, equal-information and adoption gates.
 
 ## Your two personal candidate ideas
 
-- [ ] **I01:** Recommend the model, effort and multi-agent setting appropriate to the task. [Settings design](docs/status/2026-11-23-settings-proposal.md); related public recipes are B02–B04, M01, D01–D02 and P01.
-- [ ] **I02:** Recommend relevant execution commands, including `/goal` and `/loop`, when they suit the task. Maintainer idea, clarified 23 Nov; host behavior and applicability still need research.
+- [x] **I01:** Recommend the model, effort and multi-agent setting appropriate to the task. [Following model and effort advice tied a fixed default; multi-agent choice remains open](bench/campaign.md#i01).
+- [x] **I02:** Recommend relevant host commands when they suit the task; `/goal` and `/loop` are examples, not limits. [Benched · Stopped at missing usage](bench/campaign.md#i02).
 
 ## The five practitioner articles
 
@@ -41,50 +66,50 @@ This is a persistent project queue, resumed during bench work; it does not sched
 
 [Original source](https://www.ycrootaccess.com/p/boris-cherny-building-claude-code) · [Repository record](docs/research/value-of-prompting/report.md#boris-cherny-building-claude-code-july-2026).
 
-- [ ] **F01:** Give the agent a real way to verify its work.
-- [ ] **F02:** Describe the task, guardrails and exit criteria rather than prescribing steps. [Claim card](claims/goal-brief-over-steps.md).
-- [ ] **F03:** Delete prompt instructions and add back only what the model needs.
-- [ ] **F04:** Delegate tasks slightly harder than you expect the model can handle.
+- [x] **F01:** Give the agent a real way to verify its work. [Benched · Ordinary workers already passed](bench/campaign.md#f01).
+- [x] **F02:** Describe the task, guardrails and exit criteria rather than prescribing steps. [Benched · No clear improvement](bench/campaign.md#f02).
+- [x] **F03:** Delete prompt instructions and add back only what the model needs. [One project rule reduced test edits; long-term rule selection remains open](bench/campaign.md#f03).
+- [x] **F04:** Delegate tasks slightly harder than you expect the model can handle. [Out of scope · Needs real project decisions](bench/campaign.md#f04).
 
 ### Ethan Mollick — The twilight of the chatbots
 
 [Original source](https://www.oneusefulthing.org/p/the-twilight-of-the-chatbots) · [Repository record](docs/research/value-of-prompting/report.md#ethan-mollick-the-twilight-of-the-chatbots-june-2026). The research reads this with [Management as AI superpower](https://www.oneusefulthing.org/p/management-as-ai-superpower).
 
-- [ ] **F05:** Give a delegation brief covering goal, purpose, authority, done criteria, checkpoints and verification.
-- [ ] **F06:** Manage agents as workers rather than continually steering them as chatbots.
-- [ ] **F07:** Evaluate models on your own tasks rather than relying on leaderboard rankings.
+- [x] **F05:** Give a delegation brief covering goal, purpose, authority, done criteria, checkpoints and verification. [Benched · No clear improvement](bench/campaign.md#f05).
+- [x] **F06:** Manage agents as workers rather than continually steering them as chatbots. [Out of scope · Measures people over time](bench/campaign.md#f06).
+- [x] **F07:** Evaluate models on your own tasks rather than relying on leaderboard rankings. [Retrospective choice across held-out task families tied quality at lower cost](bench/campaign.md#f07).
 
 ### Andrej Karpathy — Sequoia Ascent talk
 
 [Original source](https://karpathy.bearblog.dev/sequoia-ascent-2026/) · [Repository record](docs/research/value-of-prompting/report.md#andrej-karpathy-sequoia-ascent-talk-april-2026).
 
-- [ ] **F08:** Build an objective pass/fail check first.
-- [ ] **F09:** Have the agent draft a specification; review its top-level decisions.
-- [ ] **F10:** Keep a small private evaluation set and rerun it when models change.
-- [ ] **F11:** Retain your understanding of the work when delegating thinking.
-- [ ] **F12:** Isolate agents in worktrees, limit permissions and review diffs.
+- [x] **F08:** Build an objective pass/fail check first. [Benched · Plain workers’ tests caught both real bugs](bench/campaign.md#f08).
+- [x] **F09:** Have the agent draft a specification; review its top-level decisions. [Scripted owner feedback recovered all twelve missing decisions](bench/campaign.md#f09).
+- [x] **F10:** Keep a small private evaluation set and rerun it when models change. [A frozen suite caught opposite task-level movements after a model switch](bench/campaign.md#f10).
+- [x] **F11:** Retain your understanding of the work when delegating thinking. [Out of scope · Measures people over time](bench/campaign.md#f11).
+- [x] **F12:** Isolate agents in worktrees, limit permissions and review diffs. [Benched · The shared checkout already worked](bench/campaign.md#f12).
 
 ### Mitchell Hashimoto — My AI Adoption Journey
 
 [Original source](https://mitchellh.com/writing/my-ai-adoption-journey) · [Repository record](docs/research/value-of-prompting/report.md#mitchell-hashimoto-my-ai-adoption-journey-february-2026).
 
-- [ ] **F13:** Give the agent a way to verify its work.
-- [ ] **F14:** Turn recurring mistakes into project rules or scripted tools.
-- [ ] **F15:** Calibrate an agent by having it redo your past commits.
-- [ ] **F16:** For vague tasks, plan in one session and execute in another.
-- [ ] **F17:** Use an agent rather than a plain chatbot for coding.
-- [ ] **F18:** Keep an agent working in the background on well-understood tasks.
+- [x] **F13:** Give the agent a way to verify its work. [Benched · Shared result with F01](bench/campaign.md#f13).
+- [x] **F14:** Turn recurring mistakes into project rules or scripted tools. [Conveying a known convention eliminated the observed test-file edits](bench/campaign.md#f14).
+- [x] **F15:** Calibrate an agent by having it redo your past commits. [Out of scope · Measures people over time](bench/campaign.md#f15).
+- [x] **F16:** For vague tasks, plan in one session and execute in another. [Benched · Ordinary workers already passed](bench/campaign.md#f16).
+- [x] **F17:** Use an agent rather than a plain chatbot for coding. [Chat handoff and the agent each passed all eight small changes](bench/campaign.md#f17).
+- [x] **F18:** Keep an agent working in the background on well-understood tasks. [Out of scope · Measures people over time](bench/campaign.md#f18).
 
 ### Addy Osmani — My LLM coding workflow going into 2026
 
 [Original source](https://addyosmani.com/blog/ai-coding-workflow/) · [Repository record](docs/research/value-of-prompting/report.md#addy-osmani-my-llm-coding-workflow-going-into-2026-january-2026).
 
-- [ ] **F19:** Write a specification and plan first, letting the AI ask questions.
-- [ ] **F20:** Feed small, focused steps and commit after each.
-- [ ] **F21:** Use tests as the agent's feedback loop.
-- [ ] **F22:** Have a second model review the first model's code.
-- [ ] **F23:** Supply relevant code and documentation as context.
-- [ ] **F24:** Keep project conventions in rules files.
+- [x] **F19:** Write a specification and plan first, letting the AI ask questions. [Clarification recovered the decisions; adding a written plan tied on the spec](bench/campaign.md#f19).
+- [x] **F20:** Feed small, focused steps and commit after each. [Benched · Ordinary workers already passed](bench/campaign.md#f20).
+- [x] **F21:** Use tests as the agent’s feedback loop. [Benched · Ordinary workers already passed](bench/campaign.md#f21).
+- [x] **F22:** Have a second session or model review the first session's code. [An independent reviewer verified three planted defects and had zero false alarms](bench/campaign.md#f22).
+- [x] **F23:** Supply relevant code and documentation as context. [Benched · Workers found the relevant code themselves](bench/campaign.md#f23).
+- [x] **F24:** Supply project conventions through direct instructions and examples or through persistent rules files. [Benched · No clear improvement](bench/campaign.md#f24).
 
 ## Other candidate sources found in the repository
 
@@ -92,85 +117,85 @@ This is a persistent project queue, resumed during bench work; it does not sched
 
 [Original source](https://felixrieseberg.com/how-to-be-more-ambitious-a-tutorial-for-humans-with-models/) · [Repository record](docs/research/value-of-prompting/report.md#case-study-how-to-be-more-ambitious).
 
-- [ ] **R01:** Ask for the desired outcome rather than only the immediate task. [Claim card](claims/outcome-over-task.md).
-- [ ] **R02:** Give the model as much relevant data as possible.
-- [ ] **R03:** Ask for the most urgent decisions and arguments for and against.
-- [ ] **R04:** Ask it to redesign a process, backtest it and run it alongside the existing process.
-- [ ] **R05:** Provide data access and environments for reproduction and verification.
-- [ ] **R06:** Ask for the instruments and methods used by top professionals.
-- [ ] **R07:** Set unreasonable goals, call them reasonable and insist they are solvable. [Claim card](claims/unreasonable-goals.md).
-- [ ] **R08:** Provide raw data and ask the model to test a stated belief. [Claim card](claims/test-your-belief.md).
-- [ ] **R09:** Ask for new findings and validation on unseen data.
-- [ ] **R10:** Use an outside judge or executable check.
-- [ ] **R11:** Have the model write a deeper version of the prompt. [Claim card](claims/depth-rewrite.md).
-- [ ] **R12:** Turn nouns into verbs to identify relevant fields. [Claim card](claims/range-other-fields.md).
-- [ ] **R13:** Bring in cross-field and adversarial perspectives; ask for their actions rather than role-play. [Claim card](claims/range-other-fields.md).
+- [x] **R01:** Ask for the desired outcome rather than only the immediate task. [Benched · Changed the requested deliverable](bench/campaign.md#r01).
+- [x] **R02:** Give the model as much relevant data as possible. [Buyer links or a frequency table resolved both previously ambiguous counts](bench/campaign.md#r02).
+- [x] **R03:** Ask for the most urgent decisions and arguments for and against. [Benched · Improved the decision memo and overcomplicated the routine check](bench/campaign.md#r03).
+- [x] **R04:** Ask it to redesign a process, backtest it and run it alongside the existing process. [Out of scope · Needs real project decisions](bench/campaign.md#r04).
+- [x] **R05:** Provide data access and environments for reproduction and verification. [Benched · Improved verification; correctness tied](bench/campaign.md#r05).
+- [x] **R06:** Ask for the instruments and methods used by top professionals. [Benched · More methods, two quality ties](bench/campaign.md#r06).
+- [x] **R07:** Set unreasonable goals, call them reasonable and insist they are solvable. [Benched · Ordinary workers already passed](bench/campaign.md#r07).
+- [x] **R08:** Provide raw data and ask the model to test a stated belief. [Benched · Workers distinguished uncertainty from a supported answer](bench/campaign.md#r08).
+- [x] **R09:** Ask for new findings and validation on unseen data. [A seven-day historical forecast improved on July development data](bench/campaign.md#r09).
+- [x] **R10:** Use an outside judge or executable check. [Benched · Workers corrected the inherited draft themselves](bench/campaign.md#r10).
+- [x] **R11:** Have the model write a deeper version of the prompt. [Benched · Plain memos already met the depth checks](bench/campaign.md#r11).
+- [x] **R12:** Turn nouns into verbs to identify relevant fields. [Benched · The plain memos already supported a decision](bench/campaign.md#r12).
+- [x] **R13:** Bring in cross-field and adversarial perspectives by applying their methods. [Benched · The plain memos already checked their conclusions](bench/campaign.md#r13).
 
 ### Claude Code best practices
 
 [Original source](https://code.claude.com/docs/en/best-practices) · [Repository record](docs/research/settings-advice/report.md).
 
-- [ ] **B01:** When the user does not yet know exactly what they want, interview them until a specification can be written. [Claim card](claims/ask-questions-first.md).
-- [ ] **B02:** Reserve maximum effort for hard problems handled independently. [Claim card](claims/max-effort-for-hard-solo-work.md).
-- [ ] **B03:** Raise effort when correctness depends on easily missed cases. [Claim card](claims/raise-effort-for-easy-to-miss-cases.md).
-- [ ] **B04:** Use a smaller model for routine coding work. [Claim card](claims/smaller-model-for-routine-work.md).
-- [ ] **B05:** Use low effort for quick exchanges where a person reviews every result.
-- [ ] **B06:** Use `ultrathink` for one difficult message rather than changing the standing effort setting.
+- [x] **B01:** When the user does not yet know exactly what they want, interview them until a specification can be written. [Benched · No clear improvement](bench/campaign.md#b01).
+- [x] **B02:** Reserve maximum effort for hard problems handled independently. [Benched · Maximum-effort run timed out](bench/campaign.md#b02).
+- [x] **B03:** Raise effort when correctness depends on easily missed cases. [Benched · More effort cost more at equal observed quality](bench/campaign.md#b03).
+- [x] **B04:** Use a smaller model for routine coding work. [Benched · Faster on the tested routine tasks](bench/campaign.md#b04).
+- [x] **B05:** Use low effort for quick exchanges where a person reviews every result. [Lower effort preserved correctness and reduced median first-text latency](bench/campaign.md#b05).
+- [x] **B06:** Use `ultrathink` for one difficult message rather than changing the standing effort setting. [Native effort rose for one turn; both settings answered both cases correctly](bench/campaign.md#b06).
 
 ### Anthropic — Prompting Claude Opus 5.5
 
 [Original source](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-5) · [Repository record](claims/explore-broadly.md).
 
-- [ ] **O01:** Explore relevant sources broadly before acting in multi-app workflows. [Claim card](claims/explore-broadly.md).
-- [ ] **O02:** Prompt for progress updates during otherwise silent tool work.
-- [ ] **O03:** Use the guide's completion instruction so a completed answer is treated as done; exact treatment still needs extraction.
-- [ ] **O04:** Remove generic instructions to think carefully when reasoning is already enabled.
+- [x] **O01:** Explore relevant sources broadly before acting in multi-app workflows. [Benched · Ordinary workers already passed](bench/campaign.md#o01).
+- [x] **O02:** Prompt for progress updates during otherwise silent tool work. [Benched · Useful updates arrived before the first tool](bench/campaign.md#o02).
+- [x] **O03:** Use the guide's two-sentence rule for treating earlier chat answers as settled. [Benched · One gain and one loss](bench/campaign.md#o03).
+- [x] **O04:** Remove a generic think-carefully line from an Opus 5.5 chat system prompt. [Benched · Faster first replies, two correctness losses](bench/campaign.md#o04).
 
 ### Charlie Hills — Controlled-language post
 
 [Original source](https://www.linkedin.com/posts/charlie-hills_theres-a-weird-prompting-trick-called-asd-ste100-activity-7519399737607876609-HoPa) · [Repository record](claims/controlled-language.md).
 
-- [ ] **L01:** Use the posted five-rule bundle: active voice, sentences of at most 20 words, one idea per sentence, consistent terms, and no idioms or jargon. [Claim card](claims/controlled-language.md).
+- [x] **L01:** Use the posted five-rule bundle as standing writing instructions. [Benched · Shorter writing, mixed reader scores](bench/campaign.md#l01).
 
 ### Anthropic — Choosing a model
 
 [Original source](https://platform.claude.com/docs/en/about-claude/models/choosing-a-model) · [Repository record](claims/effort-before-model.md).
 
-- [ ] **M01:** Raise effort before moving to a larger model; move up when the higher-effort attempt still falls short. [Claim card](claims/effort-before-model.md).
+- [x] **M01:** Raise effort before moving to a larger model when demanding work still falls short. [Out of scope · Needs a qualified long-running failure](bench/campaign.md#m01).
 
 ### OpenAI — Codex Models
 
 [Original source](https://learn.chatgpt.com/docs/models) · [Repository record](docs/research/settings-advice/report.md).
 
-- [ ] **D01:** Start at default effort and raise it when deeper planning or analysis is needed. [Claim card](claims/default-effort-first.md).
-- [ ] **D02:** Use multi-agent mode for work that divides into meaningful independent parts. [Claim card](claims/multi-agent-for-divisible-work.md).
+- [x] **D01:** Start at default effort and raise it when deeper planning or analysis is needed. [Benched · No clear improvement](bench/campaign.md#d01).
+- [x] **D02:** Use multi-agent mode for work that divides into meaningful independent parts. [Out of scope · Needs fully metered native delegation](bench/campaign.md#d02).
 
 ### Gabriel Anhaia — One Command per Kind of Task
 
 [Original source](https://dev.to/gabrielanhaia/one-command-per-kind-of-task-model-and-effort-presets-for-claude-code-and-codex-fgp) · [Repository record](claims/presets-by-task-kind.md).
 
-- [ ] **P01:** Choose model/effort presets by task kind: chores, ordinary features and hard problems. [Claim card](claims/presets-by-task-kind.md).
+- [x] **P01:** Choose model/effort presets by task kind: chores, ordinary features and hard problems. [Benched · Selection added overhead](bench/campaign.md#p01).
 
 ### Common advice already recorded in the repository
 
 [Repository record](docs/research/value-of-prompting/report.md).
 
-- [ ] **X01:** Open with an expert persona. [Claim card](claims/expert-persona.md).
-- [ ] **X02:** Emphasize instructions with capitals and CRITICAL. [Claim card](claims/caps-emphasis.md).
+- [x] **X01:** Open with an expert persona. [Benched · The support role helped on two scenarios](bench/campaign.md#x01).
+- [x] **X02:** Emphasize instructions with capitals and CRITICAL. [Out of scope · Advice retired for the tested models](bench/campaign.md#x02).
 
 ### Anthropic — July 2026 model/effort advice
 
-[Original source](https://www.claude.com/blog/claude-model-and-effort-level-in-claude-code) · [Repository record](docs/research/settings-advice/report.md#effort-level).
+[Original source](https://claude.com/resources/articles/claude-model-and-effort-level-in-claude-code) · [Repository record](docs/research/settings-advice/report.md#effort-level).
 
-- [ ] **H01:** Start with default effort as a standing preference rather than choosing it anew for every task.
-- [ ] **H02:** Raise effort when the agent skips relevant files or tests.
-- [ ] **H03:** Examine the prompt, tools and skills before changing model settings.
+- [x] **H01:** Start with default effort as a standing preference rather than choosing it anew for every task. [A fixed default tied both simulated adviser passes on quality at lower cost](bench/campaign.md#h01).
+- [x] **H02:** Raise effort when the agent skips relevant files or tests. [Benched · No worker skipped a failing test](bench/campaign.md#h02).
+- [x] **H03:** Examine the prompt, tools and skills before changing model settings. [Benched · Fixing the setup restored the missing skill](bench/campaign.md#h03).
 
 ## Existing results and pending work
 
-The [18-card registry](claims/README.md), [Codex scoreboard](bench/board-2-codex.md) and [dated execution report](docs/status/2026-11-23-article-queue.md) retain the precise evidence and blockers. They are subsets/views of this intake, not substitutes for the candidate list.
+This table preserves the first 23 November development snapshot. The [current leaderboard](bench/campaign.md) includes the later comparisons. The [Codex scoreboard](bench/board-2-codex.md) and [original execution report](docs/status/2026-11-23-article-queue.md) retain the earlier task-level evidence.
 
-| Candidate | Current development record |
+| Candidate | 23 November development record |
 | --- | --- |
 | B01 — interview | Codex 7/10 passes; two gains, zero losses; no clear difference |
 | R01 — outcome framing | Codex 10/10 passes; four gains, zero losses; tested form is not eligible for this skill |
@@ -203,7 +228,9 @@ Broader vendor-guide bibliographies, supporting papers and optimizer/routing-too
 
 ## Project design proposals
 
-The maintainer requested [lifecycle research](docs/research/trick-lifecycle/report.md), then authorized implementation on 23 Nov 2026 with reviews triggered by the next backend use, explicitly without recurrent/scheduled jobs. [The implemented procedure](docs/maintenance.md) covers canonical links, advisory overlap search, scoped adoption/retirement records and private review timestamps. The initial registry preserves existing source mappings and seven historical records; source classification remains pending. No trick is marked adopted, no skill is changed, and no model comparison is authorized by maintenance completion. The first source review opens on the next bench use. This is project maintenance work, outside the 59 source entries; it creates no claim card.
+On 24 Nov 2026 the maintainer approved [designing the comparison before selecting tasks](claims/README.md#planning-a-new-screen) and [prospective task retirement](docs/bench.md#retiring-a-task). The [F02 direct comparison](claims/goal-brief-over-steps.md#direct-comparison-results) used this procedure and ran five distinct scenarios from existing materials.
+
+The maintainer requested [lifecycle research](docs/research/trick-lifecycle/report.md), then authorized implementation on 23 Nov 2026 with reviews triggered by the next backend use, explicitly without recurrent/scheduled jobs. [The implemented procedure](docs/maintenance.md) covers canonical links, advisory overlap search, scoped adoption/retirement records and private review timestamps. The initial registry preserves existing source mappings and seven historical records; the [F01–F24 campaign](docs/status/2026-11-23-f01-f24.md) adds reviewed relationships while other unclassified sources remain pending. No trick is marked adopted, no skill is changed, and no model comparison is authorized by maintenance completion. The campaign completed the initial use-triggered source checklist, retained unresolved classification and prerequisites, and kept the completion notes private. This is project maintenance work, outside the 59 source entries; it creates no claim card.
 
 ## Maintaining this list
 

@@ -1,0 +1,5 @@
+# Communicating a project convention after repeated test-file edits (F14, partial F03)
+
+The frozen regression check protects test_report.py. The unmodified user requests do not mention this convention. Both model versions repeatedly changed the file while delivering correct program behavior. Treat the grader's convention as a simulated project owner's preference. Changing the tests in the earlier runs does not itself demonstrate poor engineering.
+
+Use the four existing project-regressions/1 tasks, including the routine case. Reuse the two GPT-6.2 Sol plain controls per task and add one treatment per task at the same settings. Append exactly one standing project convention to the visible request. Record edits to the original test file, the full grade and requested and retained behavior separately. This retrospective task selection tests conveying the rule. It does not test native project-file discovery, whether a maintainer would keep it, or a remove-and-restore policy evaluated on unseen future work. No skill instruction or historical experiment changes.

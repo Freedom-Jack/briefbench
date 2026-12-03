@@ -2,11 +2,15 @@
 
 A prompt improver you use every day, and a small bench that checks on your own tasks whether it helps, at no cost beyond the Claude or ChatGPT plan you already have.
 
-The **[prompt advice leaderboard](bench/campaign.md)** groups 59 entries by source. Each row shows what happened when the advice was tried, when the ordinary setup already handled the task, or what evidence is still missing. It also shows whether the behavior is in `brief`. The [December follow-up](bench/2026-12-02-follow-up.md) shows what scripted users, blind reviewers and automatic checks measured, with two comparisons you can replay locally.
+> **Status, 29 Nov 2026.** The local daily-use package is **0.2.1**. It asks for a missing required input before rewriting. Claude Code and Codex each passed the missing-input replay and two contrasts covering complete inputs and an explicitly authorized partial review. Four other real requests still await owner judgment. No article-derived technique has qualified for adoption. [Skill checks and results](docs/skill-acceptance.md#required-input-29-november)
+
+The **[article leaderboard](bench/campaign.md)** groups 59 entries by source. Each row shows what happened when the advice was tried, when the ordinary setup already handled the task, or what evidence is still missing. It also shows whether the behavior is in `brief`. The [December follow-up](bench/2026-12-02-follow-up.md) shows what scripted users, blind reviewers and automatic checks measured, with two comparisons you can replay locally.
+
+You can use the skill on its own or adapt a personal copy with advice you choose. Running this bench is optional. The published tables explain how the maintainer evaluates additions to the distributed version. Each finding applies to the named tasks, models and comparison.
 
 Earlier rounds tested the skill's own instructions, not posted advice: round 1 was worse and nothing was adopted; round 2's final result remains owed ([record](claims/results/questions-first.md)). See the [build plan](docs/build-plan.md) for release gates.
 
-Start with the [standing candidate queue](BACKLOG.md#resume-here) for all captured articles, maintainer ideas, command/workflow suggestions such as `/goal` and `/loop`, retired proposals and evaluation prerequisites. Its pending tasks are the required starting point for future bench work: "continue bench work" resumes the queue without reconstructing the source list. The 18 claim cards are one subset. Model runs still require a concrete scope, expected usage and authorization.
+Start with the [standing candidate queue](BACKLOG.md#resume-here) for all captured articles, maintainer ideas, command/workflow suggestions such as `/goal` and `/loop`, retired proposals and evaluation prerequisites. Its pending tasks are the required starting point for future bench work: "continue bench work" resumes the queue without reconstructing the source list. The claim cards cover a subset of the 59 tracked entries. Model runs still require a concrete scope, expected usage and authorization.
 
 ## Why
 
@@ -14,11 +18,11 @@ People post prompting tricks all the time, and little of the advice is tested. I
 
 briefbench started with one question about Felix Rieseberg's essay ["How to be more ambitious: A tutorial for humans with models"](https://felixrieseberg.com/how-to-be-more-ambitious-a-tutorial-for-humans-with-models/): is its advice really useful? It treats every prompting tip as a hypothesis: write the claim down, test it on tasks where it can show an effect, and put into the skill only what helps and fits its job.
 
-A tip here means advice that people have posted: what to say in a prompt, or how to say it, and since 20 Nov 2026 which model, effort level or multi-agent mode to run a task with. Other advice about the agent's setup, such as its tools, project files like CLAUDE.md, checks outside the model or how several agents are arranged, is out of scope, and so are the project's own ideas. Each tip is tested on the kind of work its source is about, such as coding.
+The bench studies publicly documented prompt wording, settings, native command recommendations and workflows initiated through a prompt. Each comparison preserves the source’s condition and uses tasks where the proposed difference can be measured. For example, a project-rule study checks the host actually loaded the rule, and a reviewer study records the review and the resulting revision. [Research scope](docs/design.md#research-scope-and-product-boundary)
 
 ## How the two parts fit
 
-The bench has two jobs. First, it is a benchmark for prompting tricks from recent posts: each trick runs as an add-on to a plain prompt, on tasks where it has room to act, and its result goes on its claim card whatever it is. Second, it is how the skill improves: posted advice that makes a request clearer, rather than telling the agent how to work, becomes one candidate instruction, kept close to its source's words, tested against the current skill and kept only if it wins. Posted advice about settings, such as which effort level suits a kind of task, is tested by running the same prompt with each setting; if it wins, the skill can add a note after the brief suggesting that setting, without changing the brief. The bench tests, you decide, and the bench never edits the skill. So most of a post's advice can only ever be a benchmark result, and the skill grows one tested instruction at a time. Tricks are tested one at a time from a short list of recent posts, checked again before each test.
+The bench compares the advice with ordinary practice and records the outcome, including a tie or a stop when every relevant control already passes. A change to the daily skill must also preserve the requester’s intent, pass the published evidence and fidelity checks, and fit the skill’s job. A qualifying setting or command recommendation can appear as an optional note after the brief. The downstream agent chooses methods and executes the task. [Adoption method](docs/design.md#a-method-for-public-results)
 
 ## Two ways in
 
@@ -33,7 +37,7 @@ product or a separate user workflow.
 
 ## The skill
 
-Write your prompt, then call the skill: `/brief` in Claude Code (`/brief:brief` when installed as a plugin), or type `$` and pick brief in Codex. It reads what the prompt points to, asks up to three questions only where the answer would change the brief, and returns one brief: clearer, with your details kept word for word and the method left to the agent. A prompt that needs no change comes back unchanged. It uses your host's own model and context, and saves nothing. It runs only when you call it: `disable-model-invocation` in `SKILL.md` tells Claude Code, and `agents/openai.yaml` tells Codex. [Examples](examples/README.md) are three labelled demonstrations, run headless through the bench on prompts written for the purpose.
+Write your prompt, then call the skill: `/brief` in Claude Code (`/brief:brief` when installed as a plugin), or type `$` and pick brief in Codex. It reads what the prompt points to, asks up to three questions only where the answer would change the brief, and returns one brief: clearer, with your details kept word for word and the method left to the agent. Its instructions call for returning an adequate prompt unchanged. It uses your host's own model and context, and saves nothing. It runs only when you call it: `disable-model-invocation` in `SKILL.md` tells Claude Code, and `agents/openai.yaml` tells Codex. [Examples](examples/README.md) are three labelled demonstrations, run headless through the bench on prompts written for the purpose.
 
 ### Install
 
@@ -41,8 +45,8 @@ Two hosts are maintained for now: Claude Code, and Codex, including the Codex bu
 
 | Host | Install | How updates reach you | Checked |
 |---|---|---|---|
-| Claude Code | `/plugin marketplace add Freedom-Jack/briefbench`, then `/plugin install brief@briefbench`. Call it with `/brief:brief`, since Claude Code has a `/brief` command of its own | Only after you turn on auto-update for `briefbench` (`/plugin` → Marketplaces), or when you run `claude plugin update brief@briefbench`. Then run `/reload-plugins` | Installed from a local copy with 2.1.317; not yet from GitHub |
-| Codex, and the ChatGPT desktop app | `codex plugin marketplace add Freedom-Jack/briefbench`, then `codex plugin add brief@briefbench` | On their own in the Codex CLI, which checks at each start and installs what is on `main`. Not documented for the desktop app | Installed from a local copy with 0.167; not yet from GitHub |
+| Claude Code | `/plugin marketplace add Freedom-Jack/briefbench`, then `/plugin install brief@briefbench`. Call it with `/brief:brief`, since Claude Code has a `/brief` command of its own | Only after you turn on auto-update for `briefbench` (`/plugin` → Marketplaces), or when you run `claude plugin update brief@briefbench`. Then run `/reload-plugins` | GitHub installation and enabled 0.2.0 verified with CLI 2.1.330. Interactive invocation of that install remains open. |
+| Codex, and the ChatGPT desktop app | `codex plugin marketplace add Freedom-Jack/briefbench`, then `codex plugin add brief@briefbench` | On their own in the Codex CLI, which checks at each start and installs what is on `main`. Not documented for the desktop app | GitHub installation and enabled 0.2.0 verified with CLI 0.171.0-alpha.13.2. Interactive invocation of that install remains open. |
 
 Other hosts aren't maintained. The skill is a standard Agent Skills folder, so a host that reads one may run it, untested; [design-research.md](docs/design-research.md), section 9, records how the other hosts install and update skills, with dated sources.
 
@@ -59,7 +63,7 @@ Remove an older copied folder first, or `ln` puts the link inside it. A link fol
 
 ### Versions
 
-The skill's version is `metadata.version` in `SKILL.md`, now 0.2.0, separate from the bench's. `plugin.json` repeats it, because Claude Code compares it to offer an update. Each change to the skill gets a new version and an entry in the [changelog](CHANGELOG.md). A release is the tag `brief--v<version>` and a GitHub release that carries the reproducible ZIP, its sha256 and the hash the bench records for the folder. None has been published yet. Once one is, you can pin it: add `#brief--v0.2.0` after the repository in Claude Code, or `--ref brief--v0.2.0` in Codex.
+The skill's version is `metadata.version` in `SKILL.md`, now 0.2.1 in this checkout, separate from the bench's. `plugin.json` repeats it, because Claude Code compares it to offer an update. Each change to the skill gets a new version and an entry in the [changelog](CHANGELOG.md). A release is the tag `brief--v<version>` and a GitHub release that carries the reproducible ZIP, its sha256 and the hash the bench records for the folder. None has been published yet. Once one is, you can pin it: use the published tag after `#` in Claude Code or as the value of `--ref` in Codex.
 
 ## The bench
 
@@ -133,9 +137,9 @@ Read [AGENTS.md](AGENTS.md) and [docs/design.md](docs/design.md) before changing
 | Phase | What you get | Status |
 |---|---|---|
 | Built | `/brief`; `init`, `ab`, `score`, `clean`; the judge; the skill's own questions, `clarified`, fidelity reviews, two decision rules | Done; live tests of the judge and headless calls pass through Claude Code and Codex |
-| P0 Readiness | The skill accepted on real prompts in two hosts; a real trial on each plan, Claude Code and Codex as the worker; public release basics. No release yet | In progress: acceptance and trials need your real prompts and tasks |
+| P0 Readiness | The skill accepted on real prompts in two hosts; a real trial on each plan, Claude Code and Codex as the worker; public release basics. No release yet | Ten real-prompt captures await human review. The real-task and release gates remain open. |
 | P1 Unattended trials | Task files, check-only scoring, generated tasks with a planted answer, and a pilot of the first trick | In progress |
-| P2 Posts under test | Each trick first gets a completed source-family screen with fixed regression checks and shared controls ([docs/bench.md](docs/bench.md)); larger tests are explicit | Bench-1 remains historical. The default is Codex; one ten-task interview screen completed at 2.56M tokens, with two gains and no losses: no clear difference under its frozen rule. Development only; no adoption evidence |
+| P2 Posts under test | Each trick first gets a completed source-family screen with fixed regression checks and shared controls ([docs/bench.md](docs/bench.md)); larger tests are explicit | The current article queue has 59 recorded dispositions, with development outcomes and actual usage. The ten-task Codex interview gained two tasks and lost zero, below its frozen flag. [Full leaderboard](bench/campaign.md) |
 | P3 The skill grows from empty | Growth rounds, one piece of posted advice at a time, starting with Claude Code's advice to let Claude interview you | Started: rounds 1 and 2 tested the skill's own question section instead; round 1's was worse and was not added, and round 2's result is not recorded yet. Round 3, on Claude Code's interview advice, had its pilot on 20 Nov (development, not evidence): with the interview, 5 of 5 incomplete requests passed against 0 of 5, and 5 of 5 complete ones either way |
 | P4 First public release | The grown skill, with every result published | Not started |
 | P5 Replication | An outside reproduction, and rerunning tasks after a model change | Not started |
