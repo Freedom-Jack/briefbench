@@ -18,11 +18,11 @@ Issues are public: describe private tasks without their prompts, outputs or keys
 
 ## Comparison
 
-<!-- The baseline (A) and the treatment (B). For example, `original` against `brief`, or the current skill against a variant. -->
+<!-- What alternative does the source name, or what would the user ordinarily do (A)? What changes under the advice (B)? What do both sides receive? -->
 
 ## Tasks
 
-<!-- The task population: what kind of tasks, where they come from, and how they are chosen before any brief exists. -->
+<!-- Where do the tasks come from? Describe a case where the advice could help and a contrasting case where it could hurt. Which shared task kinds and regression checks cover them? If proposing a new task, name the gap and anything it supersedes. See claims/README.md#planning-a-new-screen. -->
 
 ## Worker and evaluator
 
@@ -30,11 +30,11 @@ Issues are public: describe private tasks without their prompts, outputs or keys
 
 ## Sample, stopping rule and primary outcome
 
-<!-- The planned number of pairs, the stopping rule fixed in advance, and the main outcome measure. -->
+<!-- Give the planned sample, stopping rule and observable benefit or harm. Set the selection and scoring before running. Report quality separately from time and tokens. -->
 
 ## Budget
 
-<!-- The time and plan usage you expect to spend, and the limits at which you will stop. -->
+<!-- Which compatible controls exist? Estimate missing controls, treatment and preparation, time and tokens, and give the spending limit. -->
 
 ## Prior work
 

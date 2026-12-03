@@ -5,9 +5,9 @@ source: OpenAI, Codex docs, "Models" (no date shown; covers GPT-6.x)
 url: https://learn.chatgpt.com/docs/models
 retrieved: 2026-11-23
 kind: settings
-status: deferred
+status: tested
 skill_fit: conditional
-experiments: []
+experiments: [settings-1-codex.default-effort-first-e88eb461]
 ---
 
 ## Claim
@@ -27,14 +27,40 @@ Conditional. The same kind of note as the max effort card: for an ordinary task,
 
 ## Proposed comparison
 
-Materials: coding tasks with hidden tests, of two kinds: ordinary ones, and ones that need deeper planning. Fully specified `feature-request/1:no-gap` tasks offer candidate ordinary work; a validated harder kind with all necessary information supplied is still missing. A prompt missing private facts cannot become an effort test just because its worker fails.
+Materials: coding tasks with hidden tests, of two kinds: ordinary ones, and ones that need deeper planning. Fully specified `feature-request/1:no-gap` tasks supply ordinary work; the new shared development recipe adds fully specified integration/state repairs and mechanical edits. Their generator checks validate those designs, not difficulty for the worker or a benefit from effort. A prompt missing private facts cannot become an effort test just because its worker fails.
 
 The same prompt in both arms, on Codex with a pinned GPT-6.x model: A at Max, B at the default effort. The claim predicts B as good as A on ordinary tasks, at lower cost. Report each arm's pass rate for each kind of task, with its time and tokens. Codex doesn't report which model answered, so the plan pins the model with `-m` and the result names the CLI version.
 
-Define and freeze what “default” means before running. On Codex 0.171.0-alpha.13, the bundled catalog gives `gpt-6.1-sol` a default of low, user configuration can override it, and bench-2-codex explicitly uses medium. They are different settings. The current medium controls cannot be relabelled as either default or Max arms.
+Define and freeze what “default” means before running. Earlier card/proposal text
+said the installed catalog default was low. A fresh installed app-server model
+listing in this continuation instead reports **medium** for `gpt-6.1-sol`.
+Personal configuration can override a client default, so the research recipe
+explicitly selects the clean catalog default rather than inheriting settings.
+This corrects the current definition; it does not relabel old records or establish
+that the underlying model's weights changed.
+
+The first I01 component comparison uses the same complete prompt on explicit
+`gpt-6.1-sol`: **A medium, B xhigh**, with ordinary features, harder integration/
+state repairs and mechanical regression cases. This measures that effort effect,
+not the original Max-versus-default proposal or the effectiveness of selecting
+effort by task. Its [ten-task recipe](../bench/settings-1-codex.json) is fixed
+before outcomes. No known correctness loss can be justified by resource savings;
+ties do not establish equivalence. Public confirmation still needs its own plan.
 
 ## Status
 
-deferred: it needs frozen per-arm effort settings ([build plan](../docs/build-plan.md), P2), an explicit default definition, a predeclared acceptable quality-loss margin and cost rule, and suitable ordinary/hard materials. Codex's read-isolation gate was addressed on 23 Nov 2026 with named permission profiles and checked live; that is no longer the missing prerequisite. For a Codex-first queue, this is the next genuinely untested, skill-fitting candidate from the source's own host. This recommendation is preparation only: no settings arm, calibration or larger run was launched, and the existing plan's Claude-specific first settings test remains a separate proposal.
+The ten-task medium-versus-xhigh **development component completed** on 24 Nov.
+All twenty controls and ten xhigh executions passed: zero gains/losses, ten
+both-pass ties, no split controls, failures, exclusions, timeouts, audit flags or
+unknown usage. Xhigh used a median **88.1% more worker time and 33.4% more tokens**
+relative to each task's mean control. Total including shared controls: **2,464,908
+tokens**, 41.1% of the persistent ceiling. Both complete offline suites passed
+628 tests before execution. [Full scoped results, accounting and subsequent
+grader-validity alert](../docs/status/2026-11-24-settings-components.md). The accounting
+probe is stronger than the named public interface; raw passes remain recorded,
+and the model component exposed why a failed probe cannot automatically be called
+a correctness loss.
 
-briefbench evidence: none yet.
+This records no quality improvement on a baseline-ceiling bank, not equivalence,
+the original Max-versus-default result, a task-selection-policy result or skill
+adoption. Those prerequisites remain in the [active package](../docs/status/2026-11-23-settings-commands.md).

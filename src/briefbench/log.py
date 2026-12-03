@@ -99,3 +99,18 @@ def read_entries(path: Path) -> list[dict]:
             except ValueError:
                 continue
     return entries
+
+
+def workflow_calls(entries: list[dict]) -> list[dict]:
+    """A workflow start reserves one call. Only its unique completion may supply usage."""
+    starts, receipts = {}, {}
+    for record in entries:
+        kind = record.get("kind")
+        if kind == "workflow-turn-start":
+            starts[record["id"]] = record
+        elif kind == "workflow-turn-finish" and (start := starts.get(record.get("start"))):
+            if all(record.get(key) == start.get(key) for key in ("experiment", "pair", "side", "phase", "task")):
+                tokens = record.get("tokens")
+                receipts[record["start"]] = (record if record["start"] not in receipts
+                                             and type(tokens) is int and tokens > 0 else {})
+    return [receipts.get(identifier, {}) for identifier in starts]

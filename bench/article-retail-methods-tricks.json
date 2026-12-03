@@ -1,0 +1,26 @@
+{
+  "format": 1,
+  "tricks": [
+    {
+      "id": "prioritize-retail-decisions",
+      "source_id": "R03",
+      "treatment": null,
+      "kinds": ["retail-review/1:quarterly"],
+      "workflow": "retail-methods"
+    },
+    {
+      "id": "use-professional-analytic-methods",
+      "source_id": "R06",
+      "treatment": null,
+      "kinds": ["retail-review/1:quarterly"],
+      "workflow": "retail-methods"
+    },
+    {
+      "id": "depth-rewrite",
+      "source_id": "R11",
+      "treatment": null,
+      "kinds": ["retail-review/1:quarterly"],
+      "workflow": "retail-methods"
+    }
+  ]
+}

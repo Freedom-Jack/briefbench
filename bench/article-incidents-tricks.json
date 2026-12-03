@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "tricks": [
+    {
+      "id": "affected-runtime-replay",
+      "source_id": "R05",
+      "packet": "operational-replay",
+      "kinds": ["export-incident/1:compatibility"],
+      "scope": ["export-incident/1:compatibility", "export-incident/1:routine"],
+      "focus": {"export-incident/1": ["reported_input", "valid_dates", "invalid_inputs", "release_identified"]}
+    }
+  ]
+}

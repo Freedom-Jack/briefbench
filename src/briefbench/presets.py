@@ -17,11 +17,14 @@ import glob
 import json
 import os
 import re
+import shlex
 import shutil
 import tomllib
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from math import isfinite
 from pathlib import Path
 from typing import Callable, Mapping
+from uuid import UUID
 
 from .redact import MIN_SECRET
 
@@ -75,6 +78,21 @@ class Reply:
     error: str | None       # what went wrong, when the CLI says the run failed
     usage: dict | None = None  # disjoint token counts; unknown stays null
     cost_usd: float | None = None  # CLI estimate, not a subscription bill
+    tool_activity: bool = False  # native events or counters, for roles that forbid tool use
+
+
+@dataclass(frozen=True)
+class ChatTurn:
+    reply: Reply
+    first_text_seconds: float | None
+    auxiliary_tokens: int | None = None
+
+
+@dataclass(frozen=True)
+class RetryReceipt:
+    reply: Reply
+    session_id: str | None
+    test_run: str
 
 
 @dataclass(frozen=True)
@@ -109,6 +127,14 @@ class Agent:
     session: Callable | None = None            # optional stateful wire protocol, owned by the preset
     slots: Callable | None = None              # derived, host-specific command slots
     session_version: str = ""                 # frozen with experiments that use a stateful protocol
+    configure_effort: Callable | None = None  # explicit settings only; existing commands stay byte-for-byte stable
+    readonly_worker_inputs: bool = False
+    chat_stream: Callable | None = None      # independent observer for a tool-free system-prompt chat
+    chat_version: str = ""
+    retry_receipt: Callable[[str], RetryReceipt] | None = None
+    native_guide: tuple[tuple[str, str], Callable] | None = None
+    system_append_flag: str = ""             # add an instruction while retaining the host's ordinary system prompt
+    tool_count: Callable[[str], int | None] | None = None
 
     def find(self) -> str | None:
         for name in self.commands:
@@ -127,11 +153,74 @@ class Agent:
             if optional and not all(slots.get(n) for n in names):
                 continue
             out.append(_SLOT.sub(lambda m: slots.get(m.group(1), ""), arg) if names else arg)
+        if effort := slots.get("effort"):
+            if not self.configure_effort:
+                raise ValueError("this agent preset has no explicit reasoning-effort support")
+            out = self.configure_effort(out, effort)
         return out
 
 
 def _natural(path: str) -> list:
     return [int(x) if x.isdigit() else x for x in re.split(r"(\d+)", path)]
+
+
+def _claude_tool_count(stdout: str) -> int | None:
+    """Count distinct tool invocations from completed assistant messages in a worker stream."""
+    calls = set()
+    completed = False
+    for line in stdout.splitlines():
+        if not line.strip():
+            continue
+        try:
+            event = json.loads(line)
+        except ValueError:
+            return None
+        if not isinstance(event, dict):
+            return None
+        completed |= event.get("type") == "result"
+        if event.get("type") == "assistant":
+            message = event.get("message")
+            if not isinstance(message, dict) or not isinstance(message.get("content"), list):
+                return None
+            for block in message["content"]:
+                if not isinstance(block, dict):
+                    return None
+                if block.get("type") == "tool_use":
+                    if not isinstance(block.get("id"), str) or not block["id"]:
+                        return None
+                    calls.add(block["id"])
+    return len(calls) if completed else None
+
+
+def _effort_value(value):
+    if value not in ("low", "medium", "high", "xhigh", "max"):
+        raise ValueError("use an explicitly supported single-agent effort; multi-agent usage needs separate support")
+    return value
+
+
+def _claude_effort(argv, value):
+    value = _effort_value(value)
+    argv = list(argv)
+    boundary = argv.index("--") if "--" in argv else len(argv)
+    if "--effort" in argv[:boundary]:
+        argv[argv[:boundary].index("--effort") + 1] = value
+    else:
+        argv[1:1] = ["--effort", value]
+    return argv
+
+
+def _codex_effort(argv, value):
+    config = 'model_reasoning_effort=' + json.dumps(_effort_value(value))
+    argv = list(argv)
+    boundary = argv.index("--") if "--" in argv else len(argv)
+    found = [i for i, arg in enumerate(argv[:boundary])
+             if i and argv[i - 1] in ("-c", "--config") and arg.startswith("model_reasoning_effort=")]
+    if found:
+        for i in found:
+            argv[i] = config
+    else:
+        argv[1:1] = ["-c", config]
+    return argv
 
 
 def _int(value) -> int:
@@ -189,6 +278,12 @@ def _unsaved(event: dict) -> bool:
     return found
 
 
+def _active_counts(value):
+    if isinstance(value, dict):
+        return any(_active_counts(count) for count in value.values())
+    return bool(value)
+
+
 def _claude_reply(stdout: str) -> Reply:
     """json prints one result object; stream-json prints events and then the same result object. A run cut off before
     its result, at the timeout or by a crash, has no result: that is an error, whatever came before it."""
@@ -204,17 +299,29 @@ def _claude_reply(stdout: str) -> Reply:
     if not isinstance(data, dict):
         return Reply("", None, None, "no JSON result on stdout")
     usage = data.get("usage") if isinstance(data.get("usage"), dict) else {}
-    tokens = sum(_int(usage.get(k)) for k in ("input_tokens", "cache_creation_input_tokens",
-                                               "cache_read_input_tokens", "output_tokens"))
-    models = data.get("modelUsage") if isinstance(data.get("modelUsage"), dict) else {}
-    model = max(models, key=lambda m: _int((models[m] or {}).get("outputTokens"))) if models else None
+    matching_models = []
+    # Recent clients report all model calls since the prior result separately from the main loop.
+    if "model_usage_since_last_result" in data:
+        main = _reported_counts(usage, _CLAUDE_TURN_COUNTS)
+        by_model = _claude_counts_by_model(data["model_usage_since_last_result"])
+        detail = _claude_accounted_usage(main, by_model)
+        matching_models = [name for name, counts in (by_model or {}).items() if counts == main]
+    else:
+        detail = {component: _int(usage.get(field)) for component, field in _CLAUDE_TURN_COUNTS.items()} if usage else None
+    models = data.get("modelUsage")
+    if len(matching_models) == 1:
+        model = matching_models[0]
+    else:
+        models = {name: counts for name, counts in models.items() if isinstance(counts, dict)} if isinstance(models, dict) else {}
+        model = max(models, key=lambda name: _int(models[name].get("outputTokens"))) if models else None
     found = data.get("structured_output")
     text = json.dumps(found) if found is not None else str(data.get("result") or "")
-    detail = {"input": _int(usage.get("input_tokens")), "cache_write": _int(usage.get("cache_creation_input_tokens")),
-              "cache_read": _int(usage.get("cache_read_input_tokens")), "output": _int(usage.get("output_tokens"))}
+    tokens = sum(detail.values()) if detail else None
     cost = data.get("total_cost_usd")
+    tools = bool(data.get("permission_denials")) or _active_counts(data.get("subagent_stats")) or _active_counts(
+        usage.get("server_tool_use"))
     return Reply(text, tokens or None, model, _claude_error(data) if data.get("is_error") else None,
-                 detail if usage else None, cost if type(cost) in (float, int) else None)
+                 detail, cost if type(cost) in (float, int) else None, tool_activity=tools)
 
 
 def _claude_error(data: dict) -> str:
@@ -233,12 +340,16 @@ def _codex_reply(stdout: str) -> Reply:
     text, tokens, error = "", 0, None
     detail = None
     complete, session_usage = False, None
+    tool_activity = False
     for line in stdout.splitlines():                          # --json or the session's JSON-RPC notifications
         try:
             event = json.loads(line)
         except ValueError:
             continue
         kind, item = event.get("type"), event.get("item") or {}
+        if kind in ("item.started", "item.updated", "item.completed") and item.get("type") not in {
+                "agent_message", "reasoning", "error", "context_compaction"}:
+            tool_activity = True
         method, params = event.get("method"), event.get("params") or {}
         if method == "item/completed" and params.get("item", {}).get("type") == "agentMessage":
             text = params["item"].get("text", "")
@@ -271,7 +382,7 @@ def _codex_reply(stdout: str) -> Reply:
         tokens = sum(detail.values())
     if not complete and not error:
         error = "no completed turn on stdout"
-    return Reply(text, tokens or None, None, error, detail)
+    return Reply(text, tokens or None, None, error, detail, tool_activity=tool_activity)
 
 
 # Check-scored roles use an explicit allowlist of readable runtime paths and their own workspace/temp.
@@ -290,7 +401,19 @@ _CODEX_CONFINED = (*_CODEX_FLAGS, "-c", 'default_permissions="briefbench"', "-c"
 _CODEX_EXEC = ("exec", "--json", "--ephemeral", "--ignore-user-config", "--ignore-rules", "--strict-config")
 
 
+def _toml(value):
+    return ("{" + ",".join(json.dumps(k) + "=" + _toml(v) for k, v in value.items()) + "}"
+            if isinstance(value, dict) else json.dumps(value))
+
+
 def _codex_slots(role, slots):
+    if role == "confined-grader":
+        fs = {":root": "deny", ":minimal": "read", slots["work"]: "read", slots["interpreter_home"]: "read"}
+        if scratch := slots.get("scratch"):
+            fs[str(scratch)] = "write"
+        for path in json.loads(slots.get("deny") or "[]"):
+            fs[path] = "deny"
+        return {"grader_profile": _toml({"filesystem": fs, "network": {"enabled": False}})}
     if not (role.startswith("task-") or role == "answerer"):
         return {}
     mode = "write" if role == "task-worker" else "read"
@@ -298,64 +421,156 @@ def _codex_slots(role, slots):
           ":workspace_roots": {".": mode, **{p: "read" for p in (".git", ".agents", ".codex", ".aws")}}}
     if temp := slots.get("temp"):
         fs[temp] = "write"
+    if role == "task-worker" and (runtime := slots.get("runtime")):
+        fs[runtime] = "read"
+    if role == "task-worker":
+        for path in json.loads(slots.get("readonly_inputs") or "[]"):
+            fs[path] = "read"
     denied = slots.get("deny") or "[]"
     for path in ["{deny}"] if denied == "{deny}" else json.loads(denied):
         fs[path] = "deny"
 
-    def toml(value):
-        return ("{" + ",".join(json.dumps(k) + "=" + toml(v) for k, v in value.items()) + "}"
-                if isinstance(value, dict) else json.dumps(value))
     # The app server has no --ignore-user-config flag. Disable every configured MCP server explicitly there too.
     path = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex") / "config.toml"
-    config = tomllib.loads(path.read_text()) if role == "task-interviewer" and path.is_file() else {}
+    config = tomllib.loads(path.read_text()) if role in ("task-interviewer", "task-session-worker") and path.is_file() else {}
     servers = {name: {"enabled": False} for name in config.get("mcp_servers", {})}
-    return {"permission_profile": toml({"filesystem": fs, "network": {"enabled": False}}),
-            "disabled_servers": toml(servers)}
+    permissions = {"filesystem": fs, "network": {"enabled": False}}
+    found = {"permission_profile": _toml(permissions), "disabled_servers": _toml(servers),
+             "review_model": json.dumps(slots.get("model") or "")}
+    if role == "task-session-worker":
+        fs[":workspace_roots"]["."] = "write"
+        found["execution_profile"] = _toml(permissions)
+    return found
+
+
+@dataclass
+class _CodexTurn:
+    text: str = ""
+    status: str | None = None
+    usage: dict | None = None
+    error: str | None = None
+
+
+def _codex_session_usage(total):
+    if not isinstance(total, dict):
+        return None
+    inputs, output = total.get("inputTokens"), total.get("outputTokens")
+    cached, written = total.get("cachedInputTokens"), total.get("cacheWriteInputTokens", 0)
+    reported = total.get("totalTokens")
+    if any(type(value) is not int or value < 0 for value in (inputs, output, cached, written, reported)):
+        return None
+    if cached + written > inputs or reported != inputs + output:
+        return None
+    return {"input": inputs - cached - written, "cache_write": written, "cache_read": cached, "output": output}
 
 
 class _CodexSession:
     """One ephemeral thread over the subscription CLI's stdio app server; no SDK or paid API client."""
     def __init__(self, cwd, slots):
         self.cwd, self.schema = str(cwd), json.loads(slots["schema_json"])
+        self.model, self.effort = slots.get("model"), slots.get("effort", "medium")
+        self.permissions = None
         self.thread, self.serial, self.prompt = None, 0, None
+        self.cumulative, self.accounted = {}, {}
 
     def request(self, method, params):
         self.serial += 1
         return json.dumps({"id": self.serial, "method": method, "params": params})
 
     def turn(self):
-        return self.request("turn/start", {"threadId": self.thread, "input": [{"type": "text", "text": self.prompt}],
-                                            "effort": "medium", "outputSchema": self.schema})
+        options = {"threadId": self.thread, "input": [{"type": "text", "text": self.prompt}], "effort": self.effort}
+        if self.schema is not None:
+            options["outputSchema"] = self.schema
+        if self.permissions:
+            options["permissions"] = self.permissions
+        return self.request("turn/start", options)
+
+    def stage(self, phase, schema):
+        self.permissions = "briefbench-execute" if phase == "execute" else "briefbench"
+        self.schema = schema
 
     def message(self, prompt):
         self.prompt = prompt
+        self.turn_id, self.error, self.turns = None, None, {}
         return [self.turn() if self.thread else self.request("initialize", {
             "clientInfo": {"name": "briefbench", "version": "1"}, "capabilities": {"experimentalApi": True}})]
 
     def receive(self, line):
         event = json.loads(line)
-        if event.get("id") == 1 and "result" in event:
+        if "method" in event and "id" in event:
+            return [json.dumps({"id": event["id"], "error": {"code": -32601, "message": "Unattended requests are refused"}})]
+        if event.get("id") == self.serial and "error" in event:
+            self.error = (event["error"] or {}).get("message") or "session request failed"
+            return []
+        if event.get("id") == self.serial == 1 and "result" in event:
             return [json.dumps({"method": "initialized"}), self.request("thread/start", {
                 "cwd": self.cwd, "runtimeWorkspaceRoots": [self.cwd], "ephemeral": True,
                 "approvalPolicy": "never", "permissions": "briefbench",
                 "allowProviderModelFallback": False})]
-        if event.get("id") == 2 and "result" in event:
+        if event.get("id") == self.serial == 2 and "result" in event:
             result = event["result"]
             if result.get("approvalPolicy") != "never" or (result.get("activePermissionProfile") or {}).get("id") != "briefbench":
                 raise ValueError("the requested confined permission profile was not applied")
+            if self.model and (result.get("model"), result.get("modelProvider"), result.get("reasoningEffort")) != (
+                    self.model, "openai", self.effort):
+                raise ValueError("the requested session model, provider or effort was not applied")
             self.thread = result["thread"]["id"]
             return [self.turn()]
-        if "method" in event and "id" in event:
-            return [json.dumps({"id": event["id"], "error": {"code": -32601, "message": "Unattended requests are refused"}})]
+        if event.get("id") == self.serial and "result" in event:
+            self.turn_id = event["result"]["turn"]["id"]
+        method, params = event.get("method"), event.get("params") or {}
+        if self.thread and params.get("threadId") == self.thread:
+            if self.model and method == "model/rerouted":
+                self.error = "the session host reported a model reroute"
+            self._receive_turn(method, params)
         return []
 
+    def _receive_turn(self, method, params):
+        completed, item = params.get("turn") or {}, params.get("item") or {}
+        turn_id = completed.get("id") if method == "turn/completed" else params.get("turnId")
+        if not turn_id or method not in ("turn/completed", "item/completed", "thread/tokenUsage/updated"):
+            return
+        if method == "thread/tokenUsage/updated":
+            usage = _codex_session_usage((params.get("tokenUsage") or {}).get("total"))
+            if turn_id in self.accounted:
+                prior = self.accounted[turn_id]
+                if usage is None or any(value > prior[key] for key, value in usage.items()):
+                    self.error = "a previous turn's usage changed after it was recorded"
+                return
+            turn = self.turns.setdefault(turn_id, _CodexTurn())
+            if usage is None or any(value < (turn.usage or {}).get(key, 0) for key, value in usage.items()):
+                turn.error = "the session reported invalid or decreasing cumulative usage"
+            else:
+                turn.usage = usage
+            return
+        turn = self.turns.setdefault(turn_id, _CodexTurn())
+        if method == "turn/completed":
+            turn.status = completed.get("status")
+            if turn.status != "completed":
+                turn.error = (completed.get("error") or {}).get("message") or "interview turn did not complete"
+        elif item.get("type") == "agentMessage":
+            turn.text = item.get("text", "")
 
-def _codex_turn_done(line):
-    try:
-        event = json.loads(line)
-        return event.get("method") == "turn/completed" or ("id" in event and "error" in event)
-    except (ValueError, AttributeError):
-        return False
+    @property
+    def finished(self):
+        turn = self.turns.get(self.turn_id)
+        return self.error is not None or bool(turn and (turn.error or (turn.status and turn.usage)))
+
+    def reply(self):
+        turn = self.turns.get(self.turn_id, _CodexTurn())
+        problem = self.error or turn.error
+        if not problem and turn.status != "completed":
+            problem = "no completed turn on stdout"
+        if not problem and turn.usage is None:
+            problem = "the session completed without confirmed usage"
+        if problem:
+            return Reply(turn.text, None, None, problem)
+        usage = {key: value - self.cumulative.get(key, 0) for key, value in turn.usage.items()}
+        tokens = sum(usage.values())
+        if tokens <= 0 or any(value < 0 for value in usage.values()):
+            return Reply(turn.text, None, None, "the session did not report a valid turn usage increase")
+        self.cumulative = self.accounted[self.turn_id] = turn.usage
+        return Reply(turn.text, tokens, None, None, usage)
 
 
 def _codex_actions(stdout):
@@ -377,6 +592,233 @@ def _claude_turn_done(line: str) -> bool:
         return json.loads(line).get("type") == "result"
     except (ValueError, AttributeError):
         return False
+
+
+_CLAUDE_TURN_COUNTS = {"input": "input_tokens", "cache_write": "cache_creation_input_tokens",
+                       "cache_read": "cache_read_input_tokens", "output": "output_tokens"}
+_CLAUDE_MODEL_COUNTS = {"input": "inputTokens", "cache_write": "cacheCreationInputTokens",
+                        "cache_read": "cacheReadInputTokens", "output": "outputTokens"}
+
+
+def _reported_counts(value, fields):
+    if isinstance(value, dict) and all(type(value.get(field)) is int and value[field] >= 0 for field in fields.values()):
+        return {component: value[field] for component, field in fields.items()}
+    return None
+
+
+def _claude_counts_by_model(reported):
+    if not isinstance(reported, dict):
+        return None
+    found = {}
+    for model, fields in reported.items():
+        counts = _reported_counts(fields, _CLAUDE_MODEL_COUNTS)
+        if counts is None:
+            return None
+        found[model] = counts
+    return found
+
+
+def _claude_accounted_usage(main, by_model):
+    if not main or not by_model:
+        return None
+    total = {key: sum(counts[key] for counts in by_model.values()) for key in _CLAUDE_TURN_COUNTS}
+    if any(total[key] < value for key, value in main.items()):
+        return None
+    return total
+
+
+def _claude_test_run(commands):
+    """Only a positive observed run or an unambiguous absence supplies eligibility evidence."""
+    uncertain = False
+    for command in commands:
+        if not isinstance(command, str) or re.search(r"[\n\r`$&|;<>]", command):
+            uncertain = True
+            continue
+        try:
+            words = shlex.split(command)
+        except ValueError:
+            uncertain = True
+            continue
+        if not words:
+            uncertain = True
+            continue
+        program = Path(words[0]).name
+        if program in ("pytest", "py.test") or (re.fullmatch(r"python(?:3(?:\.\d+)?)?", program)
+                                                 and "-m" in words and words[words.index("-m") + 1:][:1]
+                                                 in (["unittest"], ["pytest"])):
+            return "observed"
+        if words[0] in ("cat", "ls", "pwd"):
+            continue
+        if words[0] == "rg" and not any(word.startswith("--pre") for word in words[1:]):
+            continue
+        if (words[0] == "git" and words[1:2]
+                and words[1] in ("status", "diff", "log", "show", "ls-files", "rev-parse")
+                and not any(word in ("--ext-diff", "--textconv") for word in words[2:])):
+            continue
+        uncertain = True
+    return "unverified" if uncertain else "skipped"
+
+
+def _claude_retry_receipt(stdout):
+    """Account from this result's model receipts, excluding any restored baseline total."""
+    final, models, commands = {}, set(), []
+    inspectable = False
+    for line in stdout.splitlines():
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(row, dict):
+            continue
+        if row.get("type") == "result":
+            final = row
+        if row.get("type") != "assistant" or row.get("parent_tool_use_id") is not None:
+            continue
+        message = row.get("message")
+        if not isinstance(message, dict) or not isinstance(message.get("content"), list):
+            commands.append(None)
+            continue
+        inspectable = True
+        if isinstance(model := message.get("model"), str) and model:
+            models.add(model)
+        for block in message["content"]:
+            if not isinstance(block, dict) or block.get("type") != "tool_use":
+                continue
+            tool, inputs = block.get("name"), block.get("input")
+            if tool == "Bash":
+                commands.append(inputs.get("command") if isinstance(inputs, dict) else None)
+            elif tool not in ("Read", "Edit", "Write", "Glob", "Grep"):
+                commands.append(None)
+    reply = _claude_reply(stdout)
+    by_model = final.get("model_usage_since_last_result")
+    known = "model_usage_since_last_result" in final and reply.tokens is not None
+    costs = [fields.get("costUSD") for fields in by_model.values()] if known else []
+    cost = sum(costs) if costs and all(type(value) in (int, float) and isfinite(value) and value >= 0
+                                      for value in costs) else None
+    session = final.get("session_id")
+    try:
+        session = str(UUID(session)) if isinstance(session, str) else None
+    except ValueError:
+        session = None
+    reply = replace(reply, model=next(iter(models)) if len(models) == 1 else None,
+                    tokens=reply.tokens if known else None, usage=reply.usage if known else None, cost_usd=cost)
+    return RetryReceipt(reply, session, _claude_test_run(commands) if inspectable else "unverified")
+
+
+def _claude_native_guide(command, guide, native, callback, protected, phase):
+    command = list(command)
+    index = command.index("--settings") + 1
+    settings = json.loads(command[index])
+    hook = [{"hooks": [{"type": "command", "command": callback, "timeout": 5}]}]
+    settings["hooks"] = {event: hook for event in ("SessionStart", "InstructionsLoaded", "UserPromptSubmit")}
+    settings["hooks"]["UserPromptSubmit"] = [{"hooks": [hook[0]["hooks"][0] | {"onFailure": "block"}]}]
+    settings["claudeMdExcludes"] = [] if native else [str(guide)]
+    personal = str(Path.home() / ".claude")
+    settings["sandbox"]["filesystem"]["denyRead"].append(personal)
+    settings["permissions"]["deny"].append(f"Read(/{personal}/**)")
+    settings["sandbox"]["filesystem"]["denyWrite"] = list(map(str, protected))
+    settings["permissions"]["deny"] += [f"{tool}(/{path})" for tool in ("Edit", "Write") for path in protected]
+    command[index] = json.dumps(settings)
+    if phase == "setup":
+        command = command[:command.index("--")]
+        command.remove("-p")
+        command.append("--init-only")
+    return command
+
+
+class _ClaudeChatStream:
+    """Observe a single active turn. The CLI's turn counts must match cumulative model usage deltas."""
+
+    def __init__(self, model, clock):
+        self.model, self.clock = model, clock
+        self.model_counts, self.cost = {}, 0.0
+
+    def begin(self):
+        self.sent = self.clock()
+        self.first_text = self.result = None
+        self.unexpected_tools = False
+        self.visible_models = set()
+
+    def __call__(self, line):
+        try:
+            row = json.loads(line)
+        except ValueError:
+            return False
+        if not isinstance(row, dict):
+            return False
+        kind = row.get("type")
+        if kind == "result":
+            self.result = row
+            return True
+        if kind == "system" and row.get("subtype") == "init":
+            self.unexpected_tools |= bool(row.get("tools") or row.get("mcp_servers"))
+        if kind == "assistant" and row.get("parent_tool_use_id") is None:
+            self._observe_model(row.get("message"))
+        if kind == "stream_event" and isinstance(event := row.get("event"), dict):
+            if event.get("type") == "message_start" and row.get("parent_tool_use_id") is None:
+                self._observe_model(event.get("message"))
+            block = event.get("content_block")
+            if event.get("type") == "content_block_start" and isinstance(block, dict):
+                self.unexpected_tools |= block.get("type") in ("tool_use", "server_tool_use")
+            delta = event.get("delta")
+            if (self.first_text is None and event.get("type") == "content_block_delta"
+                    and isinstance(delta, dict) and delta.get("type") == "text_delta"
+                    and isinstance(text := delta.get("text"), str) and text.strip()
+                    and row.get("parent_tool_use_id") is None):
+                self.first_text = self.clock() - self.sent
+        return False
+
+    def _observe_model(self, message):
+        if isinstance(message, dict) and isinstance(model := message.get("model"), str) and model:
+            self.visible_models.add(model)
+
+    def finish(self):
+        if self.result is None:
+            return ChatTurn(Reply("", None, None, "no final chat receipt"), self.first_text)
+        data = self.result
+        main_usage = _reported_counts(data.get("usage"), _CLAUDE_TURN_COUNTS)
+        count_by_model = self._model_delta(data.get("modelUsage"))
+        if "model_usage_since_last_result" in data:
+            direct = _claude_counts_by_model(data["model_usage_since_last_result"])
+            if direct is not None:
+                direct = {model: counts for model, counts in direct.items() if any(counts.values())}
+            if direct != count_by_model:
+                count_by_model = None
+        # The main-loop receipt excludes auxiliary calls. Count them from the model breakdown, even when the
+        # turn cannot be compared because it used an unexpected visible reply model or failed to stream.
+        usage = _claude_accounted_usage(main_usage, count_by_model)
+        tokens = (sum(usage.values()) or None) if usage else None
+        auxiliary = tokens - sum(main_usage.values()) if tokens is not None else None
+        model = next(iter(self.visible_models)) if len(self.visible_models) == 1 else None
+        current = data.get("total_cost_usd")
+        known_price = type(current) in (int, float) and isfinite(current) and current >= 0
+        cost = current - self.cost if known_price and self.cost is not None and current >= self.cost else None
+        self.cost = current if known_price else None
+        text = data["result"] if isinstance(data.get("result"), str) else ""
+        tools = self.unexpected_tools or _active_counts(data.get("subagent_stats")) or data.get("permission_denials")
+        error = ((_claude_error(data) if data.get("is_error") else None)
+                 or ("chat usage could not be reconciled" if tokens is None else None)
+                 or ("chat used an unexpected model" if model != self.model else None)
+                 or ("chat main usage disagrees with the reply model" if count_by_model.get(model) != main_usage else None)
+                 or ("chat exposed or invoked a tool" if tools else None)
+                 or ("chat produced no visible reply delta" if self.first_text is None else None)
+                 or ("chat produced no final reply" if not text.strip() else None))
+        return ChatTurn(Reply(text, tokens, model, error, usage, cost), self.first_text, auxiliary)
+
+    def _model_delta(self, reported):
+        current = _claude_counts_by_model(reported)
+        if current is None or not self.model_counts.keys() <= current.keys():
+            return None
+        changed = {}
+        for model, counts in current.items():
+            before = self.model_counts.get(model, {})
+            delta = {key: value - before.get(key, 0) for key, value in counts.items()}
+            if min(delta.values()) < 0:
+                return None
+            if any(delta.values()):
+                changed[model] = delta
+        self.model_counts = current
+        return changed
 
 
 def _claude_on_plan(report: str) -> bool:
@@ -420,6 +862,11 @@ AGENTS: dict[str, Agent] = {a.name: a for a in (
                                 "--permission-prompts", "none", "--settings", _READ_DENY, "--strict-mcp-config",
                                 "--setting-sources", "project,local", "--disable-slash-commands",
                                 "--no-session-persistence", "?--model={model}"),
+           "system-chat": ("-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
+                           "--include-partial-messages", "--system-prompt", "{system_prompt}", "--system-prompt-snapshot", "on",
+                           "--tools", "", "--safe-mode", "--strict-mcp-config", "--setting-sources", "project,local",
+                           "--disable-slash-commands", "--no-session-persistence", "--no-chrome",
+                           "--permission-prompts", "none", "--model", "{model}"),
            "task-rewriter": ("-p", "--output-format", "stream-json", "--verbose", "--tools", "Read,Grep,Glob",
                              "--permission-prompts", "none", "--settings", _READ_DENY, "--strict-mcp-config",
                              "--setting-sources", "project,local", "--disable-slash-commands",
@@ -428,9 +875,12 @@ AGENTS: dict[str, Agent] = {a.name: a for a in (
                         "--strict-mcp-config", "--setting-sources", "project,local", "--disable-slash-commands",
                         "--no-session-persistence", "?--model={model}", "--", "{prompt}")},
           _claude_reply, default_model="claude-opus-5-5", confines_reads=True, temp_env="CLAUDE_CODE_TMPDIR",
-          actions=_claude_actions,
+          system_append_flag="--append-system-prompt", tool_count=_claude_tool_count,
+          actions=_claude_actions, chat_stream=_ClaudeChatStream, chat_version="system-chat/2",
+          retry_receipt=_claude_retry_receipt,
+          native_guide=(("CLAUDE.md", "CLAUDE.local.md"), _claude_native_guide),
           message=lambda prompt: json.dumps({"type": "user", "message": {"role": "user", "content": prompt}}),
-          turn_done=_claude_turn_done),
+          turn_done=_claude_turn_done, configure_effort=_claude_effort),
     Agent("codex", "openai", ("codex",),
           ("/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex",),
           ("login", "status"), lambda report: "chatgpt" in report.lower(),
@@ -440,8 +890,15 @@ AGENTS: dict[str, Agent] = {a.name: a for a in (
            "task-asker": (*_CODEX_EXEC, *_CODEX_CONFINED, "--output-schema", "{schema}", "?--model={model}",
                           "--", "{prompt}"),
            "task-rewriter": (*_CODEX_EXEC, *_CODEX_CONFINED, "?--model={model}", "--", "{prompt}"),
+           "task-reviewer": (*_CODEX_EXEC, *_CODEX_CONFINED, "?--model={model}", "-c", "review_model={review_model}",
+                             "review", "--commit", "{commit}"),
            "task-interviewer": ("app-server", "--stdio", "--strict-config", *_CODEX_CONFINED,
                                 '?--config=model="{model}"'),
+           "task-session-worker": ("app-server", "--stdio", "--strict-config", *_CODEX_CONFINED, "-c",
+                                   "permissions.briefbench-execute={execution_profile}", '?--config=model="{model}"'),
+           "confined-grader": ("-c", 'default_permissions="briefbench-grade"', "-c",
+                               "permissions.briefbench-grade={grader_profile}", "sandbox", "-P", "briefbench-grade",
+                               "-C", "{work}", "--", "{interpreter}", "-I", "-B", "-c", "{script}", "{work}"),
            "rewriter": ("exec", "--json", "--ephemeral", "-s", "read-only", "?--model={model}", "--", "{prompt}"),
            "asker": ("exec", "--json", "--ephemeral", "-s", "read-only", "--output-schema", "{schema}",
                      "?--model={model}", "--", "{prompt}"),
@@ -451,5 +908,6 @@ AGENTS: dict[str, Agent] = {a.name: a for a in (
                         "features.unified_exec=false", "--skip-git-repo-check", "--output-schema", "{schema}",
                         "?--model={model}", "--", "{prompt}")},
           _codex_reply, confines_reads=True, actions=_codex_actions, message=lambda prompt: prompt,
-          turn_done=_codex_turn_done, session=_CodexSession, slots=_codex_slots, session_version="json-rpc/1"),
+          session=_CodexSession, slots=_codex_slots, session_version="json-rpc/2",
+          configure_effort=_codex_effort, readonly_worker_inputs=True),
 )}

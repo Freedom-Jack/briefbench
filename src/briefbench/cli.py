@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import io
 import json
 import os
@@ -14,13 +15,14 @@ import sys
 import tempfile
 from pathlib import Path
 
-from . import __version__, entrypoints, experiment, judge, maintenance, runner, score, tasks, treatments
+from . import (entrypoints, experiment, feedback, handoff, judge, maintenance, native_guide, native_review, operational_replay,
+               runner, score, settings_policy, tasks, treatments, __version__)
 from .errors import AgentError, BriefbenchError, ConfigError, UsageError
 from .log import append, data_dir, display_path, header, prepare, read_entries, utc_now
 from .presets import AGENTS, PRIVATE_PLACES, agent_env, secret_values
 from .redact import scrub, strip_controls
 
-TIMEOUT_S = {"rewriter": 600, "asker": 600, "answerer": 600, "setup": 900, "check": 900, "judge": 600}
+TIMEOUT_S = {"rewriter": 600, "asker": 600, "answerer": 600, "reviewer": 600, "setup": 900, "check": 900, "judge": 600}
 ELIGIBILITY = (("leans_on_chat", "Does the task lean on earlier chat that the prompt leaves out?"),
                ("side_effects", "Could it change anything outside the repo, such as a deploy, a message or a payment?"),
                ("steered", "Will you want to steer the agent midway?"))
@@ -29,6 +31,8 @@ FIDELITY = (("added", "Does it add a requirement, method, scope or authority you
             ("dropped", "Does it drop or change a requirement, name, number or other detail you gave?"),
             ("changed", "Does it change what you asked for: the deliverable, or the purpose behind it?"))
 ROLE_LABELS = {"worker": "Worker", "rewriter": "Rewriter", "asker": "Rewriter, listing the skill's questions",
+               "selector": "Settings selector",
+               "reviewer": "Native reviewer",
                "answerer": "Stand-in requester, answering the skill's questions from each task file's facts",
                "judge": "Judge"}
 
@@ -57,13 +61,25 @@ def build_parser(secrets=()) -> argparse.ArgumentParser:
     i = commands.add_parser("init", allow_abbrev=False, help="freeze a new experiment")
     i.add_argument("name")
     i.add_argument("--a", default="original", metavar="TREATMENT",
-                   help="original, clarified, brief, skill:<folder> or snippet:<file> (default: original)")
+                   help="original, clarified, brief, skill:<folder>, snippet:<file> or packet:<file> (default: original)")
     i.add_argument("--b", default="brief", metavar="TREATMENT", help="the newcomer (default: brief)")
     for role, what in (("worker", "does the task in both arms"), ("rewriter", "runs a skill headless"),
                        ("judge", "rules after your blind pick, from a third vendor; or none")):
         i.add_argument(f"--{role}", choices=sorted(AGENTS) + (["none"] if role == "judge" else []),
                        help=f"the agent CLI that {what}")
         i.add_argument(f"--{role}-model", metavar="MODEL")
+    i.add_argument("--worker-effort", metavar="EFFORT", help="explicit reasoning effort for both worker arms")
+    i.add_argument("--worker-environment", choices=runner.WORKER_ENVIRONMENTS,
+                   help="a frozen local environment profile for both check-scored workers")
+    i.add_argument("--b-worker-policy", type=Path, metavar="FILE",
+                   help="frozen public settings profiles; a metered read-only selector chooses B's actual settings")
+    i.add_argument("--b-worker-review", action="store_true",
+                   help="run a supported native review of the task commit before B repairs it; count both calls")
+    i.add_argument("--native-guide", action="store_true",
+                   help="compare inline and native project instructions on the pinned report development tasks")
+    for side in "ab":
+        i.add_argument(f"--{side}-worker-model", metavar="MODEL", help=f"worker model for arm {side.upper()}")
+        i.add_argument(f"--{side}-worker-effort", metavar="EFFORT", help=f"explicit effort for arm {side.upper()}")
     i.add_argument("--cap", type=_number, metavar="PERCENT",
                    help="the most extra time and tokens B may use, as a median percentage of A's")
     i.add_argument("--timeout", type=_number, default=30.0, metavar="MINUTES", help="per arm (default: 30)")
@@ -246,6 +262,9 @@ def cmd_maintenance(args, con, environ, cwd, secrets):
 
 def cmd_init(args, con, environ, cwd, secrets) -> int:
     experiment.check_name(args.name)
+    worker_environment = runner.worker_environment(args.worker_environment)
+    if worker_environment and args.scoring != "check":
+        raise UsageError("A worker environment profile requires --scoring check.")
     sides = {s: treatments.parse(spec, environ, cwd) for s, spec in (("a", args.a), ("b", args.b))}
     treatments.check_pair(sides["a"], sides["b"])
     rule = args.rule if isinstance(args.rule, dict) else _rule(args.rule)
@@ -274,10 +293,41 @@ def cmd_init(args, con, environ, cwd, secrets) -> int:
     roles = {"worker": _agent_settings(args.worker or con.pick("Worker: the agent CLI that does the task", names,
                                                                names[0]), "worker", args.worker_model, con, environ,
                                        template_role=_role("worker", args.scoring))}
+    workers = None
+    if any(getattr(args, field, None) is not None for field in
+           ("worker_effort", "a_worker_model", "b_worker_model", "a_worker_effort", "b_worker_effort", "b_worker_policy")) or args.b_worker_review:
+        role = _role("worker", args.scoring)
+        # Do not inherit an ambient effort for a newly selected model or arm.
+        effort = args.worker_effort
+        if not effort:
+            raise UsageError("settings arms require --worker-effort as their explicit shared starting effort.")
+        roles["worker"] = _worker_variant(roles["worker"], None, effort, role)
+        workers = {s: _worker_variant(roles["worker"], getattr(args, f"{s}_worker_model"),
+                                      getattr(args, f"{s}_worker_effort") or effort, role) for s in "ab"}
     if args.scoring == "check" and not AGENTS[roles["worker"]["agent"]].confines_reads:
         raise UsageError(f"{roles['worker']['agent']} can't yet be kept from reading other folders, such as the answer "
                          "keys or the other arm, so it doesn't run experiments scored by the check alone. Choose "
                          "another worker.")
+    policy, roles["selector"] = None, None
+    roles["reviewer"] = None
+    if args.b_worker_review:
+        if (args.scoring != "check" or any(s["kind"] != "original" for s in sides.values())
+                or args.b_worker_policy or args.b_worker_model or args.b_worker_effort):
+            raise UsageError("native review requires check-scored original prompts, no policy and no fixed B overrides.")
+        if "task-reviewer" not in AGENTS[roles["worker"]["agent"]].roles:
+            raise UsageError("this agent has no supported confined native-review preset")
+        roles["reviewer"] = _worker_variant(roles["worker"], None, args.worker_effort, "task-reviewer")
+        roles["reviewer"]["timeout_s"] = TIMEOUT_S["reviewer"]
+    if args.b_worker_policy:
+        if (args.scoring != "check" or any(s["kind"] != "original" for s in sides.values())
+                or args.b_worker_model or args.b_worker_effort):
+            raise UsageError("a settings policy requires check-scored original prompts and no fixed B overrides.")
+        definition = settings_policy.freeze(cwd / args.b_worker_policy)
+        policy = {"definition": definition,
+                  "workers": {name: _worker_variant(roles["worker"], p["model"], p["effort"], "task-worker")
+                              for name, p in definition["content"]["profiles"].items()}}
+        roles["selector"] = _worker_variant(roles["worker"], None, args.worker_effort, "task-rewriter")
+        roles["selector"]["timeout_s"] = TIMEOUT_S["rewriter"]
     roles["rewriter"] = None
     if "skill" in (sides["a"]["kind"], sides["b"]["kind"]):
         name = args.rewriter or con.pick("Rewriter: the agent CLI that runs the skill headless", names,
@@ -293,7 +343,7 @@ def cmd_init(args, con, environ, cwd, secrets) -> int:
         if not roles["asker"] or args.scoring != "check":
             raise UsageError("a session interview requires a skill treatment and --scoring check.")
         agent = AGENTS[roles["asker"]["agent"]]
-        if "task-interviewer" not in agent.roles or not agent.message or not agent.turn_done:
+        if "task-interviewer" not in agent.roles or not agent.message or not (agent.session or agent.turn_done):
             raise UsageError("this rewriter has no confined interview session preset.")
         roles["asker"]["argv"] = _template(agent, roles["asker"]["argv"][0], "task-interviewer",
                                            roles["asker"]["model"] or "")
@@ -322,12 +372,33 @@ def cmd_init(args, con, environ, cwd, secrets) -> int:
               "a": sides["a"], "b": sides["b"], **roles, "cap_percent": cap, "timeout_s": round(args.timeout * 60),
               "rule": rule, "scoring": args.scoring, "strata": strata, **stage, "bench": _bench_commit(),
               "fidelity_policy": review,
-              "interview": args.interview, "pin_versions": args.pin_versions,
+              "interview": args.interview, "pin_versions": args.pin_versions or bool(workers),
               "render": (experiment.RENDER_STAND_IN if roles["answerer"] else experiment.RENDER)
               if roles["rewriter"] else None,
               "templates": {"render": treatments.templates_sha256() if roles["rewriter"] else None,
                             "judge": judge.prompt_sha256() if roles["judge"] else None,
                             "answerer": treatments.answers_sha256() if roles["answerer"] else None}}
+    if workers:
+        frozen["workers"] = workers
+    if any(s["kind"] == "system" for s in sides.values()):
+        flag = AGENTS[roles["worker"]["agent"]].system_append_flag
+        if (not flag or args.scoring != "check" or args.stage != "development" or not workers or not args.worker_model
+                or sides["a"]["kind"] != "original" or workers["a"] != workers["b"] or policy or roles["reviewer"]):
+            raise UsageError("System-instruction screens require an ordinary control and identical supported "
+                             "development task workers with explicit model and effort.")
+        frozen["system_append_flag"] = flag
+    if worker_environment:
+        frozen["worker_environment"] = worker_environment
+    if policy:
+        frozen["worker_policy"] = policy
+    if roles["reviewer"]:
+        frozen["native_review"] = {"renderer_sha256": native_review.sha256()}
+    if args.native_guide:
+        if (args.scoring != "check" or args.stage != "development" or not args.worker_effort
+                or any(item["kind"] != "original" for item in sides.values())
+                or roles["judge"] or roles["reviewer"] or policy or workers["a"] != workers["b"]):
+            raise UsageError("Native project guides need equal pinned check-scored development workers and original tasks.")
+        frozen["native_guide"] = native_guide.identity(AGENTS[roles["worker"]["agent"]])
     con.say(f"\nExperiment {args.name}: A is {args.a}, B is {args.b}. {_rule_text(rule)} B is adopted only if it also "
             f"passes your fidelity reviews and its median extra time and tokens stay within {cap:g}% of A's."
             + (" Scored by the check alone: both arms passing or both failing is a tie, and no pick is asked."
@@ -520,9 +591,21 @@ def _version(executable: str, environ) -> str:
                           env=agent_env(environ), timeout=60).stdout.strip()
 
 
-def _template(agent, executable: str, role: str, model: str) -> list[str]:
+def _template(agent, executable: str, role: str, model: str, effort: str = "") -> list[str]:
     return agent.argv(executable, role, prompt="{prompt}", model=model, check="{check}", schema="{schema}",
-                      schema_json="{schema_json}", deny="{deny}", deny_rules="{deny_rules}", temp="{temp}")
+                      schema_json="{schema_json}", deny="{deny}", deny_rules="{deny_rules}", temp="{temp}",
+                      effort=effort, commit="{commit}")
+
+
+def _worker_variant(base, model, effort, role):
+    worker = base | {"model": base["model"] if model is None else model, "effort": effort}
+    if not worker["model"]:
+        raise UsageError("settings arms require explicit model IDs, including --worker-model.")
+    try:
+        worker["argv"] = _template(AGENTS[worker["agent"]], worker["argv"][0], role, worker["model"], effort)
+    except ValueError as error:
+        raise UsageError(str(error)) from None
+    return worker
 
 
 def _ready(name: str, environ):
@@ -546,8 +629,13 @@ def cmd_ab(args, con, environ, cwd, secrets) -> int:
         raise UsageError("--only runs one arm of the experiment on a task file, for the bench: use it with --task, "
                          "and without --aa.")
     exp = experiment.load(args.experiment, environ)
+    runner.worker_environment_variables(exp)
     for side in ("a", "b"):
         treatments.check_unchanged(exp[side])
+    if exp.get("worker_policy"):
+        settings_policy.check_unchanged(exp["worker_policy"]["definition"])
+    if exp.get("native_review") and exp["native_review"]["renderer_sha256"] != native_review.sha256():
+        raise ConfigError("the native-review context renderer changed; start a new experiment")
     if exp.get("rewriter") and exp.get("render") not in (experiment.RENDER, experiment.RENDER_STAND_IN):
         raise ConfigError(f"experiment {exp['name']} was frozen by an older briefbench, which put the skill's questions "
                           "to you another way. Start a new experiment with `briefbench init`.")
@@ -560,13 +648,29 @@ def cmd_ab(args, con, environ, cwd, secrets) -> int:
             raise ConfigError(f"the {labels[name]} differ from those frozen in experiment {exp['name']}, perhaps "
                               "after an update of briefbench. Start a new experiment.")
     task_file = _task_file(args, exp)
+    if exp["b"]["kind"] == "system":
+        flag = AGENTS[exp["worker"]["agent"]].system_append_flag
+        if not flag or flag != exp.get("system_append_flag"):
+            raise ConfigError("The worker's system instruction placement differs from the frozen experiment.")
+    if "native_guide" in exp:
+        if (not task_file or task_file["set"] != native_guide.MATERIAL
+                or exp["native_guide"] != native_guide.identity(AGENTS[exp["worker"]["agent"]])):
+            raise ConfigError("The frozen native project instruction workflow or its task family changed.")
+    packet_prompts = {}
+    for side in ((args.only,) if args.only else ("a", "b")):
+        treatment = exp["a" if args.aa else side]
+        if treatment["kind"] == "packet":
+            packet_prompts[treatment["spec"]] = treatments.packet_text(treatment, task_file, render=True)
     agents, versions = {}, {}
     scoring = exp.get("scoring", "pick")
-    for role in ("worker", "rewriter", "asker", "answerer", "judge"):
+    for role in ("worker", "rewriter", "asker", "answerer", "judge", "selector", "reviewer"):
         if exp.get(role):
             agent, executable = _ready(exp[role]["agent"], environ)
-            template = "task-interviewer" if role == "asker" and exp.get("interview") == "session" else _role(role, scoring)
-            if _template(agent, executable, template, exp[role]["model"] or "")[1:] != exp[role]["argv"][1:]:
+            template = ("task-rewriter" if role == "selector" else
+                        "task-reviewer" if role == "reviewer" else
+                        "task-interviewer" if role == "asker" and exp.get("interview") == "session" else _role(role, scoring))
+            if _template(agent, executable, template, exp[role]["model"] or "",
+                         exp[role].get("effort", ""))[1:] != exp[role]["argv"][1:]:
                 raise ConfigError(f"the {role} command differs from the one frozen in experiment {exp['name']}, "
                                   "perhaps after an update of briefbench. Start a new experiment.")
             agents[role] = (agent, executable)
@@ -575,6 +679,19 @@ def cmd_ab(args, con, environ, cwd, secrets) -> int:
             versions[role] = _version(executable, environ)
             if exp.get("pin_versions") and versions[role] != exp[role]["version"]:
                 raise ConfigError(f"the {role} CLI version changed; start a new experiment before spending usage.")
+    policy = exp.get("worker_policy")
+    if policy:
+        expected = {name: _worker_variant(exp["worker"], p["model"], p["effort"], "task-worker")
+                    for name, p in policy["definition"]["content"]["profiles"].items()}
+        if policy["workers"] != expected:
+            raise ConfigError("the frozen policy's worker profiles changed; start a new experiment.")
+    for side, worker in list(exp.get("workers", {}).items()) + list((policy or {}).get("workers", {}).items()):
+        agent, executable = agents["worker"]
+        if (worker["agent"] != exp["worker"]["agent"]
+                or _template(agent, executable, _role("worker", scoring), worker["model"], worker["effort"])[1:]
+                != worker["argv"][1:]
+                or worker["version"] != exp["worker"]["version"]):
+            raise ConfigError(f"arm {side.upper()}'s frozen worker settings changed; start a new experiment.")
     if scoring == "check" and not task_file:
         raise UsageError(f"experiment {exp['name']} is scored by the check alone, which runs task files: "
                          "briefbench ab --task <file>, or briefbench tasks for a list of them.")
@@ -588,6 +705,12 @@ def cmd_ab(args, con, environ, cwd, secrets) -> int:
     first = next(iter(specs))                   # the skill's headless calls run in this arm's folder
     base = {"experiment": exp["name"], "experiment_created": exp.get("created"),
             "repo": {"root": str(root), "commit": commit}}
+    if exp.get("workers"):
+        base["workers"] = {s: exp["workers"]["a" if args.aa else s] for s in "ab"}
+    if exp.get("worker_environment"):
+        base["worker_environment"] = exp["worker_environment"]
+    if "native_guide" in exp:
+        base["native_guide"] = exp["native_guide"]
     con.say(f"Experiment {exp['name']}: " + (f"only arm {args.only.upper()} runs, {specs[args.only]['spec']}."
                                              if args.only else f"A is {exp['a']['spec']}, B is {specs['b']['spec']}"
                                              + (" (noise check: A in both arms)." if args.aa else ".")))
@@ -598,6 +721,22 @@ def cmd_ab(args, con, environ, cwd, secrets) -> int:
         task_type = task_file["type"]
         settings = {"setup": task_file["setup"], "check": task_file["check"],
                     "protected": _protected(root, task_file["protected"]), "judge_allowed": False}
+        if task_file.get("check_metrics"):
+            settings["check_metrics"] = task_file["check_metrics"]
+        if task_file.get("strict_check_metrics"):
+            settings["strict_check_metrics"] = True
+        if task_file.get("handoff"):
+            settings["handoff"] = task_file["handoff"]
+        for mode in ("feedback", "replay"):
+            if not (receipt := task_file.get(mode)):
+                continue
+            settings["strict_check_metrics"] = True
+            active = [side for side, spec in specs.items() if (text := packet_prompts.get(spec["spec"]))
+                      and hashlib.sha256(text.encode()).hexdigest() == receipt["prompt_sha256"]]
+            if active:
+                settings["observer"] = (mode, receipt, active)
+            if mode == "replay":
+                settings["runtimes"] = {name: receipt[name]["path"] for name in ("developer", "affected")}
         answers = {"why": task_file["goal"], "check": task_file["check"], "stretch": ""}
     else:
         excluded = [key for key, question in ELIGIBILITY if con.pick(question, ("y", "n"), "n") == "y"]
@@ -644,9 +783,12 @@ def cmd_ab(args, con, environ, cwd, secrets) -> int:
     task = {"type": task_type, "prompt": prompt, "answers": answers, "questions": [], "listed": {}, "headless": []}
     if task_file:
         task["source"] = {key: task_file[key] for key in ("id", "set", "file", "sha256", "stratum")}
+    if packet_prompts:
+        task["prepared"] = packet_prompts
     stage, keys, confine = "questions", Path(task_file["file"]).parent.parent if task_file else None, None
-    if task_file and exp.get("rewriter"):    # the skill's headless calls run in the first arm's folder, confined as it
-        found, rewriter = _confinement(worktrees, temps, keys, environ), AGENTS[exp["rewriter"]["agent"]]
+    headless_role = next((r for r in ("rewriter", "selector", "reviewer") if exp.get(r)), None)
+    if task_file and headless_role:    # headless roles can read only visible project context
+        found, rewriter = _confinement(worktrees, temps, keys, environ), AGENTS[exp[headless_role]["agent"]]
         confine = {"deny": [p for p in found[first]["deny"] if p != str(temps["h"])] + [str(temps[first])],
                    "tokens": found[first]["tokens"] + [temps[first].name],
                    "env": found["env"] | {"TMPDIR": str(temps["h"])}
@@ -658,24 +800,50 @@ def cmd_ab(args, con, environ, cwd, secrets) -> int:
                              facts=task_file["facts"] if task_file else None, confine=confine)
             stage = "rewrite"
             prompts = _render(specs, task, agents, exp, worktrees[first], out, environ, con, confine=confine)
+            for side, spec in specs.items():
+                if spec["kind"] == "system":
+                    data = Path(spec["path"]).read_bytes()
+                    if hashlib.sha256(data).hexdigest() != spec["sha256"]:
+                        raise ConfigError("The frozen system instruction changed before launch.")
+                    settings["system_instructions"] = {side: treatments.system_text(data)}
+            workers = {s: exp.get("workers", {}).get("a" if args.aa else s, exp["worker"]) for s in specs}
+            if policy and "b" in specs and not args.aa:
+                stage = "settings-selection"
+                chosen = _select_worker(policy, agents["selector"], exp["selector"], prompts["b"], task,
+                                        worktrees[first], out, environ, confine)
+                workers["b"] = chosen
+                base["workers"]["b"] = chosen
+            if exp.get("native_review") and "b" in specs and not args.aa:
+                stage = "native-review"
+                review = _native_review(agents["reviewer"], exp["reviewer"], commit, task,
+                                        worktrees[first], out, environ, confine)
+                prompts["b"] = native_review.render(prompts["b"], review)
+            if "native_guide" in exp:
+                settings["guides"] = {s: native_guide.Guide(agents["worker"][0], worktrees[s], commit, s, out,
+                                                           s == "b" and not args.aa, prompts[s]) for s in specs}
+                prompts = {s: guide.prompt for s, guide in settings["guides"].items()}
             stage = "run"
             arms = _run_arms(prompts, agents["worker"], exp, settings, answers["check"], worktrees, commit, out,
                              environ, con, role=_role("worker", scoring), keys=keys,
-                             temps=temps if task_file else None)
+                             temps=temps if task_file else None,
+                             workers=workers if exp.get("workers") else None)
             if confine:                          # a headless call that named such a place marks the arms it reached
                 for s in specs:
-                    arms[s]["looked_outside"] |= any(c.get("looked_outside") for c in _calls_for(specs[s], exp,
-                                                                                                task["headless"]))
+                    reached = _calls_for(specs[s], exp, task["headless"])
+                    reached += [c for c in task["headless"] if c["step"] in {f"settings-{s}", f"review-{s}"}]
+                    arms[s]["looked_outside"] |= any(c.get("looked_outside") for c in reached)
             # An arm stopped at the timeout is an outcome; one that ended in an error, such as a usage limit or a
             # sandbox that didn't start, measured the service. The message gives each arm's error in the CLI's words.
             said = {s: " ".join(arms[s]["error"].split()).removesuffix(".") for s in specs
-                    if arms[s]["error"] and not arms[s]["timed_out"]}
+                    if arms[s]["error"] and (not arms[s]["timed_out"] or s in settings.get("guides", {}))}
             if scoring == "check" and said:
                 cause = (f"arms A and B both reported an error: {said['a']}" if said.get("a") == said.get("b")
                          else "; ".join(f"arm {s.upper()} reported an error: {e}" for s, e in said.items()))
                 raise AgentError(f"{scrub(cause, secrets)}. With the check alone deciding, that measures the service, "
                                  "not the prompt, so the trial is logged as failed: rerun its task once.")
         except (AgentError, ConfigError, KeyboardInterrupt) as e:
+            if isinstance(e, native_guide.PreflightError):
+                stage = "native-guide-preflight"
             append(log_path, header("failed") | base | {"aa": args.aa, "stage": stage, "task": task, "error": str(e),
                                                        "treatments": {s: specs[s]["spec"] for s in specs},
                                                        "versions": versions, "output": str(out), "arms": arms,
@@ -685,6 +853,8 @@ def cmd_ab(args, con, environ, cwd, secrets) -> int:
         for side in specs:                       # written only now that the arms are done
             (out / f"{side}.prompt.md").write_text(prompts[side])
             arms[side]["brief"] = _briefing(specs[side], exp, task["headless"])
+            if calls := [c for c in task["headless"] if c["step"] in {f"settings-{side}", f"review-{side}"}]:
+                arms[side]["preparation"] = {key: sum(c[key] for c in calls) for key in ("tokens", "seconds")}
         decision = verdict = None
         if not args.only:                        # a run is compared later, with other runs on the same task file
             sides = dict(zip(("1", "2"), random.sample(("a", "b"), 2)))
@@ -733,6 +903,8 @@ def _task_file(args, exp) -> dict | None:
                          f"experiment {exp['name']}.")
     if materials and task["sha256"] not in materials["tasks"]:
         raise UsageError(f"the task file {task['file']} isn't in the task list frozen with experiment {exp['name']}.")
+    if materials and task.get("handoff") and materials.get("handoff_observer_sha256") != task["handoff_observer_sha256"]:
+        raise ConfigError("The handoff observer changed since the task list was frozen.")
     return task
 
 
@@ -788,7 +960,7 @@ def _protected(root: Path, text) -> list[str]:
 
 
 def _call(pair, role: str, what: str, model, prompt: str, cwd: Path, out: Path, name: str, environ, spent=None,
-          skill=None, confine=None, sessions=None, **slots):
+          skill=None, confine=None, sessions=None, timeout_s=None, **slots):
     """One run of an agent CLI as rewriter, asker, stand-in requester or judge. Raises AgentError if it fails. With
     `spent`, a list, appends the call's {step, skill, seconds, tokens}, so briefing time and tokens count in the arm's
     cost. With `confine`, {deny, tokens, env} in a task file's trial, it may not read the denied places, runs in that
@@ -803,7 +975,7 @@ def _call(pair, role: str, what: str, model, prompt: str, cwd: Path, out: Path, 
                          temp="" if role == "answerer" else env.get("TMPDIR", ""), **slots)
     if sessions is None:
         [done] = runner.wait([runner.start(command, cwd, env, out / f"{name}.out", out / f"{name}.err")],
-                             TIMEOUT_S[role.removeprefix("task-")])
+                             timeout_s if timeout_s is not None else TIMEOUT_S[role.removeprefix("task-")])
     else:
         if skill not in sessions:
             sessions[skill] = runner.Conversation(command, cwd, env, out / f"{name}.err", agent.turn_done,
@@ -816,17 +988,8 @@ def _call(pair, role: str, what: str, model, prompt: str, cwd: Path, out: Path, 
                               "usage": None, "cost_usd": None})
             raise
     stdout = (out / f"{name}.out").read_text(errors="replace")
-    reply = agent.parse(stdout)
-    usage, tokens, metering_error = reply.usage, reply.tokens, None
-    if sessions is not None and agent.session and usage is not None:
-        previous = sessions[skill].usage
-        sessions[skill].usage = usage
-        if any(value < previous.get(key, 0) for key, value in usage.items()):
-            usage, tokens = None, None
-            metering_error = "the session's cumulative usage decreased; review its metering before continuing"
-        else:
-            usage = {key: value - previous.get(key, 0) for key, value in usage.items()}
-            tokens = sum(usage.values())
+    reply = sessions[skill].protocol.reply() if sessions is not None and agent.session else agent.parse(stdout)
+    usage, tokens = reply.usage, reply.tokens
     cost = reply.cost_usd
     if sessions is not None and cost is not None:
         cost, sessions[skill].cost = max(0, cost - sessions[skill].cost), cost
@@ -838,8 +1001,8 @@ def _call(pair, role: str, what: str, model, prompt: str, cwd: Path, out: Path, 
                                          confine["deny"], confine["tokens"], environ)
     if spent is not None:
         spent.append(entry)
-    if done.code != 0 or reply.error or metering_error:
-        why = metering_error or reply.error or ("stopped at the timeout" if done.code is None else f"exit {done.code}")
+    if done.code != 0 or reply.error:
+        why = reply.error or ("stopped at the timeout" if done.code is None else f"exit {done.code}")
         raise AgentError(f"the {what} failed ({why}); see {out / name}.err")
     return reply
 
@@ -987,6 +1150,34 @@ def _render(specs, task, agents, exp, readonly_tree, out, environ, con, confine=
     return prompts
 
 
+def _select_worker(policy, pair, selector, prompt, task, tree, out, environ, confine):
+    request = settings_policy.request(policy["definition"], prompt)
+    (out / "settings-b.request.md").write_text(request)
+    reply = _call(pair, "task-rewriter", "settings selection", selector["model"], request, tree, out,
+                  "settings-b", environ, spent=task["headless"], confine=confine,
+                  effort=selector["effort"], timeout_s=selector["timeout_s"])
+    if reply.tokens is None:
+        raise AgentError("settings selection reported unknown usage; no worker was started")
+    if runner.changed(tree):
+        raise AgentError("the settings selector changed files; no worker was started")
+    name, _profile, reason = settings_policy.selected(policy["definition"], reply.text)
+    task["settings_selection"] = {"profile": name, "reason": reason, "policy_sha256": policy["definition"]["sha256"]}
+    return policy["workers"][name]
+
+
+def _native_review(pair, reviewer, commit, task, tree, out, environ, confine):
+    reply = _call(pair, "task-reviewer", "native review", reviewer["model"], "", tree, out,
+                  "review-b", environ, spent=task["headless"], confine=confine,
+                  effort=reviewer["effort"], commit=commit, timeout_s=reviewer["timeout_s"])
+    if reply.tokens is None or not reply.text.strip():
+        raise AgentError("native review lacks metered findings; no repair worker was started")
+    if runner.changed(tree):
+        raise AgentError("the native reviewer changed files; no repair worker was started")
+    task["native_review"] = {"commit": commit, "completed": True, "step": "review-b",
+                             "model": reviewer["model"], "effort": reviewer["effort"]}
+    return reply.text
+
+
 def _calls_for(t, exp, headless) -> list[dict]:
     """The headless calls an arm's prompt needed: a skill's questions and its rewrite, or for clarified the questions
     of the experiment's skill; none for original and snippet, and never the stand-in requester's."""
@@ -1009,7 +1200,7 @@ def _briefing(t, exp, headless) -> dict | None:
 
 
 def _run_arms(prompts, worker, exp, settings, check, worktrees, commit, out, environ, con, role="worker",
-              keys=None, temps=None) -> dict:
+              keys=None, temps=None, workers=None) -> dict:
     """The arms, one for each prompt (both, or one in a run), at once, then the check in each. role is the worker's
     template: worker may run the check command itself; task-worker, for experiments scored by the check alone, never
     gets it. With keys, the folder that holds the task files and answer keys, the trial runs a task file: each arm
@@ -1026,6 +1217,7 @@ def _run_arms(prompts, worker, exp, settings, check, worktrees, commit, out, env
             raise AgentError(f"the setup command failed; see {display_path(out, environ)}/"
                              + " and ".join(f"{s}.setup.log" for s in sides))
     agent, executable = worker
+    workers = workers or exp.get("workers") or {s: exp["worker"] for s in sides}
     con.say(("Running both arms" if len(sides) == 2 else f"Running arm {sides[0].upper()}")
             + f" with {exp['worker']['agent']} (at most {exp['timeout_s'] / 60:g} minutes)...")
     audit, env = keys is not None, agent_env(environ)
@@ -1036,29 +1228,89 @@ def _run_arms(prompts, worker, exp, settings, check, worktrees, commit, out, env
             private[s], tokens[s] = found[s]["deny"], found[s]["tokens"]
             envs[s] = found["env"] | {"TMPDIR": str(temps[s])} | ({agent.temp_env: str(temps[s])}
                                                                   if agent.temp_env else {})
-    procs = [runner.start(agent.argv(executable, role, prompt=prompts[s], model=exp["worker"]["model"] or "",
-                                     check=check, deny=json.dumps(private[s]),
-                                     temp=str(temps[s]) if temps else "",
-                                     deny_rules=json.dumps([f"Read(/{p}/**)" for p in private[s]])),
-                          worktrees[s], envs[s], out / f"{s}.out", out / f"{s}.err")
-             for s in sides]
+    runtime_root = ""
+    if runtimes := settings.get("runtimes"):
+        if not audit or role != "task-worker" or "confined-grader" not in agent.roles:
+            raise ConfigError("Runtime replay requires the confined task worker and grader.")
+        ordinary = Path(runtimes["developer"])
+        runtime_root = str(ordinary.parents[1])
+        for s in sides:
+            private[s].append(str(Path(runtimes["affected"]).parents[1]))
+            envs[s] |= {"PATH": str(ordinary.parent) + os.pathsep + envs[s]["PATH"],
+                        "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1", "xcrun_nocache": "1"}
+    if variables := runner.worker_environment_variables(exp):
+        envs = {side: values | variables for side, values in envs.items()}
+    commands = {s: agent.argv(executable, role, prompt=prompts[s], model=workers[s]["model"] or "",
+                              effort=workers[s].get("effort", ""), check=check, deny=json.dumps(private[s]),
+                              temp=str(temps[s]) if temps else "", runtime=runtime_root,
+                              deny_rules=json.dumps([f"Read(/{p}/**)" for p in private[s]])) for s in sides}
+    for side, instruction in settings.get("system_instructions", {}).items():
+        commands[side][1:1] = [exp["system_append_flag"], instruction]
+    guides, guide_receipts = settings.get("guides", {}), {}
+    for s, guide in guides.items():
+        commands[s], guide_receipts[s] = guide.start(commands[s], worktrees[s], envs[s])
+    mode = None
+    if settings.get("observer"):
+        mode, receipt, selected = settings["observer"]
+        watched = {s: worktrees[s] for s in selected}
+        observer = (feedback.observe(watched, receipt) if mode == "feedback"
+                    else operational_replay.observe(watched, receipt, agent, executable, environ))
+    else:
+        observer = handoff.observe(worktrees, settings.get("handoff"))
+    with observer as (observe, receipts):
+        procs = [runner.start(commands[s], worktrees[s], envs[s], out / f"{s}.out", out / f"{s}.err") for s in sides]
+        def active_sides():
+            return {s for s, proc in zip(sides, procs) if proc.poll() is None}
+
+        poll = observe
+        if mode == "feedback":
+            poll = lambda: observe(active_sides())
+        elif mode == "replay":
+            poll = lambda: observe(active_sides)
+        finished = runner.wait(procs, exp["timeout_s"], poll)
     arms = {}
-    for s, done in zip(sides, runner.wait(procs, exp["timeout_s"])):
-        reply = agent.parse((out / f"{s}.out").read_text(errors="replace"))
+    for s, done in zip(sides, finished):
+        stdout = (out / f"{s}.out").read_text(errors="replace")
+        guide_record, changed_guide = None, False
+        if guide := guides.get(s):
+            received = agent.retry_receipt(stdout)
+            reply = received.reply
+            guide_record = guide.finish(guide_receipts[s], received.session_id)
+            changed_guide = guide.cleanup()
+        else:
+            reply = agent.parse(stdout)
+        protected_changed = runner.restore_protected(worktrees[s], commit, settings["protected"])
         arms[s] = {"exit_code": done.code, "timed_out": done.code is None, "seconds": done.seconds,
                    "tokens": reply.tokens, "model": reply.model, "error": reply.error,
                    "usage": reply.usage, "cost_usd": reply.cost_usd,
-                   "protected_changed": runner.restore_protected(worktrees[s], commit, settings["protected"]),
+                   "protected_changed": protected_changed or changed_guide,
                    "diff": runner.save_diff(worktrees[s], commit, out / f"{s}.diff"), "check": None}
+        if guide_record:
+            arms[s]["native_guide"] = guide_record
+            if not guide_record["verified"] or reply.model != workers[s]["model"] or not reply.tokens:
+                arms[s]["error"] = reply.error or "the native guide, worker identity or complete usage was unverified"
+        if exp.get("workers"):
+            arms[s]["worker"] = workers[s]
+        if s in settings.get("system_instructions", {}):
+            arms[s]["system_instruction_sha256"] = exp[s]["sha256"]
+        if settings.get("handoff"):
+            arms[s]["handoff"] = receipts.get(s)
+        if mode and s in receipts:
+            arms[s][mode] = receipts[s]
+            if mode == "replay" and any((receipts[s].get(action) or {}).get("status") == "unavailable"
+                                        for action in operational_replay.ACTIONS):
+                arms[s]["error"] = arms[s]["error"] or "the confined incident replay was unavailable"
         if audit:
-            seen = (agent.actions((out / f"{s}.out").read_text(errors="replace"))
+            seen = (agent.actions(stdout)
                     + (out / f"{s}.err").read_text(errors="replace"))     # not the CLI's own start-up report
             arms[s]["looked_outside"] = _names(seen, private[s], tokens[s], environ)
     if check:
         con.say("Running your check in " + ("both worktrees..." if len(sides) == 2 else "the worktree..."))
         env = agent_env(environ)      # the check runs, like the agents, without API key variables
         if audit:                     # one after the other, so two checks can't collide on a shared file or port
-            done = [runner.wait([runner.start(check, worktrees[s], env, out / f"{s}.check.log")],
+            done = [runner.wait([runner.start(check, worktrees[s],
+                                env | {"BRIEFBENCH_HANDOFF": json.dumps(receipts.get(s))} if settings.get("handoff") else env,
+                                out / f"{s}.check.log")],
                                 TIMEOUT_S["check"])[0] for s in sides]
         else:
             done = runner.wait([runner.start(check, worktrees[s], env, out / f"{s}.check.log") for s in sides],
@@ -1066,6 +1318,16 @@ def _run_arms(prompts, worker, exp, settings, check, worktrees, commit, out, env
         for s, d in zip(sides, done):
             arms[s]["check"] = {"exit_code": d.code, "seconds": d.seconds,
                                 "passed": d.code == 0 and not arms[s]["protected_changed"]}
+            if metrics := settings.get("check_metrics"):
+                try:
+                    reported = json.loads(runner.tail(out / f"{s}.check.log", 1))
+                except ValueError:
+                    reported = None
+                arms[s]["check"]["metrics"] = {k: reported[k] for k in metrics if isinstance(reported, dict)
+                                               and type(reported.get(k)) is bool}
+                if settings.get("strict_check_metrics") and (d.code not in (0, 1)
+                        or set(arms[s]["check"]["metrics"]) != set(metrics)):
+                    arms[s]["error"] = arms[s]["error"] or "the independent final check did not report all grades"
     return arms
 
 

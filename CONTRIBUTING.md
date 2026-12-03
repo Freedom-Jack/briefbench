@@ -28,7 +28,7 @@ One test has been scored: round 1 of the skill's growth, which tested the skill'
 | An adapter for another agent CLI | An issue: what the current interface can't do | Does the CLI document scripted use on a subscription plan, with no API key and no per-token billing? Is there a real need, and someone to maintain it? |
 | A docs problem | A pull request or a short issue | Can a new user finish the task more easily? |
 
-Claims are recorded as claim cards; [claims/README.md](claims/README.md) gives the format. Only advice that someone has posted can be a claim: what a prompt says or how it says it, or which model, effort level or multi-agent mode to run a task with. Other advice about the agent's setup, such as tools, project files like CLAUDE.md, checks outside the model or how several agents are arranged, is out of scope. Recording a claim means it is relevant and described accurately, not that it works. A claim changes the skill only if a test supports it and it fits what the skill does. A sound experiment can still end with no change.
+Propose publicly documented advice about prompt content, model settings, native commands or workflows initiated through a prompt. Give the source, the situation in which it recommends the trick, the ordinary alternative and a way to check the outcome. A workflow can earn a leaderboard result even when executing it belongs to the downstream agent. A change to the skill also needs evidence of benefit, fidelity and fit. [Claim card format](claims/README.md) · [Research scope](docs/design.md#research-scope-and-product-boundary)
 
 ## Open an issue first
 

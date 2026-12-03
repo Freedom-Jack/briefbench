@@ -1,0 +1,8 @@
+{
+  "format": 1,
+  "tricks": [{
+    "id":"explore-broadly","source_id":"O01","treatment":"snippet:snippets/explore-broadly.md",
+    "kinds":["order-exports/1:amendment"],"scope":["order-exports/1:amendment","order-exports/1:routine"],
+    "focus":{"order-exports/1":["requested_quantity","stock_allocation"]}
+  }]
+}

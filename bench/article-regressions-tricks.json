@@ -1,0 +1,43 @@
+{
+  "format": 1,
+  "tricks": [
+    {
+      "id": "write-check-first",
+      "treatment": "snippet:snippets/write-check-first.md",
+      "reviewed_stop": {
+        "sha256": "f4763a102d893c12b707da2e8f7affe4bbf0ce399adc97a3eccc462fbc312b70",
+        "record": "docs/status/2026-11-26-regression-results.md"
+      },
+      "kinds": [
+        "project-regressions/1:inventory",
+        "project-regressions/1:billing",
+        "project-regressions/1:duration"
+      ],
+      "scope": [
+        "project-regressions/1:inventory",
+        "project-regressions/1:billing",
+        "project-regressions/1:duration",
+        "project-regressions/1:routine"
+      ]
+    },
+    {
+      "id": "test-feedback-loop",
+      "treatment": "snippet:snippets/test-feedback-loop.md",
+      "reviewed_stop": {
+        "sha256": "04e5801e13e087f96bf67efde769f6b2719695d87c26e9663cb3dddbbfe14235",
+        "record": "docs/status/2026-11-26-regression-results.md"
+      },
+      "kinds": [
+        "project-regressions/1:inventory",
+        "project-regressions/1:billing",
+        "project-regressions/1:duration"
+      ],
+      "scope": [
+        "project-regressions/1:inventory",
+        "project-regressions/1:billing",
+        "project-regressions/1:duration",
+        "project-regressions/1:routine"
+      ]
+    }
+  ]
+}

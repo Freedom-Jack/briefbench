@@ -24,6 +24,49 @@ Kinds:
 - `failed`: a trial stopped before the arms could be compared: by a failed headless call (the skill's questions or the rewrite), the setup command, or an error while running the arms or saving their results (see `stage`). Added 2026-11-05.
 - `fidelity`: your fidelity review of one brief, made apart from the outcomes with `scripts/review_briefs.py`. Added 2026-11-11. It has `experiment`, `experiment_created`, `trial` (the trial's `id`), `side` (`b`) and `added`, `dropped` and `changed`, each true or false, as the questions of a trial's own `fidelity` ask them. `score` uses the latest such line for a brief in place of the trial's own review. Since 2026-11-14 a `fidelity` line can also come from `scripts/check_briefs.py`, a factual check of a brief against its task file, for `missing-fact/1` tasks, that no person makes. Such a line also has `by`, `"check"`; `check_sha256`, the script's sha256; and `reasons`, a list of strings saying what failed, each starting with `added`, `dropped` or `changed`. A line without `by` is a person's review. `score` counts both kinds alike.
 - `rewrite`: written by the first plan's `briefbench rewrite`, now retired. Old lines stay in the log, and readers ignore them. Their fields are described in this file as it was at commit 5662bcc.
+- `workflow-turn-start`, `workflow-turn-finish`, `workflow-arm`: records for the paired-session engine. All identify the experiment, pair, side and task source hash. The finish references a start and records that turn's seconds and usage. An unmatched start or ambiguous receipt counts as an unknown call. The arm record has independent feature and retained-behavior grades. A planning study also records handoff and execution-request hashes. A staged study records the plan hash, final tree, completion and wall time. The arm record carries no second copy of its usage. These are development workflow records and do not enter trial scoring.
+- `workflow-chat-capture`: a completed support-chat session, bound to its case, arm, system prompt hash, turn count and private transcript hash. The existing workflow turn rows hold `chat_comparison` and `system_sha256`. Each chat finish also holds `first_text_seconds`, the observed reply `model`, `auxiliary_tokens` already included in the usage counts, and `complete`. A turn can have known usage and an unfinished comparison if timing, scope or model validation failed. A missing or unreconciled usage receipt contributes an unknown call. The completion row supplies no extra usage or quality grade.
+- `workflow-chat-rubric`, `workflow-chat-packet`, `workflow-chat-review`: a support reviewer's approval of the private `protocol_sha256`, a mapping and `packet_sha256` for one review phase, and the corresponding human receipt. Review rows include the anonymized grade keys, their resolved cases and sides, and one boolean per criterion and turn. The packet and grader records keep their costs in the capture ledger and supply no model usage of their own.
+  L01 uses the `L01-controls` and `L01` review phases with an additional `terminology` grade per turn. Its packets include the frozen term distinctions for each case. Neutral capture IDs remain shared with the other chat contrasts.
+- `workflow-checkpoint`: a staged workflow's cumulative grades for a numbered step and attempt. It records the previous commit, tested tree, allowed-path check and accepted commit if all checks passed. Each attempt's worker usage remains in its turn records.
+- `workflow-draft`: a review workflow's saved initial grade, starter commit, draft tree and commit, diff and bundle hashes and writer-session digest. It belongs to the continuing-review side and is reused by the fresh-review side. The review's `workflow-arm` records both grades, the initial and final trees, findings count and digest, reviewer- and reviser-session digests and wall time. Its turn records are the usage ledger.
+
+An experiment can freeze an optional `worker_environment` with `profile`
+and `variables`. Its trial and run records carry the same field. These are
+the literal overrides for the task workers in both arms. The renderer,
+headless helpers and grader do not inherit this profile. An experiment
+without the field uses the original launch environment. The bench requires
+the same frozen environment to reuse controls.
+
+Native guide experiments add `native_guide` to the frozen experiment and
+trial metadata. It binds the task family, guide path, host instruction files
+and observer implementation. Each arm records `placement`, `verified`, the
+two text digests and local `preflight_seconds` under `native_guide`.
+`native-guide-preflight` failures precede model submission. A failed or
+unreconciled worker launch retains its ordinary usage receipt and never
+supplies comparison grades. The detailed hook events are private.
+
+An original-versus-system development experiment freezes the source file under
+`b` with kind `system` and records the host's placement flag in
+`system_append_flag`. The worker receives the original user request in
+`prompts`. A worker launched with that extra system argument records the
+source file digest in `arms.<side>.system_instruction_sha256`. Ordinary
+controls keep their existing record format. The O01 board counts unique tool
+invocations from the saved output stream when a completed receipt is available.
+
+An `arms.<side>.feedback` record is present when a task's protected feedback
+contract activated for that side's exact prompt packet. It stores observed
+request count, first request digest when present, numeric match indicators
+or a schema failure, delivery and whether the final report differed from the
+valid submitted values. The record carries no expected values or additional
+model charge. Final `check.metrics` are separate.
+
+An `arms.<side>.replay` record is present when the incident contract activates
+for the side's exact packet. Each observed operation, `reproduce` or `verify`,
+records status, request digest and delivery. Completed requests also have a
+response digest when delivered and a process exit code. Verification saves
+the snapshot's `patch_sha256` and `verified_final_patch` checks that digest
+against the worker's final source. The final grading metrics remain separate.
 
 A `trial` or `aa` line also has:
 
@@ -37,6 +80,7 @@ A `trial` or `aa` line also has:
 | `treatments` | `{a, b}` | Each arm's treatment spec. In an `aa` line both are A's. |
 | `prompts` | `{a, b}` | Exactly what each arm's worker received. |
 | `worker` | `{agent, model, version}` | As frozen by `init`. `model` is null when left to the CLI's default. |
+| `workers` | optional `{a, b}` | Added 2026-11-23 for settings comparisons: effective frozen per-arm worker configurations, each including explicit model, effort, CLI version and command template. `worker` retains its existing common/base meaning. In `aa`, both effective configurations are A's; `arms` records which actually ran. Missing means the existing common worker applies. |
 | `versions` | `{role: version}` | Added 2026-11-05: what `--version` printed, when the trial started, for each agent CLI the experiment uses (`worker`, `rewriter`, `asker`, `judge`), whether or not the trial needed it. |
 | `arms` | `{a, b}`, each below | |
 | `.exit_code`, `.timed_out`, `.seconds` | int or null, bool, float | `exit_code` is null when the run was stopped at the timeout. |
@@ -46,6 +90,7 @@ A `trial` or `aa` line also has:
 | `.check` | null or `{exit_code, seconds, passed}` | null when there is no check command. `passed` needs exit 0 and no protected path changed. |
 | `.looked_outside` | bool | Added 2026-11-06, for trials run from a task file only (since 2026-11-10 it is also true when a headless call that made this arm's prompt, the skill's questions or its rewrite, named such a folder): the arm's output names a folder the arm must not read, in any spelling such as `~/`: the data folder, where records live, the folder of answer keys, the other arm's clone or a leftover clone. A hit is a possible protocol violation; read the arm's log. What the CLI says of itself doesn't count: Claude Code's start-up report (since 2026-11-09) and, since 2026-11-14, the path in its notice that it saved a tool's large output in the session's own folder under `~/.claude/projects`; the path still counts anywhere else in the output, as when the agent opens that file. |
 | `.brief` | null or `{seconds, tokens}` | Added 2026-11-05: the headless calls this arm's prompt needed: a skill's questions and its rewrite, or for `clarified` the questions. null for `original` and `snippet`. `score` adds it to the arm's time and tokens. |
+| `.worker` | optional frozen worker configuration | Added 2026-11-23: actual invocation identity for a settings arm, including requested model and effort, version and command template. `.model` still records the model reported by the CLI, including null when unreported. These meanings are not interchangeable. |
 | `decision` | `{by, winner, sides, pick, guess, tie}` | `by` is `check` or `you`. `winner` is `a`, `b` or `tie`. `sides` maps the blind sides `1` and `2` to `a` and `b`. `pick` is `1`, `2` or `t`, and `guess` is the side you thought got B; both are null when the check decided. `tie` (added 2026-11-05) is `both_acceptable` or `both_unacceptable` when you picked a tie, else null; it is missing from older lines. In an experiment scored by the check alone (`scoring` is `check`, added 2026-11-06), `by` is always `check` and nobody picks, so `pick`, `guess` and `tie` stay null. A tie there has `check_tie` (added 2026-11-06) set to `both_passed` or `both_failed`, by what the check found, since nobody judged whether the results were good enough. Two development trials of 2026-11-06 (experiment `belief-smoke`) were logged before `check_tie` existed, with those values in `tie`; `score` reads both. |
 | `judge` | null or `{agent, model, orders, winner}` | null when the judge is off, not allowed for the repo, or the check decided. `orders` has one `{a, b, verdict, goal_met, check_passed}` per order, where `a` and `b` are the blind sides shown as assistant A and B, and `verdict` is one of `[[A>>B]]`, `[[A>B]]`, `[[A=B]]`, `[[B>A]]` or `[[B>>A]]`. `winner` is `a`, `b`, `tie` (both orders gave `[[A=B]]`, or the orders disagreed), or null with `skipped` (no goal, or a side over 60,000 characters) or `error` set. |
 | `fidelity` | null or `{side: {added, dropped, changed}}` | Added 2026-11-05: your review of each arm's brief, after the pick, for each arm whose treatment is a skill (one arm in a noise check). Since 2026-11-10, in a trial scored by the check alone nobody reviews during the trial: each brief is recorded unreviewed, every answer null, for a review apart from the outcomes, and under the stand-in `score` adopts nothing while any of B's briefs is unreviewed. Each answer is true (a failure), false, or null when skipped. null when no arm got a brief. |
@@ -56,6 +101,41 @@ An `excluded` line has `experiment`, `experiment_created`, `repo`, `reasons` (an
 A `failed` line has `experiment`, `experiment_created`, `repo`, `aa` (true for a noise check), since 2026-11-20 `only` (the side of a failed run, and missing otherwise; `score` leaves such lines out), `stage` (`questions`, `rewrite` or `run`: setup, the arms, or saving their results), `task` (as in a trial, with whatever was asked before the failure), `treatments`, `versions`, `error` (the message `ab` printed) and `output`. `score` counts a failed trial as rerun when a later trial of the same experiment has the same prompt, repo and commit; a failed trial that wasn't rerun blocks adoption.
 
 ## Experiments and repo settings
+
+Settings comparisons add optional `workers: {a, b}` to the experiment. Each value
+extends the existing worker shape with explicit `effort`. Initialization requires
+an explicit shared starting model/effort, with optional per-arm overrides; it pins
+CLI versions automatically. Runtime reconstructs both commands and refuses drift
+before model calls. `--aa` uses A's prompt and settings twice. Pure model/effort
+comparisons use `original` in both arms: the worker receives identical request
+text. Existing experiments without `workers` keep their prior interpretation and
+commands. Adding this configuration does not change skill rendering or its hashes.
+
+Task-conditioned policies additionally freeze `worker_policy` (`definition` and
+named `workers`) and a read-only `selector` role. The definition retains the public
+source, explicit model/effort/condition profiles, policy path/content/hash and the
+selector module's `renderer_sha256`. Every profile holds a full native worker
+configuration. `selector` freezes its own model, effort, command, CLI version and
+`timeout_s`; changed policy, rendering or native configuration refuses execution.
+The selector receives the visible request and permitted project context, never
+task identifiers, strata, hidden goals/checks or previous outcomes. The chosen
+profile/reason/hash is recorded in `task.settings_selection`, and the actual
+selected worker is recorded under `workers.b` and `arms.b.worker`.
+
+Native review experiments freeze `native_review.renderer_sha256` and a `reviewer`
+role including model, effort, command, CLI version and `timeout_s`. The command
+targets the task's actual Git commit. A successful preparation records
+`task.native_review` (`commit`, `completed`, `step`, `model`, `effort`); its raw
+native output remains private. This receipt records the completed CLI step, not
+review correctness or evidence that the advice should enter the skill.
+
+Both preparations use existing `task.headless` call records (`settings-b` or
+`review-b`, `skill: null`), including failed calls. Successful B arms additionally
+record `preparation: {tokens, seconds}`. This is separate from `brief`, whose
+meaning does not change. Workflow cost statistics include both; execution totals
+sum each worker and headless call once, never the arm aggregates again. Unknown
+preparation usage stops before workers. Failed lines may use the additional stages
+`settings-selection` and `native-review`. A/A and A-only controls skip preparation.
 
 Both are JSON files, readable only by you, written whole.
 
@@ -94,6 +174,13 @@ Added 2026-11-06. A task file is one JSON object that `ab --task` runs without a
 
 Two more optional fields, read since 2026-11-09: `generator_sha256` and `checker_sha256`, the hashes of the script that made the task and of the one its check runs, which `init --tasks` freezes. Other fields are ignored; they count in the file's sha256, which each trial logs. The task file's settings are used for its trial only; `repos.json` is not read or written. A task file runs only under an experiment scored by the check alone. Since 2026-11-10 that includes skill and `clarified` treatments: the stand-in requester answers the skill's questions from the file's `facts`. An experiment frozen before then with such a treatment can't run task files. Each arm of a task file's trial works in a clone of the repo, in a randomly named folder of its own under `~/.cache/briefbench-runs`, outside the data folder and outside temp; the trial's `meta.json` lists them under `clones`, and `clean` removes them. Since 2026-11-09 each arm also has a temporary folder of its own, a short folder under `/tmp` listed under `temps`, which `clean` removes too.
 
+Since 2026-11-24, optional `checker_dependencies_sha256` maps dependency paths
+(relative to the task file, or absolute) to SHA-256 hashes. `load` verifies each
+file exists, matches and is outside the worker repository before CLI discovery.
+`freeze` requires identical dependency maps and retains the map in `materials`.
+The separately versioned integration-state/2 checker saves its reused generation
+dependency with the private keys; changes cannot silently alter its grading.
+
 ## Where trial files live
 
 Each trial's output is in `trials/<id>/output/`: `meta.json`, each arm's prompt (written once both arms are done), diff, agent output and check log, the headless requests and replies, and the judge's replies under `judge/`. Since 2026-11-06 the two worktrees are in a private temporary folder outside the data folder (`briefbench-<id>-…/a` and `b`), so an agent looking around, even a few folders up, finds neither the trial's output nor the saved check. From 2026-11-05 they were in `worktrees/<id>/`, and before that in `trials/<id>/a` and `b`. `meta.json` names the worktrees folder, and `clean` removes every layout.
@@ -123,7 +210,25 @@ Only log lines are scrubbed of key values. The files in a trial's output folder 
 - Arms and headless calls add `usage` (a disjoint `{input, cache_write, cache_read, output}` token breakdown, or null) and `cost_usd` (the CLI's estimate, or null). Existing `tokens` keeps its original meaning, including cached tokens. Session costs are differenced from the CLI's cumulative estimate; Claude Code token reports are already per turn, while Codex app-server cumulative totals are differenced before recording each turn. Failed lines additionally retain `arms` when available and `usage_incomplete` when cancellation interrupted metering. Such incomplete work counts as unmetered in the guardrail even when earlier calls have known totals. None of these fields reinterprets historical entries.
 - Bench execution totals sum worker arms and every headless call once, including stand-in answers and failed attempts. Arm `brief` totals are not added again. The workflow overhead statistic still excludes stand-in answers. Unknown historical prices/usage are not converted to zero-cost claims.
 - Codex session experiments additionally freeze `asker.session_version` (`json-rpc/1`). The CLI and bench script refuse execution after this transport version changes. The stdio app server owns one ephemeral thread per interview; raw output files retain JSON-RPC notifications, while log usage remains incremental and has the same token meaning as other calls. Codex supplies no CLI dollar estimate, so `cost_usd` stays null.
+- On 25 November, new Codex session experiments began freezing `json-rpc/2`. The runner matches receipts to the acknowledged thread and turn before differencing the cumulative counts. It records missing or ambiguous usage as null and stops the interview. Earlier frozen sessions remain readable under their recorded version. Raw transcripts and existing log field meanings are unchanged.
 - Bench-2 keeps per-set `recipe.json` manifests under its private data folder, containing set configuration, generator and key-file hashes and repository commits. A per-treatment `.screen.json` or `.full.json` freezes recipe, selected task hashes and treatment hash. The token guardrail derives cumulative consumption from the existing log, so restarting does not reset it. These files contain local data and are not repository artifacts.
+
+Recipes may explicitly share an existing material set with `sets[].reuse_from`
+(the original bench name) and an existing baseline pool with
+`controls_experiment`. The source manifest, generator, full set specification,
+keys, commits, exact task paths/hashes and worker/version/settings/timeout checks
+still apply. Missing imported sets are refused, never generated or replaced.
+An import does not rename historical trials or loosen comparison compatibility.
+Policy/native screen identities additionally freeze their renderer and definition
+hashes; original static-settings identities retain their previous meaning.
+
+Board usage restricts shared-pool records to this bank's exact task hashes, counts
+each execution once and retains applicable treatment versions/failures. Token
+columns are known subtotals when `unknown` is nonzero. A zero-only native usage
+envelope with produced output remains unmetered (`tokens: null`), not a zero-cost
+call. No original log line is rewritten to infer a missing total. The board's
+unknown-usage stop supersedes its ordinary one-retry message in guarded screens;
+legacy unguarded recipes retain their previous execution/reporting behavior.
 
 ## Lifecycle records (format 1, added 2026-11-23)
 
@@ -150,3 +255,71 @@ bench recipes, scripts/material generators, instruction records and their linked
 local change detectors, not guarantees about remote models. A private file lock
 serializes checks and completions. Damaged journals fail closed and must be
 preserved for repair. Missing clocks mean first review due, never already reviewed.
+
+### Per-task prompt material and named outcomes
+
+A treatment with kind `packet` freezes the bytes of a JSON object. Its
+`tasks` object maps the SHA-256 of each exact task file to literal text.
+Format `prompt-packet/1` appends that text to the visible request.
+Format `prompt-packet/2` supplies a complete visible request, for example
+when a comparison substitutes one numeric requirement for another.
+Packets contain no paths to material to be loaded by the worker.
+
+A task may name `check_metrics`, a list of boolean results emitted in the final JSON line of its private check. For these tasks the runner adds `arms.<side>.check.metrics` to the private trial record. The original exit code and whole-task pass remain available. Missing named grades leave the claim-specific result unknown. A task with `strict_check_metrics: true` records a failed attempt when the checker omits a named boolean or exits with a code other than 0 or 1. Known worker usage remains in that attempt. The article recipe names the subset of these checks for each trick and source task family. Both raw task content and that comparison definition are frozen before spending. Numeric latency and structured timing-report fields remain in the private check log, from which the latency board reads the measured values and report flags.
+
+A task with a live interim handoff names three distinct plain filenames in `handoff` through `submission`, `before` and `receipt`. During worker execution the observer records the digest of the first regular submission, whether the observed source file matches its initial bytes at that moment, and whether the observer could create the acknowledgement. Each arm records its private observation under `handoff`. The checker receives only its own observation. The shared material manifest and frozen task lists include the observer's digest. The acknowledgement reflects receipt, independently of whether the submitted content is correct.
+
+The retail human-review workflow uses the existing `workflow-turn-start` and
+`workflow-turn-finish` records for usage. A `workflow-report` binds a
+captured report digest to a task, slot and optional staged input digest.
+New captures also store `prompt_sha256` and `transcript_sha256` for comparison
+compatibility and private action auditing.
+`workflow-rubric-review` records the approved rubric digest.
+`workflow-review-packet` binds random labels to saved reports, with the
+assignment map kept in the private ledger. `workflow-human-review` stores
+the reviewer's independent criterion results and rationale. These events
+carry no model usage. The reviewer receives reports and the common rubric,
+with the assignment map and worker transcripts kept separately.
+The joint R03/R06 workflow uses `controls`, `decisions` and `methods` capture
+phases in one ledger. The `final` packet and human review mix captured controls
+and treatments under fresh labels. `workflow-tool-audit` stores an auditor's
+observations and transcript digests for controls and R06 after the corresponding
+blind grades.
+
+R11 uses the shared retail controls. `workflow-depth-rewrite` binds the exact
+rewritten request, structured observations and transcript to the metered turn.
+`workflow-depth-fidelity` binds the real reader's per-task deliverable and
+equal-information decisions to the frozen rewrite packet. A completed eligible
+report records the exact request digest in `workflow-report`. The `depth-final`
+review phase binds the blinded outcomes for completed matched cases.
+
+R09 keeps its records in the private campaign directory. `protocol.json`
+binds the review packet digest and the approved thresholds. `precommit.json`
+binds the protocol, roster, approved simulation, signal audit and both forecast
+digests to the pinned references and `workflow-forecast` captures. Each capture
+binds the worker's forecast and supporting artifact hashes to the corresponding
+successful, metered `workflow-turn-start` and `workflow-turn-finish` records.
+`evaluation-started.json` is the exclusive
+reservation for the real follow-up. Its presence consumes the evaluation.
+`evaluation-result.json` binds the aggregate metrics and comparison flags to
+the precommit digest. These records contain no individual outcomes.
+
+F12 uses `workflow-turn-start` and `workflow-turn-finish` for each member of a
+concurrent pair. `workflow-worktree-capture` binds the arm and layout to
+patch digests, conflict paths and independent raw checks. A private review
+packet binds the exact task requests and starter digests to the patches and
+conflict information. The independent raw
+checks stay outside that packet. `workflow-worktree-review` binds the real
+reviewer's decision, reason, elapsed seconds and final grades to the packet
+digest. If the reviewer resolves the candidate, it records the resolved
+patch digest as well.
+
+The offline H02 rehearsal uses `workflow-turn-start` and
+`workflow-turn-finish` for the single draft and each eligible retry. The
+finish stores `effective_effort` supplied by the launcher alongside usage.
+`workflow-retry-draft` binds the task to the draft tree, session and history
+digests, public check result, feedback digest and observed test disposition.
+`workflow-retry-case` stores the final disposition and independent requested
+and retained behavior grades for paired retries. These two records carry no
+model usage. The private ledger stores digests in place of session transcripts
+and feedback text.

@@ -2,13 +2,13 @@
 
 A claim card records one prompting claim: a single recommendation that can be traced to its source and tested. It is not a summary of an article. An essay with ten pieces of advice can give ten cards.
 
-The [central backlog](../BACKLOG.md) is the broader intake, including maintainer ideas, command/workflow proposals, untriaged article themes and retired cards. This registry's 18 cards are a subset; absence here does not mean a source or idea was forgotten or experimentally rejected. Scope rules below still determine what may become a claim card or enter the skill.
+The [central backlog](../BACKLOG.md) is the broader intake, including maintainer ideas, command/workflow proposals, untriaged article themes and retired cards. The cards cover a subset of that intake. Scope rules below still determine what may become a claim card or enter the skill.
 
-**Only advice that people have posted gets a card** ([design](../docs/design.md), "Only advice people have posted"): advice someone gave in public, in a post, a guide, a talk, a paper or a comment, about what a prompt says or how it says it, or, since 20 Nov 2026, about which model, effort level or multi-agent mode to run a task with. Other advice about the agent's setup, such as its tools, project files like CLAUDE.md, checks outside the model or how several agents are arranged, gets no card and no test. Neither do the project's own ideas, such as the instructions in version 0.2.0 of the skill or the suggestions in its research reports.
+**Only advice that people have posted gets a card.** The [current research policy](../docs/design.md#research-scope-and-product-boundary) covers publicly documented prompt content, model settings, command recommendations and workflows initiated through prompts. This supersedes the old blanket setup/workflow exclusion; historical decisions retain their dates and links to [current reassessment](../docs/status/2026-11-23-scope-reassessment.md). Research eligibility, implemented support, evaluation readiness and suitability for `brief` are separate. Project inventions, including 0.2.0's own instructions, are not posted tricks. A command/workflow must retain its actual source condition and mechanism; a missing runner or human review is a prerequisite, not a scope exclusion.
 
 Each card says who made the claim, what outside evidence exists, whether the claim could ever belong in the `brief` skill, and how briefbench could test it, on the kind of work its source is about.
 
-**A card is not an endorsement.** It does not mean the claim is true, that briefbench recommends it, or that the skill will adopt it. **No card has briefbench evidence yet.** The one public test scored so far tested the skill's own question section, not posted advice ("Tests of the skill's own instructions", below). The outside evidence on each card comes from the project's research reports.
+**A card is not an endorsement.** It does not mean the claim is true, that briefbench recommends it, or that the skill will adopt it. **No posted trick has been adopted.** Completed development executions are recorded separately from public confirmatory evidence and unresolved validity/fidelity reviews. The one public test scored so far tested the skill's own question section, not posted advice ("Tests of the skill's own instructions", below). The outside evidence on each card comes from the project's research reports.
 
 ## Where cards live
 
@@ -16,30 +16,49 @@ Cards live in this folder, one file per claim, named `<id>.md`. They are public.
 
 ## The cards
 
-The first cards come from the project's research, read on 4 Nov 2026: the [value of prompting report](../docs/research/value-of-prompting/report.md), with its case study of Felix Rieseberg's essay, its five practitioner cases and the common advice it recorded, and the [prompting technique benchmarks report](../docs/research/prompting-technique-benchmarks/report.md). A card's numbers are the report's; check the report before reusing one. Where a card gives no model era for a study, the report gives none. Cards added on 6 Nov 2026 come from recent posts and guides, read that day. On 18 Nov 2026 seven cards were removed: two for advice about the agent's setup (verify with something other than the model, and the Karpathy-inspired CLAUDE.md) and five for the value report's own suggestions. They are in git at commit c893ab2. On 20 Nov 2026 seven settings cards were added, from Anthropic's and OpenAI's current guides and one practitioner post, read that day ([settings advice report](../docs/research/settings-advice/report.md)). They wait for the bench to run settings arms.
+The first cards come from the project's research, read on 4 Nov 2026: the [value of prompting report](../docs/research/value-of-prompting/report.md), with its case study of Felix Rieseberg's essay, its five practitioner cases and the common advice it recorded, and the [prompting technique benchmarks report](../docs/research/prompting-technique-benchmarks/report.md). A card's numbers are the report's; check the report before reusing one. Where a card gives no model era for a study, the report gives none. Cards added on 6 Nov 2026 come from recent posts and guides, read that day. On 18 Nov 2026 seven cards were removed: two for advice about the agent's setup (verify with something other than the model, and the Karpathy-inspired CLAUDE.md) and five for the value report's own suggestions. They are in git at commit c893ab2. On 20 Nov 2026 seven settings cards were added, from Anthropic's and OpenAI's current guides and one practitioner post, read that day ([settings advice report](../docs/research/settings-advice/report.md)). They initially waited for settings arms; the [24 Nov components and grading audit](../docs/status/2026-11-24-settings-components.md) record the first implementation and executions.
 
-**Recent sources only.** Models change every few months, and advice written for older ones often stops holding. So the posts under test are recent: published within about three months, and about the models in use now ([design](../docs/design.md), "Posts under test"). An older card stays as a record. Its claim is tested only when a recent source repeats it, and the card then cites that source.
+The current article queue retains the date and conditions of each source. A present-day recommendation needs current support for the model, host and task in question. Each development result names the version and scope it actually tested. [Source reassessment](../docs/status/2026-11-23-scope-reassessment.md)
 
 | Card | From | Kind | Skill fit | Status | Stage | Plan | N | Result |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | [Ask for the outcome, not the task](outcome-over-task.md) | Rieseberg's essay | specification | conditional | candidate | — | — | — | — |
 | [Set unreasonable goals and insist they can be met](unreasonable-goals.md) | Rieseberg's essay | wording | no | deferred | — | — | — | — |
-| [Have the model write a deeper version of the prompt](depth-rewrite.md) | Rieseberg's essay | domain-method | no | deferred | — | — | — | — |
+| [Have the model write a deeper version of the prompt](depth-rewrite.md) | Rieseberg's essay | domain-method | no | candidate | — | — | — | — |
 | [Bring in other fields](range-other-fields.md) | Rieseberg's essay | domain-method | no | deferred | — | — | — | — |
-| [A goal, scope and done brief instead of steps](goal-brief-over-steps.md) | Cherny's talk | specification | conditional | deferred | — | — | — | — |
-| [Open with an expert persona](expert-persona.md) | Common advice | wording | no | deferred | — | — | — | — |
-| [Emphasize rules with capitals and CRITICAL](caps-emphasis.md) | Common advice | wording | no | deferred | — | — | — | — |
+| [A goal, scope and done brief instead of steps](goal-brief-over-steps.md) | Cherny's talk | specification | conditional | tested | — | — | — | — |
+| [Specify the delegation contract in the prompt](delegation-brief.md) | Mollick and Ethen Team | specification | conditional | tested | — | — | — | — |
+| [Supply relevant code and documentation in the prompt](supply-relevant-context.md) | Osmani's workflow | specification | conditional | deferred | — | — | — | — |
+| [Give the coding agent a runnable check of its work](worker-verification.md) | Cherny and Hashimoto | workflow | no | deferred | — | — | — | — |
+| [Supply an inline example of the requested project convention](inline-project-example.md) | Osmani, 4 Jan 2026 | specification | conditional | tested | — | — | — | — |
+| [Repeat explicit project conventions in the coding request](direct-project-rule.md) | Osmani, 4 Jan 2026 | specification | conditional | deferred | — | — | — | — |
+| [Load project rules from the native instructions file](native-project-rule.md) | Osmani, 4 Jan 2026 | workflow | no | deferred | — | — | — | — |
+| [Build an objective check before implementing the change](write-check-first.md) | Karpathy’s Sequoia talk | workflow | no | deferred | — | — | — | — |
+| [Plan and execute vague coding work in separate sessions](separate-planning-session.md) | Hashimoto, 5 Feb 2026 | workflow | no | deferred | — | — | — | — |
+| [Deliver plan steps one at a time, testing and committing each](stage-test-and-commit.md) | Osmani’s workflow | workflow | no | deferred | — | — | — | — |
+| [Run project tests during implementation and repair failures](test-feedback-loop.md) | Osmani’s workflow | workflow | no | deferred | — | — | — | — |
+| [Ask a fresh session or another model to review the draft](fresh-code-review.md) | Osmani’s workflow | workflow | no | deferred | — | — | — | — |
+| [Get independent feedback on the draft before finalizing](independent-draft-feedback.md) | Rieseberg’s workflow | workflow | no | deferred | — | — | — | — |
+| [Give the coding agent access to the affected runtime](affected-runtime-replay.md) | Rieseberg’s workflow | workflow | no | tested | — | — | — | — |
+| [Provide the underlying data for a quarterly review](supply-relevant-data.md) | Rieseberg’s workflow | workflow | no | candidate | — | — | — | — |
+| [Prioritize urgent decisions and examine alternative directions](prioritize-retail-decisions.md) | Rieseberg’s workflow | workflow | no | tested | — | — | — | — |
+| [Use professional analytical instruments in a retail review](use-professional-analytic-methods.md) | Rieseberg’s workflow | workflow | no | tested | — | — | — | — |
+| [Simulate historical behavior and test an early non-return signal](retail-early-signal.md) | Rieseberg’s workflow | workflow | no | candidate | — | — | — | — |
+| [Isolate concurrent coding agents in worktrees and review their diffs](managed-worktrees.md) | Karpathy’s talk | workflow | no | candidate | — | — | — | — |
+| [Open with an expert persona](expert-persona.md) | Common advice | wording | no | tested | — | — | — | — |
+| [Emphasize rules with capitals and CRITICAL](caps-emphasis.md) | Common advice | wording | no | not-testable | — | — | — | — |
 | [Test your belief against the raw data](test-your-belief.md) | Rieseberg's essay | specification | conditional | deferred | — | — | — | — |
 | [Let Claude interview you until it could write the spec](ask-questions-first.md) | Claude Code's docs | specification | yes | deferred | — | — | — | — |
 | [Tell Claude to explore broadly before settling](explore-broadly.md) | Anthropic's Opus 5.5 guide | wording | no | deferred | — | — | — | — |
-| [Make the model write in controlled language](controlled-language.md) | LinkedIn post | wording | conditional | deferred | — | — | — | — |
-| [Save max effort for hard problems Claude works on alone](max-effort-for-hard-solo-work.md) | Claude Code's docs | settings | conditional | deferred | — | — | — | — |
-| [Raise effort when the work turns on easily missed cases](raise-effort-for-easy-to-miss-cases.md) | Claude Code's docs | settings | conditional | deferred | — | — | — | — |
-| [Use a smaller model for routine coding work](smaller-model-for-routine-work.md) | Claude Code's docs | settings | conditional | deferred | — | — | — | — |
+| [Make the model write in controlled language](controlled-language.md) | LinkedIn post | wording | conditional | tested | — | — | — | — |
+| [Save max effort for hard problems Claude works on alone](max-effort-for-hard-solo-work.md) | Claude Code's docs | settings | conditional | tested | — | — | — | — |
+| [Raise effort when the work turns on easily missed cases](raise-effort-for-easy-to-miss-cases.md) | Claude Code's docs | settings | conditional | tested | — | — | — | — |
+| [Use a smaller model for routine coding work](smaller-model-for-routine-work.md) | Claude Code's docs | settings | conditional | tested | — | — | — | — |
 | [Raise effort before switching to a bigger model](effort-before-model.md) | Anthropic's model guide | settings | conditional | deferred | — | — | — | — |
-| [Start with the default effort](default-effort-first.md) | OpenAI's Codex docs | settings | conditional | deferred | — | — | — | — |
+| [Use native code review before repairing a change](native-review-before-repair.md) | OpenAI code review guide | command | conditional | deferred | — | — | — | — |
+| [Start with the default effort](default-effort-first.md) | OpenAI's Codex docs | settings | conditional | tested | — | — | — | — |
 | [Use multi-agent mode only when the work divides into parts](multi-agent-for-divisible-work.md) | OpenAI's Codex docs | settings | conditional | deferred | — | — | — | — |
-| [Pick model and effort by the kind of task](presets-by-task-kind.md) | Anhaia's post | settings | conditional | deferred | — | — | — | — |
+| [Pick model and effort by the kind of task](presets-by-task-kind.md) | Anhaia's post | settings | conditional | tested | — | — | — | — |
 
 **The board.** Since 9 Nov 2026 this table is also the board of public results ([design](../docs/design.md), "A method for public results"). Its last four columns record each claim's tests:
 - *Stage*: `first test`, `replicated` (a second test agreed), `not replicated` (a second test didn't agree), or `—` before any test. Development runs, such as pilots and calibrations, never appear here.
@@ -49,21 +68,31 @@ The first cards come from the project's research, read on 4 Nov 2026: the [value
 
 ### By article
 
-Each article or guide, broken into its tricks, with one line on how helpful it has been so far (added 20 Nov 2026). Since 20 Nov 2026 every trick runs first on the bench, one fixed set of tasks shared by every trick. The current [Codex table](../bench/board-2-codex.md) and historical [bench-1 table](../bench/board.md) keep their execution configurations separate ([docs/bench.md](../docs/bench.md)); results are development data, never adoption evidence. The line sums up its tricks' results; each trick keeps its own result on its card. Only a trick that changes what a request says, or, for settings advice, the note after the brief, in a form its card names, can enter the skill; the others still get a result from the bench. Settings tricks wait for settings arms in the bench ([build plan](../docs/build-plan.md), P2, "Settings tricks").
+**26 November 2026.** Among the five practitioner articles, F02, F05 and the inline-example form of F24 completed paired comparisons. Several other treatments stopped when ordinary workers already passed the relevant checks. An independent agent reviewer accepted the two F12 shared-checkout diffs. F13 shares F01’s result. Each entry’s current disposition, scope and measured cost are in the [59-entry leaderboard](../bench/campaign.md).
 
-The [23 Nov queue record](../docs/status/2026-11-23-article-queue.md) accounts for all 18 cards, separating prior screens, untested claims, skill fit and specific prerequisites. Six tricks cannot enter `brief` in their stated form. No trick has been adopted. The maintainer's subsequent quality-first preference for coding informs [future settings-study design](../docs/status/2026-11-23-settings-proposal.md), not the rules of existing experiments.
-
-| Article | Its tricks | Could enter the skill | So far |
+| Practitioner article | Recommendations | What the bench found | In brief |
 | --- | --- | --- | --- |
-| Felix Rieseberg, "How to be more ambitious" (13 Oct 2026) | [test your belief](test-your-belief.md), [ask for the outcome](outcome-over-task.md), [unreasonable goals](unreasonable-goals.md), [a deeper prompt](depth-rewrite.md), [other fields](range-other-fields.md) | 2 of 5, each in a narrower form | 2 of 5 examined in development, not evidence. Outcome also completed its Codex screen on 23 Nov: 10/10 passes, four gains, zero losses, worth a full test; the tested form replaces the deliverable and cannot enter the skill, and time overhead exceeds its frozen adoption limit. Belief testing also had no room on Codex: 16/16 analysis controls passed, so the treatment did not run. The other 3 are untested |
-| Claude Code's best practices: "Brainstorm with Claude first", and "Change the model and effort" | [interview until it could write the spec](ask-questions-first.md); settings: [max effort for hard solo work](max-effort-for-hard-solo-work.md), [more effort for easily missed cases](raise-effort-for-easy-to-miss-cases.md), [a smaller model for routine work](smaller-model-for-routine-work.md) | The interview: yes. The 3 settings tricks: as a note after the brief | Interview: pilot and bench-1 screen already ran; bench-1 read both worth a full test and it hurt, with fidelity concerns. On 23 Nov the requested Codex transfer screen completed 10/10: two gains, zero losses, no clear difference under the frozen screen rule; all ten briefs await fidelity review ([record](../docs/status/2026-11-23-cheap-comparisons.md#codex-support-and-completed-screen-2026-11-23)). The earlier Claude attempt remains incomplete and separate. All development, not adoption evidence. The 3 settings claims are genuinely untested; max effort remains a Claude-specific proposal |
-| Anthropic, Claude Platform docs, "Choosing a model" | [raise effort before a bigger model](effort-before-model.md) | As a note after the brief | Not tested |
-| OpenAI, Codex docs, "Models" | [start with the default effort](default-effort-first.md), [multi-agent mode only for divisible work](multi-agent-for-divisible-work.md) | As a note after the brief | Both genuinely untested. Default effort is the next candidate for the selected Codex host; read isolation is now supported, but frozen settings arms, an explicit default, a quality/cost rule and suitable harder tasks remain prerequisites. No settings run was launched |
-| Gabriel Anhaia, "One Command per Kind of Task" (DEV Community, 19 Oct 2026) | [model and effort by the kind of task](presets-by-task-kind.md) | As a note after the brief | Not tested |
-| Anthropic, "Prompting Claude Opus 5.5" | [explore broadly before settling](explore-broadly.md) | No | Not tested |
-| Charlie Hills, LinkedIn post on ASD-STE100 (about 23 Oct 2026) | [controlled language](controlled-language.md) | In a narrower form | Not tested; needs the maintainer's blind picks |
-| Boris Cherny, "Building Claude Code" (July 2026) | [a goal, scope and done instead of steps](goal-brief-over-steps.md) | In a narrower form | Not tested; older than three months |
-| Common advice, no single article | [expert persona](expert-persona.md), [capitals and CRITICAL](caps-emphasis.md) | No | Not tested |
+| Boris Cherny, *Building Claude Code* | [F01–F04](../BACKLOG.md#boris-cherny--building-claude-code) | F02 goal/guardrails versus steps gave five all-pass ties. The runnable verification screen stopped at 6/6 passing source controls. All six issued their own sample comparison. F03 has distinct builder and project forms. F03/F04 need repeated observations. [Verification](worker-verification.md) · [F02](goal-brief-over-steps.md#direct-comparison-results) · [F03](../docs/status/2026-11-26-instruction-maintenance.md#f03-removing-and-restoring-instructions) | No |
+| Ethan Mollick, *The twilight of the chatbots* and its companion essay | [F05–F07](../BACKLOG.md#ethan-mollick--the-twilight-of-the-chatbots) | Written delegation passed 2/4 versus 5/8 controls, with no gains or losses. All relevant executions delivered a timely checkpoint and respected authority. The grade also depended on a label the task left implicit. F06/F07 need participant work. [Written component](delegation-brief.md) | No |
+| Andrej Karpathy, Sequoia Ascent talk | [F08–F12](../BACKLOG.md#andrej-karpathy--sequoia-ascent-talk) | All six source controls passed the behavior checks without a test-first instruction. F08 stopped before treatment. Both F12 shared checkouts passed 6/6 raw checks. The independent blind reviewer accepted both diffs, so the separate-worktree treatment stopped. The other recommendations concern real human decisions or later learning and fall outside the bench. [F08 controls and grading](../docs/status/2026-11-26-regression-results.md) · [F12 controls](../docs/status/2026-11-26-worktree-controls.md) | No |
+| Mitchell Hashimoto, *My AI Adoption Journey* | [F13–F18](../BACKLOG.md#mitchell-hashimoto--my-ai-adoption-journey) | F13 shares the runnable-verification ceiling and runs with F01. F14's archive review isolated a Git environment fault. A [follow-up audit](../docs/status/2026-11-26-technical-closeout.md#f14-recurring-project-mistakes) found no repeated qualifying worker mistake. Prevention across a real project is outside scope. In F16, all six source controls passed both feature and retention checks in the original planning session. The fresh-session arm stopped there. [Verification](worker-verification.md) · [F14](../docs/status/2026-11-26-instruction-maintenance.md#f14-recurring-mistakes) · [F16](separate-planning-session.md#status) | No |
+| Addy Osmani, *My LLM coding workflow going into 2026* | [F19–F24](../BACKLOG.md#addy-osmani--my-llm-coding-workflow-going-into-2026) | The inline example passed 2/4 versus 5/8 controls with no gains or losses. The code-context controls passed 8/8 relevant checks, stopping treatment. All eight F21 controls spontaneously ran the suite and passed on their first try. Treatment stopped. All six full-plan controls passed both F20 grades. In F22, all six drafts and revisions passed and the continuing reviewers reported zero findings. On the report projects, F23’s API notes and both F24 rule-placement comparisons stopped at their respective control ceilings. [Example](inline-project-example.md) · [Context](supply-relevant-context.md) · [F20](stage-test-and-commit.md#prepared-development-screen) · [F21](test-feedback-loop.md) · [F22](fresh-code-review.md) · [Direct rules](direct-project-rule.md) · [Hosted report controls](../docs/status/2026-11-26-report-contracts.md) | No |
+
+The [campaign table](../bench/campaign.md) explains each public decision. The local planning command also retains estimates for reproducing the original human-reviewed protocols. The [24 November record](../docs/status/2026-11-24-article-next.md#workflows-and-evidence-still-needed) preserves the original designs.
+
+| Other source or study | What the bench found | In brief |
+| --- | --- | --- |
+| Felix Rieseberg, *How to be more ambitious* (R01–R13) | The outcome rewrite improved some task scores but could change the requested deliverable. Runtime verification improved with no correctness gain. Asking for urgent decisions and tradeoffs helped the quarterly memo and hurt the routine check. Requiring analytical methods tied on both assignments. A new forecasting signal supplied one day of warning against a seven-day requirement. The two mock decision studies stopped when plain memos already gave grounded advice. [Runtime and targets](../docs/status/2026-11-26-rieseberg-results.md) · [Reviewed memos and forecast](../docs/status/2026-11-26-agent-reviewed-comparisons.md#r02) · [Cohort reports](../docs/status/2026-11-26-coverage-followup.md#cohort-results) · [Reader activities and cross-field methods](range-other-fields.md#mock-decision-results) | No |
+| Anthropic, Claude Code best practices (B01–B06) | The [interview](ask-questions-first.md) gained 2, lost 0 and tied on 8 in the Codex screen, below the threshold of 3 net gains. Ten briefs await fidelity review. The [smaller-model comparison](smaller-model-for-routine-work.md) recorded three raw regressions on Codex with a grading limitation. [On Claude Code](../docs/status/2026-11-26-settings-results.md), high-effort Opus tied on all six tasks and used 21.6% more tokens at the median. Medium-effort Sonnet tied on all eight and used 10.6% fewer tokens at the median on the six routine tasks. [B02](max-effort-for-hard-solo-work.md) timed out on the incremental feed at maximum effort. Usage was missing, so the routine maximum-effort run was skipped. B05 needs real human steering. B06 needs a host with [typed effort override enabled](../docs/status/2026-11-24-article-next.md#archived-startup-receipts). | No |
+| Anthropic, *Choosing a model* (M01) and July model/effort guidance (H01–H03) | The [retry audit](../docs/status/2026-11-24-article-next.md#failure-triggered-retries) found zero reusable first-attempt failures. Reusing B03’s tasks, [H01’s effort component](../docs/status/2026-11-26-settings-results.md#h01-standing-effort-preference) preserved observed passes with more tokens and time when four repairs used high effort. Human effort choices remain unmeasured. All four H02 workers ran the tests and passed. None qualified for a higher-effort retry. [M01](effort-before-model.md) needs long-horizon failures and included Fable access. [H03](../docs/status/2026-11-24-article-next.md#h03-offline-skill-registration-check) measured a setup fault on four mock projects. Fixing the filename restored discovery on all four. Raising effort alone restored none. | No |
+| OpenAI, *Codex Models* (D01–D02) | Medium versus extra-high effort on ten tasks gave ten both-pass ties on the frozen checks. Extra-high took a median 88% more time and 33% more tokens. The earlier grader has [known limitations](../docs/status/2026-11-24-grading-audit.md). [D02](multi-agent-for-divisible-work.md#status) has frozen shared cases, startup pins and a candidate child-usage receipt path. The full native delegation and child-usage study is outside this inexpensive bench. [Component results](../bench/board-settings-1-codex.md) | No |
+| Gabriel Anhaia, *One Command per Kind of Task* (P01, related to I01) | The settings-selection policy passed 10/10 against 20/20 control runs. Including selection, the median task took 31.2% longer and used 47.0% more tokens. [Policy results](../docs/status/2026-11-24-policy-native-batches.md#settings-policy-result-complete) | No |
+| OpenAI, native code review (part of the I02 command study) | The first review returned findings with unknown usage. The run stopped before repair, with 0/4 downstream comparisons completed. An offline native invocation recovered fixture usage from its persistent child. The earlier ephemeral receipt remains unavailable. [Execution record](native-review-before-repair.md) | No |
+| Anthropic, *Prompting Claude Opus 5.5* (O01–O04) | All ten ordinary workers made the correct decisions across five mock desk cases, stopping O01 before treatment. The chat instruction about settled answers had one gain and one loss. Removing “think carefully” shortened the first reply by a median 0.817 seconds and lost correctness on two of six conversations. [Decision results](explore-broadly.md#five-case-decision-results-27-november) · [Progress updates](../docs/status/2026-11-26-technical-closeout.md#o02-visible-updates-during-tool-work) · [Support replies](../docs/status/2026-11-26-agent-reviewed-comparisons.md#o03) | No |
+| Charlie Hills, controlled-language post (L01) | The writing rules shortened sentences. The joint reader score improved once and worsened once in six paired conversations. [Results and costs](../docs/status/2026-11-26-agent-reviewed-comparisons.md#l01) | No |
+| Common wording advice (X01–X02) | A native customer-support role improved the combined rating on three of six conversations, covering two distinct scenarios. Capitalization guidance applied to an older worker and was retired for the current models. [Support role](../docs/status/2026-11-26-agent-reviewed-comparisons.md#x01) · [Capitalization sources](caps-emphasis.md) | No |
+
+The [Codex task-level board](../bench/board-2-codex.md) and [earlier board](../bench/board.md) retain the individual controls and outcomes. Formal public tests appear in the Stage, Plan, N and Result columns above. A development finding can be useful to a reader while its proposed instruction remains outside the distributed skill.
 
 ### Tests of the skill's own instructions
 
@@ -91,7 +120,7 @@ A card starts with `key: value` lines between two `---` lines: one key per line,
 | `source` | Author, title and date, as the research gives them. For common advice with no single author, say so and name where the research recorded it |
 | `url` | The source's own link, starting with `https://`. For a claim the project's research made, or common advice it recorded, the GitHub link to the report's snapshot in `docs/research/`, with the section named in `source` |
 | `retrieved` | The date the source was read, as `YYYY-MM-DD` |
-| `kind` | `specification`, `wording`, `domain-method` or `settings` |
+| `kind` | `specification`, `wording`, `domain-method`, `settings`, `command` or `workflow` |
 | `status` | `unreviewed`, `needs-source`, `candidate`, `deferred`, `not-testable` or `tested` |
 | `skill_fit` | `yes`, `no` or `conditional` |
 | `experiments` | The briefbench experiments on this claim, by name; `[]` until one runs |
@@ -103,15 +132,42 @@ A card starts with `key: value` lines between two `---` lines: one key per line,
 - `domain-method`: a prompt line that tells the agent how to solve the task: which methods, tools, sources or fields to use.
 - `settings`: which model, effort level or multi-agent mode to run a task with: the settings a user picks in the host before sending a prompt, such as Claude Code's `/model`, `/effort` and Ultracode, or Codex's model and reasoning control and its Ultra level. Not the agent's tools, project files, checks outside the model, or how several agents are arranged.
 
-The value report sorts advice into specification, technique, harness and mindset. Cards call its phrasing techniques `wording` and use `domain-method` for prompt advice that picks how to solve the task. Harness advice, about the agent's setup, and mindset advice, about how people work, are not about prompts, so they get no card. The one exception, since 20 Nov 2026, is settings advice, the `settings` kind. Until 18 Nov 2026 cards also had the kinds `harness` and `practice`.
+- `command`: public advice about when or how to use a native host command. Name the
+  host/version, availability and whether the comparison improves arguments,
+  selects a command or measures actual activation. A command string is not proof
+  of activation. Commands exposing settings reuse compatible settings evidence.
+- `workflow`: a publicly documented workflow initiated through prompts, such as
+  planning then execution, independent review or a sequence with checkpoints.
+  Keep its source-defined mechanism and real human decisions where required.
+
+The 23 November [scope expansion](../docs/design.md#research-scope-and-product-boundary)
+supersedes the blanket setup/workflow exclusion. Research eligibility, implemented
+support, evaluation readiness and skill fit are separate. Historical `harness` and
+`practice` records remain dated history; reassess their actual posted forms rather
+than restoring them automatically. Pure observations, project inventions and
+unspecified human practices are not automatically testable prompt interventions.
 
 ## What can enter the skill
 
-The `brief` skill clarifies the user's intent and instructions. It never chooses domain methods, and it does not do the task. So only `specification`, `wording` and `settings` claims can ever enter it, and only by the protocol's route (section 11): a minimal variant, development tasks, a frozen comparison on fresh tasks against the current grown skill, and a reviewed decision. Older cards that say "the released skill" mean that incumbent; each is updated when it is next tested.
+The `brief` skill clarifies intent, preserves requirements and returns one usable
+brief. It cannot impose domain methods, expand the goal or invent authority.
+Specification and wording may change the brief; separately validated applicable
+model, effort or command recommendations may appear in a short optional note
+outside it. It never changes settings, activates commands, executes tasks,
+orchestrates agents or manages experiments. Adoption still requires the protocol's
+route (section 11), a minimal skill-form variant, fresh-task evidence and a reviewed
+decision. A successful research comparison does not establish skill fit.
 
 `domain-method` claims may be tested as separately named worker treatments, such as a `snippet:` added to the prompt, or as test-only rewriter variants kept outside `skills/`, never released and never named `brief`. They are never added to the skill, whatever the result. Their cards always have `skill_fit: no`.
 
-`settings` claims are tested as settings arms: the same prompt in both arms, run with the setting the advice recommends in one and the other setting in the other. A `settings` claim enters the skill only as a note after the brief, outside its copyable block, so the brief itself doesn't change. The note names settings in terms that work in any host (the host's default effort, one level up, its top level, a smaller or larger model, multi-agent mode on or off), never a model or one host's commands, and it carries the source's condition. Neither Claude Code nor Codex lets a skill change the settings of the task that follows it, so the note is a suggestion ([design](../docs/design.md), "How settings advice reaches the skill"). The bench can't run settings arms yet ([build plan](../docs/build-plan.md), P2). Their results are still the benchmark's output: they go on the card and in the table of results. A card with `skill_fit: conditional` names both forms: the add-on as tested, and the narrower instruction the skill could carry, which needs its own round.
+`workflow` execution instructions likewise have `skill_fit: no`. A source's
+separable specification or command-recommendation component can have its own card
+and scoped evidence; a bundle's result cannot establish that component's effect.
+`command` recommendations can have conditional fit only when the actual host,
+availability and task condition are known and the optional note preserves the
+user's authority. Syntax validation and mechanism support are not adoption evidence.
+
+`settings` claims are tested as settings arms: the same prompt in both arms, run with the setting the advice recommends in one and the other setting in the other. A `settings` claim enters the skill only as a note after the brief, outside its copyable block, so the brief itself doesn't change. The note names settings in terms that work in any host (the host's default effort, one level up, its top level, a smaller or larger model, multi-agent mode on or off), never a model or one host's commands, and it carries the source's condition. Neither Claude Code nor Codex lets a skill change the settings of the task that follows it, so the note is a suggestion ([design](../docs/design.md), "How settings advice reaches the skill"). Explicit model/effort arms are implemented in the [current package](../docs/status/2026-11-23-settings-commands.md); native multi-agent, selection-policy and command support retain their separate readiness gates. Their results are still the benchmark's output: they go on the card and in the table of results. A card with `skill_fit: conditional` names both forms: the add-on as tested, and the narrower instruction the skill could carry, which needs its own round.
 
 `skill_fit` says whether a claim could belong in the skill under that boundary:
 
@@ -129,10 +185,10 @@ A new card is `unreviewed`. Review moves it to one of these:
 
 - `needs-source`: the source is missing or unavailable, or does not say what the card claims.
 - `not-testable`: in scope, but no fair paired comparison can be built for it.
-- `candidate`: ready for a comparison. The source is verified, and the smallest treatment, an outcome that could show the claim wrong, and its risks are written down. Only a `specification` or `wording` candidate can lead to a change in `brief`.
+- `candidate`: ready for a comparison. The source is verified, and the smallest treatment, an outcome that could show the claim wrong, and its risks are written down. Only separately suitable specification/wording instructions or conditional settings/command recommendations can lead to a change in `brief`; execution remains downstream.
 - `deferred`: testable, but waiting for something the card names, such as an earlier experiment, a safeguard or a budget.
 
-Advice outside this folder's scope gets no card. A card found on review to be outside it, such as advice about the agent's tools, is removed, and the commit says why. Until 18 Nov 2026 such cards were kept with the status `out-of-scope`.
+Advice outside the current public-advice research boundary gets no card. Missing implementation, evaluation or skill fit is recorded separately; prompt-driven tool/workflow advice is not removed merely for changing execution. Old setup exclusions are historical and linked to reassessments. Until 18 Nov 2026 excluded cards were kept with the status `out-of-scope`.
 
 A card becomes `tested` when a briefbench experiment on it is complete. `tested` says nothing about the result. A claim can be tested again on another model, host or task population; earlier results stay on the card, including negative and inconclusive ones.
 
@@ -156,10 +212,32 @@ Five sections, in this order:
 1. `## Claim`: the claim in one or two sentences of paraphrase, attributed to its source.
 2. `## Outside evidence`: what the research found, with each study's link and model era as the report gives them. Say when the evidence comes only from vendors or practitioners, or only from older models.
 3. `## Fit with the brief skill`: whether the claim could belong in the skill, and what the skill does today.
-4. `## Proposed comparison`: the treatments, in briefbench terms, and what to measure.
+4. `## Proposed comparison`: use the three prompts below when planning a new screen.
 5. `## Status`: why the card has its status, then `briefbench evidence: none yet` until an experiment is linked.
 
 Once a result leads to a decision about the skill, a sixth section follows: `## Decision` (see "Linking experiments").
+
+### Planning a new screen
+
+Copy these prompts into **Proposed comparison** on the claim card. Answer the first
+two before looking for tasks. For an existing card, add a dated proposal when a
+new comparison is planned. Keep the original proposal and results identifiable.
+
+- **Work and comparison.** What real task and condition does the source describe?
+  What does the source compare the advice with, or what would the user ordinarily
+  do (A)? What changes with the advice (B)? State what both sides receive.
+- **Benefit and harm.** Which observable result would count as better or worse?
+  Name a case where the advice could help and a contrasting case where it could
+  hurt or add needless work. Give the check or blind judging criterion. Record
+  quality separately from time, tokens and any extra interactions.
+- **Shared-bank coverage.** Which bank, task kinds and regression checks cover
+  those cases? Name what can be reused, any specific gap and the smallest addition
+  that fills it. For an addition, identify what it supersedes, if anything.
+
+If either arm, a relevant case or its evaluator is missing, record the blocker in
+**Status**. A narrower comparison can answer a separately named question. Freeze
+the selected cases and scoring before running. See the [F02 worked example](goal-brief-over-steps.md#proposed-comparison)
+and [how to update the bank](../docs/bench.md#design-a-screen-and-update-the-bank).
 
 ### Treatments
 
@@ -171,7 +249,7 @@ Once a result leads to a decision about the skill, a sixth section follows: `## 
 - `skill:<folder>`: the same, written by the skill in that folder, such as a variant.
 - `snippet:<file>`: your prompt with a fixed text added after it.
 
-A `settings` claim needs a settings arm, the same prompt run with different settings, which `init` can't name yet. A claim with three arms needs two experiments. Cards name variant folders such as `skill:variants/essay-outcome`. The folders in `variants/` are the treatments of rounds 1 and 2 (`questions-first`, `questions-first-2`), of round 3 (`interview`) and of the pilot of "ask for the outcome" (`essay-outcome`).
+For a fixed model or effort comparison, use the same prompt and freeze each arm's actual worker settings at `init`. A claim with three arms needs two experiments. Cards name variant folders such as `skill:variants/essay-outcome`. The folders in `variants/` are the treatments of rounds 1 and 2 (`questions-first`, `questions-first-2`), of round 3 (`interview`) and of the pilot of "ask for the outcome" (`essay-outcome`).
 
 ### Sample sizes
 
@@ -188,7 +266,7 @@ Adoption adds a scoped instruction record there; retirement preserves the card a
 its dated Decision, evidence and rollback target. No instruction is currently adopted.
 
 1. Copy a card and rename it to the new `id`.
-2. Write one claim, paraphrased, with a link to where it was posted. It must be advice that someone gave in public, about prompts or about which model, effort level or multi-agent mode to run a task with; other advice about the agent's setup, or an idea of your own, gets no card. A claim you can't trace to a source is `needs-source`.
+2. Write one claim, paraphrased, with a link to where it was posted. It must be public advice about prompt content, settings, command recommendations or workflows initiated through prompts. Do not exclude a source-defined prompt-driven form merely because it changes execution; project inventions still get no card. A claim you can't trace to a source is `needs-source`.
 3. Add only outside evidence you have read, with its link.
 4. Add a row to the table above.
 5. Run `uv run pytest tests/test_claims.py tests/test_maintenance.py -q`. It checks the format and the boundary rule, not whether the claim is true. A passing check is not evidence for the claim.

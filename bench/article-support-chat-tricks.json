@@ -1,0 +1,23 @@
+{
+  "format": 1,
+  "tricks": [
+    {
+      "id": "explore-broadly",
+      "treatment": null,
+      "kinds": ["support-chat/1:outlet", "support-chat/1:damage", "support-chat/1:hours"],
+      "waits": "the dedicated chat workflow and an independent support reviewer"
+    },
+    {
+      "id": "expert-persona",
+      "treatment": null,
+      "kinds": ["support-chat/1:outlet", "support-chat/1:damage", "support-chat/1:hours"],
+      "waits": "the dedicated chat workflow and the X01 control and final reviewers"
+    },
+    {
+      "id": "controlled-language",
+      "treatment": null,
+      "kinds": ["support-chat/1:outlet", "support-chat/1:damage", "support-chat/1:hours"],
+      "waits": "the dedicated chat workflow and the L01 control and final reviewers"
+    }
+  ]
+}

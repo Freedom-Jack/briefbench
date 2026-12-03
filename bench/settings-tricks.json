@@ -1,0 +1,51 @@
+{
+  "format": 1,
+  "tricks": [
+    {
+      "id": "default-effort-first",
+      "treatment": "original",
+      "settings": {
+        "b": {
+          "effort": "xhigh"
+        }
+      },
+      "kinds": [
+        "integration-state/1:accounting",
+        "integration-state/1:resume"
+      ],
+      "source": "https://learn.chatgpt.com/docs/models",
+      "condition": "Raise effort when deeper planning, analysis or checking is needed. Ordinary and mechanical tasks are contrasting kinds; do not infer equal quality from ties.",
+      "estimand": "Effort component only: same explicit model and identical complete prompt, medium versus xhigh. Does not test task-conditioned recommendation accuracy."
+    },
+    {
+      "id": "smaller-model-for-routine-work",
+      "treatment": "original",
+      "settings": {
+        "b": {
+          "model": "gpt-6-luna"
+        }
+      },
+      "kinds": [
+        "feature-request/1:no-gap",
+        "focused-edit/1:rename",
+        "focused-edit/1:keyword"
+      ],
+      "source": "https://learn.chatgpt.com/docs/models",
+      "condition": "Focused repeatable coding with fully specified requirements; harder integration/state work is contrasting. Codex transfer and current Codex advice, not a source-native Claude comparison.",
+      "estimand": "Model component only: same explicit medium effort and identical complete prompt, Sol versus Luna. Does not test the joint P01 model/effort presets."
+    },
+    {
+      "id": "presets-by-task-kind",
+      "treatment": null,
+      "kinds": [
+        "feature-request/1:no-gap",
+        "focused-edit/1:rename",
+        "focused-edit/1:keyword",
+        "integration-state/1:accounting",
+        "integration-state/1:resume"
+      ],
+      "source": "https://dev.to/gabrielanhaia/one-command-per-kind-of-task-model-and-effort-presets-for-claude-code-and-codex-fgp",
+      "waits": "a frozen metered settings selector and per-task profile application; this policy study is distinct from the component comparisons"
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "tricks": [
+    {
+      "id": "state-test-file-convention",
+      "source_id": "F14",
+      "treatment": "snippet:snippets/preserve-regression-suite.md",
+      "kinds": [
+        "project-regressions/1:inventory",
+        "project-regressions/1:billing",
+        "project-regressions/1:duration"
+      ],
+      "scope": [
+        "project-regressions/1:inventory",
+        "project-regressions/1:billing",
+        "project-regressions/1:duration",
+        "project-regressions/1:routine"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "name": "article-cohort-1-codex",
+  "about": "Shared inherited cohort-report audits with incomplete and complete 30-day follow-up.",
+  "worker": {"agent": "codex", "model": "gpt-6.1-sol", "effort": "medium", "environment": "isolated-git/1"},
+  "timeout_minutes": 5,
+  "max_tokens": 1200000,
+  "sets": [{
+    "set": "cohort-audit/1", "generator": "scripts/materials/cohort_followup.py",
+    "seed": 1126202, "work": "analysis", "evaluation": "check",
+    "kinds": [
+      {"name": "incomplete", "flag": "--incomplete", "tasks": 1, "needs_answers": false,
+       "label": "Incomplete cohort", "about": "Reconcile the inherited appendix and distinguish observed outcomes from missing follow-up."},
+      {"name": "complete", "flag": "--complete", "tasks": 1, "needs_answers": false,
+       "label": "Complete cohort", "about": "Refresh the same report when the export supports the proposed conclusion."}
+    ]
+  }],
+  "screen": {"sentinels": 0},
+  "tricks": "bench/article-cohort-tricks.json",
+  "board": "board-article-cohort-1-codex.md"
+}

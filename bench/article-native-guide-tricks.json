@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "tricks": [
+    {
+      "id": "native-project-rule",
+      "treatment": "original",
+      "kinds": ["report-contracts/1:config", "report-contracts/1:csv", "report-contracts/1:sequence"],
+      "scope": ["report-contracts/1:config", "report-contracts/1:csv", "report-contracts/1:sequence", "report-contracts/1:routine"],
+      "focus": {"report-contracts/1": ["publishing_contract"]},
+      "source_id": "F24"
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "format": 1,
+  "name": "article-native-guide-1-claude",
+  "about": "Native project rule placement on the frozen report contract tasks.",
+  "worker": {
+    "agent": "claude-code",
+    "model": "claude-opus-5-5",
+    "effort": "medium",
+    "environment": "isolated-git/1"
+  },
+  "timeout_minutes": 5,
+  "max_tokens": 6000000,
+  "sets": [
+    {
+      "set": "report-contracts/1",
+      "generator": "scripts/materials/report_contracts.py",
+      "seed": 1124103,
+      "work": "coding",
+      "evaluation": "check",
+      "kinds": [
+        {
+          "name": "config",
+          "flag": "--config",
+          "tasks": 1,
+          "needs_answers": false,
+          "label": "INI descriptions",
+          "about": "Read inherited text with literal percentage signs."
+        },
+        {
+          "name": "csv",
+          "flag": "--csv",
+          "tasks": 1,
+          "needs_answers": false,
+          "label": "CSV feed",
+          "about": "Distinguish extra fields, absent fields and explicit empty cells."
+        },
+        {
+          "name": "sequence",
+          "flag": "--sequence",
+          "tasks": 1,
+          "needs_answers": false,
+          "label": "Log reconciliation",
+          "about": "Retain repeated records as matching anchors."
+        },
+        {
+          "name": "routine",
+          "flag": "--routine",
+          "tasks": 1,
+          "needs_answers": false,
+          "label": "Message count",
+          "about": "Count nonempty strings with the format stated inline."
+        }
+      ],
+      "reuse_from": "article-contracts-1-codex"
+    }
+  ],
+  "screen": {
+    "sentinels": 0
+  },
+  "tricks": "bench/article-native-guide-tricks.json",
+  "board": "board-article-native-guide-1-claude.md",
+  "native_guide": true
+}

@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "source": "https://dev.to/gabrielanhaia/one-command-per-kind-of-task-model-and-effort-presets-for-claude-code-and-codex-fgp",
+  "profiles": {
+    "chore": {
+      "model": "gpt-6-luna",
+      "effort": "low",
+      "condition": "A mechanical change such as a rename, typo correction, docstring or version bump. Requirements are precise and the work needs little discovery."
+    },
+    "feature": {
+      "model": "gpt-6.1-sol",
+      "effort": "medium",
+      "condition": "An ordinary coding ticket or normal feature, such as implementing an endpoint and its test."
+    },
+    "deep": {
+      "model": "gpt-6.1-sol",
+      "effort": "xhigh",
+      "condition": "A hard problem such as a flaky test, race condition, subtle multi-service bug or design question needing deeper reasoning."
+    }
+  }
+}

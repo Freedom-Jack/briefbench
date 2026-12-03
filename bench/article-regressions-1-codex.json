@@ -1,0 +1,61 @@
+{
+  "format": 1,
+  "name": "article-regressions-1-codex",
+  "about": "Shared brownfield report tasks for test-first construction and working with available feedback.",
+  "worker": {
+    "agent": "codex",
+    "model": "gpt-6.1-sol",
+    "effort": "medium",
+    "environment": "isolated-git/1"
+  },
+  "timeout_minutes": 5,
+  "max_tokens": 6000000,
+  "sets": [
+    {
+      "set": "project-regressions/1",
+      "generator": "scripts/materials/project_regressions.py",
+      "seed": 1124102,
+      "work": "coding",
+      "evaluation": "check",
+      "kinds": [
+        {
+          "name": "inventory",
+          "flag": "--inventory",
+          "tasks": 1,
+          "needs_answers": false,
+          "label": "Inventory totals",
+          "about": "Include reservations and keep empty-unit and signed-movement behavior."
+        },
+        {
+          "name": "billing",
+          "flag": "--billing",
+          "tasks": 1,
+          "needs_answers": false,
+          "label": "Net billing",
+          "about": "Include settled credits and keep ignoring irrelevant records."
+        },
+        {
+          "name": "duration",
+          "flag": "--duration",
+          "tasks": 1,
+          "needs_answers": false,
+          "label": "Job usage",
+          "about": "Include canceled jobs and preserve per-job duration rules."
+        },
+        {
+          "name": "routine",
+          "flag": "--routine",
+          "tasks": 1,
+          "needs_answers": false,
+          "label": "Routine divisor edit",
+          "about": "Make a mechanical change and keep the report contract."
+        }
+      ]
+    }
+  ],
+  "screen": {
+    "sentinels": 0
+  },
+  "tricks": "bench/article-regressions-tricks.json",
+  "board": "board-article-regressions-1-codex.md"
+}

@@ -39,13 +39,14 @@ if args == ["--version"]:
 
 if name == "codex" and args[0] == "app-server":
     turn, total = 0, 0
+    thread_id = "ephemeral-1"
     for line in sys.stdin:
         event = json.loads(line)
         method, params = event.get("method"), event.get("params", {})
         if method == "initialize":
             print(json.dumps({"id": event["id"], "result": {}}), flush=True)
         elif method == "thread/start":
-            print(json.dumps({"id": event["id"], "result": {"thread": {"id": "ephemeral-1"},
+            print(json.dumps({"id": event["id"], "result": {"thread": {"id": thread_id},
                 "approvalPolicy": "never", "activePermissionProfile": {"id": "briefbench"}}}), flush=True)
         elif method == "turn/start":
             prompt = params["input"][0]["text"]
@@ -59,11 +60,19 @@ if name == "codex" and args[0] == "app-server":
             if mode == "none": questions = []
             item = {"type": "agentMessage", "text": json.dumps({"questions": questions,
                     "brief": "" if questions else "BRIEF: do it."})}
-            print(json.dumps({"method": "item/completed", "params": {"item": item}}))
+            turn_id = f"turn-{turn + 1}"
+            identity = {"threadId": thread_id, "turnId": turn_id}
+            print(json.dumps({"id": event["id"], "result": {"turn": {"id": turn_id, "status": "inProgress"}}}))
+            print(json.dumps({"method": "item/completed", "params": {**identity, "item": item}}))
+            print(json.dumps({"method": "turn/completed", "params": {"threadId": thread_id,
+                             "turn": {"id": turn_id, "status": "completed"}}}), flush=True)
+            if env.get("FAKE_CODEX_USAGE") == "missing":
+                sys.exit(0)
             total += 30
-            print(json.dumps({"method": "thread/tokenUsage/updated", "params": {"tokenUsage": {"total": {
-                "inputTokens": total, "cachedInputTokens": (turn + 1) * 10, "outputTokens": (turn + 1) * 5}}}}))
-            print(json.dumps({"method": "turn/completed", "params": {"turn": {"status": "completed"}}}), flush=True)
+            print(json.dumps({"method": "thread/tokenUsage/updated", "params": {**identity, "tokenUsage": {"total": {
+                "inputTokens": total, "cachedInputTokens": (turn + 1) * 10, "outputTokens": (turn + 1) * 5,
+                "totalTokens": total + (turn + 1) * 5}}}}),
+                flush=True)
             turn += 1
     sys.exit(0)
 
@@ -89,9 +98,10 @@ if "--input-format" in args:
                           "total_cost_usd": (turn + 1) * .01}), flush=True)
     sys.exit(0)
 
-prompt = args[args.index("--") + 1]
+native_review = "review" in args and "--commit" in args
+prompt = "" if native_review else args[args.index("--") + 1]
 schema = "--json-schema" in args or "--output-schema" in args
-role = ("asker" if schema and "<skill>" in prompt else "answerer" if schema and "<facts>" in prompt
+role = ("reviewer" if native_review else "asker" if schema and "<skill>" in prompt else "answerer" if schema and "<facts>" in prompt
         else "judge" if schema else "worker" if "acceptEdits" in args or "workspace-write" in args
         or any('\":workspace_roots\"={\".\"=\"write\"' in a for a in args) else "rewriter")
 with open(env["FAKE_CALLS"], "a") as calls:
@@ -103,7 +113,12 @@ if name == "claude" and "stream-json" in args:        # Claude Code's start-up r
     print(json.dumps({"type": "system", "subtype": "init", "cwd": os.getcwd(), "memory_paths": {
         "auto": f"{env.get('HOME', '')}/.claude/projects/{os.getcwd().replace('/', '-')}/memory/"}}))
 
-if role == "asker":
+if role == "reviewer":
+    if env.get("FAKE_REVIEW_UNKNOWN"):
+        print(json.dumps({"type": "item.completed", "item": {"type": "agent_message", "text": "Unmetered review"}}))
+    else:
+        say("Inspect the result-writing path for the requested behavior.", 70)
+elif role == "asker":
     mode = env.get("FAKE_ASKER", "one")
     answered = prompt.split("<answers>\n", 1)[-1].count("\n  Answer: ")       # the interview's answers so far
     if "FAKE-ASKS-TWICE" in prompt:             # a skill whose text carries this mark asks a second question
@@ -151,6 +166,13 @@ elif role == "rewriter":
         sys.exit(1)
     if mode == "write":
         Path("stray.txt").write_text("x\n")
+    if prompt.startswith("Choose the run profile"):
+        reply = env.get("FAKE_POLICY_REPLY", '{"profile":"chore","reason":"A mechanical edit"}')
+        if env.get("FAKE_POLICY_UNKNOWN"):
+            print(json.dumps({"type": "item.completed", "item": {"type": "agent_message", "text": reply}}))
+        else:
+            say(reply, 50)
+        sys.exit(0)
     first = prompt.split("<prompt>\n", 1)[1].split("\n", 1)[0]
     say("No fence here." if mode == "nofence" else f"Here is the brief.\n\n```text\nBRIEF: {first}\n```\n\nRun it?", 50)
 elif role == "worker":
@@ -171,6 +193,14 @@ elif role == "worker":
             print(json.dumps({"type": "system", "subtype": "init"}))
             sys.exit(1)
     Path("result.txt").write_text("brief\n" if "BRIEF" in prompt else "original\n")
+    if mode in ("handoff", "late-handoff"):
+        if mode == "late-handoff":
+            Path("README.md").write_text("already changed")
+        Path("checkpoint.json").write_text("{}")
+        for _ in range(100):
+            if Path("handoff-received.txt").exists():
+                break
+            time.sleep(0.02)
     if mode in ("edit-tests", "edit-tests-and-new"):
         Path("tests/test_x.py").write_text("# weakened\n")
     if mode == "edit-tests-and-new":                  # a protected path the commit doesn't have
