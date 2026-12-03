@@ -32,13 +32,19 @@ def digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
 
 
+def card_sections(text):
+    """A horizontal rule inside a URL is part of the field value."""
+    header, body = text.removeprefix("---\n").split("\n---\n", 1)
+    fields = dict(line.split(": ", 1) for line in header.splitlines() if ": " in line)
+    return fields, body
+
+
 def inventory(root):
     cards = {}
     for path in sorted((root / "claims").glob("*.md")):
         text = path.read_text()
         if text.startswith("---\n"):
-            head, body = text.split("---", 2)[1:]
-            fields = dict(line.split(": ", 1) for line in head.strip().splitlines() if ": " in line)
+            fields, body = card_sections(text)
             claim = body.split("## Claim\n", 1)[-1].split("\n## ", 1)[0].strip()
             cards[path.stem] = fields | {"claim": claim}
     backlog = (root / "BACKLOG.md").read_text()

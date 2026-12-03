@@ -1,0 +1,1 @@
+Before editing the implementation, write a runnable check in `test_acceptance.py` for the requested behavior and the behavior that must be preserved. Use `python3 -B -m unittest test_acceptance` to verify the check detects the missing behavior in the starter, then implement the change and use the check to verify the result.

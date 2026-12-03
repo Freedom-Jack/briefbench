@@ -1,0 +1,18 @@
+{
+  "format": 1,
+  "tricks": [
+    {
+      "id": "independent-draft-feedback",
+      "source_id": "R10",
+      "packet": "independent-feedback",
+      "kinds": ["retail-appendix/1:quarterly"],
+      "scope": ["retail-appendix/1:quarterly", "retail-appendix/1:routine"],
+      "focus": {"retail-appendix/1": ["feedback_metrics", "other_metrics", "rerunnable"]},
+      "reviewed_stop": {
+        "recovery": "retail-grader-import",
+        "sha256": "358c1cd23712909dfff5b79d9d71aaf25f4b629fb79688e1748c30b46622b32f",
+        "record": "docs/status/2026-11-26-rieseberg-results.md#r10-draft-feedback"
+      }
+    }
+  ]
+}

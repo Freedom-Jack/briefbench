@@ -4,6 +4,8 @@ import os
 import tomllib
 from pathlib import Path
 
+import pytest
+
 from briefbench import cli, presets
 from briefbench.log import read_entries
 
@@ -39,7 +41,6 @@ def test_session_refuses_unapplied_permissions_and_never_grants_requests(tmp_pat
     wire = presets._CodexSession(tmp_path, {'schema_json': '{}'})
     assert json.loads(wire.message('first')[0])['method'] == 'initialize'
     wire.receive('{"id":1,"result":{}}')
-    import pytest
     with pytest.raises(ValueError, match='permission profile'):
         wire.receive('{"id":2,"result":{"thread":{"id":"x"},"approvalPolicy":"never"}}')
     answer = json.loads(wire.receive('{"id":19,"method":"item/commandExecution/requestApproval"}')[0])
@@ -66,12 +67,89 @@ def test_session_usage_uses_one_final_cumulative_snapshot_not_notification_sum()
     assert presets.AGENTS['codex'].parse('unmetered output').error
 
 
-def test_complete_session_through_fake_codex_keeps_context_and_counts_only_deltas(agents, repo, tmp_path):
+def session_wire(tmp_path):
+    wire = presets._CodexSession(tmp_path, {'schema_json': '{}'})
+    wire.message('first')
+    wire.receive('{"id":1,"result":{}}')
+    wire.receive('{"id":2,"result":{"thread":{"id":"own"},"approvalPolicy":"never",'
+                 '"activePermissionProfile":{"id":"briefbench"}}}')
+    return wire
+
+
+def usage(wire, turn, inputs, thread='own'):
+    wire.receive(json.dumps({'method': 'thread/tokenUsage/updated', 'params': {
+        'threadId': thread, 'turnId': turn, 'tokenUsage': {'total': {
+            'inputTokens': inputs, 'cachedInputTokens': inputs // 2, 'outputTokens': inputs // 10,
+            'totalTokens': inputs + inputs // 10,
+        }},
+    }}))
+
+
+def complete(wire, turn, thread='own', status='completed'):
+    wire.receive(json.dumps({'method': 'turn/completed', 'params': {
+        'threadId': thread, 'turn': {'id': turn, 'status': status},
+    }}))
+
+
+def test_session_waits_for_its_late_usage_and_ignores_other_receipts(tmp_path):
+    wire = session_wire(tmp_path)
+    complete(wire, 'first')
+    usage(wire, 'first', 900, thread='other')
+    assert not wire.finished
+    wire.receive('{"id":3,"result":{"turn":{"id":"first"}}}')
+    assert not wire.finished
+    usage(wire, 'first', 70)
+    assert wire.finished and wire.reply().tokens == 77
+
+    wire.message('second')
+    wire.receive('{"id":4,"result":{"turn":{"id":"second"}}}')
+    usage(wire, 'first', 70)
+    complete(wire, 'second', thread='other')
+    assert not wire.finished
+    complete(wire, 'second')
+    assert not wire.finished and wire.reply().tokens is None
+    usage(wire, 'second', 100)
+    assert wire.finished and wire.reply().tokens == 33
+
+
+@pytest.mark.parametrize('problem', ['decreases', 'late-correction', 'incomplete-receipt', 'interrupt'])
+def test_session_does_not_treat_an_ambiguous_total_as_a_known_cost(tmp_path, problem):
+    wire = session_wire(tmp_path)
+    wire.receive('{"id":3,"result":{"turn":{"id":"first"}}}')
+    usage(wire, 'first', 70)
+    complete(wire, 'first')
+    assert wire.reply().tokens == 77
+
+    wire.message('second')
+    wire.receive('{"id":4,"result":{"turn":{"id":"second"}}}')
+    if problem == 'decreases':
+        usage(wire, 'second', 60)
+        complete(wire, 'second')
+    elif problem == 'late-correction':
+        usage(wire, 'first', 80)
+    elif problem == 'incomplete-receipt':
+        wire.receive('{"method":"thread/tokenUsage/updated","params":{"threadId":"own","turnId":"second",'
+                     '"tokenUsage":{"total":{"inputTokens":90,"outputTokens":9,"totalTokens":99}}}}')
+    else:
+        usage(wire, 'second', 90)
+        complete(wire, 'second', status='interrupted')
+    assert wire.finished
+    reply = wire.reply()
+    assert reply.error and reply.tokens is None and reply.usage is None
+
+
+@pytest.mark.parametrize('metered', [True, False])
+def test_complete_session_through_fake_codex_keeps_context_and_counts_only_deltas(
+        agents, repo, tmp_path, monkeypatch, metered):
     import io
-    def run(args):
+    if not metered:
+        monkeypatch.setenv('FAKE_CODEX_USAGE', 'missing')
+
+    def run(args, expected=0):
         error = io.StringIO()
         code = cli.run(args, stdin=io.StringIO(), stderr=error, cwd=repo)
-        assert code == 0, error.getvalue()
+        assert code == expected, error.getvalue()
+        return error.getvalue()
     run(['init', 'codex-session', '--a', 'original', '--b', f'skill:{ROOT / "variants/interview"}',
          '--worker', 'codex', '--worker-model', 'test-model', '--rewriter', 'codex', '--rewriter-model', 'test-model',
          '--judge', 'none', '--scoring', 'check', '--rule', 'fixed:10', '--net-min', '0', '--cap', '100',
@@ -80,8 +158,15 @@ def test_complete_session_through_fake_codex_keeps_context_and_counts_only_delta
     task.write_text(json.dumps({'format': 1, 'id': 'one', 'set': 'fake/1', 'stratum': 'gap', 'repo': str(repo),
         'prompt': 'Make result.txt.', 'type': 'code', 'goal': 'The result is brief.',
         'facts': ['The result is for a review.'], 'check': 'grep -q brief result.txt'}))
-    run(['ab', '--experiment', 'codex-session', '--task', str(task), '--only', 'b'])
+    error = run(['ab', '--experiment', 'codex-session', '--task', str(task), '--only', 'b'],
+                expected=0 if metered else 4)
     [row] = read_entries(Path(os.environ['BRIEFBENCH_HOME']) / 'log.jsonl')
+    if not metered:
+        assert 'completed without confirmed usage' in error
+        [call] = row['task']['headless']
+        assert call['tokens'] is None and call['usage'] is None
+        assert [c['role'] for c in agents()] == ['asker']
+        return
     assert row['arms']['b']['check']['passed'] and not row['arms']['b']['looked_outside']
     questions = [c for c in agents() if c['role'] == 'asker']
     assert len(questions) == 2 and len({c['pid'] for c in questions}) == 1

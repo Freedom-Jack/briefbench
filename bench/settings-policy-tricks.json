@@ -1,0 +1,24 @@
+{
+  "format": 1,
+  "tricks": [
+    {
+      "id": "presets-by-task-kind",
+      "treatment": "original",
+      "settings": {
+        "b": {
+          "policy": "bench/presets-by-task-kind.json"
+        }
+      },
+      "kinds": [
+        "feature-request/1:no-gap",
+        "integration-state/2:accounting",
+        "integration-state/2:resume",
+        "focused-edit/1:rename",
+        "focused-edit/1:keyword"
+      ],
+      "source": "https://dev.to/gabrielanhaia/one-command-per-kind-of-task-model-and-effort-presets-for-claude-code-and-codex-fgp",
+      "condition": "Choose the chore, feature or deep source profile from the visible complete request and project; no hidden family labels or check feedback.",
+      "estimand": "Whole recommendation workflow versus explicit Sol/medium, including a read-only Sol/medium selector and the worker at its actually chosen source profile. Not the fixed model/effort components or native preset-file/function activation."
+    }
+  ]
+}

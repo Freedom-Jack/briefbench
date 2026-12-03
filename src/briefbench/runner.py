@@ -16,6 +16,27 @@ from pathlib import Path
 from .errors import AgentError, ConfigError
 
 
+WORKER_ENVIRONMENTS = {"isolated-git/1": {"GIT_CONFIG_GLOBAL": os.devnull}}
+
+
+def worker_environment(profile):
+    if profile is None:
+        return None
+    if not isinstance(profile, str) or profile not in WORKER_ENVIRONMENTS:
+        raise ConfigError("Unknown worker environment profile.")
+    return {"profile": profile, "variables": WORKER_ENVIRONMENTS[profile].copy()}
+
+
+def worker_environment_variables(exp):
+    saved = exp.get("worker_environment")
+    if saved is None:
+        return {}
+    if (exp.get("scoring") != "check" or not isinstance(saved, dict)
+            or saved != worker_environment(saved.get("profile"))):
+        raise ConfigError("The frozen worker environment differs from the supported profile. Start a new experiment.")
+    return saved["variables"]
+
+
 def git(cwd, *args: str, check: bool = True, binary: bool = False):
     try:
         done = subprocess.run(["git", *args], cwd=cwd, capture_output=True, stdin=subprocess.DEVNULL)
@@ -101,12 +122,14 @@ def start(command, cwd: Path, env, out: Path, err: Path | None = None) -> subpro
                                 stdout=stdout, stderr=stderr if err else subprocess.STDOUT, start_new_session=True)
 
 
-def wait(procs: list[subprocess.Popen], timeout: float) -> list[Done]:
+def wait(procs: list[subprocess.Popen], timeout: float, observe=None) -> list[Done]:
     """Wait for all of them together; whatever is still running at the timeout is stopped."""
     begin, done = time.monotonic(), {}
     try:
         while len(done) < len(procs):
             elapsed = time.monotonic() - begin
+            if observe:
+                observe()
             for i, p in enumerate(procs):
                 if i not in done and p.poll() is not None:
                     done[i] = Done(p.returncode, round(elapsed, 1))
@@ -117,7 +140,7 @@ def wait(procs: list[subprocess.Popen], timeout: float) -> list[Done]:
                             stop(p)
                             done[i] = Done(None, round(elapsed, 1))
                 time.sleep(0.05)
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, OSError):
         for p in procs:
             stop(p)
         raise
@@ -149,7 +172,7 @@ class Conversation:
         self.selector = selectors.DefaultSelector()
         self.selector.register(self.proc.stdout, selectors.EVENT_READ)
         self.pending, self.finished, self.cost = b"", finished, 0.0
-        self.protocol, self.usage = protocol, {}
+        self.protocol = protocol
 
     def send(self, messages):
         for message in messages:
@@ -165,10 +188,13 @@ class Conversation:
                     while b"\n" in self.pending:
                         line, self.pending = self.pending.split(b"\n", 1)
                         target.write(line + b"\n")
+                        event = line.decode("utf-8", "replace")
                         if self.protocol:
-                            self.send(self.protocol.receive(line.decode("utf-8", "replace")))
-                        if self.finished(line.decode("utf-8", "replace")):
+                            self.send(self.protocol.receive(event))
+                        elif self.finished(event):
                             return Done(0, round(time.monotonic() - begin, 1))
+                    if self.protocol and self.protocol.finished:
+                        return Done(0, round(time.monotonic() - begin, 1))
                     for key, _ in self.selector.select(0.1):
                         chunk = os.read(key.fd, 65536)
                         if not chunk:

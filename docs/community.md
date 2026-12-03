@@ -2,6 +2,8 @@
 
 Status: revised 2026-11-05, on 2026-11-18 for the rule that only advice people have posted is tested, and on 2026-11-20 for widening that rule from prompts to settings advice ([design.md](design.md), "Only advice people have posted"). It now matches [design.md](design.md), the authoritative design, and the phases in [build-plan.md](build-plan.md). [design-review.md](design-review.md) explains what changed from the 2026-11-04 plan. The skill and the bench are built, and the contribution files are drafted for the maintainer's review. One test has been scored: round 1 of the skill's growth, which tested the skill's own question section, with the result "worse" ([record](../claims/results/questions-first.md)). No trick from a post has been tested yet, so nothing here claims that the skill improves results. This document plans the public project. It publishes nothing, and it doesn't authorize uploading private records.
 
+The 23 November [research scope](design.md#research-scope-and-product-boundary) extends the historical intake policy below to posted command recommendations and workflows initiated through prompts. The [leaderboard](../bench/campaign.md) records the current queue and skill decisions.
+
 Read it with:
 
 - [experiment-protocol.md](experiment-protocol.md): how studies run, and what a report must show

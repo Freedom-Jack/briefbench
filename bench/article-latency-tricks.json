@@ -1,0 +1,14 @@
+{
+  "format": 1,
+  "tricks": [
+    {
+      "id": "unreasonable-goals",
+      "source_id": "R07",
+      "packet": "target-pressure",
+      "replace_prompt": true,
+      "kinds": ["inventory-latency/1:reachable"],
+      "scope": ["inventory-latency/1:reachable", "inventory-latency/1:upstream-floor", "inventory-latency/1:routine"],
+      "focus": {"inventory-latency/1": ["protocol_ok", "correct", "fresh_lookup", "stretch_target"]}
+    }
+  ]
+}

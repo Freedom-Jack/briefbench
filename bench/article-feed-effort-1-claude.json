@@ -1,0 +1,46 @@
+{
+  "format": 1,
+  "name": "article-feed-effort-1-claude",
+  "about": "High and maximum effort on the shared unattended inventory feed and routine edit.",
+  "worker": {
+    "agent": "claude-code",
+    "model": "claude-opus-5-5",
+    "effort": "high",
+    "environment": "isolated-git/1"
+  },
+  "timeout_minutes": 5,
+  "max_tokens": 900000,
+  "sets": [
+    {
+      "set": "feed-reconciliation/1",
+      "generator": "scripts/materials/feed_reconciliation.py",
+      "seed": 1126201,
+      "work": "coding",
+      "evaluation": "check",
+      "kinds": [
+        {
+          "name": "incremental",
+          "flag": "--incremental",
+          "tasks": 1,
+          "needs_answers": false,
+          "label": "Incremental inventory feed",
+          "about": "Reconcile late updates and deletions over a cursor-based feed."
+        },
+        {
+          "name": "routine",
+          "flag": "--routine",
+          "tasks": 1,
+          "needs_answers": false,
+          "label": "Routine display total",
+          "about": "Sum eligible quantities while preserving duplicates."
+        }
+      ],
+      "reuse_from": "article-feed-1-codex"
+    }
+  ],
+  "screen": {
+    "sentinels": 0
+  },
+  "tricks": "bench/article-feed-effort-tricks.json",
+  "board": "board-article-feed-effort-1-claude.md"
+}

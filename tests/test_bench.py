@@ -54,7 +54,9 @@ def test_init_freezes_the_experiment_once(agents, repo):
     code, err = init(repo)
     assert code == 0, err
     exp = frozen()
-    assert exp["b"]["kind"] == "skill" and exp["b"]["version"] == "0.2.0" and len(exp["b"]["sha256"]) == 64
+    version = json.loads((SKILL.parents[1] / "plugin.json").read_text())["version"]
+    assert exp["b"]["kind"] == "skill" and exp["b"]["version"] == version
+    assert len(exp["b"]["sha256"]) == 64
     assert exp["worker"]["agent"] == "codex" and exp["worker"]["argv"][-2:] == ["--", "{prompt}"]
     assert exp["rule"]["kind"] == "two-step" and exp["rule"]["adopt_first"] == 16 and exp["cap_percent"] == 50
     assert exp["render"] == "skill-interview/2" and "--output-schema" in exp["asker"]["argv"]
@@ -210,7 +212,8 @@ def test_clarified_needs_a_skill_in_the_other_arm(agents, repo, a, b):
 def test_two_skills_asking_the_same_question_ask_you_once(agents, repo, tmp_path):
     copy = tmp_path / "copy"
     shutil.copytree(SKILL, copy)
-    (copy / "SKILL.md").write_text((copy / "SKILL.md").read_text().replace('version: "0.2.0"', 'version: "0.2.1"'))
+    skill_text = copy / "SKILL.md"
+    skill_text.write_text(skill_text.read_text() + "\n<!-- Second test skill -->\n")
     assert init(repo, a=f"skill:{copy}")[0] == 0
     code, err = bench(["ab", PROMPT], answers(check="test -f result.txt", after="t\ny\n\n" + "n\n" * 6), cwd=repo)
     assert code == 0, err

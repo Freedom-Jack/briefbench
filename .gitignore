@@ -17,3 +17,13 @@ build/
 # Local-only research run outputs; see docs/research/README.md
 docs/research/*/raw/
 docs/research/LOCAL.md
+
+# Keep project datasets and recorded results local.
+/bench/results/
+/bench/board*.md
+/bench/*-follow-up.md
+/bench/article-findings.json
+/bench/campaign-records.json
+/bench/campaign.md
+/claims/results/
+/docs/status/

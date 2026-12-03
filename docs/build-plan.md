@@ -21,7 +21,7 @@ Claim cards, documentation and public-readiness work can go on alongside any pha
 
 | Part | State | Checked by |
 | --- | --- | --- |
-| `skills/brief/` 0.2.0 | Built 2026-11-04; installed for daily use until a grown version replaces it. Since 2026-11-18 none of its instructions is a candidate | Structure checked; synthetic forward checks in Codex; headless runs through Claude Code and Codex. Real-use acceptance owed |
+| `skills/brief/` 0.2.1 | Packaged for local daily use on 2026-11-29 with one required-input fix. No article-derived change has qualified | Both hosts passed the focused retest. Four other original cases await owner judgment. [Acceptance record](skill-acceptance.md#required-input-29-november) |
 | `init`, `ab`, `clean`, judge, `score` | Built 2026-11-03 | Offline tests with fake agent CLIs; one real trial through Codex; the judge live through both CLIs |
 | The skill's own questions, `clarified`, hidden evaluation, tie kinds, fidelity review, failed trials, versions per trial, `--rule fixed:N`, `score --json` | Built 2026-11-05 | Offline tests on Python 3.11 and 3.14; the two headless calls live through Claude Code 2.1.317 and Codex 0.166.0-alpha.6 |
 | Claim cards, community files, CI, skill packaging | Drafted 2026-11-05; four cards from recent sources added 2026-11-06; seven removed 2026-11-18, two for setup advice and five for the project's own suggestions; seven settings cards added 2026-11-20, all deferred | Offline validators; your review before publishing |
@@ -116,6 +116,54 @@ Still owed **before the first test** (P2):
 
 ## 5. P2 Posts under test
 
+**Current package: I01 and I02, authorized 23 November 2026.** The maintainer
+approved the [research-scope expansion](design.md#research-scope-and-product-boundary)
+and the necessary implementation and bounded development testing. Follow the
+[active work record](status/2026-11-23-settings-commands.md) and BACKLOG priorities.
+This supersedes earlier instructions to stop at proposals for workflow advice or
+to request implementation review again for this already approved scope.
+
+Acceptance for this package:
+
+1. Reconcile rules and classify all recorded source entries, including formerly
+   excluded prompt-driven forms; retain dated decisions and typed relationships.
+2. Implement/freeze actual per-arm model and effort settings, with identical
+   prompts for pure settings effects. Distinguish those effects from recommending
+   settings by task. Use fully informed ordinary/harder shared materials and
+   independent correctness/completeness evaluation. Report time/tokens separately;
+   savings cannot offset known correctness regressions.
+3. Inventory commands across planning, review, context, session management,
+   continued execution, settings and other relevant categories, for each maintained
+   host/surface/version. Record availability, source advice, conditions, expected
+   benefit and evaluation. Separate argument/objective improvement, recommendation
+   decisions and actual native activation. Reuse compatible settings evidence for
+   commands exposing those settings; never count aliases as independent tests.
+4. Extend the existing runner, presets, freeze/log/meter/control path with small
+   vendor-neutral changes. Preserve append-only data contracts and hidden graders.
+   Mechanism validation does not establish effectiveness or skill adoption.
+5. Pass both required complete offline Python suites after implementation. Handle
+   due maintenance, state each exact batch and combined estimate, and execute
+   normal development comparisons covered by existing authorization. Ask only for
+   genuinely additional execution scope, with a concrete prepared batch.
+6. Retain subscription-only CLIs, persistent six-million-token comparison ceilings
+   and unknown-usage stops, including preparation, shared controls, failures and
+   retries. No calibration, confirmation, replication, merge to main or release.
+
+The older settings proposal below remains useful design history. Its former
+implementation-approval blocker is cleared for this package; source fidelity,
+native capability, evaluation readiness and spending gates remain real requirements.
+
+**24 November checkpoint:** the fixed model/effort components executed, preserving
+their v1 grading limitation. The separate ten-task source-profile policy completed
+on public-contract v2/unchanged imported materials, with all checks passing and
+greater time/tokens including selection. The first actual native review emitted
+findings but unusable zero-only usage; the unknown-usage gate stopped before
+repair and the four-task batch remains incomplete. The
+[complete ledger and specific prerequisites](status/2026-11-24-policy-native-batches.md)
+separate these outcomes from I02 coverage and adoption. Do not turn the native
+stop into a new experiment name, an ordinary-prompt substitute or an automatic
+retry. Subsequent board accounting corrections repeat both full offline suites.
+
 **Public entry points (23 Nov 2026).** `brief` is the one frontend skill;
 `briefbench` is the one backend executable. Its `bench` subcommand routes the
 existing shared-bank implementation, and study/maintenance subcommands keep the
@@ -135,7 +183,7 @@ No statistical equivalence verdict or replay engine is added.
 For each card in design.md's list ("Posts under test"), in its order, by the method for public results ([experiment-protocol.md](experiment-protocol.md), sections 4, 8, 10, 11 and 12):
 
 1. Check that the list is still recent, and that no newer post makes the same claim.
-2. Write the add-on, or the skill variant, with the condition its source gives, and name the materials and their kinds of task: where the trick should help, and where it could hurt.
+2. Design the [comparison on the card](../claims/README.md#planning-a-new-screen), match the cases to the shared bank and document any gap or [task retirement](bench.md#retiring-a-task). Then write the treatment with the condition its source gives.
 3. **The bench, then calibrate.** First the trick's runs on the bench ([bench.md](bench.md)), labelled development, not evidence, after your yes with their usage stated (until 2026-11-20, a pilot of about 10 trials on tasks of the trick's own). Only for a trick the bench's table marks worth a full test, after your yes and with its expected usage stated first, calibrate. Generate about 20 tasks where the trick should help and 10 where it could hurt, from a seed used only for calibration; freeze them under `init --stage calibration`; run the plain prompt twice on each with `briefbench tasks --aa` (60 runs). Go ahead only if, where the trick should help, the plain prompt fails at least twice the smallest gain worth detecting: 30% with the default 15 points. Otherwise make the materials harder and calibrate again, with a new seed. Then compare the checker with your own labels on 20 reports (`scripts/audit_check.py`), fix it if needed, and record the generator's and the checker's hashes.
 4. **Plan and publish.** Compute N for each kind with `scripts/plan_trials.py`, state the test's expected usage, and, after your yes, commit the plan to the public repository, in the card or a file it links to, naming the beacon round that will give the seed.
 5. **Freeze.** Generate the tasks from the beacon's value, with about 10% reserves, and freeze `init --scoring check --rule fixed:N --net-min 0 --strata <help>,<harm> --stage test --plan-commit <sha> --tasks <list> --seed-source "<beacon round>"`.
@@ -181,6 +229,8 @@ Your time per trick: about 15 minutes to label reports for the checker audit, a 
 The first settings test is Anthropic's advice to save max effort for hard problems Claude works on alone ([card](../claims/max-effort-for-hard-solo-work.md)): max against high, on Claude Code with `claude-opus-5-5`, on ordinary and hard tasks. Max runs use the most of your plan, so its runs on the bench come first, then the calibration, with the tokens per run reported before the plan sets N.
 
 **Codex continuation, 23 Nov 2026.** The original Claude-specific proposal above remains historical. For the selected Codex host, start preparation with `default-effort-first`. The maintainer subsequently said coding quality matters more than usage and rejected a universal loss allowance. [The revised settings design](status/2026-11-23-settings-proposal.md) therefore reports quality and usage separately by task kind, without arbitrary numerical weights. Savings cannot offset a known correctness regression. Future settings plans still need explicit, task-appropriate confirmatory criteria; unresolved accuracy is not equivalence. No frozen rule or previous comparison changes retroactively. [The queue record](status/2026-11-23-article-queue.md) tracks all 18 cards and their remaining prerequisites.
+
+The [24 November processing route](article-run.md) adds task-specific prompt material, independent named checks and a full-queue processing view. The first article batch contains four unrun component comparisons with shared controls. Preparing the batch supplies no adoption or public-test results.
 
 ## 6. P3 The skill grows from empty
 

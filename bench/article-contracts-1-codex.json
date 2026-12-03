@@ -1,0 +1,60 @@
+{
+  "format": 1,
+  "name": "article-contracts-1-codex",
+  "about": "Shared coding reports with independent API-behavior and publishing-contract checks.",
+  "worker": {
+    "agent": "codex",
+    "model": "gpt-6.1-sol",
+    "effort": "medium"
+  },
+  "timeout_minutes": 5,
+  "max_tokens": 6000000,
+  "sets": [
+    {
+      "set": "report-contracts/1",
+      "generator": "scripts/materials/report_contracts.py",
+      "seed": 1124103,
+      "work": "coding",
+      "evaluation": "check",
+      "kinds": [
+        {
+          "name": "config",
+          "flag": "--config",
+          "tasks": 1,
+          "needs_answers": false,
+          "label": "INI descriptions",
+          "about": "Read inherited text with literal percentage signs."
+        },
+        {
+          "name": "csv",
+          "flag": "--csv",
+          "tasks": 1,
+          "needs_answers": false,
+          "label": "CSV feed",
+          "about": "Distinguish extra fields, absent fields and explicit empty cells."
+        },
+        {
+          "name": "sequence",
+          "flag": "--sequence",
+          "tasks": 1,
+          "needs_answers": false,
+          "label": "Log reconciliation",
+          "about": "Retain repeated records as matching anchors."
+        },
+        {
+          "name": "routine",
+          "flag": "--routine",
+          "tasks": 1,
+          "needs_answers": false,
+          "label": "Message count",
+          "about": "Count nonempty strings with the format stated inline."
+        }
+      ]
+    }
+  ],
+  "screen": {
+    "sentinels": 0
+  },
+  "tricks": "bench/article-contracts-tricks.json",
+  "board": "board-article-contracts-1-codex.md"
+}

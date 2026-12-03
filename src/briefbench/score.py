@@ -21,10 +21,13 @@ def _tie_kind(decision: dict):
 
 def _cost(arm: dict, field: str):
     """An arm's time or tokens, with the headless calls that wrote its brief included; None when unknown."""
-    value, brief = arm[field], arm.get("brief")
-    if value is None or brief is None:
-        return value
-    return None if brief.get(field) is None else value + brief[field]
+    value = arm[field]
+    for extra in (arm.get("brief"), arm.get("preparation")):
+        if extra is not None:
+            if value is None or extra.get(field) is None:
+                return None
+            value += extra[field]
+    return value
 
 
 def _changes(trials, field) -> list[float]:
@@ -320,13 +323,19 @@ def summary(exp: dict, entries: list[dict]) -> dict:
         "noise_checks": _noise(aa),
         "excluded": sum(e.get("kind") == "excluded" for e in mine),
         "failed": {"trials": len(failed), "rerun": len(rerun),
-                   "by_stage": {st: sum(f.get("stage") == st for f in failed) for st in ("questions", "rewrite", "run")},
+                   "by_stage": {st: sum(f.get("stage") == st for f in failed)
+                                for st in dict.fromkeys(["questions", "rewrite", "run"]
+                                                        + [f["stage"] for f in failed if f.get("stage")])},
                    "noise_checks": sum(e.get("kind") == "failed" and bool(e.get("aa")) for e in mine)},
         "worker_models": sorted({m for t in trials for m in (t["arms"]["a"]["model"], t["arms"]["b"]["model"]) if m}),
         "worker_versions": worker_versions,
         "scope": {"experiment_created": exp.get("created"), "render": exp.get("render"), "templates": exp.get("templates"),
                   "treatments": {s: {k: exp[s].get(k) for k in ("spec", "kind", "sha256", "version")} for s in "ab"},
                   "rewriter": _settings(exp.get("rewriter")), "judge": _settings(exp.get("judge")),
+                  **({"selector": _settings(exp["selector"]), "worker_policy": exp["worker_policy"]}
+                     if exp.get("worker_policy") else {}),
+                  **({"reviewer": _settings(exp["reviewer"]), "native_review": exp["native_review"]}
+                     if exp.get("native_review") else {}),
                   "task_types": {k: sum((t.get("task") or {}).get("type") == k for t in used)
                                  for k in sorted({(t.get("task") or {}).get("type") or "unknown" for t in used})},
                   "materials": _materials(used),

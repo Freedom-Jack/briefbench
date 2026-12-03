@@ -44,3 +44,19 @@ Bench-2 attempt, 23 Nov 2026: **incomplete**, development, not evidence ([record
 Codex screen, 23 Nov 2026: **10/10 completed**, development, not evidence ([board](../bench/board-2-codex.md); [implementation/result](../docs/status/2026-11-23-cheap-comparisons.md#codex-support-and-completed-screen-2026-11-23)). This tests transfer of the guide's advice to Codex CLI 0.171.0-alpha.13, with `gpt-6.1-sol` at medium effort and fresh controls. Where feature decisions were omitted, the treatment passed 2/4 against controls 0/8; where stated, 4/4 against 8/8. The fixed import sentinel failed both ways; the complete data sentinel passed both ways. There were two gains, zero losses, five both-passed ties and three both-failed ties. The frozen screen rule reads **no clear difference**: two net source-kind gains fall below three. Execution used 2,559,123 tokens, including controls and stand-in answers; treatment-only consumption was 908,201. No execution failed, no task was excluded, no worker timed out, no isolation flag was recorded and no usage was unknown. It asked on all four source-kind tasks and one of six others, the complete data question. All ten briefs remain unreviewed for fidelity. No wording was tuned to the missed ordering requirement or route exemption, and no larger run or adoption followed.
 
 briefbench evidence: none yet.
+
+## When the interview started
+
+The guide offers an interview when the requester has yet to work out what they want. A feature request can meet that condition or already contain a complete specification. In these generated cases the requester had four fixed decisions. The incomplete drafts explicitly signalled uncertainty and withheld those decisions. The complete drafts supplied all four.
+
+On 29 November we checked saved question turns against the matching task files and decision keys. A start means at least one question. A decision was obtained when the stand-in actually returned its numbered fact in an answer. Each fraction counts feature requests in that particular run.
+
+| Interview variant | Started on incomplete drafts | Obtained all four missing decisions | Incomplete features passing the worker check | Started on complete drafts | Complete features passing the worker check |
+| --- | --- | --- | --- | --- | --- |
+| Claude Code, ten-task pilot | 5/5 | 5/5 | 5/5 | 3/5 | 5/5 |
+| Claude Code, shared bank | 4/4 | 4/4 | 4/4 | 3/4 | 4/4 |
+| Codex, ten-task screen | 4/4 | 2/4 | 2/4 | 0/4 | 4/4 |
+
+On Codex the two unsuccessful interviews each elicited three of the four decisions. One missed the required ordering and one missed a route exemption. On the two other Codex tasks the variant interviewed on the already-complete data question and skipped the bug report. The [Claude bank](../bench/board.md) and [Codex bank](../bench/board-2-codex.md) include different configurations and overlapping tasks. The rows describe each screen separately.
+
+**Article decision, 29 November.** Keep the interview out of the daily skill. The interview obtained useful information on incomplete requests. It also asked unnecessary questions on complete requests, and the pilot review found added requirements that the passing code checks missed. These runs compared the interview workflow with an ordinary request. An improvement over the daily skill remains unmeasured. The separate [0.2.1 acceptance fix](../docs/skill-acceptance.md#required-input-29-november) handles missing required material. A future comparison would need a representative request where interviewing could improve on 0.2.0, evidence of what each version asked and preserved, and the same answers on both sides to isolate the rewrite. The current records support closing this review without another run.

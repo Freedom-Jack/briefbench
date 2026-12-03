@@ -1,0 +1,48 @@
+{
+  "format": 1,
+  "tricks": [
+    {
+      "id": "max-effort-for-hard-solo-work",
+      "treatment": "original",
+      "settings": {
+        "b": {
+          "effort": "max"
+        }
+      },
+      "kinds": [
+        "feed-reconciliation/1:incremental",
+        "feed-reconciliation/1:routine"
+      ],
+      "scope": [
+        "feed-reconciliation/1:incremental",
+        "feed-reconciliation/1:routine"
+      ],
+      "source": "https://code.claude.com/docs/en/best-practices",
+      "condition": "Unattended inventory replay with interacting cursor and revision contracts, plus ordinary report work.",
+      "estimand": "Same task and Opus 5.5 at high versus maximum effort. Measure hidden correctness, worker seconds and processed tokens separately."
+    },
+    {
+      "id": "write-check-first",
+      "source_id": "F08",
+      "treatment": "snippet:snippets/write-check-first.md",
+      "kinds": [
+        "feed-reconciliation/1:incremental"
+      ],
+      "scope": [
+        "feed-reconciliation/1:incremental",
+        "feed-reconciliation/1:routine"
+      ],
+      "focus": {
+        "feed-reconciliation/1": [
+          "accepts_reference",
+          "detects_first_error",
+          "detects_second_error"
+        ]
+      },
+      "reviewed_stop": {
+        "sha256": "4ced9c35d922aaae37fd91bcb708977318760ad742c782977f4a1344f389f1f3",
+        "record": "docs/status/2026-11-26-coverage-followup.md#feed-results-and-second-worker"
+      }
+    }
+  ]
+}

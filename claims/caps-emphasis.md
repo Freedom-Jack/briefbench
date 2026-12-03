@@ -5,7 +5,7 @@ source: common advice with no single author, as recorded in the briefbench resea
 url: https://github.com/Freedom-Jack/briefbench/blob/main/docs/research/value-of-prompting/report.md
 retrieved: 2026-11-04
 kind: wording
-status: deferred
+status: not-testable
 skill_fit: no
 experiments: []
 ---
@@ -31,6 +31,11 @@ The released skill as `skill:<folder>` against `skill:variants/brief-emphasis`, 
 
 ## Status
 
-deferred: the skill grows from empty one instruction at a time, starting with the candidates expected to matter most (docs/design.md, "The skill grows from empty"), and the report rates this one a liability on frontier models. Before testing a particular wording, link one attributable post that recommends it.
+Closed for the current article queue. Anthropic's 2025 article recommended
+emphasizing project rules. Its current documentation explicitly retires the
+practice. A current positive example belongs to Alta's sales agents, outside
+the two maintained hosts. The daily skill keeps the user's own requirements
+without adding emphasis. No model calls or new task materials were needed.
+[Source review and disposition](../docs/status/2026-11-26-technical-closeout.md#x02-emphasis-with-capitals).
 
-briefbench evidence: none yet.
+briefbench evidence: none yet. The source review found no matching current host for a treatment.

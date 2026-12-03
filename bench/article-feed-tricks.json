@@ -1,0 +1,77 @@
+{
+  "format": 1,
+  "tricks": [
+    {
+      "id": "worker-verification",
+      "source_id": "F01",
+      "packet": "verify",
+      "kinds": [
+        "feed-reconciliation/1:incremental"
+      ],
+      "scope": [
+        "feed-reconciliation/1:incremental",
+        "feed-reconciliation/1:routine"
+      ],
+      "focus": {
+        "feed-reconciliation/1": [
+          "continuation",
+          "revision"
+        ]
+      }
+    },
+    {
+      "id": "write-check-first",
+      "source_id": "F08",
+      "treatment": "snippet:snippets/write-check-first.md",
+      "kinds": [
+        "feed-reconciliation/1:incremental"
+      ],
+      "scope": [
+        "feed-reconciliation/1:incremental",
+        "feed-reconciliation/1:routine"
+      ],
+      "focus": {
+        "feed-reconciliation/1": [
+          "accepts_reference",
+          "detects_first_error",
+          "detects_second_error"
+        ]
+      }
+    },
+    {
+      "id": "test-feedback-loop",
+      "source_id": "F21",
+      "treatment": "snippet:snippets/test-feedback-loop.md",
+      "kinds": [
+        "feed-reconciliation/1:incremental"
+      ],
+      "scope": [
+        "feed-reconciliation/1:incremental",
+        "feed-reconciliation/1:routine"
+      ],
+      "focus": {
+        "feed-reconciliation/1": [
+          "continuation",
+          "revision"
+        ]
+      }
+    },
+    {
+      "id": "supply-relevant-context",
+      "source_id": "F23",
+      "packet": "context",
+      "kinds": [
+        "feed-reconciliation/1:incremental"
+      ],
+      "scope": [
+        "feed-reconciliation/1:incremental",
+        "feed-reconciliation/1:routine"
+      ],
+      "focus": {
+        "feed-reconciliation/1": [
+          "revision"
+        ]
+      }
+    }
+  ]
+}

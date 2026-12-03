@@ -1,0 +1,192 @@
+from contextlib import contextmanager
+import importlib.util
+import json
+from pathlib import Path
+import runpy
+
+import pytest
+
+from briefbench import experiment, log, paired_session, presets, runner
+from briefbench.errors import AgentError, ConfigError
+
+
+_spec = importlib.util.spec_from_file_location("bench_script", Path(__file__).resolve().parents[1] / "scripts/bench.py")
+bench = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(bench)
+
+
+def task(identifier, stratum):
+    return {"id": identifier, "stratum": stratum, "sha256": identifier, "commit": "fixture-starter",
+            "checker_sha256": "fixture-checker", "prompt": "Build the feature.",
+            "facts": ["Keep the old route."], "check": "private-check", "goal": "private-goal"}
+
+
+WORKER = {"agent": "fixture", "model": "fixture-model", "effort": "medium", "version": "1",
+          "argv": ["fixture", "serve"], "session_version": "fixture/2"}
+
+
+class FakeWorkers:
+    def __init__(self, rejects_control=True):
+        self.calls = []
+        self.rejects_control = rejects_control
+
+    @contextmanager
+    def factory(self, fixture, pair, side):
+        yield FakeWorker(self.calls, pair, side)
+
+    def grade(self, fixture, workspace):
+        return {"feature": True, "retained": not (self.rejects_control and workspace == ("0-0", "a"))}
+
+
+class FakeWorker:
+    def __init__(self, calls, pair, side):
+        self.calls, self.workspace = calls, (pair, side)
+
+    def turn(self, phase, prompt):
+        self.calls.append((*self.workspace, phase, prompt))
+        pair, side = self.workspace
+        replies = {"questions": {"questions": ["Which route must stay?"]},
+                   "plan": {"steps": [f"Implement {pair} and keep the route."]}, "execute": {}}
+        return runner.Done(0, 1), presets.Reply(json.dumps(replies[phase]), 12, None, None,
+                                                {"input": 10, "output": 2})
+
+    def assert_planning_unchanged(self):
+        assert self.workspace[1] == "a"
+
+
+@pytest.fixture
+def freeze(tmp_path):
+    def study(worker=WORKER, limit=6_000_000):
+        return paired_session.Study("paired-fixture", [task("target", "gap"), task("sentinel", "no-gap")],
+                                    worker, limit, {"BRIEFBENCH_HOME": str(tmp_path)})
+    return study
+
+
+def test_resume_uses_each_persisted_control_plan_and_charges_it_once(freeze):
+    controls = FakeWorkers()
+    first = freeze()
+    assert first.run(controls.factory, controls.grade, controls_only=True) == "controls saved"
+    assert len(controls.calls) == 12
+    fresh = FakeWorkers()
+    resumed = freeze()
+    assert resumed.run(fresh.factory, fresh.grade) == "paired"
+    assert len(fresh.calls) == 4
+    expected = {(pair, phase): prompt for pair, _, phase, prompt in controls.calls}
+    for pair, side, phase, prompt in fresh.calls:
+        assert (side, phase) == ("b", "execute")
+        assert prompt == expected[pair, phase]
+        assert "private-check" not in prompt and "private-goal" not in prompt
+    used = bench.usage(resumed.records())
+    assert (used["calls"], used["tokens"], used["unknown"]) == (16, 192, 0)
+    assert resumed.run(fresh.factory, fresh.grade) == "paired" and len(fresh.calls) == 4
+
+
+def test_no_room_uses_both_grades_and_reuses_saved_controls(freeze):
+    first, workers = freeze(), FakeWorkers(rejects_control=False)
+    assert first.run(workers.factory, workers.grade) == "no room"
+    assert freeze().run(workers.factory, workers.grade) == "no room"
+    assert len(workers.calls) == 12 and all(call[1] == "a" for call in workers.calls)
+
+
+def test_workflow_rejects_a_rewritten_plan_or_frozen_worker(freeze):
+    first, workers = freeze(), FakeWorkers()
+    first.run(workers.factory, workers.grade, controls_only=True)
+    experiment.write_private(first.home / "0-0" / "handoff.json", {"steps": ["another plan"]})
+    with pytest.raises(ConfigError, match="differs from the completed control"):
+        freeze().run(workers.factory, workers.grade)
+    with pytest.raises(ConfigError, match="changed since it was frozen"):
+        freeze(WORKER | {"version": "2"}).run(workers.factory, workers.grade)
+    assert len(workers.calls) == 12
+
+
+@pytest.mark.parametrize("state", ["ceiling", "interrupted", "duplicate"])
+def test_stops_survive_reopening_and_share_bench_accounting(freeze, state):
+    workers, first = FakeWorkers(), freeze(limit=12)
+    if state == "ceiling":
+        with pytest.raises(AgentError, match="token ceiling"):
+            first.run(workers.factory, workers.grade)
+        error, known, unknown = "token ceiling", 12, 0
+    else:
+        first.freeze()
+        scope = {"pair": "0-0", "side": "a", "phase": "questions",
+                 "task": {"source": {"id": "target", "sha256": "target"}}}
+        started = first.add("workflow-turn-start", scope)
+        if state == "duplicate":
+            receipt = scope | {"start": started, "tokens": 12, "usage": {"input": 10, "output": 2}}
+            first.add("workflow-turn-finish", receipt)
+            first.add("workflow-turn-finish", receipt)
+        error, known, unknown = "unknown usage", 0, 1
+    with pytest.raises(AgentError, match=error):
+        freeze(limit=12).run(workers.factory, workers.grade)
+    used = bench.usage(log.read_entries(first.log_path))
+    assert (used["calls"], used["tokens"], used["unknown"]) == (1, known, unknown)
+    assert len(workers.calls) == int(state == "ceiling")
+
+
+def test_bench_paired_command_plans_before_login_and_reports_both_grades(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("BRIEFBENCH_HOME", str(tmp_path / "records"))
+    selected = []
+    for index, (kind, feature) in enumerate((("gap", "ratelimit"), ("gap", "paging"), ("gap", "retry"),
+                                             ("no-gap", "ratelimit"))):
+        folder = tmp_path / str(index)
+        folder.mkdir()
+        (folder / "key.json").write_text(json.dumps({"feature": feature}))
+        selected.append(task(str(index), kind) | {"set": "feature-request/1", "file": str(folder / "task.json")})
+    monkeypatch.setattr(bench, "bench_tasks", lambda recipe: selected)
+    monkeypatch.setattr(bench.maintenance, "require_review", lambda env: None)
+    monkeypatch.setattr(presets.Agent, "find", lambda agent: "scripted")
+    host_status = {"version": "fixture-1", "checks": []}
+    monkeypatch.setattr(bench.cli, "_version", lambda *args: host_status["version"])
+
+    def ready(name, env):
+        host_status["checks"].append(name)
+        return presets.AGENTS[name], "scripted"
+
+    monkeypatch.setattr(bench.cli, "_ready", ready)
+    workers = FakeWorkers()
+    screen = runpy.run_path(str(bench.ROOT / "scripts/paired_screen.py"))
+    monkeypatch.setitem(screen["run"].__globals__, "callbacks", lambda *args: (workers.factory, workers.grade))
+    monkeypatch.setattr(bench.runpy, "run_path", lambda *args, **kwargs: screen)
+    command = ["run", "separate-planning-session"]
+    assert bench.main([*command, "--plan"]) == 0
+    assert "up to 32 session turns" in capsys.readouterr().out
+    assert not host_status["checks"] and not workers.calls
+    assert bench.main([*command, "--yes"]) == 0
+    assert "F16: paired" in capsys.readouterr().out
+    assert len(workers.calls) == 32 and len(host_status["checks"]) == 1
+    assert bench.main([*command, "--plan"]) == 0
+    assert "up to 0 session turns" in capsys.readouterr().out
+    assert bench.main(["board"]) == 0
+    output = capsys.readouterr().out
+    assert "32 turns, 384 known tokens" in output and "| 0 | 0-0 | A | pass | fail |" in output
+    host_status["version"] = "fixture-2"
+    assert bench.main([*command, "--yes"]) == 3
+    assert "changed since it was frozen" in capsys.readouterr().err
+    assert len(workers.calls) == 32 and len(host_status["checks"]) == 1
+
+
+def test_session_worker_checks_startup_and_uses_each_stages_permissions(tmp_path):
+    agent = presets.AGENTS["codex"]
+    slots = {"schema_json": "{}", "model": "fixture-model", "effort": "medium"}
+    wire = agent.session(tmp_path, slots)
+    wire.stage("questions", {"type": "object"})
+    wire.message("Original request")
+    wire.receive('{"id":1,"result":{}}')
+    thread = {"thread": {"id": "fixture-thread"}, "approvalPolicy": "never", "model": "fixture-model",
+              "modelProvider": "openai", "reasoningEffort": "medium", "activePermissionProfile": {"id": "briefbench"}}
+    event = {"id": 2, "result": thread}
+    with pytest.raises(ValueError, match="model, provider or effort"):
+        wire.receive(json.dumps(event | {"result": thread | {"modelProvider": "different"}}))
+    request = json.loads(wire.receive(json.dumps(event))[0])
+    assert request["params"]["permissions"] == "briefbench"
+    assert request["params"]["outputSchema"] == {"type": "object"}
+    wire.stage("execute", None)
+    request = json.loads(wire.message("Build the plan")[0])
+    assert request["params"]["permissions"] == "briefbench-execute"
+    assert "outputSchema" not in request["params"]
+
+
+def test_paired_grader_loads_the_saved_feature_assertions():
+    grader = runpy.run_path(str(bench.ROOT / "scripts/paired_feature.py"))
+    assert set(grader["feature"].RUN) == {"ratelimit", "paging", "retry"}
+    compile(grader["CHILD"], "<confined-feature-probe>", "exec")

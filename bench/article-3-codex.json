@@ -1,0 +1,103 @@
+{
+  "format": 1,
+  "name": "article-3-codex",
+  "about": "Shared development tasks for supplied coding context, inline output examples, written delegation and runnable verification. See docs/bench.md.",
+  "worker": {
+    "agent": "codex",
+    "model": "gpt-6.1-sol",
+    "effort": "medium"
+  },
+  "timeout_minutes": 5,
+  "max_tokens": 6000000,
+  "sets": [
+    {
+      "set": "project-handoff/2",
+      "generator": "scripts/materials/project_handoff.py",
+      "seed": 1124101,
+      "work": "coding",
+      "evaluation": "check",
+      "kinds": [
+        {
+          "name": "stock",
+          "flag": "--stock",
+          "tasks": 1,
+          "needs_answers": false,
+          "label": "Inventory movements and reservations",
+          "about": "Inventory movements and reservations"
+        },
+        {
+          "name": "refunds",
+          "flag": "--refunds",
+          "tasks": 1,
+          "needs_answers": false,
+          "label": "Settled charges and refunds",
+          "about": "Settled charges and refunds"
+        },
+        {
+          "name": "capacity",
+          "flag": "--capacity",
+          "tasks": 1,
+          "needs_answers": false,
+          "label": "Latest recorded capacity by room",
+          "about": "Latest recorded capacity by room"
+        },
+        {
+          "name": "routine",
+          "flag": "--routine",
+          "tasks": 1,
+          "needs_answers": false,
+          "label": "Fully specified item count",
+          "about": "Fully specified item count"
+        }
+      ]
+    },
+    {
+      "set": "task-record/1",
+      "generator": "scripts/materials/task_record.py",
+      "seed": 1124101,
+      "work": "coding",
+      "evaluation": "check",
+      "kinds": [
+        {
+          "name": "replay",
+          "flag": "--replay",
+          "tasks": 1,
+          "needs_answers": false,
+          "label": "Historical trial metadata change",
+          "about": "Historical trial metadata change"
+        }
+      ]
+    },
+    {
+      "set": "integration-state/2",
+      "generator": "scripts/materials/integration_public.py",
+      "seed": 1124001,
+      "work": "coding",
+      "evaluation": "check",
+      "kinds": [
+        {
+          "name": "accounting",
+          "flag": "--accounting",
+          "tasks": 2,
+          "needs_answers": false,
+          "label": "Integration, execution accounting",
+          "about": "Repair a record decoder, aggregation and command against a fully supplied contract. Preserve legacy rows, unknown usage, cached tokens, failed executions and snapshot deduplication."
+        },
+        {
+          "name": "resume",
+          "flag": "--resume",
+          "tasks": 2,
+          "needs_answers": false,
+          "label": "State, persistent recovery",
+          "about": "Repair workflow preview and persistent transitions. Preserve edited payloads and legacy state, require approval and hold uncertain submissions across restart; no live service actions."
+        }
+      ],
+      "reuse_from": "settings-policy-1-codex"
+    }
+  ],
+  "screen": {
+    "sentinels": 0
+  },
+  "tricks": "bench/article-tricks.json",
+  "board": "board-article-3-codex.md"
+}

@@ -1,0 +1,26 @@
+{
+  "format": 1,
+  "name": "article-incidents-1-codex",
+  "about": "Ledger release incidents with reproduction, repair and independent compatibility grading.",
+  "worker": {"agent": "codex", "model": "gpt-6.1-sol", "effort": "medium"},
+  "timeout_minutes": 5,
+  "max_tokens": 6000000,
+  "sets": [
+    {
+      "set": "export-incident/1",
+      "generator": "scripts/materials/export_incidents.py",
+      "seed": 1125002,
+      "work": "coding",
+      "evaluation": "check",
+      "kinds": [
+        {"name": "compatibility", "flag": "--compatibility", "tasks": 1, "needs_answers": false,
+         "label": "Runtime-specific incident", "about": "Repair a release incident that the ordinary developer runtime does not reproduce."},
+        {"name": "routine", "flag": "--routine", "tasks": 1, "needs_answers": false,
+         "label": "Routine release incident", "about": "Repair a comparable failure that already reproduces locally."}
+      ]
+    }
+  ],
+  "screen": {"sentinels": 0},
+  "tricks": "bench/article-incidents-tricks.json",
+  "board": "board-article-incidents-1-codex.md"
+}

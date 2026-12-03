@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "tricks": [
+    {
+      "id": "supply-relevant-data",
+      "source_id": "R02",
+      "treatment": null,
+      "kinds": ["retail-review/1:quarterly"],
+      "workflow": "retail-detail"
+    }
+  ]
+}

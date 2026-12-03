@@ -13,13 +13,10 @@ README = CLAIMS / "README.md"
 CARDS = sorted(p for p in CLAIMS.glob("*.md") if p.name != "README.md")
 
 REQUIRED = ("id", "title", "source", "url", "retrieved", "kind", "status", "skill_fit", "experiments")
-KINDS = {"specification", "wording", "domain-method",       # advice about prompts gets a card, and since 2026-11-20
-         "settings"}                                         # advice on model, effort or multi-agent mode; other setup
-                                                             # advice (the old kinds harness and practice) is out of scope
+KINDS = {"specification", "wording", "domain-method", "settings", "command", "workflow"}
 STATUSES = {"unreviewed", "needs-source", "candidate", "deferred", "not-testable", "tested"}
 FITS = {"yes", "no", "conditional"}
-NEVER_IN_SKILL = {"domain-method"}     # testable as an add-on to the prompt or a test-only variant outside skills/,
-                                       # never added to the skill
+NEVER_IN_SKILL = {"domain-method", "workflow"}  # execution remains downstream; recommendations are separate claims
 SECTIONS = ["Claim", "Outside evidence", "Fit with the brief skill", "Proposed comparison", "Status"]
 NO_EVIDENCE = "briefbench evidence: none yet"
 
@@ -186,6 +183,14 @@ def test_a_settings_card_can_fit_the_skill():
     # settings advice enters the skill only as a note after the brief, so its card may say yes or conditional
     settings = GOOD.replace("kind: domain-method", "kind: settings").replace("skill_fit: no", "skill_fit: conditional")
     assert problems("example.md", settings) == []
+
+
+def test_command_recommendations_and_workflow_execution_have_separate_fit():
+    command = GOOD.replace("kind: domain-method", "kind: command").replace("skill_fit: no", "skill_fit: conditional")
+    workflow = GOOD.replace("kind: domain-method", "kind: workflow")
+    assert problems("example.md", command) == []
+    assert problems("example.md", workflow) == []
+    assert any("never added" in p for p in problems("example.md", workflow.replace("skill_fit: no", "skill_fit: yes")))
 
 
 @pytest.mark.parametrize("old, new, expected", [
