@@ -2,6 +2,17 @@
 
 Review date: 2026-11-05. This reviews the public-project design written on 2026-11-04 (design, build plan, experiment protocol, evidence records, community plan and design research) against the two research threads it drew on, the code already built, and the constraints you set earlier. The decisions it reaches are folded into [design.md](design.md) and [build-plan.md](build-plan.md). Later decisions changed some of what it describes; design.md's "Decisions" lists them. Since 2026-11-18 only prompting advice people have posted is tested, so the value report's five skill refinements and the outside judge, which this review kept as claim cards, are no longer cards.
 
+## 6 December 2026 review decisions
+
+The 4 December review identified two ways the bench could mislead readers. Several source entries share the same runs, and a worker unable to ask a question is a weak control for interactive use. The [phase map](build-plan.md#1-phase-map) addresses both before further article studies.
+
+| Disposition | Decision |
+| --- | --- |
+| Adopted | Repair the historical fixture and clean-checkout CI. Check whether a screen can reach its decision, use its primary metric for ceiling checks and include known-harm sentinels. Report power sensitivity and label intervals after futility stops. Keep compatible baselines reusable. |
+| Modified | Publish one audited aggregate JSON with computed labels and two static Pages views. A visitor can follow an article to a trick, outcome and skill decision, or count the underlying comparisons once. Raw reports, status logs and private receipts stay local. |
+| Modified | Reaffirm that `brief` starts empty of tricks: specific tactics (including asking clarifying questions) enter only after winning on the bench, while the candidate v0.3 two-path shell handles same-session execution by default and falls back to handoff only for explicit prompt-only requests or adopted host setting/mode switches. Test the product with a scripted requester who gives the ordinary interactive agent the same opportunity to ask, starting with a four-task metered pilot before any separately signed-off eight-task panel. The four owner judgments and Round 2 table review remain open. |
+| Deferred | F22 self/fresh and F14/F24 inline/native deep dives, a dynamic I01 router, a third host, memory/compaction studies and Docker/API-key frameworks. Technique selection requires a confirmed technique. The external projects contribute methods to the shared bench without adding a framework. |
+
 ## Bottom line
 
 Keep the 2026-11-04 design's direction. It is right about what the project is for: the `brief` skill is the product, the bench supplies scoped evidence about what belongs in it, a claim goes through a frozen comparison and a human decision before it reaches the skill, and negative or inconclusive results count as results. Its rules on fidelity, honest statistics, privacy and public contributions are sound, and its corrected numbers check out.

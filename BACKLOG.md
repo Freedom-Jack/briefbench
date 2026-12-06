@@ -1,12 +1,33 @@
 # Candidate queue
 
-Updated 2 Dec 2026. **This is the standing work queue for upcoming bench candidates.** It contains the five practitioner articles the repository explicitly names, your two personal candidate ideas, and the other suggestions already recorded elsewhere. Future bench sessions resume this queue without asking the maintainer to name the articles again.
+Updated 6 Dec 2026. **This is the standing work queue for upcoming bench candidates.** It contains the five practitioner articles the repository explicitly names, your two personal candidate ideas, and the other suggestions already recorded elsewhere. Future bench sessions resume this queue without asking the maintainer to name the articles again.
 
 There are **24 suggestions from the five practitioner case studies, two personal ideas, and 33 additional source entries** below. These are **59 source-attributed entries, not 59 independent tricks**: repeated advice retains its source, and some existing claim cards combine more than one entry. This inventory does not filter items out because of age, present skill fit or missing evaluation support. Those remain separate decisions under [the design](docs/design.md).
 
 The five-article set comes from [More case studies: famous practitioners](docs/research/value-of-prompting/report.md#more-case-studies-famous-practitioners). That section records 30 points: 24 actionable suggestions below and six observations/examples kept as references at the end. Its Mollick case includes a companion essay.
 
 ## Resume here
+
+**6 December 2026.** Phase 0 is ready for maintainer and control review. The [phase map and exit gates](docs/build-plan.md#1-phase-map) set the order for further work. Prior article authorizations below apply to their dated batches.
+
+| Phase | Next action |
+| --- | --- |
+| 0 · Sync and align | Review the docs-only diff on rewritten main and the forward removal of the two backed-up uploads. |
+| 1 · Repair the shared bench | After review, build the audited JSON and both GitHub Pages views. Repair clean-checkout tests, decision rules and links within the combined source and scripts line budget. |
+| 2 · Prepare the product comparison | Add one shared interaction mechanism for the ordinary worker and the candidate. Verify it with fake agents. Phases 0–2 use zero model tokens. |
+| 3 · Measure the product | First approve and meter a four-task pilot (0.7–1.5M tokens). Review fairness and usage before authorizing the eight-task development panel (1.5–4.5M). |
+| 4 · Decide | Review both comparisons and human fidelity before deciding on the v0.3 delivery shell and whether any tested trick earned adoption. The skill grows from empty; unconfirmed tricks stay out. |
+
+**Human P0 work remains open.** The requester still needs to judge four original cases across both hosts. The maintainer must also review the Round 2 final-answer table before recording its result. Automated trials cannot supply either judgment. [Acceptance record](docs/skill-acceptance.md#interactive-captures-on-26-november) · [Round 2 plan](claims/plans/questions-first-2.md)
+
+**Methods retained from the external review.** These inform the shared bench and the candidate. No external framework is adopted.
+
+- Keep counterexamples where a rule should stay inactive as regression cases. [Superpowers](https://github.com/obra/superpowers/blob/main/skills/writing-skills/SKILL.md)
+- Pair against an ordinary agent and report skill invocation separately from task resolution. [SkillsBench 1.1](https://www.skillsbench.ai/blogs/skillsbench-1-1)
+- Test conditional clarification followed by work in the same session as a candidate posted trick inside the v0.3 delivery shell—not as a hardcoded core rule. B2 is explicitly invoked and needs no always-on hook. [Claude Code Prompt Improver](https://github.com/severity1/claude-code-prompt-improver)
+- Group observed failures, test small changes on development cases and check the frozen candidate on held-out cases. [Sentry prompt-optimizer](https://github.com/getsentry/skills/blob/main/skills/prompt-optimizer/SKILL.md)
+
+### Earlier queue decisions
 
 **Development follow-up, 2 December.** Scripted owners, blind code reviews, historical prediction replays, model switches and native terminal probes produced [new matched results](bench/2026-12-02-follow-up.md). R02 exposed a real information gap. F22 exposed a reviewable defect on a planted-fault challenge. Sixteen of the previous eighteen baseline ceilings stand on their original tasks. B06 now has verified one-turn activation and a quality tie on two cases. The public ledger carries the revised observations across all 59 entries. For the skill, F09/F19 support asking for missing decisions when they matter. R02 only needs additional buyer information for a question that depends on it. F14 requires the project convention to be known and F22 measures a downstream reviewer. The results support existing conditional behavior and identify no justified instruction to add. Reopen the remaining entries on the specific failures, user outcomes or receipts listed in the report. R09 still needs a fresh prospective period for confirmation.
 

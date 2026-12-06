@@ -1,21 +1,40 @@
 # briefbench build plan
 
-Plan date: 2026-11-06, revised 2026-11-09 for the method that every public result follows ([design.md](design.md), "A method for public results"), on 2026-11-18 for the rule that only advice people have posted is tested; on 2026-11-19 for two decisions: plan usage stays light, so each new trick starts with a pilot of about ten trials ([design.md](design.md), "A method for public results"), and each adopted trick is a conditional part of the skill ([design.md](design.md), "The skill grows from empty"); and on 2026-11-20 for widening the rule from prompts to settings advice ([design.md](design.md), "Only advice people have posted"), and for the bench: every trick runs first on one fixed set of tasks, which replaced the per-trick pilots decided earlier that day (P2, "The bench first"; [bench.md](bench.md)). This plan implements [design.md](design.md), starting from what is built: the `brief` skill (0.2.0), the subscription-CLI bench (`init`, `ab`, `score`, `clean`, the judge) and the 2026-11-05 additions. It replaces the 2026-11-05 plan, after three decisions of 2026-11-06 (design.md, "Decisions"). Each trick is tested on materials that fit it. Only recent posts are tested. The skill grows from empty. The first public release comes after the evidence, not at the end of P0.
-
-Nothing here publishes the repository or claims that the skill or any trick improves results.
+Revised 6 December 2026. Use this phase map for the next work and the [standing queue](../BACKLOG.md#resume-here) for its current state. The November work packages below retain their original names for evidence and release-checklist references. Their historical budgets and planned runs do not schedule a second workstream.
 
 ## 1. Phase map
 
-| Phase | Main deliverable | Exit evidence | Public value |
-| --- | --- | --- | --- |
-| P0 Readiness | The skill accepted in real use; one real trial on each plan; public basics. No release at its end | Five real prompts in each of two hosts; one real trial on each plan, Claude Code and Codex as the worker, each with its winner kept; the release checklist below | A checked skill and repository, ready for the first evidence |
-| P1 Unattended trials and the first materials | Check-only scoring, task files and a runner; generated analysis tasks with a planted answer; the first trick's add-on; a pilot | Offline tests on 3.11 and 3.14; one live smoke trial; a pilot note with the decided share, failure modes, time and plan usage per trial | A trick can be tested without you judging each pair |
-| P2 Posts under test | Each recent trick on the bench first ([bench.md](bench.md)); then, one at a time, the tricks the bench flags, against your plain prompt, on fresh tasks | For each: its line in the bench's table; then either a stop recorded on its card, or, after your yes, a frozen experiment, a complete `score` report and its JSON, and the card updated | Scoped answers about specific recent advice |
-| P3 The skill grows from empty | A stand-in requester, materials with gaps, then growth rounds, one piece of posted advice at a time, each starting on the bench | For each round: its line in the bench's table; then either a stop recorded on its card, or, after your yes, a frozen experiment, a reviewed decision and, if adopted, a new version | A skill that holds only what helped |
-| P4 First public release | The grown skill, the claim cards with every result, and the board | The release checklist; the package hash equals the hash the last round froze | An evidence-backed skill and an honest record of what didn't help |
-| P5 Replication and upgrade checks | An outside reproduction; rerunning tasks after a model change | Complete outside evidence; an upgrade check with its own report | Broader confidence, and a regression guard |
+| Phase | Work and exit gate | Model-token budget |
+| --- | --- | --- |
+| 0 · Safe sync and plan | Start the docs branch on rewritten main, preserve local references, and remove the backed-up review uploads in a forward change. Compare both offline suites to baseline and check the diff, links and privacy. Stop for maintainer and control review before commit or publication. | 0 |
+| 1 · Public evidence and deterministic repairs | Ship the single audited JSON and static Pages views. Meet all reproducibility, screen, statistics, link and size checks below. | 0 |
+| 2 · Fair product harness | Add one reusable interaction mechanism for A1 and B2. Exercise both comparison settings, handoff and metering with fake agents. Freeze the pilot design and estimate before requesting live approval. | 0 |
+| 3 · Metered product comparison | Run an approved four-task mini-pilot first. Require fair interaction and complete usage receipts before a separately signed-off eight-task development panel. Report each comparison separately. | Pilot 0.7–1.5M, then panel 1.5–4.5M depending on arms |
+| 4 · Product decision | Review Phase 3 results, human fidelity judgments and release checks. Decide whether to retain 0.2.1, revise or release the v0.3 delivery shell, and whether any tested trick (such as conditional clarification) earned adoption. Unconfirmed tricks stay out; the skill grows from empty. | Separate estimate and approval for any further model work |
 
-Claim cards, documentation and public-readiness work can go on alongside any phase. Run at most one confirmatory experiment at a time.
+### Phase 1 checks
+
+- Publish one compact, human-audited JSON with comparison and control-pool IDs. Generate the 59-entry article/trick view and the deduplicated comparison view from it. Check a baseline-only row (R07), an added convention (F14), a defect-detection probe (F22) and an adviser with archived downstream outcomes (I01). Derive evidence stage and outcome from the recorded fields. Show what ran, counts, missing usage and skill inclusion. Serve static HTML/CSS/JS on GitHub Pages, for example from a generated `gh-pages` deployment. Keep private inputs, individual runs and generated per-run boards out of main.
+- Fix `scripts/materials/task_record.py` and its test to use public base `9c69b7a` and reference `418b5ed`. Each has the same tree as its respective pre-rewrite commit. Verify starter content, reference behavior and hidden checks. Set the history depth in `.github/workflows/tests.yml` so CI exercises the fixture. In a shallow checkout lacking a required object, skip that history-dependent check with a specific reason.
+- In `scripts/bench.py`, compare the maximum reachable net wins to `WORTH=3` before spending. Label one- or two-task recipes `mechanism probe`. Judge a control ceiling on the claim's declared primary metric. A quality ceiling can still leave a cost claim measurable under its quality guard. Select known-harm cases with the existing `sentinel_ids` and `sentinel_families`.
+- In `scripts/plan_trials.py`, distinguish the mathematical limit (true baseline failure rate `f < gain`) from an estimate of `f` and the `2 * gain` budget heuristic. Show power across plausible A/B disagreement rates `q`. At 52 pairs and a 0.15 gain, reproduce about 81% power for `q=0.15` and 29% for `q=0.45`. In `src/briefbench/score.py`, label intervals after a futility stop as descriptive fixed-horizon intervals. They cannot establish formal equivalence after early stopping.
+- Repair the review's 230 broken relative links across 46 targets in public entry docs. Link to public evidence or identify a local-only record in plain text. Render both views and pass both complete offline suites (Python 3.11 and 3.14) from a clean checkout without private artifacts or ignored files.
+- Compare tracked lines across `src/` and `scripts/` with the Phase 1 base. Combined additions must not exceed deletions. At the December base these directories contain 5,678 and 14,487 Python lines respectively. Reuse or simplify existing code. Add a shared task slot only for a demonstrated coverage gap.
+
+### Product comparison and gates
+
+| Setting | Arms and interaction | Question |
+| --- | --- | --- |
+| Unattended handoff | A0 uses the original request. B1 uses the actual 0.2.1 copy handoff. Neither downstream worker can ask. Reuse frozen A0 controls only when task, worker, settings, permissions, check and interaction policy match. | What does the brief add when the recipient cannot clarify? |
+| Interactive | A1 is an ordinary agent that may ask. Compare A1 with B1 (including the copy step) and A1 with B2 (the v0.3 two-path delivery shell paired with a posted conditional-clarification trick candidate) on matched tasks. Each has access to the same scripted requester under the same turn cap. | What does each product add when the ordinary agent can already clarify? |
+
+Phase 2 extends `paired_session.Study` with the existing question and answer path in `cli._interview`, `cli._stand_in` and `treatments.stand_in_answers`. Keep `clarified` for an equal-information check when attributing a difference to rewriting. A1 chooses its own questions. B2 lives in `variants/` and tests the [two-path delivery shell](design.md#decisions-of-6-december-2026) carrying a posted conditional-clarification candidate (clarification itself remains a testable trick, not a hardcoded rule of the empty shell). Offline tests must show ordinary clarification, the turn cap, zero-trick / clear-request pass-through, triggered trick handling with same-session continuation, both Path B fallback triggers and the stop after handoff. Preserve the released skill and its boundary through Phase 3.
+
+In B2, test the posted clarification candidate with a fixed limit of three focused questions about consequential gaps. Clear requests pass through verbatim. After clarification, continue in the same session. For a setting-based handoff, verify on the chosen host that the recommended switch requires leaving the session.
+
+Freeze the host, model, effort, tools, initial context, requester facts and answer policy, turn and token limits, arm order and hidden task checks before the pilot. Count every assigned task, including failed invocations. Report invocation and task resolution separately, along with fidelity, time and tokens for every role, failed attempt and retry. Include sufficient requests and wrong-premise tasks as known-harm families. Keep handoff and interactive estimates separate. Stop the pilot if any arm lacks fair access or complete metering. Its receipts and revised estimate go to the maintainer before the panel. Both runs are development evidence.
+
+The requester still owns four [real-use acceptance cases](skill-acceptance.md#interactive-captures-on-26-november). The maintainer still needs to review the local final-answer table under the [Round 2 plan](../claims/plans/questions-first-2.md). These checks remain open alongside the automated study. Defer the F22 self/fresh review (about 2M tokens with repairs), F14/F24 inline/native campaign, dynamic I01 router, third host, memory/compaction suites and Docker/API-key frameworks.
 
 ## 2. What is built
 
@@ -46,6 +65,8 @@ uv run pytest -m live -v -rA
 Both `test_live_judge` and `test_live_headless_rewrite` must pass, not skip, for both CLIs. They check compatibility, not effectiveness.
 
 ## 3. P0 Readiness
+
+The remaining November work packages preserve the original evidence and human release gates. The December phase map above governs new execution.
 
 ### P0.1 Real-use skill acceptance
 
@@ -116,7 +137,7 @@ Still owed **before the first test** (P2):
 
 ## 5. P2 Posts under test
 
-**Current package: I01 and I02, authorized 23 November 2026.** The maintainer
+**November package: I01 and I02, authorized 23 November 2026.** The maintainer
 approved the [research-scope expansion](design.md#research-scope-and-product-boundary)
 and the necessary implementation and bounded development testing. Follow the
 [active work record](status/2026-11-23-settings-commands.md) and BACKLOG priorities.
@@ -199,7 +220,7 @@ Bench-1's first pass is recorded in `bench/board.md`: interview and outcome vari
 
 **Codex execution, selected 2026-11-23.** The maintainer clarified that the requested screen must run in Codex, then authorized implementing its missing support. The default is now `bench-2-codex`: the same bank design and ten-task scopes, fresh Codex controls, `gpt-6.1-sol` at medium effort, read-restricting permission profiles, and an ephemeral interview session. The older `workspace-write` limitation described in historical notes below no longer applies to these new task presets. Claude Code records stay separate, and no Claude Code run is authorized by a request to run in Codex. This host change does not implement settings arms, clear fidelity gates or authorize a larger campaign.
 
-The next substantive gates remain: human fidelity review and the public-results method for any promising trick; better task kinds for deferred claims; settings arms before settings advice is tested; and the real-use acceptance set in two hosts. A screen that resolves missing information measures workflow benefit. Isolating a rewrite requires the equal-information `clarified` control, not an adoption claim from a gain over the uninformed original.
+The next substantive gates remain: human fidelity review and the public-results method for any promising trick; better task kinds for deferred claims; frozen per-arm settings for each new settings comparison; and the real-use acceptance set in two hosts. A screen that resolves missing information measures workflow benefit. Isolating a rewrite requires the equal-information `clarified` control, not an adoption claim from a gain over the uninformed original.
 
 **Coverage materials authorized, 23 Nov 2026.** The work audit led to the opt-in
 `bench-3-codex` bank: original recipes and easy sentinels retained, with shared
@@ -220,7 +241,7 @@ A trick marked better that fits the skill's boundary becomes a growth candidate 
 
 Your time per trick: about 15 minutes to label reports for the checker audit, a few minutes to write the plan, and about ten minutes to read each report. Plan usage: ten treatment workers per current bench-2 screen, plus only its missing shared controls; after your yes, 60 runs for a calibration, then two runs per trial: about 460 for a first test in the report's illustration (129 trials where the trick should help and 100 where it could hurt), and as many again for a second test, only after a win. Set a nightly cap you are comfortable with.
 
-**Settings tricks, added 2026-11-20** ([design.md](design.md), "Only advice people have posted"; [report](research/settings-advice/report.md)). Seven cards, all deferred. A settings trick runs the same prompt in both arms with different settings, so before its first test the bench needs four things, each designed with you before it is built:
+**Settings tricks, added 2026-11-20** ([design.md](design.md), "Only advice people have posted"; [report](research/settings-advice/report.md)). All seven cards were deferred at the time. The proposal identified four needs. Per-arm model and effort settings have since shipped:
 - **An effort option for each worker CLI,** in `presets.py`, beside the model the bench already passes: Claude Code's `--effort`, and Codex's `-c model_reasoning_effort=…`. Multi-agent mode needs its own switch: in Claude Code, `--effort ultracode` or the `ultracode` setting, since the `ultracode` keyword doesn't start a workflow in `-p` runs; in Codex, the Ultra level.
 - **A settings arm.** `init` names each arm's settings with its treatment and freezes them; each trial records the settings each arm ran with, beside the model it reports.
 - **A verdict for "as good at lower cost".** The method's bound for the kind of task where a trick could hurt already checks "as good" (protocol, section 8). A label for the result, and how the cost difference enters it, are added to the protocol with your review before the first settings test (protocol, section 11, "Settings claims").
@@ -281,10 +302,4 @@ These are planning ranges, not promises; the pilot replaces them.
 
 ## 11. Next session
 
-1. Read this plan and design.md, and check the worktree state.
-   Always read [the standing queue's resume point](../BACKLOG.md#resume-here) and follow its continuation procedure, even if the user only says "continue bench work". The current claim cards omit some source suggestions and maintainer ideas. Follow an explicit user priority or resume the first unblocked authorized task; record its status, blocker and next action before handing off. Resolve scope and evaluation prerequisites before running a candidate; queue membership is not execution authorization, and a PR merge is delivery, not an adoption result.
-2. Run the offline suites on 3.11 and 3.14.
-3. The bench first (P2, "The bench first", decided 2026-11-20; [bench.md](bench.md)): after your yes, completed bench-2 screens with controls created on demand, then the next kinds of task, each built once for the tricks waiting for it. Record each trick's bench result on its card and in the "By article" table, labelled development, not evidence. Round 3, Claude Code's interview advice (P3, step 5), had its pilot on 2026-11-20 and didn't stop; its factual check, calibration and public test wait. Rounds 1 and 2 tested the skill's own question section, not posted advice ([record](../claims/results/questions-first.md)): round 1 gave **worse**; round 2's result is still owed, as its plan sets out. "Test your belief" found no room on Claude Code with `claude-opus-5-5` (2026-11-09). Only advice people have posted, about prompts or settings, is tested (design.md); the settings tricks first need settings arms (P2, "Settings tricks"). Ask before building a large part.
-4. P0 when you have real prompts and tasks.
-
-If a needed input is missing, report exactly what is missing and do independent preparation work. Don't build a later phase's features around a blocked gate. Every handoff names its phase and work package, what has actually passed, the files and formats to preserve, the deliverable, its check, and where to stop.
+Resume the first authorized item in [the standing queue](../BACKLOG.md#resume-here) under the [current phase map](#1-phase-map). At the Phase 0 handoff, review the branch diff and the offline baseline before proceeding to Phase 1. The November run proposals above retain their historical scope.

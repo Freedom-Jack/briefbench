@@ -15,11 +15,6 @@ For a registered trick the shared recipe selects the tasks. For a custom prompt-
 `briefbench init` with its folder and the default stopping rule. If the target is unclear, establish
 which skill or trick to test. Discuss a trial count when the chosen study needs a fixed sample size.
 
-For a first-time request such as “bench my skill,” use the [bench quick start](README.md#the-bench).
-For a registered trick the shared recipe selects the tasks. For a custom prompt-rewriting skill use
-`briefbench init` with its folder and the default stopping rule. If the target is unclear, establish
-which skill or trick to test. Discuss a trial count when the chosen study needs a fixed sample size.
-
 ## Rules
 
 - **Two public entry points.** `brief` is the only frontend skill; `briefbench` is the only backend executable. Use `uv run briefbench bench ...` for the shared bank and its other subcommands for maintenance/studies. Helper scripts, host manifests and experimental variants are internal support, not separate products. Do not add another public entry point without a demonstrated need and maintainer agreement.
