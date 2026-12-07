@@ -21,7 +21,7 @@ around the same time. This comparison isolates the session boundary.
 
 The essay describes one developer's experience. The
 [interview development screen](ask-questions-first.md) changes how facts are
-obtained and handed off. [F19](../docs/status/2026-11-23-scope-reassessment.md#f19)
+obtained and handed off. F19 (local only)
 also calls for a specification and human plan critique. Each addresses a
 different part of the workflow.
 
@@ -183,6 +183,6 @@ the execution handoff saved for its pair. The frozen no-room rule stopped
 all eight fresh executions. The 24 control turns used 974,849 processed
 tokens and 491.3 turn-seconds. This leaves the effect of resetting a
 session unmeasured. No instruction was adopted.
-[Outcomes and costs](../docs/status/2026-11-26-session-workflows.md#f16-planning-session)
+Outcomes and costs (local only)
 
 briefbench evidence: none yet for the fresh-session treatment.

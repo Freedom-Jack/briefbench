@@ -7,7 +7,7 @@ briefbench has two separate parts:
 - **`brief`**, an Agent Skill in [skills/brief/](skills/brief/). It improves a prompt, then stops. It keeps no records.
 - **`briefbench`**, a CLI in [src/briefbench/](src/briefbench/). It runs blind paired trials of two prompt treatments on your own repo tasks. It calls models only through agent CLIs logged in with your own plans, such as Claude Code and Codex, never through paid APIs.
 
-One test has been scored: round 1 of the skill's growth, which tested the skill's own question section and gave "worse" ([record](claims/results/questions-first.md)). No trick from a post has been tested yet. Nothing here shows that the skill improves results. Finding out is part of the work.
+One test has been scored: round 1 of the skill's growth, which tested the skill's own question section and gave "worse" (record (local only)). No trick from a post has been tested yet. Nothing here shows that the skill improves results. Finding out is part of the work.
 
 ## Two ways to help
 

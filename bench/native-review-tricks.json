@@ -4,6 +4,7 @@
     {
       "id": "native-review-before-repair",
       "treatment": "original",
+      "primary_metric": "quality",
       "settings": {
         "b": {
           "review": true

@@ -4,7 +4,7 @@ The [article leaderboard](../bench/campaign.md) groups recommendations and maint
 
 The maintainer gave standing approval on 26 November to finish the current 59-entry development queue. The dated estimates below describe the original batches. Estimate before spending and retain all control, metering and reviewer checks. Future sources and public-release decisions follow the project’s usual approval rules. [Current outcomes and prerequisites](../bench/campaign.md)
 
-The public table marks control-only runs, missing outcome measurements and different interventions explicitly. After a control ceiling, check the source for an observable failure and compare it with the existing bank. If the bank misses a credible, reusable case, freeze it before running anything. Use independent agent reviewers for bounded artifact judgments, label them, and retain their receipts. A source that measures a person’s learning, project decisions or elapsed workplace time belongs outside this bench. The human protocols below remain available for a separate study. `bench campaign --write` builds the public findings from reviewed records. `bench campaign` also estimates the original studies against the local store.
+The public table marks control-only runs, missing outcome measurements and different interventions explicitly. After a control ceiling, check the source for an observable failure and compare it with the existing bank. If the bank misses a credible, reusable case, freeze it before running anything. Use independent agent reviewers for bounded artifact judgments, label them, and retain their receipts. A source that measures a person’s learning, project decisions or elapsed workplace time belongs outside this bench. The human protocols below remain available for a separate study. `bench campaign --write` builds the public findings from reviewed records. `bench campaign --estimates` estimates the original studies against the local store.
 
 ## Prepare and inspect
 
@@ -15,7 +15,7 @@ uv run briefbench maintenance
 uv run briefbench bench --bench bench/settings-1-codex.json make
 uv run briefbench bench --bench bench/settings-policy-1-codex.json make
 uv run briefbench bench --bench bench/article-3-codex.json make
-uv run briefbench bench campaign
+uv run briefbench bench campaign --estimates
 uv run briefbench bench --bench bench/article-3-codex.json run supply-relevant-context --plan
 ```
 
@@ -31,7 +31,7 @@ The [case results and two offline replay commands](../bench/2026-12-02-follow-up
 
 For advice that might enter the prompt rewriter, record the source's condition and what the rewriter could know from the request and its available context before work starts. Mark any inferred condition. Include a close comparison from the same task family where the condition is absent, such as the same feature with its decisions already supplied. Record whether the bench assigned the trick or the rewriter selected it. For an interview, report starts inside and outside the condition, which missing decisions the answers supplied, and whether the brief preserved the requested work. Grade the downstream result separately. An assigned prompt or a control-only stop leaves selection unmeasured. [Worked example](../claims/ask-questions-first.md#when-the-interview-started)
 
-The F08 test-first comparison illustrates the ordinary coding workflow. On the maintainer’s saved controls its run and resume commands now return the [reviewed stopping decision](status/2026-11-26-regression-results.md). The offline rehearsal at the end of this section exercises a partial run through completion.
+The F08 test-first comparison illustrates the ordinary coding workflow. On the maintainer’s saved controls its run and resume commands now return the reviewed stopping decision (local only). The offline rehearsal at the end of this section exercises a partial run through completion.
 
 1. Find the existing source ID and any equivalent suggestion in the
    [queue](../BACKLOG.md#resume-here). Follow the
@@ -42,7 +42,7 @@ The F08 test-first comparison illustrates the ordinary coding workflow. On the m
    [regression registry](../bench/article-regressions-tricks.json). Its two
    comparisons share one [bank and worker configuration](../bench/article-regressions-1-codex.json).
 2. Prepare the materials and preview the comparison. Each batch in
-   [the campaign configuration](../bench/campaign-records.json) gets one
+   the campaign configuration (local only) gets one
    estimate that counts its overlapping controls once. Add a new campaign
    recipe to the intended batch before using its combined estimate. For a
    standalone comparison, use its own `run TRICK --plan` estimate.
@@ -50,7 +50,7 @@ The F08 test-first comparison illustrates the ordinary coding workflow. On the m
    ```sh
    uv run briefbench bench --bench bench/article-regressions-1-codex.json make
    uv run briefbench bench --bench bench/article-regressions-1-codex.json run write-check-first --plan
-   uv run briefbench bench campaign
+   uv run briefbench bench campaign --estimates
    ```
 
 3. After approval of the displayed scope and estimate, run the named
@@ -73,7 +73,7 @@ The F08 test-first comparison illustrates the ordinary coding workflow. On the m
 4. Write the bank board from the saved runs. Review its outcomes, including
    ties, failures and exclusions, and check the prescribed worker actions
    before recording a result. Update the claim card, queue and
-   [campaign records](../bench/campaign-records.json) with the aggregate
+   [audited public evidence](../bench/public-evidence.json) with the aggregate
    costs and source attribution, then regenerate the campaign table.
 
    ```sh
@@ -94,7 +94,7 @@ Run `uv run pytest -q tests/test_bench_script.py` for the additional checks on
 exact control compatibility, claim-specific headroom and persistent spending
 and unknown-usage stops.
 
-On 26 November, the full offline suite passed **804 tests on Python 3.11 and 804 on Python 3.14**, with the 10 live-only tests deselected in each run. The public-command rehearsal above verified adding another comparison to a saved control pool, estimating missing work, resuming without duplicate calls and reporting both comparisons. The frozen report-contract checks also stopped all three live placements at their separate ceilings. [Recorded outcomes and usage](status/2026-11-26-report-contracts.md)
+On 26 November, the full offline suite passed **804 tests on Python 3.11 and 804 on Python 3.14**, with the 10 live-only tests deselected in each run. The public-command rehearsal above verified adding another comparison to a saved control pool, estimating missing work, resuming without duplicate calls and reporting both comparisons. The frozen report-contract checks also stopped all three live placements at their separate ceilings. Recorded outcomes and usage (local only)
 
 ## First development batch
 
@@ -114,23 +114,23 @@ uv run briefbench bench --bench bench/article-3-codex.json board --write
 uv run briefbench bench campaign --write
 ```
 
-The first batch ran on 24 November. The [outcomes and usage ledger](status/2026-11-24-article-results.md) records two completed treatments, two control-ceiling stops and a duplicate. Consult [Resume here](../BACKLOG.md#resume-here) for the current authorization and `uv run briefbench bench campaign` for local planning estimates. The [24 November preparation record](status/2026-11-24-article-next.md#workflows-and-evidence-still-needed) preserves the prerequisites identified before the later comparisons.
+The first batch ran on 24 November. The outcomes and usage ledger (local only) records two completed treatments, two control-ceiling stops and a duplicate. Consult [Resume here](../BACKLOG.md#resume-here) for the current authorization and `uv run briefbench bench campaign --estimates` for local planning estimates. The 24 November preparation record (local only) preserves the prerequisites identified before the later comparisons.
 
-The F08/F21 controls and treatments use the same [frozen Git environment](status/2026-11-26-instruction-maintenance.md#worker-environment-for-f08-and-f21).
+The F08/F21 controls and treatments use the same frozen Git environment (local only).
 Keep that profile in the recipe when running or resuming this pool.
 
-For B03, use the [Claude Code effort preflight](status/2026-11-24-article-next.md#b02-max-effort-preflight-and-coverage)
+For B03, use the Claude Code effort preflight (local only)
 to verify `medium` and `high` on the selected subscription profile. Check
 for inherited overrides and caps before interpreting worker results.
 
-The [later report-contract batch](status/2026-11-24-article-next.md#prepared-successor-on-report-contracts) placed API notes and direct publishing rules on the same four tasks. Both reached their respective control ceilings. [Results](status/2026-11-26-report-contracts.md)
+The later report-contract batch (local only) placed API notes and direct publishing rules on the same four tasks. Both reached their respective control ceilings. Results (local only)
 
-The [native Claude Code rehearsal](status/2026-11-24-article-next.md#f24-claude-code-project-rule-rehearsal)
+The native Claude Code rehearsal (local only)
 verifies guide discovery and equal rule bytes on those tasks before inference.
 `uv run briefbench bench --bench bench/article-native-guide-1-claude.json run native-project-rule --plan`
-estimates that [separate hosted comparison](status/2026-11-24-article-next.md#prepared-native-guide-experiment).
+estimates that separate hosted comparison (local only).
 It uses fresh inline controls and checks guide placement and submitted text
-before model inference. All eight inline controls were verified and the publishing ceiling stopped the native treatment. [Hosted receipts](status/2026-11-26-report-contracts.md#native-project-guide)
+before model inference. All eight inline controls were verified and the publishing ceiling stopped the native treatment. Hosted receipts (local only)
 
 `uv run briefbench bench run separate-planning-session --plan` shows the
 separate [F16 paired screen](../claims/separate-planning-session.md#status).
@@ -144,7 +144,7 @@ It reuses the saved `integration-state/2` tasks from
 The [prospective grading correction](../claims/stage-test-and-commit.md#status)
 records the preflight on public final interfaces. The
 estimate counts the full-plan controls and allowed repair turns. F20 uses
-the [integration task board](../bench/board-3-codex.md) for results and usage.
+the integration task board (local only) for results and usage.
 
 `uv run briefbench bench --bench bench/bench-3-codex.json run fresh-code-review --plan`
 shows the separate [F22 review screen](../claims/fresh-code-review.md#status).
@@ -158,7 +158,7 @@ The board lists the independent, integration and focused cases. D02 needs
 verified native delegation and complete usage before it can enter a later
 approval estimate.
 
-The [H02 retry rehearsal](status/2026-11-24-article-next.md#h02-materials-and-local-fork-rehearsal)
+The H02 retry rehearsal (local only)
 shares the four regression starters. It pairs branches only when the saved
 draft fails a public regression check and the worker's omission is verified.
 The hosted launcher still needs confined forks, trustworthy action and
@@ -166,7 +166,7 @@ effective-effort receipts, and independent grading of the preserved trees.
 The design ceiling remains outside the prepared approval estimates until
 those prerequisites are in place.
 
-`uv run briefbench bench campaign` refreshes the remaining worker estimates for
+`uv run briefbench bench campaign --estimates` refreshes the remaining worker estimates for
 the listed batches from the saved records. Matching controls count once within
 each batch. An unavailable local bank withholds that batch's combined estimate.
 Known usage stops, drift, failed attempts and missing grading signals are shown
@@ -174,13 +174,13 @@ beside the estimates and require review before execution. Use the recorded
 approval scope for each batch.
 
 `uv run briefbench bench --bench bench/article-support-chat-1-claude.json make`
-prepares or verifies the [three shared support chats and their private keys](status/2026-11-24-article-next.md#shared-support-chat-materials)
+prepares or verifies the three shared support chats and their private keys (local only)
 for O03, O04, X01 and L01. `chat capture all --plan` with the same bank shows
-their combined estimate and approval state. The [chat workflow](status/2026-11-24-article-next.md#running-the-chat-comparisons)
+their combined estimate and approval state. The chat workflow (local only)
 uses one approved support rubric, compatible shared neutral sessions,
 metered capture and private blind review. The reviewer must approve the protocol before a selected contrast runs.
 
-`chat capture L01 --plan` estimates the [five-rule writing comparison](status/2026-11-24-article-next.md#controlled-language-chat-comparison).
+`chat capture L01 --plan` estimates the five-rule writing comparison (local only).
 It reuses compatible neutral sessions and grades clarity, usefulness and
 preservation of policy terms before any treatment. `chat packet L01 --phase controls`
 exports the neutral packet and `chat record L01 --phase controls --file FILE`
@@ -197,12 +197,12 @@ observed requests, delivery, final revisions and separate grading signals.
 `uv run briefbench bench --bench bench/article-incidents-1-codex.json run affected-runtime-replay --plan`
 shows the separate [R05 incident screen](../claims/affected-runtime-replay.md#status).
 The bank requires the two saved histories and pinned local interpreters.
-The [incident board](../bench/board-article-incidents-1-codex.md) records
+The incident board (local only) records
 reproduction and repair receipt delivery separately from the final grade.
 
 `uv run briefbench bench --bench bench/article-latency-1-codex.json run unreasonable-goals --plan`
 shows the separate [R07 latency screen](../claims/unreasonable-goals.md#prepared-development-screen).
-The [latency board](../bench/board-article-latency-1-codex.md) records the
+The latency board (local only) records the
 independent timings and report flags alongside correctness and usage. After
 approval and execution, audit the timing claims against the private sample
 command receipts before recording findings.
@@ -232,7 +232,7 @@ usage and available price. Reusing the same ID and request returns the saved
 receipt. Import the returned marks through the screen's existing review
 command, retaining its packet hash and AI identity. Keep the study separate
 from a formal human evaluation. The current article assessment publishes only
-the aggregate grades, costs and stop reasons. [Worked example](status/2026-11-26-agent-reviewed-comparisons.md)
+the aggregate grades, costs and stop reasons. Worked example (local only)
 
 ## Retail human review
 
@@ -266,7 +266,7 @@ the frozen rubric leaves room and approval covers it, run the remaining
 workers. `review packet` then mixes their reports with the retained
 controls under fresh random labels. A second retail reviewer who has seen
 only this mixed packet grades the matched outcomes. The
-[retail review board](../bench/board-article-retail-review-1-codex.md)
+retail review board (local only)
 shows captures, outcomes, known usage and incomplete attempts.
 Saved reports remain available for review if the pinned worker becomes
 unavailable. Further capture needs the frozen worker configuration.
@@ -278,7 +278,7 @@ commands. `make` reuses the exact local quarterly and routine tasks from the
 R02 bank. `run prioritize-retail-decisions --plan` or
 `run use-professional-analytic-methods --plan` shows the joint estimate.
 All workers receive the same summaries, verified transaction detail and
-tools. The [task board](../bench/board-article-retail-methods-1-codex.md)
+tools. The task board (local only)
 counts the four control workers once. After the retail reviewer approves the rubric,
 the first `run` captures those controls. Repeat a named `run` after the
 required reviews to capture that claim's treatment when there is room.
@@ -340,7 +340,7 @@ rewrite and execution usage remains separate in the ledger.
 `uv run briefbench bench retail-signal status` reports the R09 evaluation
 stage. `retail-signal rubric` prints only the pinned reference digests, July
 discovery grades and July simulation targets. Neither command reads the final
-follow-up. The [R09 board](../bench/board-article-r09.md) records the campaign
+follow-up. The R09 board (local only) records the campaign
 disposition and capture prerequisites.
 
 Before any R09 worker capture, have a retail reviewer supply a private JSON
@@ -402,8 +402,8 @@ workers, about 1.2 million processed tokens before stops. Workers run two at
 a time with matching settings, five-minute timeouts and the tracked comparison
 token ceiling. A missing usage receipt stops later concurrent pairs. Inspect the current state before using `capture --yes`.
 
-The first capture runs the shared checkout for both layouts. The [case
-record](status/2026-11-24-article-next.md#f12-worktree-rehearsal) describes
+The first capture runs the shared checkout for both layouts. The case
+record (local only) describes
 the two inventory requests and the overlap and disjoint layouts.
 `worktree-review packet` lists the exact requests, saved starter, conflicts,
 patch digests and `packet_sha256` for review. Share those named files and
@@ -424,7 +424,7 @@ version control.
 If both shared checkouts pass all source checks and the reviewer accepts them
 without rework, the runner stops at no room. Otherwise, repeat the approved
 capture and review for the separate worktrees. `worktree-review board --write`
-refreshes the [F12 board](../bench/board-article-f12.md). It reports conflicts,
+refreshes the F12 board (local only). It reports conflicts,
 raw and final checks, reviewer actions, and known usage. The results compare
 isolation during a reviewed workflow. They leave the effect of introducing
 diff review to a separate comparison.
@@ -453,7 +453,7 @@ comparisons and later approval gates still apply to any adoption claim.
 
 ## What a mock can establish
 
-Use a small stand-in when it preserves the actual decision and a wrong answer can fail the check. For O01, a worker can read a fictional mailbox, worksheet, policy and warehouse record, then allocate stock. The independent checker catches a stale order. Both amended-order controls passed, so the extra prompt was skipped. This result applies to local exports. [O01 board](../bench/board-article-orders-1-claude.md)
+Use a small stand-in when it preserves the actual decision and a wrong answer can fail the check. For O01, a worker can read a fictional mailbox, worksheet, policy and warehouse record, then allocate stock. The independent checker catches a stale order. Both amended-order controls passed, so the extra prompt was skipped. This result applies to local exports. O01 board (local only)
 
 Some outcomes depend on the host itself. B06 requires a real one-turn effort override. D02 requires the provider to delegate to child workers and account for all their work. For O02, a local display received real update text before the first tool call on both treatment tasks. Adaptive native reminders and delivery to the actual desktop client require their own host receipts. M01 requires an eligible failure under sustained work followed by access to the specified escalation model. A mock can exercise the plumbing for these cases; it cannot supply the missing behavior or turn it into a skill recommendation. The recorded host probes and fixture rehearsals are linked from the individual [leaderboard entries](../bench/campaign.md). I02 is recorded as an attempted benchmark because its native reviewer actually ran; its missing usage receipt stopped the comparison before repair.
 
@@ -473,4 +473,4 @@ The four screens begin the campaign. For each remaining ID, follow the source li
 
 > Resume the current article queue from BACKLOG.md “Resume here” and docs/article-run.md. Use the campaign table and existing records to identify the next missing work. Show one combined estimate for the next distinct batch. Apply the authorization recorded in the queue, run the authorized comparisons serially, reuse compatible controls and honor the no-room and usage stops. Record outcomes, costs, evidence links, blockers and skill decisions for each source. Keep calibration, public tests and release under their separate approvals.
 
-The [standing progress comparison](status/2026-11-26-technical-closeout.md#o02-visible-updates-during-tool-work) and [mock retail decision](../claims/range-other-fields.md#mock-decision-results) show how to retain a measurable part of broader guidance.
+The standing progress comparison (local only) and [mock retail decision](../claims/range-other-fields.md#mock-decision-results) show how to retain a measurable part of broader guidance.

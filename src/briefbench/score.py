@@ -304,6 +304,8 @@ def summary(exp: dict, entries: list[dict]) -> dict:
         "ties_by_kind": {k: sum(t == k for t in ties) for k in TIE_KINDS} | {"not_recorded": sum(t is None for t in ties)},
         "decided_by": {by: sum(t["decision"]["by"] == by for t in used) for by in ("check", "you")},
         "interim": interim,
+        "interval_note": ("Descriptive fixed-horizon intervals after a futility stop. Formal equivalence and non-inferiority "
+                          "are untested." if stopped else None),
         "pass_rates": overall["pass_rates"], "net_preference": overall["difference"],
         **{key: overall[key] for key in ("net_interval", "difference_interval", "sign_test_p", "win_rate",
                                          "win_rate_interval")},
@@ -382,7 +384,7 @@ def _verdict(s: dict, exp: dict) -> str:
             return (f"no difference shown: the test stopped at the halfway look fixed in advance. Of the first "
                     f"{stop['looked_at']} trials{' where B should help' if exp.get('strata') else ''}, B won "
                     f"{stop['wins_b']} and A won {stop['wins_a']}, and B needed more wins than A to go on. That means "
-                    "no large effect was found, not that there is none.")
+                    "no large effect was found, not that there is none. " + s["interval_note"])
         if strata := exp.get("strata"):
             return _verdict_by_kind(s, strata, rule, stopped)
         return {

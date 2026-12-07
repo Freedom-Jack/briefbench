@@ -46,4 +46,4 @@ first, then Fable if the visible defect persists. The audit found zero
 qualifying saved first attempts. The installed CLI's subscription report
 does not establish that Fable draws from included usage. Representative
 long-horizon materials, metered native forks and verified included Fable
-access remain open. [Retry audit](../docs/status/2026-11-24-article-next.md#failure-triggered-retries)
+access remain open. Retry audit (local only)

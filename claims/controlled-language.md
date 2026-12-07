@@ -33,10 +33,10 @@ The two complex cases test whether the reply names the right policy and action, 
 
 ## Status
 
-**26 November development result.** The five writing rules produced one gain and one loss. [Independent review, measured outcomes and cost](../docs/status/2026-11-26-agent-reviewed-comparisons.md#l01)
+**26 November development result.** The five writing rules produced one gain and one loss. Independent review, measured outcomes and cost (local only)
 
 **Earlier protocol and preparation**
 
-The [offline workflow and task board](../docs/status/2026-11-24-article-next.md#controlled-language-chat-comparison) are prepared. Subscription execution requires protocol approval and a blind reviewer for the neutral controls. A second reviewer grades the mixed packet if the treatment runs. With compatible neutral replies already saved, at most 18 new turns remain, about 2.7 million processed tokens. A cold run has 18 shared controls and up to 18 treatment turns, about 5.4 million before stops. The narrower wording of the brief itself still needs a separate fidelity and downstream comparison.
+The offline workflow and task board (local only) are prepared. Subscription execution requires protocol approval and a blind reviewer for the neutral controls. A second reviewer grades the mixed packet if the treatment runs. With compatible neutral replies already saved, at most 18 new turns remain, about 2.7 million processed tokens. A cold run has 18 shared controls and up to 18 treatment turns, about 5.4 million before stops. The narrower wording of the brief itself still needs a separate fidelity and downstream comparison.
 
 The original preparation used zero subscription turns.

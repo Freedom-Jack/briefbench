@@ -71,7 +71,7 @@ further work when a receipt is missing. The preflight used no model calls.
 The current bench adapter rejects Ultra at launch until this accounting is
 supported.
 
-An [offline native-review rehearsal](../docs/status/2026-11-24-policy-native-batches.md#native-review-child-usage-rehearsal)
+An offline native-review rehearsal (local only)
 confirmed a candidate receipt path on this CLI. A persistent, isolated
 profile retained the native review child's per-response usage with parent,
 root turn and child turn IDs. The parent's output still reported zero.
@@ -102,7 +102,7 @@ in the private ledger under `campaigns/article-codex-native-profile-2026-11-26`.
 
 ## Status
 
-The [task board](../bench/board-divisible-work-1-codex.md) records seven
+The task board (local only) records seven
 frozen development cases and zero workers. The combined grader accepts
 both repairs and reports one passing component when only that repair is
 present. The recipe has no runnable D02 treatment. The designated profile

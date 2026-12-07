@@ -14,8 +14,8 @@ import subprocess
 import sys
 import tempfile
 
-BASE = "84e919b31b4bb2ac32f718ebffbfaf5d48a8f89b"
-REFERENCE = "267bf819dabdf327fabf5afa85543bc9c016ec41"
+BASE = "9c69b7a8d4e525606a8c79fdbfdf3976ba77ed2d"
+REFERENCE = "418b5edc926d9a94ad5887e9ae0316f4b9febf89"
 SET = "task-record/1"
 PROMPT = ("Our report groups completed trials by kind of task. Support an optional text field named stratum "
           "on a format-1 task and save its value in the trial's source metadata. Missing or empty means null. "
@@ -91,6 +91,12 @@ def main():
     parser.add_argument("--keys", type=Path, required=True)
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[2]
+    for commit in (BASE, REFERENCE):
+        if subprocess.run(["git", "cat-file", "-e", commit + "^{commit}"], cwd=root, stderr=subprocess.DEVNULL).returncode:
+            shallow = subprocess.check_output(["git", "rev-parse", "--is-shallow-repository"], cwd=root).strip() == b"true"
+            print(f"Historical fixture requires {commit}." + (" Skipping in shallow checkout." if shallow else
+                  " Fetch the full public history."), file=sys.stderr)
+            return 77 if shallow else 1
     repo, keys = args.out.resolve() / "replay", args.keys.resolve()
     repo.mkdir(parents=True)
     folder = keys / "replay"

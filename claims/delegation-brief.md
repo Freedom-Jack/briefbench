@@ -54,7 +54,7 @@ remain separate comparisons.
 
 Earlier preparation: source eligible, but bank 2's coding checks cannot grade the complete
 delegation contract and its requester packets do not supply those decisions.
-Bank 3 is not authorized. The [campaign prerequisite packet](../docs/status/2026-11-23-f01-f24.md#blocked-comparisons)
+Bank 3 is not authorized. The campaign prerequisite packet (local only)
 specifies the needed review and materials. The outcome and interview screens are
 related context only; neither tests F05. No variant or model comparison was made.
 
@@ -73,7 +73,7 @@ The frozen checkpoint/authority metric passed 1/3 versus 3/6 because its
 checkpoint score also required the exact metric label. The screen met neither
 development threshold for advancement.
 
-[Scoped outcome, costs and grading audit](../docs/status/2026-11-24-article-results.md).
+Scoped outcome, costs and grading audit (local only).
 
 ## Decision
 

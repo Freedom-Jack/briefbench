@@ -30,11 +30,11 @@ Constructing and running checks is a downstream method. The skill preserves veri
 
 ### Prospective shared feed comparison
 
-Both arms must add a runnable acceptance test in the same named file and preserve the existing tests. Only the treatment specifies that the new test must run before implementation and again afterward. Independently run the submitted tests on a correct implementation and two plausible errors. Record final functional correctness and observed timing separately. A routine report change supplies the contrast. Both cases and the claim-specific stops were selected before running controls. [Coverage review and frozen comparisons](../docs/status/2026-11-26-coverage-followup.md)
+Both arms must add a runnable acceptance test in the same named file and preserve the existing tests. Only the treatment specifies that the new test must run before implementation and again afterward. Independently run the submitted tests on a correct implementation and two plausible errors. Record final functional correctness and observed timing separately. A routine report change supplies the contrast. Both cases and the claim-specific stops were selected before running controls. Coverage review and frozen comparisons (local only)
 
 ## Status
 
-The new feed made the test-file obligation explicit in both arms. Both Codex source workers supplied tests that accepted the reference and caught both known faults. A second-worker replay found the same supported-input coverage in both Opus source suites despite raw failures from out-of-contract test cases. Both screens stopped before treatment. [26 November coverage follow-up](../docs/status/2026-11-26-coverage-followup.md#feed-results-and-second-worker)
+The new feed made the test-file obligation explicit in both arms. Both Codex source workers supplied tests that accepted the reference and caught both known faults. A second-worker replay found the same supported-input coverage in both Opus source suites despite raw failures from out-of-contract test cases. Both screens stopped before treatment. 26 November coverage follow-up (local only)
 
 **26 November development disposition.** The six plain workers on the three
 source projects all passed the independent requested- and retained-behavior
@@ -51,6 +51,6 @@ and the quality of the tests it would produce remain unmeasured. F08
 shares eight controls, 370,219 processed tokens and 143.6 worker-seconds
 with F21. A future comparison needs independent new-work justification,
 room on behavior and equal file-edit rules in both arms. No adoption.
-[Outcomes, action audit and costs](../docs/status/2026-11-26-regression-results.md)
+Outcomes, action audit and costs (local only)
 
 briefbench evidence: none yet for the treatment.

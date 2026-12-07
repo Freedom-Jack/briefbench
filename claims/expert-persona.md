@@ -32,7 +32,7 @@ No. A persona adds no facts about what the user wants, and the skill avoids pers
 
 ## Status
 
-**26 November development result.** Giving the assistant a customer-support role improved the combined rating on three of six conversations. [Independent review, measured outcomes and cost](../docs/status/2026-11-26-agent-reviewed-comparisons.md#x01)
+**26 November development result.** Giving the assistant a customer-support role improved the combined rating on three of six conversations. Independent review, measured outcomes and cost (local only)
 
 **Earlier protocol and preparation**
 
@@ -41,10 +41,10 @@ deferred: single techniques usually have smaller effects than a whole brief, and
 
 **24 November source review.** [Anthropic’s current guide](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices#give-claude-a-role) recommends a task-relevant system role to focus behavior and tone. The source supplies a narrower comparison. Prepare a fixed system-role sentence versus the same system prompt without it, while holding the user's request and effort fixed. Require a native system-instruction transport, blind tone/usefulness judgments and an independent correctness criterion. The older generic user-prefix accuracy claim still lacks this support.
 
-**25 November protocol.** The [proposed support-chat screen](../docs/status/2026-11-24-article-next.md#claude-chat-system-instructions)
+**25 November protocol.** The proposed support-chat screen (local only)
 shares neutral Opus 5.5 chats with O04. The installed CLI accepted the
 native system-prompt flags in a zero-message rehearsal. Three support chats
-and their private policy answer keys are frozen. The [prepared comparison](../docs/status/2026-11-24-article-next.md#running-the-chat-comparisons)
+and their private policy answer keys are frozen. The prepared comparison (local only)
 uses metered capture and skips the role at the control ceiling. A support
 reviewer approves the tone and usefulness criteria. Blind grades of the neutral controls determine
 whether the role arm has room to run. A second reviewer grades mixed

@@ -55,12 +55,12 @@ both-pass ties, no split controls, failures, exclusions, timeouts, audit flags o
 unknown usage. Xhigh used a median **88.1% more worker time and 33.4% more tokens**
 relative to each task's mean control. Total including shared controls: **2,464,908
 tokens**, 41.1% of the persistent ceiling. Both complete offline suites passed
-628 tests before execution. [Full scoped results, accounting and subsequent
-grader-validity alert](../docs/status/2026-11-24-settings-components.md). The accounting
+628 tests before execution. Full scoped results, accounting and subsequent
+grader-validity alert (local only). The accounting
 probe is stronger than the named public interface; raw passes remain recorded,
 and the model component exposed why a failed probe cannot automatically be called
 a correctness loss.
 
 This records no quality improvement on a baseline-ceiling bank, not equivalence,
 the original Max-versus-default result, a task-selection-policy result or skill
-adoption. Those prerequisites remain in the [active package](../docs/status/2026-11-23-settings-commands.md).
+adoption. Those prerequisites remain in the active package (local only).

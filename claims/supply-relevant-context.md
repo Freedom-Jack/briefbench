@@ -89,11 +89,11 @@ the comparison.
 
 ### Prospective shared feed comparison
 
-The treatment repeats the local producer’s versioned event definition, which is already accessible in both arms. Compare revision and tombstone behavior on new inputs. The worker receives identical requirements and starting code. This is a local code-excerpt comparison. A routine report change supplies the contrast. Both cases and the claim-specific stops were selected before running controls. [Coverage review and frozen comparisons](../docs/status/2026-11-26-coverage-followup.md)
+The treatment repeats the local producer’s versioned event definition, which is already accessible in both arms. Compare revision and tombstone behavior on new inputs. The worker receives identical requirements and starting code. This is a local code-excerpt comparison. A routine report change supplies the contrast. Both cases and the claim-specific stops were selected before running controls. Coverage review and frozen comparisons (local only)
 
 ## Status
 
-Two ordinary workers read the checked-in event producer and handled stale updates and deletion correctly. Copying its code into the request had no eligible treatment runs on the new feed. [26 November coverage follow-up](../docs/status/2026-11-26-coverage-followup.md#feed-results-and-second-worker)
+Two ordinary workers read the checked-in event producer and handled stale updates and deletion correctly. Copying its code into the request had no eligible treatment runs on the new feed. 26 November coverage follow-up (local only)
 
 **23 November, original disposition.** Bank 2 has no missing/scattered-code context condition (its feature gaps
 are private requester decisions), and the code-packet form has no task-specific
@@ -101,7 +101,7 @@ packet treatment in the shared runner. Documentation-specific scope has no
 verified recent exact source. A fixed snippet cannot carry different code for
 each task; asking a rewriter to select the solution context changes the advice.
 The existing bank makes its local code accessible in both arms, not an executed
-test of adding context. The [campaign packet](../docs/status/2026-11-23-f01-f24.md#blocked-comparisons)
+test of adding context. The campaign packet (local only)
 records a concrete prerequisite. No new family, variant or model call is authorized
 by this card alone.
 
@@ -166,14 +166,14 @@ No experiment effect can be estimated from the controls. The API-documentation
 form needs an unfamiliar pinned API with consequential selection errors and an
 independent integration check.
 
-The [API-notes successor](../docs/status/2026-11-24-article-next.md#prepared-successor-on-report-contracts)
+The API-notes successor (local only)
 uses authored projects with three documented edge behaviors. The packets copy
 the same notes already available to controls. Those projects support a bounded
 placement comparison. Familiarity with the APIs is unmeasured, and this bank
 does not address unavailable documentation or a newly released dependency.
 
-[Scoped outcome, costs and grading audit](../docs/status/2026-11-24-article-results.md).
+Scoped outcome, costs and grading audit (local only).
 
-**26 November API notes.** Both controls passed the API-behavior check on each of the three source projects. The routine project also passed twice. The runner stopped before the API-note treatment. The four projects cost 387,959 tokens across eight shared workers. [Report-contract results](../docs/status/2026-11-26-report-contracts.md)
+**26 November API notes.** Both controls passed the API-behavior check on each of the three source projects. The routine project also passed twice. The runner stopped before the API-note treatment. The four projects cost 387,959 tokens across eight shared workers. Report-contract results (local only)
 
 briefbench evidence: none yet for the skipped treatment. The control results are reported above.

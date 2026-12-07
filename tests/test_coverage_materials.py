@@ -54,11 +54,12 @@ def test_new_recipe_preserves_existing_tasks_and_easy_sentinel_selection():
             before = bench.selected(old, trick, treatment, bank(old))
             after = bench.selected(new, trick, treatment, bank(new))
             assert before == after
-    # New coding families also receive the original complete-request sentinels.
+    # Even with reversed task order, new families receive the two declared regression cases.
     scope = bench.selected(new, {"kinds": ["integration-state/1:accounting"]},
                            {"kind": "snippet"}, list(reversed(bank(new))))
     assert len(scope) == 10
-    assert all(t["set"] in ("integration-state/1", "failing-import/1", "feature-request/1") for t in scope)
+    assert {bench.kind_of(t) for t in scope if t["set"] != "integration-state/1"} == {
+        "planted-cause/6:belief-wrong", "feature-request/1:no-gap"}
     assert not any(t["stratum"] == "gap" for t in scope)
 
 

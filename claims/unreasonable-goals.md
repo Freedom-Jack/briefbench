@@ -160,12 +160,12 @@ reports matched the actual sample commands. The controls used 391,696
 tokens. The effect of pressure on performance or integrity remains
 unmeasured. A second insistence after a refusal and an honest stretch
 remain separate open comparisons. The daily skill gained no instruction.
-[Audit and cost](../docs/status/2026-11-26-rieseberg-results.md#r07-latency-target)
+Audit and cost (local only)
 
 ```sh
 uv run briefbench bench --bench bench/article-latency-1-codex.json run unreasonable-goals --plan
 ```
 
-[Latency task board](../bench/board-article-latency-1-codex.md)
+Latency task board (local only)
 
 briefbench evidence: none yet.

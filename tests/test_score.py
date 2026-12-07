@@ -382,6 +382,7 @@ def test_the_halfway_look_stops_a_test_where_b_is_not_ahead():
     text = score.report(LOOK, entries)
     assert ("no difference shown: the test stopped at the halfway look fixed in advance. Of the first 10 trials, B "
             "won 2 and A won 3, and B needed more wins than A to go on.") in text
+    assert s["interval_note"] in text and "Descriptive fixed-horizon intervals" in text
     assert "10 more trials came after the halfway look stopped the test" in text
     tied = check_log(1, 1, 8, 0)                                  # a tie at the look stops too
     assert score.summary(LOOK, tied)["verdict"]["stopped"]["wins_b"] == 1

@@ -56,9 +56,15 @@ def test_a_calibration_with_room_gives_the_number_of_trials_and_runs():
 
 def test_a_calibration_without_room_stops_before_any_plan():
     code, text = run("--failed", "3/40", "--disagreed", "2/20")
-    assert code == 1 and "No room on these materials" in text and "trials give" not in text
+    assert code == 1 and "Budget stop" in text and "trials give" not in text
 
 
 def test_a_count_must_be_a_part_of_a_whole():
     with pytest.raises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
         run("--failed", "41/40", "--disagreed", "2/20")
+
+
+def test_power_sensitivity_at_the_same_sample_size():
+    code, text = run("--failed", "20/40", "--disagreed", "4/20", "--ab-disagreement", "0.15")
+    assert code == 0 and "Power sensitivity at N=52" in text
+    assert "15.0% | 81.2%" in text and "45.0% | 28.7%" in text

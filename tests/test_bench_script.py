@@ -351,7 +351,7 @@ def settings_screen(paths):
     recipe["worker"]["effort"] = "medium"
     recipe["screen"]["selection"] = "declared-kinds"
     paths["recipe"].write_text(json.dumps(recipe))
-    tricks = {"format": 1, "tricks": [{"id": "tip-down", "treatment": "original", "kinds": ["demo/1:down"],
+    tricks = {"format": 1, "tricks": [{"id": "tip-down", "treatment": "original", "primary_metric": "cost", "kinds": ["demo/1:down"],
                                       "settings": {"b": {"effort": "high"}}}]}
     paths["tricks"].write_text(json.dumps(tricks))
     return recipe, tricks
@@ -371,6 +371,24 @@ def test_settings_scope_checks_usage_even_with_saturated_quality_controls(setup,
     assert "already complete" in main(setup, "run", "tip-down", "--yes")[1]
     assert len(agents()) == count
     assert "No room" not in main(setup, "board")[1]
+
+
+@pytest.mark.parametrize("metric,settings,runs", [("time", False, 1), ("quality", True, 0)])
+def test_primary_metric_controls_quality_ceiling_independently_of_treatment(setup, metric, settings, runs):
+    recipe, tricks = settings_screen(setup)
+    recipe["sets"] = recipe["sets"][:1]
+    recipe["sets"][0]["kinds"] = [kind("down", 1)]
+    setup["recipe"].write_text(json.dumps(recipe))
+    trick = tricks["tricks"][0]
+    trick["primary_metric"] = metric
+    if not settings:
+        del trick["settings"]
+        trick["treatment"] = f"snippet:{setup['tip']}"
+    setup["tricks"].write_text(json.dumps(tricks))
+    assert main(setup, "make")[0] == 0
+    code, output = main(setup, "run", "tip-down", "--yes")
+    assert code == 0 and "mechanism probe" in output
+    assert sum(e["kind"] == "run" for e in entries()) == runs
 
 
 def test_settings_variant_changes_do_not_reset_the_comparison_ceiling(setup, agents):
@@ -634,74 +652,87 @@ def test_packet_screen_and_claim_specific_headroom(setup, agents, replace_prompt
     assert code == 0 and "2/2 plain runs and 1/1 treatment runs" in board
 
 
+def test_adviser_lookup_labels_follow_each_sources_advised_arm():
+    sources = bench.campaign().splitlines()
+    for source, outcome in (("H01", "observed gain"), ("I01", "observed loss")):
+        row = next(line for line in sources if f"**{source}**" in line)
+        assert row.split(" | ")[1] == f"development_observation × {outcome}"
+    comparisons = bench.campaign(view="comparisons").splitlines()
+    [shared] = [row for row in comparisons if row.startswith("| adviser-lookup |")]
+    assert shared.split(" | ")[1:3] == ["H01, I01", "development_observation × observed loss"]
+
+
 def test_campaign_covers_the_current_queue_without_calls(agents):
+    data = bench.read(ROOT / "bench/public-evidence.json")
+    rows = [r for a in data["articles"] for r in a["entries"]]
+    assert len(rows) == len({r["id"] for r in rows}) == 59
+    assert {r["id"] for r in rows} == bench.maintenance.registry(ROOT)[2].keys()
+    assert {r["comparison_id"] for r in rows} == data["comparisons"].keys()
+    for c in data["comparisons"].values():
+        assert type(c["treatment_ran"]) is bool
+        assert c["control_pool_id"] is None or c["control_pool_id"] in data["control_pools"]
+        assert c["usage_id"] is None or c["usage_id"] in data["usage"]
+        assert bench.public_labels(c | {"treatment_ran": False})[1] == "effect unknown"
     report = bench.campaign()
-    lifecycle, _, queue = bench.maintenance.registry(ROOT)
-    sources = re.findall(r'^\| \[([A-Z]\d+)\]', report, re.M)
-    assert len(sources) == len(queue) and set(sources) == set(queue)
-    published = (ROOT / "bench/campaign.md").read_text()
-    assert bench.campaign(include_estimates=False) == published
-    assert report.startswith(published)
-    assert "### Local estimates" not in published
-    public_rows = re.findall(r'^\| <a id="[a-z0-9]+"></a>\*\*([A-Z]\d+)\*\* .*? \| (.*?) \| .*? \| (.*?) \|$', published, re.M)
-    assert len(public_rows) == len(queue) and {r[0] for r in public_rows} == set(queue)
-    results = {source: result for source, result, _ in public_rows}
-    assert results["B01"] == results["R03"] == "Mixed"
-    assert results["R01"] == results["X01"] == "Observed gain"
-    assert results["F05"] == "No gain observed"
-    assert results["F01"] == results["F08"] == results["H02"] == "Baseline handled these cases"
-    assert results["B03"] == results["H03"] == "Setting or workflow tested"
-    assert results["I01"] == "Component evidence only"
-    assert results["F11"] == "Participant outcome untested"
-    assert results["F10"] == "Setting or workflow tested"
-    assert results["B02"] == results["I02"] == "Partial comparison"
-    assert results["R09"] == results["F09"] == "Gain on a measured component"
-    assert results["R02"] == results["F14"] == "Observed gain"
-    statuses = {source: status for source, _, status in public_rows}
-    if not any(item["state"] == "active" for item in lifecycle["instructions"]):
-        assert statuses["F02"] == "Already present" and statuses["B01"].startswith("Partly present")
-        assert statuses["R03"] == "Not added"
-        assert not {"Added", "Partly added"}.intersection(statuses.values())
-    assert "Local campaign records" not in published and "incumbent" not in published
-    local_rows = [line.split(" | ") for line in report.splitlines() if re.match(r"^\| \[[A-Z]\d+\]", line)]
-    for row in local_rows:
-        assert row[2] in {"Benched", "Out of scope", "Open"}
-        assert (row[3] != "—") == (row[2] == "Benched")
-        assert row[4].startswith("**") and "[Record](" in row[4]
-    methods = {row[0].split("]")[0][3:]: row[3] for row in local_rows}
-    assert methods["B01"] == methods["R01"] == "Rewriter chose whether to ask"
-    assert methods["R03"] == "Assigned prompt or rewrite"
-    assert methods["O01"] == "Controls only" and methods["I02"] == "Interrupted attempt"
-    assert "[article leaderboard](bench/campaign.md)" in (ROOT / "README.md").read_text()
-    assert "Five all-pass ties" in report and "Stopped at missing usage" in report
-    assert "Next batch estimate and open prerequisites" in report and "265,197 treatment tokens" in report
-    groups = json.loads((ROOT / "bench/campaign-records.json").read_text())["prepared_batches"]
-    for group in groups:
-        assert f"| {group['label']} | — | — | — |" in report
-    assert "Make the local article bank" in report and not agents()
+    assert report == (ROOT / "bench/campaign.md").read_text()
+    by_id = {m[1]: line for line in report.splitlines() if (m := re.search(r'\*\*([A-Z]\d+)\*\*', line))}
+    for id_, excerpts in {
+        "R07": ("effect unknown", "six controls", "never ran"),
+        "F14": ("observed gain", "4/4", "3/8", "added information", "delivery was untested"),
+        "F22": ("component measured", "3/3", "0/3", "still open"),
+        "I01": ("observed loss", "archived runs", "raised total tokens", "4/4", "raised time"),
+        "I02": ("incomplete", "| unknown |"),
+    }.items():
+        assert all(text in by_id[id_] for text in excerpts)
+    comparisons = bench.campaign(view="comparisons")
+    assert comparisons.count("| project-convention | F03, F14 |") == 1
+    subsets = comparisons.split("## Shared controls")[1]
+    assert subsets.count("| opus-two-mechanical | 4 | workers |") == 1
+    assert subsets.count("| smaller-mechanical-lookup | 2 | workers |") == 1
+    assert len(re.findall(r"^\| [\w-]+ \| \d+ \|", subsets, re.M)) == len(data["run_groups"])
+    assert "smaller-worker" in subsets and "held-out-model-choice" in subsets
+    c = data["comparisons"]["project-convention"]
+    assert bench.public_labels(c | {"counts": {"control_pass": [4, 4], "treatment_pass": [0, 4]}})[1] == "observed loss"
+    assert not agents()
 
 
-def test_campaign_keeps_source_adoption_scoped_and_shows_local_progress(monkeypatch):
-    registry = bench.maintenance.registry(ROOT)
-    decisions = [dict(claim=slug, state="active", decision=f"claims/{slug}.md")
-                 for slug in ["delegation-brief", "inline-project-example"]]
-    monkeypatch.setattr(bench.maintenance, "registry", lambda root: (registry[0] | {"instructions": decisions}, *registry[1:]))
+def test_campaign_keeps_source_adoption_scoped_and_shows_local_progress(monkeypatch, tmp_path):
+    folder = tmp_path / "bench"
+    folder.mkdir()
+    shutil.copy(ROOT / "bench/public-evidence.json", folder)
+    monkeypatch.setattr(bench, "ROOT", tmp_path)
+    public = bench.campaign()
+    assert "In brief 0.2.1?" in public and "Already present" in public
+    (folder / "campaign-records.json").write_text(json.dumps({"article_bank": "bench/local.json"}))
+    (folder / "local.json").write_text(json.dumps({"name": "demo"}))
+    monkeypatch.setattr(bench, "entries", lambda: [])
+    monkeypatch.setattr(bench, "campaign_batch", lambda recipes, found: ({("demo", "study"): "2/4 complete"}, 2, 2, 100, []))
+    assert "2/4 complete" in bench.campaign(include_estimates=True).removeprefix(public)
+    assert bench.campaign() == public
 
-    def snapshot(recipes, found):
-        if recipes[0]["name"] == "article-3-codex":
-            return {("article-3-codex", "a"): "2/4 treatment runs completed.",
-                    ("article-3-codex", "b"): "4/4 treatment runs completed."}, 0, 2, 300_000, []
-        return {}, 0, 0, 0, []
 
-    monkeypatch.setattr(bench, "campaign_batch", snapshot)
-    reviewed, local = bench.campaign().split("## Remaining work")
-    by_source = {line.split("]")[0][3:]: line for line in reviewed.splitlines() if line.startswith("| [")}
-    public = reviewed.split("## Local campaign records", 1)[0]
-    assert re.search(r'\*\*F05\*\*.* \| Added \|$', public, re.M)
-    assert re.search(r'\*\*F24\*\*.* \| Partly added \|$', public, re.M)
-    assert "[Adopted instruction]" in by_source["F05"]
-    assert "[Related instruction only]" in by_source["F24"] and "[Adopted instruction]" not in by_source["F24"]
-    assert "2/4 treatment runs completed" in local and "4/4 treatment runs completed" in local
+def test_source_scopes_select_known_harm_sentinels():
+    for name in ["bench-2", "bench-2-codex", "bench-3-codex"]:
+        recipe = bench.read(ROOT / "bench" / f"{name}.json")
+        tasks = [{"id": k["id"], "set": k["set"], "stratum": k["name"]} for k in bench.kinds(recipe)]
+        for k in bench.kinds(recipe):
+            selected = bench.selected(recipe, {"kinds": [k["id"]]}, {"kind": "skill"}, tasks)
+            assert {"feature-request/1:no-gap", "planted-cause/6:belief-wrong"} <= {t["id"] for t in selected}
+
+
+def test_preflight_bounds_reachable_wins_and_labels_small_recipes(setup, agents):
+    recipe = screen_recipe(setup)
+    recipe["sets"] = recipe["sets"][:1]
+    recipe["sets"][0]["kinds"] = [kind("up", 2)]
+    setup["recipe"].write_text(json.dumps(recipe))
+    assert main(setup, "make")[0] == 0
+    assert "mechanism probe" in main(setup, "run", "tip", "--plan")[1] and not agents()
+    assert "mechanism probe" in main(setup, "board")[1]
+    assert all(text not in main(setup, "board")[1] for text in ["Worth a full test", "No clear difference"])
+    tasks = [{"sha256": str(i)} for i in range(4)]
+    good, bad = {"check": {"passed": True}}, {"check": {"passed": False}}
+    assert bench.max_net_wins({}, tasks, {"0": [good, good], "1": [good, bad]}, {}) == 2
+    assert bench.max_net_wins({}, tasks, {"0": [good, good]}, {"0": {"arms": {"b": bad}}}) == 2
 
 
 def test_worker_environment_is_part_of_shared_control_compatibility(setup, agents):

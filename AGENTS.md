@@ -42,8 +42,8 @@ which skill or trick to test. Discuss a trial count when the chosen study needs 
 - Follow [maintenance](docs/maintenance.md) on backend use: inspect due reviews, search current/historical advice before creating cards, and record review completion separately from outcome evaluation. No schedules or automatic experiments.
 - Follow the [standing queue](BACKLOG.md#resume-here) for authorized pending work, blockers and next actions.
 - Use [the bench workflow](docs/bench.md) for the current default recipe, isolation and control reuse; [coverage bank 3](docs/bench.md#coverage-bank-3-opt-in-no-experiments-run) remains opt-in and does not authorize experiments.
-- Read the [article queue record](docs/status/2026-11-23-article-queue.md) and the records it links for dated results. Development screens do not establish adoption; [the build plan](docs/build-plan.md) and [skill acceptance](docs/skill-acceptance.md) retain their gates.
-- Earlier results and construction history are preserved in the [23 Nov status snapshot](docs/status/2026-11-23-agent-status.md). Use it as history, not as the next-work queue.
+- Read the [public article findings](bench/campaign.md) for scoped outcomes. The dated article queue record and its run logs are local only. Development screens do not establish adoption; [the build plan](docs/build-plan.md) and [skill acceptance](docs/skill-acceptance.md) retain their gates.
+- Earlier results and construction history are preserved in the 23 Nov status snapshot (local only). Use it as history, not as the next-work queue.
 
 ## Working on the code
 

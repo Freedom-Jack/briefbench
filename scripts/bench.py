@@ -23,7 +23,7 @@ import shutil
 import subprocess
 import sys
 from collections import Counter
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from statistics import median
 
@@ -233,9 +233,9 @@ def selected(recipe, trick, treatment, tasks, full=False):
     families = {k.split(":")[0] for k in trick["kinds"]}
     own = [t for t in eligible if t["set"] in families]
     other = recipe["screen"].get("sentinel_families", sorted({t["set"] for t in eligible}))
-    other = [family for family in other if family not in families]
+    other = [family for family in other if family.partition(":")[0] not in families]
     sentinels = [next((t for t in sorted(eligible, key=lambda x: x["id"])
-                       if t["set"] == family and not on[kind_of(t)]["needs_answers"]), None) for family in other]
+                       if family in (t["set"], kind_of(t)) and not on[kind_of(t)]["needs_answers"]), None) for family in other]
     return own + [t for t in sentinels if t][:recipe["screen"]["sentinels"]]
 
 
@@ -544,6 +544,8 @@ def done(exp: dict | None, task: dict, kind: str, found: list[dict]) -> bool:
 
 def comparison_identity(recipe, trick, treatment, tasks):
     identity = {"recipe": recipe, "tasks": [t["sha256"] for t in tasks], "treatment": treatment["sha256"]}
+    if "primary_metric" in trick:
+        identity["primary_metric"] = trick["primary_metric"]
     if trick.get("focus"):
         identity["focus"] = trick["focus"]
     if trick.get("settings"):
@@ -696,6 +698,9 @@ def run(recipe: dict, tricks: dict, args) -> int:
         return 2
     todo = scope_tasks
     own = [t for t in todo if kind_of(t) in trick["kinds"]]
+    quality = quality_primary(trick)
+    if len(own) < WORTH:
+        print(probe_note(len(own)))
     name = trick_name(recipe, trick, treatment)
     exp = frozen(name)
     if not matching_environment(exp, recipe):
@@ -741,11 +746,17 @@ def run(recipe: dict, tricks: dict, args) -> int:
                 if None in known:
                     print("Comparison incomplete: missing task-specific checks on the plain runs. Review the grader.")
                     return 4
-                if known and all(known):
+                if quality and known and all(known):
                     print("No room on the claim-specific checks. Existing controls cover the source tasks. No model calls.")
                     return 0
-            elif not trick.get("settings") and full_check_ceiling(own, plains):
+            elif quality and full_check_ceiling(own, plains):
                 print("No room: existing controls passed every source task twice. No model calls.")
+                return 0
+        if quality and len(own) >= WORTH and not args.anyway:
+            _, finished, _ = trick_lines(recipe, trick, found)
+            maximum = max_net_wins(trick, own, plains, finished)
+            if maximum < WORTH:
+                print(probe_note(maximum) + " Use --anyway for an exploratory or harm check.")
                 return 0
         if not agreed(args, f"{trick['id']}: {scope}, {len(todo)} tasks. Missing shared baselines: "
                            f"{estimate(recipe, missing, 2, False)}. Treatment: "
@@ -772,13 +783,19 @@ def run(recipe: dict, tricks: dict, args) -> int:
         if None in relevant:
             print("Comparison incomplete: missing task-specific checks on the plain runs. Review the grader.")
             return 4
-        if relevant and all(relevant) and not args.anyway:
+        if quality and relevant and all(relevant) and not args.anyway:
             print("No room on the claim-specific checks. All relevant plain runs passed them. Treatment skipped.")
             return 0
-    elif not args.anyway and not trick.get("settings") and full_check_ceiling(own, plains):
+    elif not args.anyway and quality and full_check_ceiling(own, plains):
         print(f"No room: the plain prompt passed every task of the kinds {trick['id']} is about, both times, so it "
               "can't do better on this bench. --anyway runs it to look for harm only.")
         return 0
+    if quality and len(own) >= WORTH and not args.anyway:
+        _, finished, _ = trick_lines(recipe, trick, entries())
+        maximum = max_net_wins(trick, own, plains, finished)
+        if maximum < WORTH:
+            print(probe_note(maximum) + " Treatment skipped.")
+            return 0
     # A task whose plain runs failed twice has no usable baseline; report its exclusion, never a ceiling effect.
     todo = [t for t in todo if (can_ask(treatment) or not on[kind_of(t)]["needs_answers"]) and t["sha256"] in plains]
     left = [t for t in todo if not done(exp, t, "run", entries())]
@@ -845,6 +862,33 @@ def trick_lines(recipe: dict, trick: dict, found: list[dict]) -> tuple[dict | No
     return exp, runs, failed
 
 
+def quality_primary(trick):
+    metric = trick.get("primary_metric", "quality")
+    if metric not in {"quality", "tokens", "time", "cost"}:
+        raise BriefbenchError(f"Unknown primary metric {metric!r}.")
+    return metric == "quality"
+
+
+def max_net_wins(trick, own, plains, runs):
+    """Optimistic upper bound on the final net, including unobserved and partially graded tasks."""
+    def bound(focused):
+        maximum = 0
+        for task in own:
+            controls = plains.get(task["sha256"], [])
+            grade = (lambda a: focus_pass(trick, task, a)) if focused else passed
+            pair = [grade(a) for a in controls]
+            result = runs.get(task["sha256"])
+            outcome = grade(result["arms"]["b"]) if result else None
+            maximum += (True not in pair and outcome is not False)
+            maximum -= (pair == [True, True] and outcome is False)
+        return maximum
+    return min(bound(False), bound(True)) if trick.get("focus") else bound(False)
+
+
+def probe_note(maximum):
+    return f"mechanism probe: at most {maximum} net wins; the development threshold is {WORTH}."
+
+
 def compare(tasks: list[dict], plains: dict, runs: dict) -> dict:
     """The trick against the plain prompt on some tasks: its passes, and the tasks it gained (it passed, the plain
     prompt failed both runs) and lost (it failed, the plain prompt passed both)."""
@@ -892,6 +936,10 @@ def reading(trick: dict, treatment: dict, tasks: list[dict], plains: dict, runs:
     can = [t for t in tasks if (can_ask(treatment) or not on[kind_of(t)]["needs_answers"])
            and len(plains.get(t["sha256"], [])) >= 2 and t not in lost_twice]
     words = [stop] if stop else []
+    quality = quality_primary(trick)
+    maximum = max_net_wins(trick, own, plains, runs)
+    if len(own) < WORTH:
+        words.append(probe_note(len(own)))
     focus_ceiling = False
     if trick.get("focus"):
         controls = focus_controls(trick, own, plains)
@@ -901,7 +949,7 @@ def reading(trick: dict, treatment: dict, tasks: list[dict], plains: dict, runs:
         else:
             words.append(f"Claim-specific checks on source tasks: {controls.count(True)}/{sum(c is not None for c in controls)} "
                          f"plain runs and {measured.count(True)}/{sum(c is not None for c in measured)} treatment runs passed.")
-        if controls and all(controls):
+        if quality and controls and all(controls):
             focus_ceiling = True
             words.append("No room on the claim-specific checks." if runs else
                          "No room on the claim-specific checks. Treatment skipped.")
@@ -919,7 +967,7 @@ def reading(trick: dict, treatment: dict, tasks: list[dict], plains: dict, runs:
             losses += pair == [True, True] and outcome is False
         if measured:
             words.append(f"Claim-specific gains {gains}, losses {losses}.")
-    if trick.get("settings"):
+    if not quality:
         losses = compare(tasks, plains, runs)["lost"]
         words.append("Execution comparison incomplete; no conclusion yet." if not complete else
                      "Frozen-check regressions observed; audit validity and correctness before recommending settings." if losses else
@@ -938,7 +986,10 @@ def reading(trick: dict, treatment: dict, tasks: list[dict], plains: dict, runs:
                      f"Worth a full test: on its kind of task it passed {mine['gained']} that the plain prompt failed "
                      "both times." if mine["gained"] - mine["lost"] >= WORTH
                      and (not trick.get("focus") or gains - losses >= WORTH)
-                     else "No clear difference on its kind of task."))
+                     else ("No clear difference on its kind of task." if len(own) >= WORTH else
+                           "Exploratory observations only.")))
+    if quality and len(own) >= WORTH and maximum < WORTH and not complete and runs:
+        words.append(probe_note(maximum))
     if (lost := compare(tasks, plains, runs)["lost"]) >= HURT:
         words.append(f"Frozen checks failed on {lost} tasks that the plain prompt passed both times."
                      if trick.get("settings") else
@@ -1240,8 +1291,7 @@ def campaign_bank(recipe, found):
         treatment_todo = [t for t in scope if t["sha256"] in eligible and not done(exp, t, "run", found)]
         invalid_focus = trick.get("focus") and any(
             arm is None for arm in focus_controls(trick, [t for t in own if t not in plain_todo], plains))
-        ceiling = (bool(focus) and all(focus) if trick.get("focus")
-                   else not trick.get("settings") and full_check_ceiling(own, plains))
+        ceiling = quality_primary(trick) and (all(focus) if focus else full_check_ceiling(own, plains))
         stop = reviewed_stop(recipe, trick, treatment, scope, found)
         state = f"{len(runs)}/{len(scope)} treatment runs completed."
         if (not same_worker(control, recipe) or not matching_environment(exp, recipe)
@@ -1263,6 +1313,8 @@ def campaign_bank(recipe, found):
             state = f"{len(runs)}/{len(scope)} completed. Inspect failed attempts and exclusions."
         elif invalid_focus:
             state = "Missing task-specific checks on the plain runs."
+        elif quality_primary(trick) and not ceiling and len(own) >= WORTH and max_net_wins(trick, own, plains, runs) < WORTH:
+            state = probe_note(max_net_wins(trick, own, plains, runs))
         elif can_ask(treatment) or any(set(v) & {"policy", "review"} for v in trick.get("settings", {}).values()):
             state = "Requires a separate estimate for preparation calls."
         else:
@@ -1292,11 +1344,7 @@ def campaign_batch(recipes, found):
             contrasts = recipe.get("chat_contrasts", screen["PRIOR_CONTRASTS"])
             stage, plain, treatments, tokens = study.counts(contrasts, GUESS["tokens"])
             states.update({(recipe["name"], key): stage[key] for key in contrasts})
-            human_plain += plain
-            human_treatment += treatments
-            human_tokens += tokens
-            continue
-        if recipe.get("worktree_review"):
+        elif recipe.get("worktree_review"):
             screen = runpy.run_path(str(ROOT / "scripts/worktree_screen.py"))
             try:
                 study = screen["Study"](data_dir(os.environ))
@@ -1305,11 +1353,7 @@ def campaign_batch(recipes, found):
                 continue
             plain, treatments, tokens = study.remaining(GUESS["tokens"])
             states[recipe["name"], "F12"] = study.state()["stage"]
-            human_plain += plain
-            human_treatment += treatments
-            human_tokens += tokens
-            continue
-        if recipe.get("retail_signal"):
+        elif recipe.get("retail_signal"):
             screen = runpy.run_path(str(ROOT / "scripts/retail_signal.py"))
             try:
                 evaluation = screen["Evaluation"](data_dir(os.environ))
@@ -1318,11 +1362,7 @@ def campaign_batch(recipes, found):
                 continue
             plain, treatments, tokens = screen["remaining"](evaluation, GUESS["tokens"])
             states[recipe["name"], "R09"] = evaluation.status()["stage"]
-            human_plain += plain
-            human_treatment += treatments
-            human_tokens += tokens
-            continue
-        if recipe.get("human_review") in RETAIL_REVIEWS:
+        elif recipe.get("human_review") in RETAIL_REVIEWS:
             if not (tasks := bench_tasks(recipe)):
                 unavailable.append(recipe["name"])
                 continue
@@ -1330,155 +1370,110 @@ def campaign_batch(recipes, found):
             depth = bool(recipe.get("depth_only"))
             state, plain, treatments, tokens = screen["counts"](recipe, tasks, os.environ, GUESS["tokens"], depth=depth)
             states[recipe["name"], screen["label"](recipe, depth=depth)] = state
-            human_plain += plain
-            human_treatment += treatments
-            human_tokens += tokens
+        else:
+            pool = plain_name(recipe)
+            worker = recipe["worker"], recipe["timeout_minutes"]
+            if workers.setdefault(pool, worker) != worker:
+                raise BriefbenchError(f"Campaign control pool {pool} names incompatible worker settings.")
+            result = campaign_bank(recipe, found)
+            if result is None:
+                unavailable.append(recipe["name"])
+                continue
+            bank_states, bank_missing, bank_remaining = result
+            states.update({(recipe["name"], name): state for name, state in bank_states.items()})
+            missing.update(bank_missing)
+            remaining.update(bank_remaining)
             continue
-        pool = plain_name(recipe)
-        worker = recipe["worker"], recipe["timeout_minutes"]
-        if workers.setdefault(pool, worker) != worker:
-            raise BriefbenchError(f"Campaign control pool {pool} names incompatible worker settings.")
-        result = campaign_bank(recipe, found)
-        if result is None:
-            unavailable.append(recipe["name"])
-            continue
-        bank_states, bank_missing, bank_remaining = result
-        states.update({(recipe["name"], name): state for name, state in bank_states.items()})
-        missing.update(bank_missing)
-        remaining.update(bank_remaining)
+        human_plain += plain
+        human_treatment += treatments
+        human_tokens += tokens
     tokens = sum(missing.values()) + sum(remaining.values()) + human_tokens
     return states, 2 * len(missing) + human_plain, len(remaining) + human_treatment, tokens, unavailable
 
 
-def article_leaderboard(inventory, inclusion):
-    articles = read(ROOT / "bench/article-findings.json")
-    prompt_results = ("Observed gain", "Mixed", "No gain observed")
-    other_results = ("Gain on a measured component", "Baseline handled these cases", "Setting or workflow tested", "Component evidence only",
-                     "Participant outcome untested", "Required data or setup missing", "Partial comparison",
-                     "Failed advance-notice check")
-    labels = prompt_results + other_results
-    counts = Counter()
-    seen = set()
-    sections = []
-    for article in articles:
-        sections.extend([f"## {article['title']}", ""])
-        if article["sources"]:
-            sources = [f"[{'Source' if i == 0 else 'Companion source'}]({url})"
-                       for i, url in enumerate(article["sources"])]
-            sections.extend([" · ".join(sources), ""])
-        existing = article.get("existing", {})
-        if existing.keys() - article["results"].keys():
-            raise BriefbenchError("Skill coverage must name a finding from the same article.")
-        sections.extend(["| Advice | Finding | What happened on these tasks | In brief? |",
-                         "| --- | --- | --- | --- |"])
-        for source, (result, finding) in article["results"].items():
-            if source not in inventory or source in seen or result not in labels or not finding.strip():
-                raise BriefbenchError(f"Invalid or duplicate public finding for {source}.")
-            seen.add(source)
-            counts[result] += 1
-            advice = inventory[source].partition(". ")[0].rstrip(".")
-            status = inclusion[source] or existing.get(source, "Not added")
-            sections.append(f'| <a id="{source.lower()}"></a>**{source}** {advice} | {result} | '
-                            f'{finding} | {status} |')
-        sections.append("")
-    if seen != inventory.keys():
-        raise BriefbenchError("Every queued source needs a public finding.")
-    return ["# Prompt advice leaderboard", "",
-            f"Did the advice help compared with sending the ordinary request? These {len(seen)} entries are grouped "
-            "by source. Each row names the task, what the comparison showed and how much of the advice is in "
-            "the [brief skill](../skills/brief/SKILL.md). Some entries credit the same runs.", "",
-            "**Compared with the ordinary prompt** · " + " · ".join(f"{s} **{counts[s]}**" for s in prompt_results), "",
-            "**Other findings** · " + " · ".join(f"{s} **{counts[s]}**" for s in other_results if counts[s]), "",
-            "**Baseline handled these cases** means the usual model and the resources named in the row already "
-            "met the relevant check or never triggered the proposed intervention. The extra technique was never run "
-            "in those cases. **No gain observed** means the technique was actually tried. A **mixed** result "
-            "varied by task, host or outcome.", "",
-            "These are November and December 2026 development runs on Codex and Claude Code. An interview can obtain extra facts "
-            "from a scripted requester. For standing instructions both sides received the same user messages. "
-            "Settings, tools and workflow rows report their own comparison. Human learning, time and preferences "
-            "need participant observations. Code, reports and forecast prerequisites can be checked independently.", "",
-            "[December follow-up with matched results, exclusions and remaining gaps](2026-12-02-follow-up.md).", "",
-            *sections, "The initial plain-prompt runs are available in the "
-            "[Claude Code results](board.md) and [Codex results](board-2-codex.md).", ""]
+def public_labels(c, advice_arm="treatment"):
+    """Return the evidence stage and the outcome from the advised arm's perspective."""
+    observed = c["treatment_ran"] or bool(c["counts"]) and c["research_scope"] != "preparation only"
+    stage = "development_observation" if observed else "source_claim"
+    if not c["treatment_ran"]:
+        return stage, "effect unknown"
+    if c["research_scope"] == "interrupted comparison":
+        return stage, "incomplete"
+    counts = c["counts"]
+    if c["research_scope"] == "activation probe" and c["activation_verified"]:
+        return stage, "activation verified"
+    if c["research_scope"] == "single-arm probe":
+        return stage, "component measured"
+    def value(key):
+        v = counts[key]
+        return v[0] / v[1] if isinstance(v, list) else v
+    directions = []
+    for end in c.get("endpoints", []):
+        diff = value(end["treatment"]) - value(end["control"])
+        directions.append(diff if end["prefer"] == "higher" else -diff)
+    if not directions and "pairs" not in counts:
+        return stage, "incomplete"
+    gains = counts.get("wins", 0) or any(d > 0 for d in directions)
+    losses = counts.get("losses", 0) or counts.get("wrong_belief_losses", 0) or any(d < 0 for d in directions)
+    if advice_arm == "control":
+        gains, losses = losses, gains
+    if gains and losses:
+        return stage, "mixed observations"
+    if gains or losses:
+        return stage, "observed gain" if gains else "observed loss"
+    return stage, "measured tie" if not counts.get("split") else "no clear difference"
 
 
-def campaign(*, include_estimates=True):
-    config = read(ROOT / "bench/campaign-records.json")
-    lifecycle, _, inventory = maintenance.registry(ROOT)
-    review = (ROOT / config["source_review"]).read_text()
-    rows = re.findall(r'^\| <a id="[a-z0-9]+"></a>([A-Z]\d+) \| (.*?) \| (.*?) \| (.*?) \|$', review, re.M)
-    if len(rows) != len(inventory) or {r[0] for r in rows} != inventory.keys():
-        raise BriefbenchError("Reconcile every queued source ID with its reviewed comparison before processing.")
-    recipe = read(ROOT / config["article_bank"])
-    tricks = read(ROOT / recipe["tricks"])["tricks"]
-    prepared = {t["source_id"]: t for t in tricks}
-    screens = config["screen_dispositions"]
-    if (len(prepared) != len(tricks) or prepared.keys() - inventory.keys()
-            or config["recorded"].keys() != inventory.keys() or screens.keys() != inventory.keys()):
-        raise BriefbenchError("Every queued source needs an explicit disposition and a linked record.")
-    evidence = {}
-    for method, sources in config["evidence_for_benched_entries"].items():
-        for source in sources:
-            if source in evidence:
-                raise BriefbenchError(f"Duplicate evidence classification for {source}.")
-            evidence[source] = method
-    if set(evidence) != {source for source, screen in screens.items() if screen[0] == "Benched"}:
-        raise BriefbenchError("Classify the evidence for each benched source.")
-    inclusion = {}
-    decisions = Counter()
-    lines = []
-    active = [r for r in lifecycle["instructions"] if r["state"] == "active"]
-    aliases = {r["from"]: r["to"] for r in lifecycle["relations"] if r["relation"] == "equivalent"}
-    for source, *_ in rows:
-        decision, why, cost = screens[source]
-        if decision not in {"Benched", "Out of scope", "Open"} or not why.strip() or not cost.strip():
-            raise BriefbenchError(f"Invalid public disposition, reason or cost for {source}.")
-        label, ref = config["recorded"][source]
-        if not label.strip() or not (ROOT / ref.split("#")[0]).is_file():
-            raise BriefbenchError(f"Missing retained evidence for {source}.")
-        reason = f"**{why}.** {label} [Record](../{ref})"
-        advice = inventory[source].partition(". ")[0].rstrip(".")
-        canonical = source
-        while canonical in aliases:
-            canonical = aliases[canonical]
-        adopted = [f"[Adopted instruction](../{r['decision']})" for r in active if r["claim"] == canonical]
-        parts = {r["to"] for r in lifecycle["relations"] if r["from"] == canonical and r["relation"] == "component"}
-        related = [f"[Related instruction only](../{r['decision']})" for r in active if r["claim"] in parts]
-        inclusion[source] = "Added" if adopted else "Partly added" if related else None
-        decisions[decision] += 1
-        lines.append(f"| [{source}](../{config['source_review']}#{source.lower()}) | <a id=\"{source.lower()}\"></a>{advice} | {decision} | "
-                     f"{evidence.get(source, '—')} | {reason} | {cost} | {', '.join(adopted + related) or 'No'} |")
-    out = article_leaderboard(inventory, inclusion)
+def campaign(*, view="sources", include_estimates=False):
+    data = read(ROOT / "bench/public-evidence.json")
+    comparisons = data["comparisons"]
+    source_ids = {}
+    out = ["# Prompt advice leaderboard", "",
+           "Development observations on the tested tasks. A control-only ceiling leaves the effect unknown. "
+           "Directions describe the measured component. Formal benefit or harm requires confirmation. Counts use each row's stated metric and scope. "
+           "Usage is processed tokens for the named group and can overlap between rows.", "",
+           "[Public evidence](public-evidence.json) · [December follow-up](2026-12-02-follow-up.md)", ""]
+    for article in data["articles"]:
+        if view == "sources":
+            out += ["## " + article["title"], "", " · ".join(f"[Source]({u})" for u in article["sources"]), "",
+                    f"| Advice | Evidence stage × outcome | What happened | Usage group | In brief {data['brief_version']}? |",
+                    "| --- | --- | --- | --- | --- |"]
+        for row in article["entries"]:
+            name = row["comparison_id"]
+            source_ids.setdefault(name, []).append(row["id"])
+            c = comparisons[name]
+            if view == "sources":
+                usage = data["usage"].get(c["usage_id"])
+                tokens = f"{usage['tokens']:,} ({c['usage_id']})" if usage and usage['tokens'] is not None else "unknown"
+                labels = public_labels(c, row.get("advice_arm", "treatment"))
+                out.append(f'| <a id="{row["id"].lower()}"></a>**{row["id"]}** {row["advice"]} | '
+                           f'{" × ".join(labels)} | {row["finding"]} | {tokens} | {row["skill_inclusion"]} |')
+        if view == "sources":
+            out.append("")
+    if view == "comparisons":
+        out += ["## Comparisons", "", "| Comparison | Sources | Stage × outcome | Scope and primary metric | Observations | Control pool |",
+                "| --- | --- | --- | --- | --- | --- |"]
+        groups = {}
+        for name, ids in source_ids.items():
+            c = comparisons[name]
+            pool = c["control_pool_id"]
+            for group in (data["control_pools"][pool] if pool else []) + c.get("observed_groups", []):
+                groups.setdefault(group, []).append(name)
+            counts = ", ".join(f"{k}: {v}" for k, v in c["counts"].items()) or "unmeasured"
+            out.append(f"| {name} | {', '.join(ids)} | {' × '.join(public_labels(c))} | {c['task_scope']} · "
+                       f"{c['primary_metric']} | {counts} | {pool or '—'} |")
+        out += ["", "## Shared controls and other scored work", "", "Each cohort appears once across both roles, including archived workers "
+                "used for a replay. Counts cover the primary observations. Usage groups can also include preparation, retries or reviews.", "",
+                "| Cohort | Count | Unit | Comparisons using it |", "| --- | ---: | --- | --- |"]
+        for group, names in groups.items():
+            receipt = data["run_groups"][group]
+            out.append(f"| {group} | {receipt['count']} | {receipt['unit']} | {', '.join(names)} |")
+        out.append("")
     if not include_estimates:
         return "\n".join(out)
-    out += ["## Local campaign records", "",
-            "This table preserves the November screen dispositions and receipts. The source rows above include "
-            "the subsequent December studies.", "",
-            "**" + " · ".join(f"{decisions[name]} {name.lower()}" for name in ("Benched", "Out of scope", "Open"))
-            + f" · {len(active)} adopted instructions.**", "",
-            "Benched means the bench ran the stated check, including controls that already passed, shared evidence "
-            "and interrupted attempts. A control-only result leaves the trick’s effect unknown. Out of scope means "
-            "a fair test of the article’s advice requires work beyond this small, reusable bench. "
-            "The final column shows whether the advice entered the daily skill. [How the earlier 47 entries were resolved](../docs/status/2026-11-26-article-dispositions.md).", "",
-            "**What ran** describes the evidence behind each finding. For B01 and R01 the rewriter could decide "
-            "whether to ask. An assigned instruction shows what happened when the bench supplied it. Its use by a "
-            "daily rewriter remains a separate question. P01 tested an independent settings selector. "
-            "[Interview starts and outcomes](../claims/ask-questions-first.md#when-the-interview-started).", "",
-            "| Source | Advice from the article | Bench status | What ran | What happened and why | Processed tokens | In brief |",
-            "| --- | --- | --- | --- | --- | --- | --- |", *lines, "", "## Costs and evidence", "",
-            "A dash means no recorded hosted comparison for that entry. Shared controls appear in every row they "
-            "support, so row costs overlap. The batch totals below count shared work once within each batch. "
-            "Individual prompts, outputs and review packets stay private.", "",
-            config["provenance_note"], "",
-            *[f"- {usage}. [{label}](../{ref})" for label, usage, ref in config["batch_accounting"]], "",
-            "## Remaining work", "",
-            "Run `uv run briefbench bench campaign` in a source checkout to estimate work against your own saved "
-            "controls. The published decisions above reflect the reviewed records. "
-            "[How to add or resume a comparison](../docs/article-run.md#add-estimate-run-resume-and-report-a-comparison).", ""]
-    out += ["### Local estimates", "",
-            "The local planner also shows the original human-review protocols for anyone who wants to reproduce "
-            "those studies. Their missing reviewer receipts are separate from an agent-reviewed development result.", "",
-            "| Batch | Remaining shared controls | Remaining treatment workers | Estimated processed tokens |",
+    config = read(ROOT / "bench/campaign-records.json")
+    recipe = read(ROOT / config["article_bank"])
+    out += ["## Local estimates", "", "| Batch | Remaining shared controls | Remaining treatment workers | Estimated tokens |",
             "| --- | ---: | ---: | ---: |"]
     found = entries()
     groups = [("First batch", [recipe])]
@@ -1513,10 +1508,6 @@ def campaign(*, include_estimates=True):
             "saved matching controls or the cold fallback, before early stops.", ""]
     if notes:
         out += [*notes, ""]
-    if follow_up := config.get("follow_up"):
-        if not (ROOT / follow_up).is_file():
-            raise BriefbenchError("Missing the follow-up article record.")
-        out += [f"[Next batch estimate and open prerequisites](../{follow_up})."]
     return "\n".join(out) + "\n"
 
 
@@ -1534,8 +1525,8 @@ def replay_study(args, parser):
     if args.study == "model-choice":
         if args.history:
             parser.error("--history belongs to the retail-lead replay")
-        rows = read(ROOT / "bench/results/2026-12-02.json")["model_selection_cases"]
-        cases = {(row["family"], row["case"]): row["workers"] for row in rows}
+        families = read(ROOT / "bench/public-evidence.json")["model_choice_by_family"]
+        cases = {(family,): workers for family, workers in families.items()}
         replay = runpy.run_path(str(ROOT / "scripts/model_selection_replay.py"))["replay"]
         result = {metric: replay(cases, metric) for metric in ("seconds", "tokens")}
     else:
@@ -1612,7 +1603,19 @@ def main(argv=None) -> int:
     chat_options.add_argument("--yes", action="store_true", help="capture the approved comparison")
     c = commands.add_parser("campaign", help="inventory the full article queue and estimate the prepared batch")
     c.add_argument("--write", action="store_true", help="update the GitHub-readable bench/campaign.md")
+    c.add_argument("--view", choices=("sources", "comparisons"), default="sources")
+    c.add_argument("--estimates", action="store_true", help="append private estimates from local campaign records")
     args = parser.parse_args(argv)
+    if args.command == "campaign":
+        if args.write and (args.estimates or args.view != "sources"):
+            parser.error("--write publishes only the source view")
+        if args.estimates and not (ROOT / "bench/campaign-records.json").is_file():
+            parser.error("--estimates needs local bench/campaign-records.json")
+        report = campaign(view=args.view, include_estimates=args.estimates)
+        if args.write:
+            (ROOT / "bench/campaign.md").write_text(report)
+        print(report, end="")
+        return 0
     if args.command == "replay":
         return replay_study(args, parser)
     if args.command == "review" and (args.action in ("approve-rubric", "record", "record-tools", "record-fidelity")) != bool(args.file):
@@ -1671,24 +1674,15 @@ def main(argv=None) -> int:
         if args.command == "make":
             with exclusive_bank(recipe):
                 return make(recipe)
-        if args.command == "campaign":
-            report = campaign(include_estimates=not args.write)
-            print(report, end="")
-            if args.write:
-                (ROOT / "bench/campaign.md").write_text(report)
-            return 0
-        if args.command == "retail-signal":
-            screen = runpy.run_path(str(ROOT / "scripts/retail_signal.py"))
-            if forecast_capture and not args.plan:
-                with exclusive_bank({"name": "article-r09-codex"}):
-                    return screen["run"](args, os.environ, agreed, GUESS["tokens"])
-            return screen["run"](args, os.environ, agreed, GUESS["tokens"])
-        if args.command == "worktree-review":
-            screen = runpy.run_path(str(ROOT / "scripts/worktree_screen.py"))
-            if (worktree_capture and not args.plan) or args.action == "record":
-                with exclusive_bank({"name": "article-f12-codex"}):
-                    return screen["run"](args, os.environ, agreed, GUESS["tokens"], ROOT / "bench/board-article-f12.md")
-            return screen["run"](args, os.environ, agreed, GUESS["tokens"], ROOT / "bench/board-article-f12.md")
+        if args.command in ("retail-signal", "worktree-review"):
+            worktree = args.command == "worktree-review"
+            script = "worktree_screen.py" if worktree else "retail_signal.py"
+            screen = runpy.run_path(str(ROOT / "scripts" / script))
+            write = (forecast_capture or worktree_capture) and not args.plan or worktree and args.action == "record"
+            lock = exclusive_bank({"name": "article-f12-codex" if worktree else "article-r09-codex"})
+            board_path = [ROOT / "bench/board-article-f12.md"] if worktree else []
+            with lock if write else nullcontext():
+                return screen["run"](args, os.environ, agreed, GUESS["tokens"], *board_path)
         if args.command == "review":
             if recipe.get("human_review") not in RETAIL_REVIEWS:
                 raise BriefbenchError("This recipe has no separate human-review workflow.")
@@ -1697,9 +1691,7 @@ def main(argv=None) -> int:
                 return screen["human_action"](recipe, bench_tasks(recipe), args, os.environ)
         if args.command == "chat":
             screen = runpy.run_path(str(ROOT / "scripts/support_chat_screen.py"))
-            if args.plan or args.action == "rubric":
-                return screen["run"](recipe, bench_tasks(recipe), args, os.environ, agreed, GUESS["tokens"])
-            with exclusive_bank(recipe):
+            with nullcontext() if args.plan or args.action == "rubric" else exclusive_bank(recipe):
                 return screen["run"](recipe, bench_tasks(recipe), args, os.environ, agreed, GUESS["tokens"])
         if args.command in {"plain", "run"}:
             action = (lambda: plain(recipe, args)) if args.command == "plain" else (lambda: run(recipe, tricks, args))

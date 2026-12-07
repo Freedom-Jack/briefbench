@@ -42,7 +42,7 @@ increased 21.6%, both across the four target repairs and across all six
 tasks. High-effort workers used 450,148 tokens. Including the twelve controls,
 the comparison used 1,141,263 tokens. The bank leaves the correctness benefit
 on tasks where medium misses an edge case unresolved. The daily skill gained
-no effort recommendation. [Results, receipts and limits](../docs/status/2026-11-26-settings-results.md#b03-raise-effort-for-easily-missed-cases)
+no effort recommendation. Results, receipts and limits (local only)
 
 **24 November source-native preparation.** The frozen comparison uses Opus 5.5
 at explicit medium versus high, an escalation described by the guide. Four
@@ -50,4 +50,4 @@ public-contract integration/state repairs are the source cases. Two mechanical
 changes measure contrasting behavior and overhead. The requests are identical
 and independent checks exercise legacy persistence, caller behavior and input
 integrity. The harder cases are authored variants. Extra-high is outside this
-scope. [Prepared recipe and estimate](../docs/status/2026-11-24-article-next.md#prepared-batch-and-combined-estimate).
+scope. Prepared recipe and estimate (local only).

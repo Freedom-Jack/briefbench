@@ -10,8 +10,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def test_public_model_choice_replays_without_a_private_ledger():
     replay = runpy.run_path(str(ROOT / "scripts/model_selection_replay.py"))["replay"]
-    rows = json.loads((ROOT / "bench/results/2026-12-02.json").read_text())["model_selection_cases"]
-    cells = {(row["family"], row["case"]): row["workers"] for row in rows}
+    families = json.loads((ROOT / "bench/public-evidence.json").read_text())["model_choice_by_family"]
+    cells = {(family,): workers for family, workers in families.items()}
     for objective in ("seconds", "tokens"):
         result = replay(cells, objective)
         assert set(result["choices"].values()) == {"Sonnet"}

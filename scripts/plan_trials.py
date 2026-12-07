@@ -1,13 +1,5 @@
-"""How many trials a public test needs, from its calibration on the plain prompt (docs/experiment-protocol.md, section
-4, step 2, and section 8, "Planning a check-scored test"). Standard library and briefbench only.
-
-    uv run briefbench plan --failed F/R --disagreed X/T [--harm-disagreed Y/U] [--gain 0.15] [--margin 0.10]
-
-Where the trick should help: --failed is how many plain runs failed, of all its plain runs, and --disagreed how many
-tasks had two plain runs that disagreed, of all its tasks. Where it could hurt: --harm-disagreed, the same. The script
-checks that the plain prompt fails at least twice the smallest gain worth detecting (--gain), then gives N for each
-kind of task by exact calculation: the first N from which the chance of finding the gain, or of showing "no loss over
---margin" when the trick does no harm, stays at --power or more. Then the runs the test will use.
+"""Plan a fixed-horizon paired study from calibration counts and an assumed A/B disagreement rate.
+See docs/experiment-protocol.md sections 4 and 8 for the headroom rule and power calculation.
 """
 from __future__ import annotations
 
@@ -55,14 +47,16 @@ def first_staying(chance, target: float, cap: int = CAP) -> int | None:
     return None
 
 
-def help_trials(d: float, gain: float, power: float, alpha: float) -> tuple[int | None, float]:
-    """Trials where the trick should help, and the chance they give, when two plain runs disagree on a share d of
-    tasks: q = d + gain of trials are decided, B wins with chance (q + gain) / 2, and D ~ Binomial(N, q)."""
-    q = d + gain
-    limits, win = most_losses(alpha, CAP), (q + gain) / (2 * q)
+def help_power(q: float, gain: float, alpha: float, cap: int):
+    """Return exact paired sign-test power as a function of N at the specified A/B disagreement."""
+    limits, win = most_losses(alpha, cap), (q + gain) / (2 * q)
     tails = [sum(pmf(w, n, win) for w in range(n - most, n + 1)) if most >= 0 else 0.0
              for n, most in enumerate(limits)]
-    chance = lambda n: sum(pmf(decided, n, q) * tails[decided] for decided in range(n + 1) if tails[decided])
+    return lambda n: sum(pmf(decided, n, q) * tails[decided] for decided in range(n + 1) if tails[decided])
+
+
+def help_trials(d: float, gain: float, power: float, alpha: float, *, q=None) -> tuple[int | None, float]:
+    chance = help_power(d + gain if q is None else q, gain, alpha, CAP)
     n = first_staying(chance, power)
     return n, chance(n) if n else 0.0
 
@@ -106,6 +100,7 @@ def main(argv=None) -> int:
                                                                     "trick should help: F/R")
     parser.add_argument("--disagreed", type=count, required=True, help="tasks whose two plain runs disagreed, of "
                                                                        "tasks, where the trick should help: X/T")
+    parser.add_argument("--ab-disagreement", type=float, metavar="Q", help="assumed share of discordant A/B pairs")
     parser.add_argument("--harm-disagreed", type=count, help="the same where the trick could hurt: Y/U")
     parser.add_argument("--gain", type=float, default=0.15, help="the smallest gain in pass rate worth detecting "
                                                                  "(default 0.15)")
@@ -118,20 +113,24 @@ def main(argv=None) -> int:
     f, d = failed / runs, split / tasks
     print(f"Where the trick should help: the plain prompt failed {share(failed, runs, 'runs')}; its two runs "
           f"disagreed on {share(split, tasks, 'tasks')}.")
+    q = d + args.gain if args.ab_disagreement is None else args.ab_disagreement
+    if not (0 < args.gain <= q <= 1 and 0 < args.power < 1 and 0 < args.alpha < 1 and 0 < args.margin < 1):
+        parser.error("require 0 < gain <= A/B disagreement <= 1 and power, alpha and margin strictly between 0 and 1")
+    print("The true failure rate bounds the attainable gain. Calibration estimates that rate.")
     if f < 2 * args.gain:
-        print(f"No room on these materials: the plain prompt fails less than twice the smallest gain worth detecting "
-              f"({2 * args.gain:.0%}), so no number of trials can be expected to show that gain. Make the tasks "
-              "harder and calibrate again, with a new calibration seed.")
+        print(f"Budget stop: estimated failure rate {f:.1%} is below the 2 × gain heuristic ({2 * args.gain:.1%}).")
+        if f < args.gain:
+            print("The estimate is also below the target. Only a true failure rate below the target rules it out.")
         return 1
-    if d + args.gain > 1:
-        print("The share of decided trials, d plus the gain, would be over 100%: check the counts.")
-        return 2
-    help_n, help_power = help_trials(d, args.gain, args.power, args.alpha)
+    help_n, help_power_at_n = help_trials(d, args.gain, args.power, args.alpha, q=q)
     if not help_n:
         print(f"Over {CAP} trials would be needed where the trick should help, the most a fixed rule allows.")
         return 1
-    print(f"  {help_n} trials give a chance of {help_power:.1%} to find a gain of {args.gain * 100:g} points (exact "
-          f"two-sided sign test at {args.alpha:g}; q = d + gain = {d + args.gain:.2f} of trials decided).")
+    print(f"  {help_n} trials give a chance of {help_power_at_n:.1%} to find a gain of {args.gain * 100:g} points (exact "
+          f"two-sided sign test at {args.alpha:g}; assumed A/B disagreement q = {q:.2f} of trials decided).")
+    print(f"Power sensitivity at N={help_n}, gain={args.gain:g} (q | power)")
+    for rate in sorted({args.gain, q, min(1.0, 2 * args.gain), min(1.0, 3 * args.gain)}):
+        print(f"  {rate:.1%} | {help_power(rate, args.gain, args.alpha, help_n)(help_n):.1%}")
     total = help_n
     if args.harm_disagreed:
         split, tasks = args.harm_disagreed

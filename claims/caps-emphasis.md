@@ -36,6 +36,6 @@ emphasizing project rules. Its current documentation explicitly retires the
 practice. A current positive example belongs to Alta's sales agents, outside
 the two maintained hosts. The daily skill keeps the user's own requirements
 without adding emphasis. No model calls or new task materials were needed.
-[Source review and disposition](../docs/status/2026-11-26-technical-closeout.md#x02-emphasis-with-capitals).
+Source review and disposition (local only).
 
 briefbench evidence: none yet. The source review found no matching current host for a treatment.

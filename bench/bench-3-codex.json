@@ -157,12 +157,7 @@
   ],
   "screen": {
     "sentinels": 2,
-    "sentinel_families": [
-      "failing-import/1",
-      "feature-request/1",
-      "missing-fact/1",
-      "planted-cause/6"
-    ]
+    "sentinel_families": ["planted-cause/6:belief-wrong", "feature-request/1:no-gap", "missing-fact/1:no-gap", "failing-import/1:only"]
   },
   "interview": "session",
   "max_tokens": 6000000

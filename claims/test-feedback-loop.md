@@ -30,11 +30,11 @@ Testing and repair are downstream methods. The skill preserves testing requireme
 
 ### Prospective shared feed comparison
 
-An incremental feed has a visible regression suite that can actually fail. Both arms must preserve it. Only the treatment prescribes a test, repair and retest cycle. Compare actual behavior on additional inputs and inspect action receipts for a real failure and repair. A routine report change supplies the contrast. Both cases and the claim-specific stops were selected before running controls. [Coverage review and frozen comparisons](../docs/status/2026-11-26-coverage-followup.md)
+An incremental feed has a visible regression suite that can actually fail. Both arms must preserve it. Only the treatment prescribes a test, repair and retest cycle. Compare actual behavior on additional inputs and inspect action receipts for a real failure and repair. A routine report change supplies the contrast. Both cases and the claim-specific stops were selected before running controls. Coverage review and frozen comparisons (local only)
 
 ## Status
 
-The two new source controls ran and passed the public suite on first execution after editing. Both independently graded feed behaviors passed. No naturally failing test or feedback-loop treatment was observed. [26 November coverage follow-up](../docs/status/2026-11-26-coverage-followup.md#feed-results-and-second-worker)
+The two new source controls ran and passed the public suite on first execution after editing. Both independently graded feed behaviors passed. No naturally failing test or feedback-loop treatment was observed. 26 November coverage follow-up (local only)
 
 **26 November development disposition.** All six source controls and both
 routine controls passed the independent requested- and retained-behavior
@@ -49,6 +49,6 @@ comparison needs work with an observable repair opportunity and matching
 file-edit rules. The human-review component requires its own participant.
 F21 reused the eight F08 controls with zero additional workers. The shared
 pool used 370,219 processed tokens and 143.6 worker-seconds. No adoption.
-[Outcomes, action audit and costs](../docs/status/2026-11-26-regression-results.md)
+Outcomes, action audit and costs (local only)
 
 briefbench evidence: none yet for the treatment.

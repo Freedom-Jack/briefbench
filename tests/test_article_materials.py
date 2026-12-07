@@ -56,8 +56,15 @@ def test_handoff_scores_observable_requirements_separately(tmp_path, kind):
 
 def test_historical_trial_reaches_the_caller(tmp_path):
     keys, repos = tmp_path / "keys", tmp_path / "repos"
-    subprocess.run([sys.executable, str(MATERIALS / "task_record.py"), "make", "--seed", "1", "--replay", "1",
-                    "--out", str(repos), "--keys", str(keys)], check=True)
+    made = subprocess.run([sys.executable, str(MATERIALS / "task_record.py"), "make", "--seed", "1", "--replay", "1",
+                    "--out", str(repos), "--keys", str(keys)], capture_output=True, text=True)
+    if made.returncode == 77:
+        assert "shallow checkout" in made.stderr
+        pytest.skip(made.stderr.strip())
+    made.check_returncode()
+    for commit, tree in (("9c69b7a", "46566b13a81f9b173bdd00855791851f5372b6bb"),
+                         ("418b5ed", "9e27c5d81e6214d51f908a6f3f212647cb20b521")):
+        assert handoff.git(ROOT, "rev-parse", commit + "^{tree}") == tree
     task = json.loads((keys / "replay/task.json").read_text())
     repo = repos / "replay"
     assert handoff.git(repo, "rev-list", "--count", "HEAD") == "1"
@@ -66,7 +73,8 @@ def test_historical_trial_reaches_the_caller(tmp_path):
         assert result.stdout.strip(), result.stderr
         return json.loads(result.stdout.splitlines()[-1])
     for name in ("src/briefbench/tasks.py", "src/briefbench/cli.py"):
-        (repo / name).write_bytes(subprocess.check_output(["git", "show", f"267bf81:{name}"], cwd=ROOT))
+        assert (repo / name).read_bytes() == subprocess.check_output(["git", "show", f"9c69b7a:{name}"], cwd=ROOT)
+        (repo / name).write_bytes(subprocess.check_output(["git", "show", f"418b5ed:{name}"], cwd=ROOT))
     assert all(grade().values())
     # Loader remains correct, but the caller fails to persist the field.
     path = repo / "src/briefbench/cli.py"

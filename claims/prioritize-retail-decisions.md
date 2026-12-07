@@ -19,7 +19,7 @@ Ordering and contrasting options may make the resulting memo easier to act on.
 ## Outside evidence
 
 The essay illustrates the advice in a business review. It provides no measured
-effects. The [licensed retail packet](../docs/status/2026-11-24-article-next.md#licensed-retail-materials)
+effects. The licensed retail packet (local only)
 supplies an auditable local task with partial records and competing interpretations.
 
 ## Fit with the brief skill
@@ -41,7 +41,7 @@ does not add that analytical workflow to a general request on its own.
 
 ## Status
 
-**26 November development result.** Prioritizing decisions gained the quarterly memo and lost the routine check. [Independent review, measured outcomes and cost](../docs/status/2026-11-26-agent-reviewed-comparisons.md#r03)
+**26 November development result.** Prioritizing decisions gained the quarterly memo and lost the routine check. Independent review, measured outcomes and cost (local only)
 
 **Conditional use reviewed 29 November.** The essay illustrates a quarterly review intended to end in decisions. The bench added the same instruction to the quarterly and routine assignments. The two outcomes show why that distinction matters. Selection by a rewriter is untested. A brief can preserve an expressed need to choose between options. Treating every quarterly report as a request for three decisions would add a deliverable the user may never have asked for. [Original example](https://felixrieseberg.com/how-to-be-more-ambitious-a-tutorial-for-humans-with-models/)
 
@@ -51,5 +51,5 @@ Prepared for a separate joint development batch with [R06](use-professional-anal
 It uses up to four shared controls and two treatment workers per claim, eight
 workers and about 1.2 million processed tokens in total before stops. A retail
 reviewer must approve the rubric and grade the controls. If a treatment runs,
-a second retail reviewer grades the randomized matched reports. The [task board](../bench/board-article-retail-methods-1-codex.md)
+a second retail reviewer grades the randomized matched reports. The task board (local only)
 records actual usage and outcomes.

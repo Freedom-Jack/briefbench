@@ -19,7 +19,7 @@ and verify incidents. This screen covers one bounded incident at a time.
 ## Outside evidence
 
 The essay describes the author's workflow without a controlled comparison.
-The [incident rehearsals](../docs/status/2026-11-24-article-next.md#r05-operational-reproduction)
+The incident rehearsals (local only)
 used two authored code histories with real local processes. The
 [runnable sample](worker-verification.md) and
 [numeric draft feedback](independent-draft-feedback.md) measure different
@@ -60,10 +60,10 @@ The access provided stronger verification on these cases. The screen recorded
 zero functional gains or losses. Usage was 771,123 processed tokens across
 six workers. Broader support and ongoing incident ownership require real
 incidents on the relevant platforms. The workflow stays downstream of the
-daily skill. [Results and cost](../docs/status/2026-11-26-rieseberg-results.md#r05-affected-runtime)
+daily skill. Results and cost (local only)
 
 ```sh
 uv run briefbench bench --bench bench/article-incidents-1-codex.json run affected-runtime-replay --plan
 ```
 
-[Incident task board](../bench/board-article-incidents-1-codex.md)
+Incident task board (local only)

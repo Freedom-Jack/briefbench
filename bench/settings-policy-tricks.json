@@ -4,6 +4,7 @@
     {
       "id": "presets-by-task-kind",
       "treatment": "original",
+      "primary_metric": "cost",
       "settings": {
         "b": {
           "policy": "bench/presets-by-task-kind.json"

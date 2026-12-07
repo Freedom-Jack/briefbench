@@ -4,6 +4,7 @@
     {
       "id": "max-effort-for-hard-solo-work",
       "treatment": "original",
+      "primary_metric": "quality",
       "settings": {
         "b": {
           "effort": "max"

@@ -17,13 +17,13 @@ execution even with `--yes`; reporting/preparation and cleanup remain available.
 Use `uv run briefbench maintenance` for the checklist and completion token. This
 creates no schedule and starts no model calls.
 
-Revised 2026-11-23 after [bench-1's usage review](status/2026-11-23-bench-usage.md). A completed comparison should be inexpensive by construction. A consumption ceiling is a guardrail for exceptional runs, not the mechanism that makes ordinary runs affordable.
+Revised 2026-11-23 after bench-1's usage review (local only). A completed comparison should be inexpensive by construction. A consumption ceiling is a guardrail for exceptional runs, not the mechanism that makes ordinary runs affordable.
 
 ## Upcoming work queue
 
 The 23 November [research expansion](design.md#research-scope-and-product-boundary)
 puts I01 settings recommendations and I02 command recommendations first. The
-[active package](status/2026-11-23-settings-commands.md) tracks implementation and
+active package (local only) tracks implementation and
 new matching comparisons. The completed bench-2 screens below retain their frozen
 one-shot conditions; they do not establish native command or workflow effects.
 
@@ -71,7 +71,7 @@ The [article recipe](../bench/article-3-codex.json) freezes task-specific prompt
 
 Each comparison also records the whole job's pass/fail outcome. If both plain executions pass the relevant check on every source task, the packet runner stops before the treatment. It stops for missing grades as well. A positive flag needs the ordinary three net source-task gains and three net gains on the claim-specific checks. Human actions, long-running projects and the persistent-rules part of F24 remain outside these screens. [Full processing run](article-run.md)
 
-The [follow-up regression recipe](../bench/article-regressions-1-codex.json) shares authored projects and plain controls across the test-first and test-and-repair treatments. The parent project test suite and unseen grader each catch a plausible regression in the source cases. The optional submitted acceptance test is checked against known-good and known-bad implementations, independently of the final task score. The [source-native settings recipe](../bench/article-settings-1-claude.json) reuses task materials from the public-contract v2 bank with fresh Claude Code controls. [Combined estimate and prerequisites](status/2026-11-24-article-next.md)
+The [follow-up regression recipe](../bench/article-regressions-1-codex.json) shares authored projects and plain controls across the test-first and test-and-repair treatments. The parent project test suite and unseen grader each catch a plausible regression in the source cases. The optional submitted acceptance test is checked against known-good and known-bad implementations, independently of the final task score. The [source-native settings recipe](../bench/article-settings-1-claude.json) reuses task materials from the public-contract v2 bank with fresh Claude Code controls. Combined estimate and prerequisites (local only)
 
 The [desk decision bank](../bench/article-decisions-1-claude.json) combines the existing order controls with three local mock cases. A published price or booking supports a complete answer; a discoverable record may supersede or confirm it. These tasks grade the final amount or date. The [O01 comparison](../claims/explore-broadly.md#prospective-decision-screen-27-november) uses them with a native system instruction and reports worker time, processed tokens and tool invocations separately.
 
@@ -80,7 +80,7 @@ no-room stop. A passing whole-job grade can coexist with room on a separate
 check, such as verifying the correct shipped release in the
 [incident screen](../claims/affected-runtime-replay.md).
 
-The [F08/F21 control review](status/2026-11-26-regression-results.md) found that
+The F08/F21 control review (local only) found that
 all six source controls passed both behavioral checks. Five failed the whole-job
 grade solely for editing a test file the visible request did not identify as
 protected. The original grades stay on the board. A reviewed stop in the trick
@@ -93,7 +93,7 @@ The [report-contract recipe](../bench/article-contracts-1-codex.json) shares new
 controls across pasted API notes and direct publishing rules. Both arms can read
 the same pinned docs and literal publisher guide. The API and format checks use
 independent inputs to prevent one from masking mistakes in the other. That
-comparison has its own [estimate and approval](status/2026-11-24-article-next.md#prepared-successor-on-report-contracts).
+comparison has its own estimate and approval (local only).
 
 ### Retiring a task
 
@@ -111,7 +111,7 @@ or results record. Preserve the frozen recipe, grader, raw outcomes and denomina
 Omit retired sets from the next recipe. To replace part of a frozen set, version
 the changed set and retain the old one for its original runs. Carry forward
 unaffected sets and their compatible controls using the existing reuse mechanism.
-The [integration grader audit](status/2026-11-24-grading-audit.md#evidence) and
+The integration grader audit (local only) and
 [successor recipe](../bench/settings-policy-1-codex.json) show this in practice.
 
 ## Run a completed screen
@@ -127,13 +127,13 @@ uv run briefbench bench board --write
 The default recipe is [bench-2-codex](../bench/bench-2-codex.json), using Codex with `gpt-6.1-sol`, explicit medium effort and fresh controls. The maintainer selected Codex on 23 Nov 2026. [bench-2](../bench/bench-2.json) retains the separate Claude Code configuration and its partial attempt; its controls cannot be reused for Codex. Each current runnable trick has a **complete 10-task screen**:
 
 - All eight tasks in its source's family: four matching the source's condition and four contrasting cases.
-- Two regression sentinels: the first complete task by task id from each of the first two other available families, sorted by family id. Selection never depends on results.
+- Two regression sentinels: the first eligible task by ID in each declared sentinel stratum. The active banks prioritize a wrong premise and a sufficient request. When the source family already contains one, it supplies that regression case. Selection never depends on results.
 
 This is the entire default comparison, including when the result is promising. It never automatically expands. `run TRICK --full` explicitly adds the remaining eligible tasks. A wider sweep and a public test are different activities; neither follows automatically from a screen.
 
 Only missing baselines are run: two plain runs per selected task, shared by every trick on that task with the same configuration. A trick then needs one worker run per selected task. Repeating a completed command calls no models. Editing a treatment starts a new experiment by its content hash while preserving compatible baselines. `--limit N` limits the number of tasks attempted in that invocation, across controls and treatment; it does not declare the comparison complete.
 
-`plain --full` explicitly warms every baseline in the bank. Ordinary use needs no separate `plain` command. Text-only tricks skip tasks marked as requiring private answers; they cannot obtain those answers. A trick whose source kinds the baseline always passes has no room and is not run without `--anyway`.
+`plain --full` explicitly warms every baseline in the bank. Ordinary use needs no separate `plain` command. Text-only tricks skip tasks marked as requiring private answers; they cannot obtain those answers. For a quality claim, check the attainable net wins against the three-win threshold before buying new work. One- and two-task recipes are mechanism probes. Cost and time claims can proceed at a quality ceiling with their correctness guard. `--anyway` explicitly requests an exploratory or harm check.
 
 ## Execution and reuse
 
@@ -159,7 +159,7 @@ chooses a frozen chore/feature/deep profile from the visible request and project
 then B executes the unchanged request with those actual settings. A remains Sol
 medium. It imports the same six feature/mechanical tasks, preserving exact hashes
 and twelve compatible controls. Four integration-state/2 tasks use explicit
-public contracts and behavior checks, addressing the [grading audit](status/2026-11-24-grading-audit.md)
+public contracts and behavior checks, addressing the grading audit (local only)
 without changing v1 or regrading earlier results. Their eight controls are missing.
 Before any calls, recheck actual installed versions and all compatibility gates.
 
@@ -179,7 +179,7 @@ usage stops before the repair/selected worker. Preparation is reported separatel
 from briefing and included once in execution totals. New recipes remain development
 work. Both full suites passed 641 tests before the subsequent calls. The policy
 completed ten tasks; native review stopped on its first preparation with unknown
-usage, before repair. The [execution record](status/2026-11-24-policy-native-batches.md)
+usage, before repair. The execution record (local only)
 retains all known consumption and that missing total; no retry is ready.
 
 Exact sharing is explicit: `reuse_from` points to a frozen source set, and
@@ -211,7 +211,7 @@ Each cell reports passes over completed runs. A task is gained when the trick pa
 
 - **Worth a full test:** at least three net gains on the source's kinds, after the screen finishes.
 - **It hurt:** at least two losses on the tasks examined.
-- **No room:** both controls pass every source-kind task.
+- **No room:** both controls pass every source-kind task on the declared quality check.
 - **No clear difference:** otherwise; this does not establish equivalence.
 
 The board reports screen completion separately. Unexamined kinds remain blank. Ten tasks give less coverage than the old 32-task sweep; a completed screen is not a claim about the entire bank. Failed and excluded tasks remain visible. A failed step stops the command; a subsequent invocation can retry it once, and two failures exclude that task. Flags for possible reads outside the permitted folders remain visible and need log review.
@@ -226,7 +226,7 @@ The board's execution totals include workers, all interview turns, stand-in answ
 
 The recipe's six-million-token guardrail is checked before each task against persisted consumption for that comparison, including its selected shared controls and previous failed attempts. Restarting does not reset it. `--max-tokens N` explicitly overrides the ceiling. A task already in flight may exceed it; the wall-clock timeout bounds such a task. A call without reported usage stops subsequent work for review. After review, `--allow-unknown-usage` acknowledges that gap for the invocation: the ceiling then bounds known consumption only, and reports keep the unknown entry. Guardrail stops say **comparison incomplete**, rather than pretending that the selected work finished. `briefbench init --cap` is an unrelated adoption criterion (median percentage overhead), not this execution guardrail.
 
-The structural saving is known before a model runs: a warm screen needs 10 treatment workers instead of 32; a cold first screen needs 20 controls instead of 64. Subsequent tricks reuse overlapping controls, and unchanged completed comparisons cost zero calls. Exact token savings depend on the tasks and number of interview/tool turns; a small compatibility test does not establish a representative cost. See the [implementation record](status/2026-11-23-cheap-comparisons.md) for measurements and limitations.
+The structural saving is known before a model runs: a warm screen needs 10 treatment workers instead of 32; a cold first screen needs 20 controls instead of 64. Subsequent tricks reuse overlapping controls, and unchanged completed comparisons cost zero calls. Exact token savings depend on the tasks and number of interview/tool turns; a small compatibility test does not establish a representative cost. See the implementation record (local only) for measurements and limitations.
 
 ## Coverage bank 3 (opt-in; no experiments run)
 
@@ -304,7 +304,7 @@ mechanical contrasts. Testing a causal effect of divisibility requires equally
 demanding matched work and more authored cases. These are synthetic designs.
 
 `uv run briefbench bench --bench bench/divisible-work-1-codex.json make`
-prepares the bank with zero worker calls. The [task board](../bench/board-divisible-work-1-codex.md)
+prepares the bank with zero worker calls. The task board (local only)
 records coverage. For D02, the treatment waits for native delegation with
 complete protected usage, and the shared task files require fresh compatible
 controls at the experiment's actual settings.

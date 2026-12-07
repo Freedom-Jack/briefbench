@@ -88,8 +88,8 @@ runner, frozen handoff and public-contract grader were implemented and both full
 suites passed 641 tests. Actual native review inspected the first selected commit
 and produced findings, but only zero-valued usage. Its unknown record is preserved,
 no repair or retry ran, and the batch remains incomplete. See the
-[metering audit](../../status/2026-11-24-policy-native-batches.md) and
-[follow-up packets](../../status/2026-11-24-command-batches.md). Protocol metadata
+metering audit (local only) and
+follow-up packets (local only). Protocol metadata
 suggests a possible investigation path, not proof of complete native usage.
 
 Claude's [goal guide](https://code.claude.com/docs/en/goal) describes a separate
@@ -126,7 +126,7 @@ The inventory now covers all requested categories and recorded extension leads;
 I02 remains unfinished: activation, argument and recommendation-effectiveness
 batches still need their native runners and evaluation prerequisites. The full
 source-entry reassessment is tracked in
-[the active package](../../status/2026-11-23-settings-commands.md). `/goal` and
+the active package (local only). `/goal` and
 `/loop` alone cannot complete it. Syntax, metadata and offline wiring checks are
 mechanism evidence only; development benefit and suitability for `brief` require
 their own evidence and adoption gates.

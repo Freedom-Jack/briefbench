@@ -19,7 +19,7 @@ to transaction detail for a quarterly retail memo.
 ## Outside evidence
 
 The essay describes an office scenario without reporting controlled
-outcomes. The [licensed retail audit](../docs/status/2026-11-24-article-next.md#licensed-retail-materials)
+outcomes. The licensed retail audit (local only)
 establishes the contents and limits of the local inputs. Coding excerpts
 and project documentation serve a related purpose in
 [F23](supply-relevant-context.md), with different materials and outcomes.
@@ -46,7 +46,7 @@ the requester supplies.
 
 ## Status
 
-**26 November development result.** Both quarterly control memos and both routine controls passed. [Independent review, measured outcomes and cost](../docs/status/2026-11-26-agent-reviewed-comparisons.md#r02)
+**26 November development result.** Both quarterly control memos and both routine controls passed. Independent review, measured outcomes and cost (local only)
 
 **Earlier protocol and preparation**
 
@@ -61,7 +61,7 @@ Scripted local rehearsals on Python 3.11 and 3.14 verified the native file
 isolation, usage receipts and blind handoffs. They used zero subscription
 workers and supplied no human grades.
 
-The [task board](../bench/board-article-retail-review-1-codex.md) and
+The task board (local only) and
 [review procedure](../docs/article-run.md#retail-human-review) show the
 actual stage. [R03](prioritize-retail-decisions.md) and
 [R06](use-professional-analytic-methods.md) share their own detail-enabled
