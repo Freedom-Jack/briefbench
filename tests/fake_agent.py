@@ -37,7 +37,7 @@ if args == ["--version"]:
     print(f"fake-{name} {env.get('FAKE_VERSION', '1.0')}")
     sys.exit(0)
 
-if name == "codex" and args[0] == "app-server":
+if name == "codex" and "app-server" in args:
     turn, total = 0, 0
     thread_id = "ephemeral-1"
     for line in sys.stdin:
@@ -46,12 +46,18 @@ if name == "codex" and args[0] == "app-server":
         if method == "initialize":
             print(json.dumps({"id": event["id"], "result": {}}), flush=True)
         elif method == "thread/start":
+            instructions = params.get("developerInstructions", "")
+            model = next((json.loads(a.split("=", 2)[2]) for a in args if a.startswith("--config=model=")), None)
+            effort = next((json.loads(a.split("=", 1)[1]) for a in args if a.startswith("model_reasoning_effort=")), "medium")
             print(json.dumps({"id": event["id"], "result": {"thread": {"id": thread_id},
+                "model": model, "modelProvider": "openai", "reasoningEffort": effort,
                 "approvalPolicy": "never", "activePermissionProfile": {"id": "briefbench"}}}), flush=True)
         elif method == "turn/start":
             prompt = params["input"][0]["text"]
+            worker = "action" in params.get("outputSchema", {}).get("properties", {})
             with open(env["FAKE_CALLS"], "a") as calls:
-                calls.write(json.dumps({"name": name, "role": "asker", "pid": os.getpid(), "prompt": prompt,
+                calls.write(json.dumps({"name": name, "role": "worker" if worker else "asker", "pid": os.getpid(), "prompt": prompt,
+                    "instructions": instructions,
                     "argv": args, "cwd": os.getcwd(), "params": params, "keys": []}) + "\n")
             mode = env.get("FAKE_ASKER", "one")
             if mode == "fail": sys.exit(1)
@@ -60,12 +66,29 @@ if name == "codex" and args[0] == "app-server":
             if mode == "none": questions = []
             item = {"type": "agentMessage", "text": json.dumps({"questions": questions,
                     "brief": "" if questions else "BRIEF: do it."})}
+            if worker:
+                mode = env.get("FAKE_INTERACTIVE", "done")
+                candidate = "Invoked skill:" in instructions
+                activated = "name: conditional-clarification" in instructions
+                asking = mode == "endless" or turn == 0 and (mode == "ask" or activated)
+                action = "ask" if asking else "done"
+                trigger, message = "none", ""
+                if candidate and mode in ("prompt-only", "host-switch"):
+                    note = "Start a new session in /goal mode." if mode == "host-switch" else "Use the brief below."
+                    action, trigger, message = "handoff", mode, note + "\n\n```text\nDo it.\n```"
+                if action == "done":
+                    Path("result.txt").write_text(prompt)
+                item["text"] = json.dumps({"action": action, "trigger": trigger, "activated": activated,
+                                           "message": message, "questions": ["Which group?"] if asking else []})
+                if mode == "invalid":
+                    item["text"] = "{}"
             turn_id = f"turn-{turn + 1}"
             identity = {"threadId": thread_id, "turnId": turn_id}
             print(json.dumps({"id": event["id"], "result": {"turn": {"id": turn_id, "status": "inProgress"}}}))
             print(json.dumps({"method": "item/completed", "params": {**identity, "item": item}}))
+            status = "failed" if env.get("FAKE_TURN_FAILED") else "completed"
             print(json.dumps({"method": "turn/completed", "params": {"threadId": thread_id,
-                             "turn": {"id": turn_id, "status": "completed"}}}), flush=True)
+                             "turn": {"id": turn_id, "status": status}}}), flush=True)
             if env.get("FAKE_CODEX_USAGE") == "missing":
                 sys.exit(0)
             total += 30

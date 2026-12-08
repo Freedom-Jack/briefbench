@@ -1103,7 +1103,7 @@ def _interview(task, sources, asked, asking, exp, agents, schema, readonly_tree,
                                | ({"facts": answers[q][1]} if facts is not None else {}) for q in questions)
 
 
-def _stand_in(task, exp, agents, asked, facts, out, environ, con, turn=1) -> dict:
+def _stand_in(task, exp, agents, asked, facts, out, environ, con, turn=1, *, effort=None) -> dict:
     """The stand-in requester's answers to one turn of the skill's questions, from a task file's facts, which only it
     sees: {question: (answer, the numbers of the facts it chose)}. It runs headless in an empty folder of its own, with
     no tools; its call isn't part of an arm's cost, as your answers aren't. With no facts there's nothing to ask it."""
@@ -1120,7 +1120,7 @@ def _stand_in(task, exp, agents, asked, facts, out, environ, con, turn=1) -> dic
         (work / "work").mkdir()
         reply = _call(agents["answerer"], "answerer", "stand-in requester", exp["answerer"]["model"], request,
                       work / "work", out, name, environ, spent=task["headless"], schema=str(schema),
-                      schema_json=json.dumps(treatments.ANSWERS_SCHEMA))
+                      effort=effort, schema_json=json.dumps(treatments.ANSWERS_SCHEMA))
     finally:
         shutil.rmtree(work, ignore_errors=True)
     found = treatments.stand_in_answers(reply.text, asked, facts)

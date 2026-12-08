@@ -1,0 +1,229 @@
+"""Exercise the public bench dispatcher, the real session transport and hidden check with fake executables."""
+import hashlib
+import importlib.util
+import json
+import os
+from pathlib import Path
+
+import pytest
+
+from briefbench import interactive, log, runner, treatments
+
+ROOT = Path(__file__).resolve().parents[1]
+spec = importlib.util.spec_from_file_location("interactive_bench", ROOT / "scripts/bench.py")
+bench = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(bench)
+SHELL = "skill:" + str(ROOT / "variants/delivery-shell")
+TRICK = "skill:" + str(ROOT / "variants/conditional-clarification")
+
+
+@pytest.fixture
+def screen(tmp_path, monkeypatch, repo, agents):
+    key = tmp_path / "private" / "keys" / "case" / "task.json"
+    key.parent.mkdir(parents=True)
+    prompt = "Please write result.txt.\nKeep its formatting."
+    task = {"id": "case", "prompt": prompt, "facts": ["Only April.", "Undisclosed fact."],
+            "goal": "PRIVATE GRADE", "check": "test -s result.txt", "protected": ["tests"],
+            "sha256": hashlib.sha256(prompt.encode()).hexdigest(), "set": "sample/1", "stratum": "clear",
+            "file": str(key), "commit": runner.head(repo), "checker_sha256": "fixture", "repo": str(repo)}
+    recipe = bench.read(bench.RECIPE) | {"name": "test-interactive"}
+    path = tmp_path / "bank.json"
+    monkeypatch.setattr(bench, "bench_tasks", lambda _recipe, **kwargs: [task])
+    def run(*args):
+        path.write_text(json.dumps(recipe))
+        return bench.main(["--bench", str(path), "interactive", "--case", "sample/1:clear", *args])
+    def records():
+        return log.read_entries(Path(os.environ["BRIEFBENCH_HOME"]) / log.LOG_NAME)
+    return task, recipe, run, records, agents
+
+
+def results(records):
+    return [r for r in records() if r["kind"] == "interactive-result"]
+
+
+def test_shell_preserves_request_and_reuses_matching_control(screen, capsys):
+    task, _, run, records, calls = screen
+    assert run("--variant", SHELL, "--plan") == 0
+    assert "360,000" in capsys.readouterr().out and not calls()
+    assert run("--variant", SHELL, "--yes") == 0
+    first = calls()
+    assert [c["prompt"] for c in first] == [task["prompt"]] * 2
+    assert all(c["params"]["permissions"] == "briefbench-execute" for c in first)
+    assert "Invoked skill:" not in first[0]["instructions"] and "name: delivery-shell" in first[1]["instructions"]
+    assert all(r["path"] == "A" and r["resolved"] and r["invoked"] for r in results(records))
+    assert results(records)[1]["activated"] is False
+    assert run("--variant", SHELL, "--yes") == 0 and calls() == first
+    assert run("--variant", TRICK, "--yes") == 0
+    added = calls()[len(first):]
+    assert [c["role"] for c in added] == ["worker", "answerer", "worker"]
+    assert added[0]["pid"] == added[-1]["pid"] and added[0]["cwd"] == added[-1]["cwd"]
+    assert "Only April." in added[-1]["prompt"] and "Undisclosed" not in added[-1]["prompt"]
+    assert results(records)[-1]["activated"] and results(records)[-1]["resolved"]
+    assert all(task["goal"] not in c["prompt"] and task["check"] not in c["prompt"] for c in calls() if "prompt" in c)
+
+
+def test_ordinary_worker_asks_and_finishes_in_the_same_session(screen, monkeypatch):
+    _, _, run, records, calls = screen
+    monkeypatch.setenv("FAKE_INTERACTIVE", "ask")
+    assert run("--yes") == 0
+    first, requester, last = calls()
+    assert first["pid"] == last["pid"] and first["cwd"] != requester["cwd"]
+    assert "Only April." in last["prompt"] and "Undisclosed" not in last["prompt"]
+    assert results(records)[0]["questions"] == 1
+    charged = log.workflow_calls(records())
+    assert [(r["role"], r["tokens"]) for r in charged] == [("worker", 35), ("requester", 30), ("worker", 35)]
+
+
+@pytest.mark.parametrize("trigger", ["prompt-only", "host-switch"])
+def test_verified_handoff_stops_before_grading_and_preserves_note(screen, monkeypatch, trigger):
+    task, recipe, run, records, calls = screen
+    task["prompt"] = "Return a prompt only." if trigger == "prompt-only" else "Do the job."
+    # A stand-in candidate carries the setting tactic; the shipped empty candidate carries none.
+    skill = Path(task["file"]).parent / "candidate"
+    skill.mkdir()
+    (skill / "SKILL.md").write_text("When applicable, recommend the verified host switch and hand off.")
+    variant = f"skill:{skill}"
+    rule = ({"prompt_only_quote": "prompt only"} if trigger == "prompt-only" else
+            {"host": "codex", "version": "fake-codex 1.0", "verified_switch": "/goal",
+             "skill_sha256": treatments.parse(variant, {}, ROOT)["sha256"]})
+    recipe["interactive_handoffs"] = {task["sha256"]: rule}
+    monkeypatch.setenv("FAKE_INTERACTIVE", trigger)
+    assert run("--variant", variant, "--yes") == 0
+    control, candidate = results(records)
+    assert control["resolved"] and candidate["path"] == "B" and not candidate["resolved"]
+    note = "Start a new session in /goal mode." if trigger == "host-switch" else "Use the brief below."
+    assert candidate["handoff"] == {"trigger": trigger, "note": note, "brief": "Do it.\n",
+                                    "message": note + "\n\n```text\nDo it.\n```"}
+    assert len(calls()) == len(log.workflow_calls(records())) == 2
+
+
+def test_unverified_switch_is_a_failed_assignment(screen, monkeypatch):
+    _, _, run, records, calls = screen
+    monkeypatch.setenv("FAKE_INTERACTIVE", "host-switch")
+    assert run("--variant", SHELL, "--yes") == 4
+    assert results(records)[-1]["status"] == "failed" and len(calls()) == 2
+
+
+def test_copy_preparation_and_interactive_worker_share_one_question_allowance(screen, monkeypatch):
+    _, _, run, records, calls = screen
+    monkeypatch.setenv("FAKE_INTERACTIVE", "ask")
+    assert run("--copy-brief", "--yes") == 0
+    copy = results(records)[-1]
+    assert copy["side"].startswith("B1-") and copy["questions"] == 2 and copy["path"] == "copy"
+    preparation = [c for c in calls() if c["role"] == "asker"]
+    worker = [c for c in calls() if c["role"] == "worker"][-2:]
+    assert preparation[0]["pid"] == preparation[1]["pid"] != worker[0]["pid"] == worker[1]["pid"]
+    assert all(c["params"]["permissions"] == "briefbench" for c in preparation)
+    assert worker[0]["prompt"] == "BRIEF: do it.\n"
+    assert "Up to 2 more questions" in worker[0]["instructions"]
+    assert [r["role"] for r in log.workflow_calls(records())][-6:] == [
+        "preparer", "requester", "preparer", "worker", "requester", "worker"]
+
+
+def test_cap_counts_failed_attempts_and_explicit_retry(screen, monkeypatch, capsys):
+    _, _, run, records, calls = screen
+    monkeypatch.setenv("FAKE_INTERACTIVE", "endless")
+    assert run("--yes") == 4
+    failed, = results(records)
+    assert failed["invoked"] and failed["questions"] == 4 and not failed["resolved"]
+    assert len(calls()) == len(log.workflow_calls(records())) == 7
+    assert run("--yes") == 4 and len(calls()) == 7
+    monkeypatch.setenv("FAKE_INTERACTIVE", "done")
+    assert run("--yes", "--retry") == 0
+    assert len(calls()) == len(log.workflow_calls(records())) == 8
+    assert "1 assigned tasks, 2 attempts; invoked 2/2 attempts, resolved 1/1 tasks" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("failure", ["missing", "bad-answer"])
+def test_usage_and_requester_failures_stop_before_another_worker(screen, monkeypatch, failure):
+    _, _, run, records, calls = screen
+    monkeypatch.setenv("FAKE_INTERACTIVE", "ask")
+    if failure == "missing":
+        monkeypatch.setenv("FAKE_CODEX_USAGE", "missing")
+    else:
+        monkeypatch.setenv("FAKE_ANSWERER", "bad")
+    assert run("--yes", "--variant", SHELL) == 4
+    charged = log.workflow_calls(records())
+    assert len(results(records)) == 1 and results(records)[0]["status"] == "failed"
+    if failure == "missing":
+        assert len(charged) == 1 and charged[0].get("tokens") is None
+        assert run("--yes", "--retry") == 4 and len(calls()) == 1
+    else:
+        assert [(r["role"], r["tokens"]) for r in charged] == [("worker", 35), ("requester", 30)]
+
+
+def test_copy_and_worker_cannot_each_spend_the_full_question_cap(screen, monkeypatch):
+    _, _, run, records, calls = screen
+    assert run("--yes") == 0
+    monkeypatch.setenv("FAKE_ASKER", "two")
+    monkeypatch.setenv("FAKE_INTERACTIVE", "endless")
+    assert run("--copy-brief", "--yes") == 4
+    copy = results(records)[-1]
+    assert copy["questions"] == 4 and copy["invoked"] and not copy["resolved"]
+    assert sum(c["role"] == "answerer" for c in calls()) == 3
+
+
+def test_launch_failure_reserves_unknown_call_and_blocks_retry(screen, monkeypatch, capsys):
+    _, _, run, records, calls = screen
+    def unavailable(*args, **kwargs):
+        raise OSError("session startup failed")
+    monkeypatch.setattr(runner, "Conversation", unavailable)
+    assert run("--yes") == 4
+    assert log.workflow_calls(records()) == [{}] and not calls()
+    assert not results(records)[0]["invoked"]
+    assert "invoked 0/1 attempts, resolved 0/1 tasks" in capsys.readouterr().out
+    assert run("--yes", "--retry") == 4 and len(log.workflow_calls(records())) == 1
+
+
+def test_budget_checked_between_worker_question_and_requester(screen, monkeypatch):
+    _, _, run, records, calls = screen
+    monkeypatch.setenv("FAKE_INTERACTIVE", "ask")
+    assert run("--max-tokens", "35", "--yes") == 4
+    assert len(calls()) == 1 and results(records)[0]["questions"] == 1
+    assert log.workflow_calls(records())[0]["tokens"] == 35
+
+
+def test_task_loading_preserves_authored_whitespace_for_the_interactive_worker(screen, repo):
+    from briefbench.tasks import load
+    task, *_ = screen
+    source = Path(task["file"])
+    prompt = "  Keep the literal spacing.\n\n"
+    source.write_text(json.dumps(task | {"format": 1, "type": "code", "prompt": prompt}))
+    assert load(source, verbatim=True)["prompt"] == prompt
+    assert load(source)["prompt"] == prompt.strip()
+
+
+def test_handoff_requires_the_verified_switch_in_the_note():
+    reply = {"trigger": "host-switch", "message": "Use /plan.\n\n```text\nTask\n```"}
+    with pytest.raises(interactive.AgentError, match="Unverified"):
+        interactive.handoff(reply, {"trigger": "host-switch", "required_note_text": "/goal"})
+
+def test_failed_host_turn_with_receipt_keeps_usage(screen, monkeypatch):
+    _, _, run, records, calls = screen
+    monkeypatch.setenv("FAKE_TURN_FAILED", "1")
+    assert run("--yes") == 4
+    assert len(calls()) == 1 and log.workflow_calls(records())[0]["tokens"] == 35
+    assert results(records)[0]["status"] == "failed" and not results(records)[0]["resolved"]
+
+
+def test_later_budget_and_related_recipe_reuse_successful_control(screen):
+    _, recipe, run, records, calls = screen
+    assert run("--max-tokens", "35", "--yes") == 0
+    assert run("--yes", "--variant", SHELL) == 4 and len(calls()) == 1
+    recipe["controls_experiment"] = recipe["name"] + ".plain"
+    recipe["name"] = "next-article"
+    assert run("--max-tokens", "105", "--yes", "--variant", SHELL) == 0
+    assert len(calls()) == 2 and [r["token_ceiling"] for r in results(records)] == [35, 105]
+
+
+def test_runner_loads_prompt_files_and_ignores_interface_metadata(tmp_path):
+    (tmp_path / "SKILL.md").write_text("Use the included reference.")
+    (tmp_path / "reference.md").write_text("Keep the original heading.")
+    (tmp_path / "agents").mkdir()
+    (tmp_path / "agents/openai.yaml").write_text("interface: metadata")
+    skill = lambda: treatments.parse(f"skill:{tmp_path}", {}, tmp_path)
+    assert "Keep the original heading." in interactive.skill_text(skill())
+    assert "interface: metadata" not in interactive.skill_text(skill())
+    (tmp_path / "helper.py").write_text("raise AssertionError()")
+    with pytest.raises(interactive.UsageError, match="Markdown"):
+        interactive.skill_text(skill())

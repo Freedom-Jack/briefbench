@@ -31,6 +31,20 @@ one-shot conditions; they do not establish native command or workflow effects.
 
 Every continuation of bench work starts with that queue's resume procedure. A request such as "continue bench work" is enough to locate the next task: follow the user's priority or resume unblocked preparation, record blockers, and update the queue at the stopping point. The maintainer need not name or reconstruct the sources each time. Before running models, still report expected usage and establish authorization for the concrete comparison. No scheduler, automatic sweep or adoption follows from being queued.
 
+## Interactive controls and skill variants
+
+From a prepared shared bank, estimate an ordinary interactive worker (A1) and a same-session skill together.
+
+```sh
+uv run briefbench bench interactive --case missing-fact/1:gap --variant skill:variants/conditional-clarification --plan
+```
+
+A family selector takes the first matching task in frozen bank order. Repeat `--case` for other families or use exact task IDs. Omit the variant to populate A1 alone. Use `--copy-brief` for the released skill's separate preparation and interactive downstream worker. Each arm has three questions across all roles. Only matching prewritten facts reach the worker. The current read-write session transport supports the default bank's host.
+
+After approval, `--yes` runs missing arms under the bank lock. A1 is keyed by frozen task, starter, check and interaction settings. The candidate folder hash identifies its own arm. Reports show first-attempt resolution, explicit retries, invocation, self-reported activation, questions, paths and metered turns by role. Ledgers, transcripts and diffs stay private. The last spending ceiling carries forward. A new explicit ceiling counts all prior pool usage and preserves compatible A1 results. Unknown usage blocks further calls in the pool. The unattended workflow and `clarified` keep their existing controls.
+
+For a record-only handoff, preregister eligibility in the recipe's `interactive_handoffs` map keyed by full task SHA-256. Use `prompt_only_quote` for an explicit passage of the user's request. For a verified switch record the candidate's `skill_sha256`, `host`, exact CLI `version` and the required setting or command text in `verified_switch`. A valid handoff retains the entire response, outside note and fenced brief. It receives no downstream resolution credit. The [frozen pilot](build-plan.md#four-task-metering-pilot-frozen-8-december-2026) authorizes planning only.
+
 ## Design a screen and update the bank
 
 1. Draft the [comparison on the claim card](../claims/README.md#planning-a-new-screen)

@@ -27,7 +27,7 @@ from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from statistics import median
 
-from briefbench import cli, experiment, maintenance, native_guide, native_review, runner, score, settings_policy, treatments
+from briefbench import cli, experiment, interactive, maintenance, native_guide, native_review, runner, score, settings_policy, treatments
 from briefbench.errors import BriefbenchError
 from briefbench.log import data_dir, prepare, read_entries, workflow_calls
 from briefbench.tasks import load, require_check
@@ -72,7 +72,7 @@ def slug(name: str) -> str:
     return name.replace("/", "-")
 
 
-def bench_tasks(recipe: dict) -> list[dict]:
+def bench_tasks(recipe: dict, *, verbatim=False) -> list[dict]:
     """The bench's task files, loaded, in the list's order; none before `make`."""
     listed = home(recipe) / "tasks.txt"
     if not listed.exists():
@@ -91,7 +91,7 @@ def bench_tasks(recipe: dict) -> list[dict]:
         actual = [(listed.parent / n.strip()).resolve() for n in listed.read_text().splitlines() if n.strip()]
         if expected != actual or len(set(actual)) != len(actual):
             raise BriefbenchError("The shared task list differs from its frozen material sets.")
-    return [load(listed.parent / line.strip()) for line in listed.read_text().splitlines() if line.strip()]
+    return [load(listed.parent / line.strip(), verbatim=verbatim) for line in listed.read_text().splitlines() if line.strip()]
 
 
 def material_identity(spec, target, generator):
@@ -1542,6 +1542,85 @@ def replay_study(args, parser):
     return 0
 
 
+def interactive_screen(recipe, tasks, args):
+    """Share each ordinary interactive control with every candidate on that frozen task."""
+    cases = []
+    for selector in args.case:
+        matches = [t for t in tasks if selector in (kind_of(t), t["id"])]
+        if not matches:
+            raise BriefbenchError(f"No frozen task matches {selector!r}. Make the shared bank first.")
+        case = matches[0]  # first in the frozen bank order for a family selector
+        if case not in cases:
+            cases.append(case)
+    require_check(cases)
+    if any(not t["commit"] or any(t.get(k) for k in ("handoff", "feedback", "replay")) for t in cases):
+        raise BriefbenchError("Choose pinned check-graded tasks without a separate observer contract.")
+    if recipe["worker"].get("environment") or recipe.get("native_guide"):
+        raise BriefbenchError("This session transport cannot verify the requested worker configuration.")
+    arms = {"A1": None}
+    if args.variant:
+        skill = treatments.parse(args.variant, os.environ, Path.cwd())
+        if skill["kind"] != "skill":
+            raise BriefbenchError("Use skill:<folder> for a same-session candidate.")
+        interactive.skill_text(skill)
+        arms["B2-" + skill["sha256"]] = skill
+    if args.copy_brief:
+        skill = treatments.parse("skill:skills/brief", os.environ, ROOT)
+        if skill["version"] != "0.2.1":
+            raise BriefbenchError("B1 requires the released 0.2.1 copy brief.")
+        arms["B1-" + skill["sha256"]] = skill
+    limit = args.max_tokens or recipe["max_tokens"]
+    if limit > recipe["max_tokens"]:
+        raise BriefbenchError("The interactive ceiling may only lower the bank's token ceiling.")
+    # Use the same launcher, checkout confinement and turn receipts as the paired workflows.
+    launch = runpy.run_path(str(ROOT / "scripts/paired_screen.py"))
+    agent = cli.AGENTS[recipe["worker"]["agent"]]
+    if not (executable := agent.find()):
+        raise BriefbenchError("The configured session worker is unavailable.")
+    worker = launch["worker_settings"](recipe, agent, executable, os.environ)
+    rules = recipe.get("interactive_handoffs", {})
+    pool = plain_name(recipe).removesuffix(".plain") + ".interactive"
+    study = interactive.Study(pool, worker, limit, os.environ)
+    if args.max_tokens is None:
+        caps = [r["token_ceiling"] for r in study.records() if r["kind"] == "interactive-assigned"]
+        if caps:
+            study.limit = limit = min(caps[-1], limit)
+    study.freeze(create=False)
+    pairs = {interactive.task_key(t) for t in cases}
+    def selected():
+        return [r for r in study.records() if r["pair"] in pairs and r["side"] in arms]
+    permissions = {(interactive.task_key(task), side): interactive.allowed_handoff(
+        rules.get(task["sha256"], {}), task, worker, skill) for task in cases for side, skill in arms.items()}
+    if any(r["kind"] == "interactive-assigned" and r["allowed_handoff"] != permissions[r["pair"], r["side"]]
+           for r in selected()):
+        raise BriefbenchError("The frozen handoff eligibility for a selected arm changed.")
+    complete = {(r["pair"], r["side"]) for r in selected()
+                if r["kind"] == "interactive-result" and r["status"] == "complete"}
+    todo = [(t, side) for t in cases for side in arms if (interactive.task_key(t), side) not in complete]
+    estimate = sum(GUESS["tokens"] + BRIEFING["tokens"] // 2 + BRIEFING["tokens"] * side.startswith("B1-")
+                   for _, side in todo)
+    print(f"Interactive: {len(todo)} missing arms, estimated {estimate:,} processed tokens, "
+          f"pool ceiling {limit:,}. Three questions per arm, including copy preparation.")
+    print(f"Worker {worker['version']}, {worker['model']}, effort {worker['effort']}.")
+    for task in cases:
+        print(f"  {task['id']} {kind_of(task)} task {task['sha256'][:12]} starter {task['commit'][:12]}")
+    if not args.yes or not todo:
+        interactive.report(selected())
+        return 0
+    maintenance.require_review(os.environ)
+    checked = cli._ready(worker["agent"], os.environ)
+    if launch["worker_settings"](recipe, *checked, os.environ) != worker:
+        raise BriefbenchError("The worker changed after the estimate.")
+    factory, _ = launch["callbacks"](study, *checked, worker, os.environ)
+    try:
+        for task, side in todo:
+            study.run_arm(task, side, arms[side], factory, checked, retry=args.retry,
+                          allowed=permissions[interactive.task_key(task), side])
+    finally:
+        interactive.report(selected())
+    return 0
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--bench", type=Path, default=RECIPE, help="the bench's recipe (default bench/bench-2-codex.json)")
@@ -1554,6 +1633,15 @@ def main(argv=None) -> int:
     replay = commands.add_parser("replay", help="recompute a published development comparison without model calls")
     replay.add_argument("study", choices=("model-choice", "retail-lead"))
     replay.add_argument("--history", type=Path, help="normalized historical retail CSV for the lead-time replay")
+    i = commands.add_parser("interactive", help="plan or run shared interactive controls and prompt-like candidates")
+    i.add_argument("--case", required=True, action="append", help="task ID or first frozen task in SET:STRATUM")
+    i.add_argument("--variant", help="invoke skill:<folder> in the worker session")
+    i.add_argument("--copy-brief", action="store_true", help="also compare the released copy handoff interactively")
+    i.add_argument("--max-tokens", type=int, help="persistent pool ceiling")
+    i.add_argument("--retry", action="store_true", help="retry a reviewed, fully metered failure")
+    mode = i.add_mutually_exclusive_group()
+    mode.add_argument("--plan", action="store_true", help="estimate only (default)")
+    mode.add_argument("--yes", action="store_true", help="execute the selected interactive arms")
     commands.add_parser("make", help="make the bench's tasks, once; no model is called")
     p = commands.add_parser("plain", help="the plain prompt, twice on each task")
     r = commands.add_parser("run", help="a trick, once on each task it can change")
@@ -1654,6 +1742,9 @@ def main(argv=None) -> int:
             message = maintenance.notice(maintenance.check(os.environ))
             if message:
                 print(message, file=sys.stderr)
+        if args.command == "interactive":
+            with exclusive_bank(recipe) if args.yes else nullcontext():
+                return interactive_screen(recipe, bench_tasks(recipe, verbatim=True), args)
         if args.command == "development-study":
             script, plan, estimate = DEVELOPMENT_STUDIES[args.name]
             protocol = f"claims/plans/{plan}.md" if plan else "claims/supply-relevant-data.md"

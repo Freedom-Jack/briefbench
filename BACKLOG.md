@@ -8,14 +8,14 @@ The five-article set comes from [More case studies: famous practitioners](docs/r
 
 ## Resume here
 
-**6 December 2026.** Phase 0 passed review. Phase 1A is the public evidence and deterministic repair pass. The [phase map and exit gates](docs/build-plan.md#1-phase-map) set the order for further work. Prior article authorizations below apply to their dated batches.
+**8 December 2026.** Phase 1A and the static leaderboard passed review. The Phase 2 harness is ready for offline review. The [phase map and exit gates](docs/build-plan.md#1-phase-map) set the order for further work. Prior article authorizations below apply to their dated batches.
 
 | Phase | Next action |
 | --- | --- |
 | 0 · Sync and align | Complete on the reviewed Phase 0 branch. |
-| 1 · Repair the shared bench | Review the [public evidence](bench/public-evidence.json), both offline views and the deterministic repairs in Phase 1A. The GitHub Pages presentation remains next. |
-| 2 · Prepare the product comparison | Add one shared interaction mechanism for the ordinary worker and the candidate. Verify it with fake agents. Phases 0–2 use zero model tokens. |
-| 3 · Measure the product | First approve and meter a four-task pilot (0.7–1.5M tokens). Review fairness and usage before authorizing the eight-task development panel (1.5–4.5M). |
+| 1 · Repair the shared bench | Reviewed. The static site reads the [public evidence](bench/public-evidence.json). |
+| 2 · Prepare the product comparison | Review the shared interactive control, candidate delivery paths and fake-agent receipts. |
+| 3 · Measure the product | Approve the [frozen four-task pilot](docs/build-plan.md#four-task-metering-pilot-frozen-8-december-2026) before spending its estimated 1.5M tokens. Review fairness and usage before authorizing the eight-task development panel (1.5–4.5M). |
 | 4 · Decide | Review both comparisons and human fidelity before deciding on the v0.3 delivery shell and whether any tested trick earned adoption. The skill grows from empty; unconfirmed tricks stay out. |
 
 **Human P0 work remains open.** The requester still needs to judge four original cases across both hosts. The maintainer must also review the Round 2 final-answer table before recording its result. Automated trials cannot supply either judgment. [Acceptance record](docs/skill-acceptance.md#interactive-captures-on-26-november) · [Round 2 plan](claims/plans/questions-first-2.md)

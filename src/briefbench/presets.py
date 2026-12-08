@@ -446,6 +446,7 @@ def _codex_slots(role, slots):
 @dataclass
 class _CodexTurn:
     text: str = ""
+    failure: str | None = None
     status: str | None = None
     usage: dict | None = None
     error: str | None = None
@@ -469,6 +470,7 @@ class _CodexSession:
     def __init__(self, cwd, slots):
         self.cwd, self.schema = str(cwd), json.loads(slots["schema_json"])
         self.model, self.effort = slots.get("model"), slots.get("effort", "medium")
+        self.instructions, self.fixed_schema = None, None
         self.permissions = None
         self.thread, self.serial, self.prompt = None, 0, None
         self.cumulative, self.accounted = {}, {}
@@ -485,9 +487,13 @@ class _CodexSession:
             options["permissions"] = self.permissions
         return self.request("turn/start", options)
 
+    def configure(self, schema, instructions=None):
+        """Set a response format for the whole thread while keeping user messages verbatim."""
+        self.fixed_schema, self.instructions = schema, instructions
+
     def stage(self, phase, schema):
         self.permissions = "briefbench-execute" if phase == "execute" else "briefbench"
-        self.schema = schema
+        self.schema = self.fixed_schema or schema
 
     def message(self, prompt):
         self.prompt = prompt
@@ -506,7 +512,8 @@ class _CodexSession:
             return [json.dumps({"method": "initialized"}), self.request("thread/start", {
                 "cwd": self.cwd, "runtimeWorkspaceRoots": [self.cwd], "ephemeral": True,
                 "approvalPolicy": "never", "permissions": "briefbench",
-                "allowProviderModelFallback": False})]
+                "allowProviderModelFallback": False,
+                **({"developerInstructions": self.instructions} if self.instructions else {})})]
         if event.get("id") == self.serial == 2 and "result" in event:
             result = event["result"]
             if result.get("approvalPolicy") != "never" or (result.get("activePermissionProfile") or {}).get("id") != "briefbench":
@@ -547,20 +554,21 @@ class _CodexSession:
         if method == "turn/completed":
             turn.status = completed.get("status")
             if turn.status != "completed":
-                turn.error = (completed.get("error") or {}).get("message") or "interview turn did not complete"
+                turn.failure = (completed.get("error") or {}).get("message") or "interview turn did not complete"
         elif item.get("type") == "agentMessage":
             turn.text = item.get("text", "")
 
     @property
     def finished(self):
         turn = self.turns.get(self.turn_id)
-        return self.error is not None or bool(turn and (turn.error or (turn.status and turn.usage)))
+        return self.error is not None or bool(turn and (turn.error or (turn.status and turn.usage)
+                                                        or (turn.failure and not self.fixed_schema)))
 
     def reply(self):
         turn = self.turns.get(self.turn_id, _CodexTurn())
         problem = self.error or turn.error
-        if not problem and turn.status != "completed":
-            problem = "no completed turn on stdout"
+        if not problem and turn.status != "completed" and not (self.fixed_schema and turn.failure and turn.usage):
+            problem = turn.failure or "no completed turn on stdout"
         if not problem and turn.usage is None:
             problem = "the session completed without confirmed usage"
         if problem:
@@ -570,7 +578,7 @@ class _CodexSession:
         if tokens <= 0 or any(value < 0 for value in usage.values()):
             return Reply(turn.text, None, None, "the session did not report a valid turn usage increase")
         self.cumulative = self.accounted[self.turn_id] = turn.usage
-        return Reply(turn.text, tokens, None, None, usage)
+        return Reply(turn.text, tokens, None, turn.failure, usage)
 
 
 def _codex_actions(stdout):

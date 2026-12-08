@@ -16,7 +16,7 @@ _TEXT = ("id", "repo", "prompt", "type", "goal", "check")      # required, non-e
 _OPTIONAL = ("set", "commit", "setup", "stratum", "generator_sha256", "checker_sha256")    # text, may be empty
 
 
-def load(path: Path) -> dict:
+def load(path: Path, *, verbatim=False) -> dict:
     """The task a task file holds, checked, with the file's resolved path and sha256. A relative `repo` is read
     from the task file's folder. Raises UsageError for a file that can't be used."""
     path = Path(path)
@@ -85,7 +85,7 @@ def load(path: Path) -> dict:
             raise UsageError(f"the task file {path} has unpinned or conflicting {kind} materials.")
         observed[kind] = observer.contract(private)
     return {"id": task["id"], "set": task.get("set") or None, "stratum": task.get("stratum") or None, "repo": str(repo),
-            "commit": task.get("commit") or None, "prompt": task["prompt"].strip(), "type": task["type"],
+            "commit": task.get("commit") or None, "prompt": task["prompt"] if verbatim else task["prompt"].strip(), "type": task["type"],
             "goal": task["goal"].strip(), "check": task["check"].strip(), "setup": task.get("setup", "").strip(),
             "protected": task.get("protected", []), "facts": [f.strip() for f in task.get("facts", [])],
             "file": str(path.resolve()), "sha256": hashlib.sha256(data).hexdigest(),
