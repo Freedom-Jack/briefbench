@@ -23,6 +23,7 @@ import tomllib
 from dataclasses import dataclass, replace
 from math import isfinite
 from pathlib import Path
+from time import monotonic
 from typing import Callable, Mapping
 from uuid import UUID
 
@@ -56,6 +57,10 @@ _SANDBOX = ('{"sandbox": {"enabled": true, "autoAllowBashIfSandboxed": true, "fa
 # steps come back as stream-json, which the bench scans like the worker's.
 _READ_DENY = '{"permissions": {"deny": {deny_rules}}}'
 _SLOT = re.compile(r"\{(\w+)\}")
+
+
+def read_deny_rules(paths):
+    return json.dumps([f"Read(/{p}/**)" for p in paths])
 
 
 def secret_values(environ: Mapping[str, str]) -> list[str]:
@@ -135,6 +140,8 @@ class Agent:
     native_guide: tuple[tuple[str, str], Callable] | None = None
     system_append_flag: str = ""             # add an instruction while retaining the host's ordinary system prompt
     tool_count: Callable[[str], int | None] | None = None
+    interactive_session: Callable | None = None  # fixed tool set and schema at process startup
+    metered_parse: Callable | None = None        # strict single-call requester accounting
 
     def find(self) -> str | None:
         for name in self.commands:
@@ -284,7 +291,7 @@ def _active_counts(value):
     return bool(value)
 
 
-def _claude_reply(stdout: str) -> Reply:
+def _claude_reply(stdout: str, *, strict=False) -> Reply:
     """json prints one result object; stream-json prints events and then the same result object. A run cut off before
     its result, at the timeout or by a crash, has no result: that is an error, whatever came before it."""
     data = None
@@ -301,9 +308,12 @@ def _claude_reply(stdout: str) -> Reply:
     usage = data.get("usage") if isinstance(data.get("usage"), dict) else {}
     matching_models = []
     # Recent clients report all model calls since the prior result separately from the main loop.
-    if "model_usage_since_last_result" in data:
+    if strict or "model_usage_since_last_result" in data:
         main = _reported_counts(usage, _CLAUDE_TURN_COUNTS)
-        by_model = _claude_counts_by_model(data["model_usage_since_last_result"])
+        cumulative = _claude_counts_by_model(data.get("modelUsage"))
+        by_model = _claude_counts_by_model(data.get("model_usage_since_last_result", data.get("modelUsage")))
+        if strict and by_model != cumulative:  # this requester process served exactly one turn
+            by_model = None
         detail = _claude_accounted_usage(main, by_model)
         matching_models = [name for name, counts in (by_model or {}).items() if counts == main]
     else:
@@ -470,7 +480,8 @@ class _CodexSession:
     def __init__(self, cwd, slots):
         self.cwd, self.schema = str(cwd), json.loads(slots["schema_json"])
         self.model, self.effort = slots.get("model"), slots.get("effort", "medium")
-        self.instructions, self.fixed_schema = None, None
+        self.instructions = slots.get("instructions")
+        self.fixed_schema = self.schema if slots.get("fixed_schema") else None
         self.permissions = None
         self.thread, self.serial, self.prompt = None, 0, None
         self.cumulative, self.accounted = {}, {}
@@ -486,10 +497,6 @@ class _CodexSession:
         if self.permissions:
             options["permissions"] = self.permissions
         return self.request("turn/start", options)
-
-    def configure(self, schema, instructions=None):
-        """Set a response format for the whole thread while keeping user messages verbatim."""
-        self.fixed_schema, self.instructions = schema, instructions
 
     def stage(self, phase, schema):
         self.permissions = "briefbench-execute" if phase == "execute" else "briefbench"
@@ -737,8 +744,8 @@ def _claude_native_guide(command, guide, native, callback, protected, phase):
 class _ClaudeChatStream:
     """Observe a single active turn. The CLI's turn counts must match cumulative model usage deltas."""
 
-    def __init__(self, model, clock):
-        self.model, self.clock = model, clock
+    def __init__(self, model, clock, allowed_tools=()):
+        self.model, self.clock, self.allowed_tools = model, clock, frozenset(allowed_tools)
         self.model_counts, self.cost = {}, 0.0
 
     def begin(self):
@@ -759,15 +766,19 @@ class _ClaudeChatStream:
             self.result = row
             return True
         if kind == "system" and row.get("subtype") == "init":
-            self.unexpected_tools |= bool(row.get("tools") or row.get("mcp_servers"))
-        if kind == "assistant" and row.get("parent_tool_use_id") is None:
-            self._observe_model(row.get("message"))
+            tools = row.get("tools") or []
+            self.unexpected_tools |= (not isinstance(tools, list) or any(
+                not isinstance(tool, str) or tool not in self.allowed_tools for tool in tools) or bool(row.get("mcp_servers")))
+        if kind == "assistant" and row.get("parent_tool_use_id") is None and isinstance(message := row.get("message"), dict):
+            self._observe_model(message)
+            for block in message.get("content", []):
+                self.unexpected_tools |= self._forbidden_tool(block)
         if kind == "stream_event" and isinstance(event := row.get("event"), dict):
             if event.get("type") == "message_start" and row.get("parent_tool_use_id") is None:
                 self._observe_model(event.get("message"))
             block = event.get("content_block")
             if event.get("type") == "content_block_start" and isinstance(block, dict):
-                self.unexpected_tools |= block.get("type") in ("tool_use", "server_tool_use")
+                self.unexpected_tools |= self._forbidden_tool(block)
             delta = event.get("delta")
             if (self.first_text is None and event.get("type") == "content_block_delta"
                     and isinstance(delta, dict) and delta.get("type") == "text_delta"
@@ -775,6 +786,10 @@ class _ClaudeChatStream:
                     and row.get("parent_tool_use_id") is None):
                 self.first_text = self.clock() - self.sent
         return False
+
+    def _forbidden_tool(self, block):
+        return isinstance(block, dict) and (block.get("type") == "server_tool_use" or
+               (block.get("type") == "tool_use" and block.get("name") not in self.allowed_tools))
 
     def _observe_model(self, message):
         if isinstance(message, dict) and isinstance(model := message.get("model"), str) and model:
@@ -803,13 +818,16 @@ class _ClaudeChatStream:
         cost = current - self.cost if known_price and self.cost is not None and current >= self.cost else None
         self.cost = current if known_price else None
         text = data["result"] if isinstance(data.get("result"), str) else ""
-        tools = self.unexpected_tools or _active_counts(data.get("subagent_stats")) or data.get("permission_denials")
+        if self.allowed_tools and data.get("structured_output") is not None:
+            text = json.dumps(data["structured_output"])
+        tools = (self.unexpected_tools or _active_counts(data.get("subagent_stats")) or data.get("permission_denials")
+                 or main_usage and _active_counts(data["usage"].get("server_tool_use")))
         error = ((_claude_error(data) if data.get("is_error") else None)
                  or ("chat usage could not be reconciled" if tokens is None else None)
                  or ("chat used an unexpected model" if model != self.model else None)
                  or ("chat main usage disagrees with the reply model" if count_by_model.get(model) != main_usage else None)
-                 or ("chat exposed or invoked a tool" if tools else None)
-                 or ("chat produced no visible reply delta" if self.first_text is None else None)
+                 or ("chat exposed or invoked a forbidden tool" if tools else None)
+                 or ("chat produced no visible reply delta" if self.first_text is None and not self.allowed_tools else None)
                  or ("chat produced no final reply" if not text.strip() else None))
         return ChatTurn(Reply(text, tokens, model, error, usage, cost), self.first_text, auxiliary)
 
@@ -827,6 +845,49 @@ class _ClaudeChatStream:
                 changed[model] = delta
         self.model_counts = current
         return changed
+
+
+_WORK_TOOLS = "Bash,Read,Edit,Write"
+_READ_TOOLS = "Read,Grep,Glob"
+_STREAM = ("-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose")
+
+
+def _claude_message(prompt):
+    return json.dumps({"type": "user", "message": {"role": "user", "content": prompt}})
+
+
+class _ClaudeTaskSession(_ClaudeChatStream):
+    version = "structured-task-stream/1"
+
+    def __init__(self, cwd, slots):
+        self.writable = bool(slots.get("instructions"))
+        tools = (_WORK_TOOLS if self.writable else _READ_TOOLS).split(",")
+        super().__init__(slots["model"], monotonic, [*tools, "StructuredOutput"])
+        self.thread = None
+
+    def stage(self, phase, schema):
+        if (phase == "execute") != self.writable:
+            raise ValueError("the requested session stage differs from its fixed tool permissions")
+
+    def message(self, prompt):
+        self.begin()
+        return [_claude_message(prompt)]
+
+    def receive(self, line):
+        self(line)
+        return []
+
+    @property
+    def finished(self):
+        return self.result is not None
+
+    def reply(self):
+        reply = self.finish().reply
+        session = (self.result or {}).get("session_id")
+        if not isinstance(session, str) or not session or (self.thread and session != self.thread):
+            return replace(reply, error=reply.error or "missing or changed worker session identity")
+        self.thread = session
+        return reply
 
 
 def _claude_on_plan(report: str) -> bool:
@@ -850,7 +911,7 @@ AGENTS: dict[str, Agent] = {a.name: a for a in (
            # each step in the output (stream-json), so the bench can scan it; no MCP servers, which run outside the
            # sandbox; and none of your user-level settings, which could loosen it. Checked live against 2.1.317.
            "task-worker": ("-p", "--output-format", "stream-json", "--verbose", "--permission-mode", "acceptEdits",
-                           "--tools", "Bash,Read,Edit,Write", "--disable-slash-commands", "--effort", "medium",
+                           "--tools", _WORK_TOOLS, "--disable-slash-commands", "--effort", "medium",
                            "--permission-prompts", "none", "--settings", _SANDBOX, "--strict-mcp-config",
                            "--setting-sources", "project,local", "--no-session-persistence", "?--model={model}",
                            "--", "{prompt}"),
@@ -865,12 +926,15 @@ AGENTS: dict[str, Agent] = {a.name: a for a in (
                           "--json-schema", "{schema_json}", "--permission-prompts", "none", "--settings", _READ_DENY,
                           "--strict-mcp-config", "--setting-sources", "project,local", "--disable-slash-commands",
                           "--no-session-persistence", "?--model={model}", "--", "{prompt}"),
-           "task-interviewer": ("-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
-                                "--tools", "Read,Grep,Glob", "--json-schema", "{schema_json}", "--effort", "medium",
+           "task-interviewer": (*_STREAM, "--tools", _READ_TOOLS, "--json-schema", "{schema_json}", "--effort", "medium",
                                 "--permission-prompts", "none", "--settings", _READ_DENY, "--strict-mcp-config",
                                 "--setting-sources", "project,local", "--disable-slash-commands",
                                 "--no-session-persistence", "?--model={model}"),
-           "system-chat": ("-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
+           "task-session-worker": (*_STREAM, "--tools", _WORK_TOOLS, "--permission-mode", "acceptEdits",
+                                   "--permission-prompts", "none", "--settings", _SANDBOX, "--strict-mcp-config",
+                                   "--setting-sources", "project,local", "--disable-slash-commands", "--no-session-persistence",
+                                   "--json-schema", "{schema_json}", "--append-system-prompt", "{instructions}", "--model", "{model}"),
+           "system-chat": (*_STREAM,
                            "--include-partial-messages", "--system-prompt", "{system_prompt}", "--system-prompt-snapshot", "on",
                            "--tools", "", "--safe-mode", "--strict-mcp-config", "--setting-sources", "project,local",
                            "--disable-slash-commands", "--no-session-persistence", "--no-chrome",
@@ -887,7 +951,8 @@ AGENTS: dict[str, Agent] = {a.name: a for a in (
           actions=_claude_actions, chat_stream=_ClaudeChatStream, chat_version="system-chat/2",
           retry_receipt=_claude_retry_receipt,
           native_guide=(("CLAUDE.md", "CLAUDE.local.md"), _claude_native_guide),
-          message=lambda prompt: json.dumps({"type": "user", "message": {"role": "user", "content": prompt}}),
+          message=_claude_message, interactive_session=_ClaudeTaskSession,
+          metered_parse=lambda stdout: _claude_reply(stdout, strict=True),
           turn_done=_claude_turn_done, configure_effort=_claude_effort),
     Agent("codex", "openai", ("codex",),
           ("/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex",),

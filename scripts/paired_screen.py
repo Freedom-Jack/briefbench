@@ -29,12 +29,15 @@ def select(tasks):
     return [gaps[kind] for kind in ("ratelimit", "paging", "retry")] + [routine]
 
 
-def worker_settings(recipe, agent, executable, env):
+def worker_settings(recipe, agent, executable, env, *, interactive=False):
     model, effort = recipe["worker"].get("model"), recipe["worker"].get("effort", "medium")
-    if not model or ROLE not in agent.roles or "confined-grader" not in agent.roles or not agent.session_version:
-        raise ConfigError("the paired screen needs a session worker with explicit settings and a confined grader")
+    version = agent.interactive_session.version if interactive and agent.interactive_session else agent.session_version
+    if not model or ROLE not in agent.roles or not version:
+        raise ConfigError("the session worker needs explicit settings and a supported session protocol")
+    if not interactive and "confined-grader" not in agent.roles:
+        raise ConfigError("the paired screen requires a confined grader")
     return {"agent": agent.name, "model": model, "effort": effort,
-            "version": cli._version(executable, env), "session_version": agent.session_version,
+            "version": cli._version(executable, env), "session_version": version,
             "argv": cli._template(agent, executable, ROLE, model, effort),
             "launcher_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
             "grader_sha256": hashlib.sha256(GRADER.read_bytes()).hexdigest(),
@@ -74,12 +77,9 @@ class Arm:
             raise AgentError("the planning session changed its starter")
 
 
-def callbacks(study, agent, executable, worker, env):
-    grade_snapshot = runpy.run_path(str(GRADER))["grade"]
-    output = {}
-
+def session_factory(study, agent, executable, worker, env, output=None):
     @contextmanager
-    def factory(task, pair, side, *, purpose=None):
+    def factory(task, pair, side, *, purpose=None, schema=None, instructions=None):
         work = runner.add_clones(Path(task["repo"]), task["commit"], cli._runs_folder(env), (side,))[side]
         scratch = runner.temp_folder()
         try:
@@ -87,15 +87,22 @@ def callbacks(study, agent, executable, worker, env):
             if purpose:
                 folder /= purpose
             folder.mkdir(parents=True, exist_ok=True, mode=0o700)
-            output[work] = folder
+            if output is not None:
+                output[work] = folder
             key_folder = Path(task["file"]).parent.parent
             found = cli._confinement({side: work}, {side: scratch}, key_folder, env)
-            slots = {k: worker[k] for k in ("model", "effort")} | {"schema_json": "{}",
-                     "temp": str(scratch), "deny": json.dumps(found[side]["deny"])}
-            command = agent.argv(executable, ROLE, **slots)
+            deny = found[side]["deny"]
+            role = "task-interviewer" if schema is not None and not instructions else ROLE
+            slots = {k: worker[k] for k in ("model", "effort")} | {
+                "schema_json": json.dumps(schema or {}), "fixed_schema": schema is not None,
+                "instructions": instructions or "", "temp": str(scratch), "deny": json.dumps(deny),
+                "deny_rules": presets.read_deny_rules(deny)}
+            command = agent.argv(executable, role, **slots)
             with_env = found["env"] | {"TMPDIR": str(scratch)}
-            conv = runner.Conversation(command, work, with_env, folder / "host.err", None,
-                                       protocol=agent.session(work, slots))
+            if agent.temp_env:
+                with_env[agent.temp_env] = str(scratch)
+            protocol = agent.interactive_session if schema is not None and agent.interactive_session else agent.session
+            conv = runner.Conversation(command, work, with_env, folder / "host.err", None, protocol=protocol(work, slots))
             try:
                 yield Arm(work, conv, folder, worker["timeout_s"], agent, found[side], env)
             finally:
@@ -104,12 +111,18 @@ def callbacks(study, agent, executable, worker, env):
             shutil.rmtree(work.parent)
             shutil.rmtree(scratch)
 
+    return factory
+
+
+def callbacks(study, agent, executable, worker, env):
+    grade_snapshot = runpy.run_path(str(GRADER))["grade"]
+    output = {}
     def grade(task, workspace):
         folder = output[workspace]
         runner.save_diff(workspace, task["commit"], folder / "change.diff")
         return grade_snapshot(agent, executable, env, task, workspace, folder)
 
-    return factory, grade
+    return session_factory(study, agent, executable, worker, env, output), grade
 
 
 def run(recipe, tasks, args, env, agreed, usage, fallback):

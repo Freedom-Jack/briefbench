@@ -19,7 +19,7 @@ from . import (entrypoints, experiment, feedback, handoff, judge, maintenance, n
                runner, score, settings_policy, tasks, treatments, __version__)
 from .errors import AgentError, BriefbenchError, ConfigError, UsageError
 from .log import append, data_dir, display_path, header, prepare, read_entries, utc_now
-from .presets import AGENTS, PRIVATE_PLACES, agent_env, secret_values
+from .presets import AGENTS, PRIVATE_PLACES, agent_env, read_deny_rules, secret_values
 from .redact import scrub, strip_controls
 
 TIMEOUT_S = {"rewriter": 600, "asker": 600, "answerer": 600, "reviewer": 600, "setup": 900, "check": 900, "judge": 600}
@@ -593,7 +593,7 @@ def _version(executable: str, environ) -> str:
 
 def _template(agent, executable: str, role: str, model: str, effort: str = "") -> list[str]:
     return agent.argv(executable, role, prompt="{prompt}", model=model, check="{check}", schema="{schema}",
-                      schema_json="{schema_json}", deny="{deny}", deny_rules="{deny_rules}", temp="{temp}",
+                      schema_json="{schema_json}", instructions="{instructions}", deny="{deny}", deny_rules="{deny_rules}", temp="{temp}",
                       effort=effort, commit="{commit}")
 
 
@@ -960,7 +960,7 @@ def _protected(root: Path, text) -> list[str]:
 
 
 def _call(pair, role: str, what: str, model, prompt: str, cwd: Path, out: Path, name: str, environ, spent=None,
-          skill=None, confine=None, sessions=None, timeout_s=None, **slots):
+          skill=None, confine=None, sessions=None, timeout_s=None, parse=None, **slots):
     """One run of an agent CLI as rewriter, asker, stand-in requester or judge. Raises AgentError if it fails. With
     `spent`, a list, appends the call's {step, skill, seconds, tokens}, so briefing time and tokens count in the arm's
     cost. With `confine`, {deny, tokens, env} in a task file's trial, it may not read the denied places, runs in that
@@ -969,7 +969,7 @@ def _call(pair, role: str, what: str, model, prompt: str, cwd: Path, out: Path, 
     env = agent_env(environ)
     if confine:
         slots |= {"deny": json.dumps(confine["deny"]),
-                  "deny_rules": json.dumps([f"Read(/{p}/**)" for p in confine["deny"]])}
+                  "deny_rules": read_deny_rules(confine["deny"])}
         env = confine["env"]
     command = agent.argv(executable, role, prompt=prompt, model=model or "",
                          temp="" if role == "answerer" else env.get("TMPDIR", ""), **slots)
@@ -988,7 +988,7 @@ def _call(pair, role: str, what: str, model, prompt: str, cwd: Path, out: Path, 
                               "usage": None, "cost_usd": None})
             raise
     stdout = (out / f"{name}.out").read_text(errors="replace")
-    reply = sessions[skill].protocol.reply() if sessions is not None and agent.session else agent.parse(stdout)
+    reply = sessions[skill].protocol.reply() if sessions is not None and agent.session else (parse or agent.parse)(stdout)
     usage, tokens = reply.usage, reply.tokens
     cost = reply.cost_usd
     if sessions is not None and cost is not None:
@@ -1103,7 +1103,7 @@ def _interview(task, sources, asked, asking, exp, agents, schema, readonly_tree,
                                | ({"facts": answers[q][1]} if facts is not None else {}) for q in questions)
 
 
-def _stand_in(task, exp, agents, asked, facts, out, environ, con, turn=1, *, effort=None) -> dict:
+def _stand_in(task, exp, agents, asked, facts, out, environ, con, turn=1, *, effort=None, metered=False) -> dict:
     """The stand-in requester's answers to one turn of the skill's questions, from a task file's facts, which only it
     sees: {question: (answer, the numbers of the facts it chose)}. It runs headless in an empty folder of its own, with
     no tools; its call isn't part of an arm's cost, as your answers aren't. With no facts there's nothing to ask it."""
@@ -1120,7 +1120,8 @@ def _stand_in(task, exp, agents, asked, facts, out, environ, con, turn=1, *, eff
         (work / "work").mkdir()
         reply = _call(agents["answerer"], "answerer", "stand-in requester", exp["answerer"]["model"], request,
                       work / "work", out, name, environ, spent=task["headless"], schema=str(schema),
-                      effort=effort, schema_json=json.dumps(treatments.ANSWERS_SCHEMA))
+                      effort=effort, schema_json=json.dumps(treatments.ANSWERS_SCHEMA),
+                      parse=agents["answerer"][0].metered_parse if metered else None)
     finally:
         shutil.rmtree(work, ignore_errors=True)
     found = treatments.stand_in_answers(reply.text, asked, facts)
@@ -1243,7 +1244,7 @@ def _run_arms(prompts, worker, exp, settings, check, worktrees, commit, out, env
     commands = {s: agent.argv(executable, role, prompt=prompts[s], model=workers[s]["model"] or "",
                               effort=workers[s].get("effort", ""), check=check, deny=json.dumps(private[s]),
                               temp=str(temps[s]) if temps else "", runtime=runtime_root,
-                              deny_rules=json.dumps([f"Read(/{p}/**)" for p in private[s]])) for s in sides}
+                              deny_rules=read_deny_rules(private[s])) for s in sides}
     for side, instruction in settings.get("system_instructions", {}).items():
         commands[side][1:1] = [exp["system_append_flag"], instruction]
     guides, guide_receipts = settings.get("guides", {}), {}

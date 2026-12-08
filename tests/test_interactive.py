@@ -17,8 +17,8 @@ SHELL = "skill:" + str(ROOT / "variants/delivery-shell")
 TRICK = "skill:" + str(ROOT / "variants/conditional-clarification")
 
 
-@pytest.fixture
-def screen(tmp_path, monkeypatch, repo, agents):
+@pytest.fixture(params=["bench-2-codex", "bench-2"])
+def screen(request, tmp_path, monkeypatch, repo, agents):
     key = tmp_path / "private" / "keys" / "case" / "task.json"
     key.parent.mkdir(parents=True)
     prompt = "Please write result.txt.\nKeep its formatting."
@@ -26,7 +26,8 @@ def screen(tmp_path, monkeypatch, repo, agents):
             "goal": "PRIVATE GRADE", "check": "test -s result.txt", "protected": ["tests"],
             "sha256": hashlib.sha256(prompt.encode()).hexdigest(), "set": "sample/1", "stratum": "clear",
             "file": str(key), "commit": runner.head(repo), "checker_sha256": "fixture", "repo": str(repo)}
-    recipe = bench.read(bench.RECIPE) | {"name": "test-interactive"}
+    recipe = bench.read(ROOT / "bench" / (request.param + ".json")) | {"name": "test-interactive"}
+    monkeypatch.setenv("FAKE_METERED_INTERVIEW", "1")
     path = tmp_path / "bank.json"
     monkeypatch.setattr(bench, "bench_tasks", lambda _recipe, **kwargs: [task])
     def run(*args):
@@ -41,6 +42,26 @@ def results(records):
     return [r for r in records() if r["kind"] == "interactive-result"]
 
 
+def turn_tokens(screen):
+    return (41, 31) if screen[1]["worker"]["agent"] == "claude-code" else (35, 30)
+
+
+def check_permissions(call, *, readonly=False):
+    if call["name"] == "codex":
+        assert call["params"]["permissions"] == ("briefbench" if readonly else "briefbench-execute")
+        return
+    argv = call["argv"]
+    assert argv[argv.index("--tools") + 1] == ("Read,Grep,Glob" if readonly else "Bash,Read,Edit,Write")
+    assert argv[argv.index("--effort") + 1] == "medium" and "--strict-mcp-config" in argv
+    assert ("--model=claude-opus-5-5" in argv or argv[argv.index("--model") + 1] == "claude-opus-5-5")
+    settings = json.loads(argv[argv.index("--settings") + 1])
+    assert settings["permissions"]["deny"] and call["scratch"] == call["tmp"]
+    if not readonly:
+        sandbox = settings["sandbox"]
+        assert sandbox["enabled"] and sandbox["failIfUnavailable"] and not sandbox["allowUnsandboxedCommands"]
+        assert all(f"Read(/{path}/**)" in settings["permissions"]["deny"] for path in sandbox["filesystem"]["denyRead"])
+
+
 def test_shell_preserves_request_and_reuses_matching_control(screen, capsys):
     task, _, run, records, calls = screen
     assert run("--variant", SHELL, "--plan") == 0
@@ -48,7 +69,8 @@ def test_shell_preserves_request_and_reuses_matching_control(screen, capsys):
     assert run("--variant", SHELL, "--yes") == 0
     first = calls()
     assert [c["prompt"] for c in first] == [task["prompt"]] * 2
-    assert all(c["params"]["permissions"] == "briefbench-execute" for c in first)
+    for call in first:
+        check_permissions(call)
     assert "Invoked skill:" not in first[0]["instructions"] and "name: delivery-shell" in first[1]["instructions"]
     assert all(r["path"] == "A" and r["resolved"] and r["invoked"] for r in results(records))
     assert results(records)[1]["activated"] is False
@@ -71,7 +93,10 @@ def test_ordinary_worker_asks_and_finishes_in_the_same_session(screen, monkeypat
     assert "Only April." in last["prompt"] and "Undisclosed" not in last["prompt"]
     assert results(records)[0]["questions"] == 1
     charged = log.workflow_calls(records())
-    assert [(r["role"], r["tokens"]) for r in charged] == [("worker", 35), ("requester", 30), ("worker", 35)]
+    worker, answerer = turn_tokens(screen)
+    assert [(r["role"], r["tokens"]) for r in charged] == [("worker", worker), ("requester", answerer), ("worker", worker)]
+    if first["name"] == "claude":
+        assert [r["cost_usd"] for r in charged if r["role"] == "worker"] == pytest.approx([.01, .01])
 
 
 @pytest.mark.parametrize("trigger", ["prompt-only", "host-switch"])
@@ -83,8 +108,10 @@ def test_verified_handoff_stops_before_grading_and_preserves_note(screen, monkey
     skill.mkdir()
     (skill / "SKILL.md").write_text("When applicable, recommend the verified host switch and hand off.")
     variant = f"skill:{skill}"
+    host = recipe["worker"]["agent"]
+    version = "fake-claude 1.0" if host == "claude-code" else "fake-codex 1.0"
     rule = ({"prompt_only_quote": "prompt only"} if trigger == "prompt-only" else
-            {"host": "codex", "version": "fake-codex 1.0", "verified_switch": "/goal",
+            {"host": host, "version": version, "verified_switch": "/goal",
              "skill_sha256": treatments.parse(variant, {}, ROOT)["sha256"]})
     recipe["interactive_handoffs"] = {task["sha256"]: rule}
     monkeypatch.setenv("FAKE_INTERACTIVE", trigger)
@@ -113,7 +140,8 @@ def test_copy_preparation_and_interactive_worker_share_one_question_allowance(sc
     preparation = [c for c in calls() if c["role"] == "asker"]
     worker = [c for c in calls() if c["role"] == "worker"][-2:]
     assert preparation[0]["pid"] == preparation[1]["pid"] != worker[0]["pid"] == worker[1]["pid"]
-    assert all(c["params"]["permissions"] == "briefbench" for c in preparation)
+    for call in preparation:
+        check_permissions(call, readonly=True)
     assert worker[0]["prompt"] == "BRIEF: do it.\n"
     assert "Up to 2 more questions" in worker[0]["instructions"]
     assert [r["role"] for r in log.workflow_calls(records())][-6:] == [
@@ -140,6 +168,7 @@ def test_usage_and_requester_failures_stop_before_another_worker(screen, monkeyp
     monkeypatch.setenv("FAKE_INTERACTIVE", "ask")
     if failure == "missing":
         monkeypatch.setenv("FAKE_CODEX_USAGE", "missing")
+        monkeypatch.setenv("FAKE_STREAM_USAGE", "missing")
     else:
         monkeypatch.setenv("FAKE_ANSWERER", "bad")
     assert run("--yes", "--variant", SHELL) == 4
@@ -149,7 +178,8 @@ def test_usage_and_requester_failures_stop_before_another_worker(screen, monkeyp
         assert len(charged) == 1 and charged[0].get("tokens") is None
         assert run("--yes", "--retry") == 4 and len(calls()) == 1
     else:
-        assert [(r["role"], r["tokens"]) for r in charged] == [("worker", 35), ("requester", 30)]
+        assert [r["role"] for r in charged] == ["worker", "requester"]
+        assert [r["tokens"] for r in charged] == list(turn_tokens(screen))
 
 
 def test_copy_and_worker_cannot_each_spend_the_full_question_cap(screen, monkeypatch):
@@ -180,7 +210,7 @@ def test_budget_checked_between_worker_question_and_requester(screen, monkeypatc
     monkeypatch.setenv("FAKE_INTERACTIVE", "ask")
     assert run("--max-tokens", "35", "--yes") == 4
     assert len(calls()) == 1 and results(records)[0]["questions"] == 1
-    assert log.workflow_calls(records())[0]["tokens"] == 35
+    assert log.workflow_calls(records())[0]["tokens"] == turn_tokens(screen)[0]
 
 
 def test_task_loading_preserves_authored_whitespace_for_the_interactive_worker(screen, repo):
@@ -202,7 +232,7 @@ def test_failed_host_turn_with_receipt_keeps_usage(screen, monkeypatch):
     _, _, run, records, calls = screen
     monkeypatch.setenv("FAKE_TURN_FAILED", "1")
     assert run("--yes") == 4
-    assert len(calls()) == 1 and log.workflow_calls(records())[0]["tokens"] == 35
+    assert len(calls()) == 1 and log.workflow_calls(records())[0]["tokens"] == turn_tokens(screen)[0]
     assert results(records)[0]["status"] == "failed" and not results(records)[0]["resolved"]
 
 
@@ -227,3 +257,24 @@ def test_runner_loads_prompt_files_and_ignores_interface_metadata(tmp_path):
     (tmp_path / "helper.py").write_text("raise AssertionError()")
     with pytest.raises(interactive.UsageError, match="Markdown"):
         interactive.skill_text(skill())
+
+@pytest.mark.parametrize("screen", ["bench-2"], indirect=True)
+@pytest.mark.parametrize("fault,expected", [("peek", [41]), ("requester-unknown", [41, None]), ("regressed", [41, 31, None])])
+def test_stream_fails_closed_on_forbidden_access_or_incomplete_receipts(screen, monkeypatch, tmp_path, fault, expected):
+    task, _, run, records, calls = screen
+    monkeypatch.setenv("FAKE_INTERACTIVE", "ask")
+    if fault == "peek":
+        target = tmp_path / "fixture-target"
+        target.write_text(task["file"])
+        monkeypatch.setenv("BRIEFBENCH_PEEK_FIXTURE", str(target))
+    elif fault == "requester-unknown":
+        monkeypatch.setenv("FAKE_REQUESTER_UNKNOWN", "1")
+    else:
+        monkeypatch.setenv("FAKE_STREAM_USAGE", "regressed")
+    assert run("--yes", "--variant", SHELL) == 4
+    assert [r.get("tokens") for r in log.workflow_calls(records())] == expected
+    if fault == "peek":
+        assert "private location" in results(records)[0]["error"]
+    else:
+        assert run("--yes", "--retry") == 4
+    assert len(calls()) == len(expected)

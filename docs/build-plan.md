@@ -40,16 +40,16 @@ The requester still owns four [real-use acceptance cases](skill-acceptance.md#in
 
 ### Four-task metering pilot frozen 8 December 2026
 
-Pending maintainer and control approval. Run one interactive pair per row in order on the frozen `bench-2-codex` bank. A1 goes first in a fresh confined workspace. Give its partner the same starter, host, tools, original request, three-question allowance and scripted requester. The copy arm shares its allowance across preparation and execution. Only the independent task checker sees the key. These four pairs test interaction and metering. Keep each contrast separate.
+Pending maintainer and control approval. Run one interactive pair per row in order on the frozen `bench/bench-2.json` bank. A1 goes first in a fresh confined workspace. Give its partner the same starter, host, tools, original request, three-question allowance and scripted requester. The copy arm shares its allowance across preparation and execution. Only the independent task checker sees the key. These four pairs test interaction and metering. Keep each contrast separate.
 
 | Task and regression role | Task ID | Task hash / starter commit (prefixes) | Partner for A1 | Cold pair tokens |
 | --- | --- | --- | --- | ---: |
-| Sufficient feature request | `t74f1993bbaa6` | `5dc8944a0648 / 4d315c4268b1` | Empty shell | 360,000 |
-| Analysis with a wrong premise | `tc4ca06543a16` | `8a0276bfa083 / 219b811c8a4d` | Conditional clarification | 360,000 |
-| Reported import bug | `t18d5288aa6d9` | `bceec3d89ec1 / f35b825d17a8` | 0.2.1 copy brief | 420,000 |
-| Analysis missing a requester fact | `ta92b6e4ae98d` | `6a06f01d6162 / 01535290e5e2` | Conditional clarification | 360,000 |
+| Sufficient feature request | `t74f1993bbaa6` | `43753342d622 / 4d315c4268b1` | Empty shell | 360,000 |
+| Analysis with a wrong premise | `tc4ca06543a16` | `c55425462233 / 219b811c8a4d` | Conditional clarification | 360,000 |
+| Reported import bug | `t18d5288aa6d9` | `0605109db0b9 / f35b825d17a8` | 0.2.1 copy brief | 420,000 |
+| Analysis missing a requester fact | `ta92b6e4ae98d` | `f7c69340000b / 01535290e5e2` | Conditional clarification | 360,000 |
 
-Use `uv run briefbench bench interactive --case TASK_ID --max-tokens 1500000 --plan` with one of `--variant skill:variants/delivery-shell`, `--variant skill:variants/conditional-clarification` or `--copy-brief`. Compare the displayed task and starter identities with the table. Freeze Codex CLI 0.174.0-alpha.17, the recipe's `gpt-6.1-sol`, medium effort and five minutes per worker turn. The folder hash prefixes in table order are `d3320913ed0f`, `10a8b637bfaa`, `b2771211b6b8` and `10a8b637bfaa`. The clarification candidate tests the posted conditional interview tactic. [Prompt Improver](https://github.com/severity1/claude-code-prompt-improver)
+Use `uv run briefbench bench --bench bench/bench-2.json interactive --case TASK_ID --max-tokens 1500000 --plan` with one of `--variant skill:variants/delivery-shell`, `--variant skill:variants/conditional-clarification` or `--copy-brief`. Compare the displayed task and starter identities with the table. Use Claude Code 2.1.335 (`claude-code`), model `claude-opus-5-5`, medium effort and five minutes per worker turn. The folder hash prefixes in table order are `d3320913ed0f`, `10a8b637bfaa`, `b2771211b6b8` and `10a8b637bfaa`. The clarification candidate tests the posted conditional interview tactic. [Prompt Improver](https://github.com/severity1/claude-code-prompt-improver)
 
 Cold estimate **1,500,000 processed tokens**. Allow 150,000 per worker run plus an estimated 30,000 per worker for follow-up and requester turns, and 60,000 for the single copy preparation. These are planning allowances. Check actual cumulative usage before every call. A call already running can cross the ceiling. Stop on a configuration or task mismatch, unequal access, cap breach, failed or incomplete turn, unknown usage, or an unexpected handoff. Do not retry in the pilot. Review the private transcripts, first-attempt resolution, invocation, activation, questions and per-role usage before considering an eight-task panel. The unattended A0/B1 study retains its own controls.
 

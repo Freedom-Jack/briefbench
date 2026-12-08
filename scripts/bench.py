@@ -1577,7 +1577,7 @@ def interactive_screen(recipe, tasks, args):
     agent = cli.AGENTS[recipe["worker"]["agent"]]
     if not (executable := agent.find()):
         raise BriefbenchError("The configured session worker is unavailable.")
-    worker = launch["worker_settings"](recipe, agent, executable, os.environ)
+    worker = launch["worker_settings"](recipe, agent, executable, os.environ, interactive=True)
     rules = recipe.get("interactive_handoffs", {})
     pool = plain_name(recipe).removesuffix(".plain") + ".interactive"
     study = interactive.Study(pool, worker, limit, os.environ)
@@ -1609,9 +1609,9 @@ def interactive_screen(recipe, tasks, args):
         return 0
     maintenance.require_review(os.environ)
     checked = cli._ready(worker["agent"], os.environ)
-    if launch["worker_settings"](recipe, *checked, os.environ) != worker:
+    if launch["worker_settings"](recipe, *checked, os.environ, interactive=True) != worker:
         raise BriefbenchError("The worker changed after the estimate.")
-    factory, _ = launch["callbacks"](study, *checked, worker, os.environ)
+    factory = launch["session_factory"](study, *checked, worker, os.environ)
     try:
         for task, side in todo:
             study.run_arm(task, side, arms[side], factory, checked, retry=args.retry,

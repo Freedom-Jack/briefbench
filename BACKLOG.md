@@ -8,13 +8,13 @@ The five-article set comes from [More case studies: famous practitioners](docs/r
 
 ## Resume here
 
-**8 December 2026.** Phase 1A and the static leaderboard passed review. The Phase 2 harness is ready for offline review. The [phase map and exit gates](docs/build-plan.md#1-phase-map) set the order for further work. Prior article authorizations below apply to their dated batches.
+**8 December 2026.** Phase 1A and the static leaderboard passed review. The Phase 2 harness passed review. Phase 2B adds the Claude Code transport for the frozen pilot. The [phase map and exit gates](docs/build-plan.md#1-phase-map) set the order for further work. Prior article authorizations below apply to their dated batches.
 
 | Phase | Next action |
 | --- | --- |
 | 0 · Sync and align | Complete on the reviewed Phase 0 branch. |
 | 1 · Repair the shared bench | Reviewed. The static site reads the [public evidence](bench/public-evidence.json). |
-| 2 · Prepare the product comparison | Review the shared interactive control, candidate delivery paths and fake-agent receipts. |
+| 2 · Prepare the product comparison | Review Phase 2B’s Opus session permissions, usage receipts and four pilot dry-runs. |
 | 3 · Measure the product | Approve the [frozen four-task pilot](docs/build-plan.md#four-task-metering-pilot-frozen-8-december-2026) before spending its estimated 1.5M tokens. Review fairness and usage before authorizing the eight-task development panel (1.5–4.5M). |
 | 4 · Decide | Review both comparisons and human fidelity before deciding on the v0.3 delivery shell and whether any tested trick earned adoption. The skill grows from empty; unconfirmed tricks stay out. |
 

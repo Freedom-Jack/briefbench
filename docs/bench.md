@@ -39,7 +39,7 @@ From a prepared shared bank, estimate an ordinary interactive worker (A1) and a 
 uv run briefbench bench interactive --case missing-fact/1:gap --variant skill:variants/conditional-clarification --plan
 ```
 
-A family selector takes the first matching task in frozen bank order. Repeat `--case` for other families or use exact task IDs. Omit the variant to populate A1 alone. Use `--copy-brief` for the released skill's separate preparation and interactive downstream worker. Each arm has three questions across all roles. Only matching prewritten facts reach the worker. The current read-write session transport supports the default bank's host.
+A family selector takes the first matching task in frozen bank order. Repeat `--case` for other families or use exact task IDs. Omit the variant to populate A1 alone. Use `--copy-brief` for the released skill's separate preparation and interactive downstream worker. Each arm has three questions across all roles. Only matching prewritten facts reach the worker. Use `--bench bench/bench-2.json` before `interactive` for the Claude Code bank. The default bank uses Codex. Each bank keeps its own controls.
 
 After approval, `--yes` runs missing arms under the bank lock. A1 is keyed by frozen task, starter, check and interaction settings. The candidate folder hash identifies its own arm. Reports show first-attempt resolution, explicit retries, invocation, self-reported activation, questions, paths and metered turns by role. Ledgers, transcripts and diffs stay private. The last spending ceiling carries forward. A new explicit ceiling counts all prior pool usage and preserves compatible A1 results. Unknown usage blocks further calls in the pool. The unattended workflow and `clarified` keep their existing controls.
 

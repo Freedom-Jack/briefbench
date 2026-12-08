@@ -167,20 +167,20 @@ class Study(paired_session.Study):
             phase = f"{role}-{turns}"
             with self.metered(scope, phase, role) as receipt:
                 if role not in sessions:
-                    session = stack.enter_context(factory(task, pair, side, purpose=attempt + "/" + role))
-                    sessions[role] = session
+                    instructions = None
                     if role == "worker":
                         instructions = TRANSPORT.format(remaining=CAP - stats["questions"])
                         if text:
                             instructions += "\n\nInvoked skill:\n" + text
-                        session.conversation.protocol.configure(SCHEMA, instructions)
-                        if task.get("setup"):
-                            setup, = runner.wait([runner.start(task["setup"], session.workspace, presets.agent_env(self.environ),
-                                                   session.output / "setup.log")], cli.TIMEOUT_S["setup"])
-                            if setup.code != 0:
-                                raise AgentError("The frozen worker setup failed.")
-                    else:
-                        session.conversation.protocol.configure(treatments.INTERVIEW_SCHEMA)
+                    schema = SCHEMA if role == "worker" else treatments.INTERVIEW_SCHEMA
+                    session = stack.enter_context(factory(task, pair, side, purpose=f"{attempt}/{role}",
+                                                          schema=schema, instructions=instructions))
+                    sessions[role] = session
+                    if role == "worker" and task.get("setup"):
+                        setup, = runner.wait([runner.start(task["setup"], session.workspace, presets.agent_env(self.environ),
+                                               session.output / "setup.log")], cli.TIMEOUT_S["setup"])
+                        if setup.code != 0:
+                            raise AgentError("The frozen worker setup failed.")
                 session = sessions[role]
                 if role == "preparer":
                     session.output = self.home / pair / side / attempt / "preparer" / phase
@@ -205,7 +205,7 @@ class Study(paired_session.Study):
                 with self.metered(scope, f"answers-{turns}", "requester") as receipt:
                     try:
                         replies = cli._stand_in(payload, role, {"answerer": agent_pair}, questions, task["facts"],
-                                                folder, self.environ, console, turns, effort=role["answerer"]["effort"])
+                                                folder, self.environ, console, turns, effort=role["answerer"]["effort"], metered=True)
                     finally:
                         if payload["headless"]:
                             receipt.update(payload["headless"][-1])

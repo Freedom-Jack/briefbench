@@ -17,12 +17,42 @@ def say(text, tokens, structured=None):
         print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "result": text,
                           "usage": {"input_tokens": tokens, "cache_read_input_tokens": 5, "output_tokens": 10},
                           "modelUsage": {"fake-model-1": {"outputTokens": 10}},
-                          **({"structured_output": structured} if structured is not None else {})}))
+                          **({"structured_output": structured} if structured is not None else {}),
+                          **(usage_counts("claude-opus-5-5", main=20) if env.get("FAKE_METERED_INTERVIEW")
+                             and not env.get("FAKE_REQUESTER_UNKNOWN") else {})}))
     else:
         print(json.dumps({"type": "thread.started", "thread_id": "t1"}))
         message = json.dumps(structured) if structured is not None else text
         print(json.dumps({"type": "item.completed", "item": {"type": "agent_message", "text": message}}))
         print(json.dumps({"type": "turn.completed", "usage": {"input_tokens": tokens, "output_tokens": 10}}))
+
+
+def worker_action(turn, prompt, instructions):
+    mode = env.get("FAKE_INTERACTIVE", "done")
+    candidate = "Invoked skill:" in instructions
+    activated = "name: conditional-clarification" in instructions
+    asking = mode == "endless" or turn == 0 and (mode == "ask" or activated)
+    action = "ask" if asking else "done"
+    trigger, message = "none", ""
+    if candidate and mode in ("prompt-only", "host-switch"):
+        note = "Start a new session in /goal mode." if mode == "host-switch" else "Use the brief below."
+        action, trigger, message = "handoff", mode, note + "\n\n```text\nDo it.\n```"
+    if action == "done":
+        Path("result.txt").write_text(prompt)
+    response = {"action": action, "trigger": trigger, "activated": activated,
+                "message": message, "questions": ["Which group?"] if asking else []}
+    if mode == "invalid":
+        response = {}
+    return response
+
+
+def usage_counts(model, turns=1, *, main=30, extra=4):
+    def counts(inputs, output):
+        return {"inputTokens": inputs, "cacheCreationInputTokens": 0, "cacheReadInputTokens": 0, "outputTokens": output}
+    delta = {model: counts(main, 5), "fixture-aux": counts(extra, 2)}
+    return {"usage": {"input_tokens": main, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0,
+                      "output_tokens": 5}, "model_usage_since_last_result": delta,
+            "modelUsage": {m: {k: n * turns for k, n in usage.items()} for m, usage in delta.items()}}
 
 
 if args[:2] in (["auth", "status"], ["login", "status"]):
@@ -67,21 +97,7 @@ if name == "codex" and "app-server" in args:
             item = {"type": "agentMessage", "text": json.dumps({"questions": questions,
                     "brief": "" if questions else "BRIEF: do it."})}
             if worker:
-                mode = env.get("FAKE_INTERACTIVE", "done")
-                candidate = "Invoked skill:" in instructions
-                activated = "name: conditional-clarification" in instructions
-                asking = mode == "endless" or turn == 0 and (mode == "ask" or activated)
-                action = "ask" if asking else "done"
-                trigger, message = "none", ""
-                if candidate and mode in ("prompt-only", "host-switch"):
-                    note = "Start a new session in /goal mode." if mode == "host-switch" else "Use the brief below."
-                    action, trigger, message = "handoff", mode, note + "\n\n```text\nDo it.\n```"
-                if action == "done":
-                    Path("result.txt").write_text(prompt)
-                item["text"] = json.dumps({"action": action, "trigger": trigger, "activated": activated,
-                                           "message": message, "questions": ["Which group?"] if asking else []})
-                if mode == "invalid":
-                    item["text"] = "{}"
+                item["text"] = json.dumps(worker_action(turn, prompt, instructions))
             turn_id = f"turn-{turn + 1}"
             identity = {"threadId": thread_id, "turnId": turn_id}
             print(json.dumps({"id": event["id"], "result": {"turn": {"id": turn_id, "status": "inProgress"}}}))
@@ -100,10 +116,21 @@ if name == "codex" and "app-server" in args:
     sys.exit(0)
 
 if "--input-format" in args:
+    schema = json.loads(args[args.index("--json-schema") + 1]) if "--json-schema" in args else {}
+    worker = "action" in schema.get("properties", {})
+    metered = worker or env.get("FAKE_METERED_INTERVIEW")
+    model = next((arg.split("=", 1)[1] for arg in args if arg.startswith("--model=")), None)
+    if "--model" in args:
+        model = args[args.index("--model") + 1]
+    instructions = args[args.index("--append-system-prompt") + 1] if worker else ""
+    tools = args[args.index("--tools") + 1].split(",")
+    thread = f"fixture-{os.getpid()}"
     for turn, line in enumerate(sys.stdin):
         prompt = json.loads(line)["message"]["content"]
         with open(env["FAKE_CALLS"], "a") as calls:
-            calls.write(json.dumps({"role": "asker", "pid": os.getpid(), "prompt": prompt, "argv": args,
+            calls.write(json.dumps({"name": name, "role": "worker" if worker else "asker", "pid": os.getpid(),
+                                    "prompt": prompt, "argv": args, "instructions": instructions, "cwd": os.getcwd(),
+                                    "scratch": env.get("CLAUDE_CODE_TMPDIR"), "tmp": env.get("TMPDIR"),
                                     "keys": sorted(k for k in env if k.endswith("_API_KEY"))}) + "\n")
         mode = env.get("FAKE_ASKER", "one")
         if mode == "fail":
@@ -115,6 +142,24 @@ if "--input-format" in args:
         questions = [f"Question {turn + 1}?"] if (mode == "endless" or turn < (2 if mode == "two" else 1)) else []
         if mode == "none":
             questions = []
+        if metered:
+            if turn == 0:
+                print(json.dumps({"type": "system", "subtype": "init", "tools": tools + ["StructuredOutput"],
+                                  "mcp_servers": [], "session_id": thread}))
+            tool = "Write" if worker and not env.get("BRIEFBENCH_PEEK_FIXTURE") else "Read"
+            path = str(Path(env["BRIEFBENCH_PEEK_FIXTURE"]).read_text()) if env.get("BRIEFBENCH_PEEK_FIXTURE") else "result.txt"
+            print(json.dumps({"type": "assistant", "message": {"model": model, "content": [
+                {"type": "tool_use", "name": tool, "input": {"file_path": path}}]}}))
+            response = worker_action(turn, prompt, instructions) if worker else {
+                "questions": questions, "brief": "" if questions else "BRIEF: do it."}
+            receipt = usage_counts(model, turn + 1)
+            if env.get("FAKE_STREAM_USAGE") == "missing":
+                del receipt["modelUsage"]
+            if env.get("FAKE_STREAM_USAGE") == "regressed" and turn:
+                receipt["modelUsage"]["fixture-aux"]["inputTokens"] = 0
+            print(json.dumps({"type": "result", "session_id": thread, "is_error": bool(env.get("FAKE_TURN_FAILED")),
+                              "structured_output": response, "total_cost_usd": (turn + 1) * .01, **receipt}), flush=True)
+            continue
         print(json.dumps({"type": "result", "is_error": False,
                           "structured_output": {"questions": questions, "brief": "" if questions else "BRIEF: do it."},
                           "usage": {"input_tokens": 10, "cache_read_input_tokens": turn * 10, "output_tokens": 5},
