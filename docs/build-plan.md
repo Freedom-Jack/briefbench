@@ -40,7 +40,7 @@ The requester still owns four [real-use acceptance cases](skill-acceptance.md#in
 
 ### Four-task metering pilot frozen 8 December 2026
 
-Pending maintainer and control approval. Run one interactive pair per row in order on the frozen `bench/bench-2.json` bank. A1 goes first in a fresh confined workspace. Give its partner the same starter, host, tools, original request, three-question allowance and scripted requester. The copy arm shares its allowance across preparation and execution. Only the independent task checker sees the key. These four pairs test interaction and metering. Keep each contrast separate.
+Approved and run on 8 December 2026; see the [pilot result](#pilot-result-8-december-2026). Run one interactive pair per row in order on the frozen `bench/bench-2.json` bank. A1 goes first in a fresh confined workspace. Give its partner the same starter, host, tools, original request, three-question allowance and scripted requester. The copy arm shares its allowance across preparation and execution. Only the independent task checker sees the key. These four pairs test interaction and metering. Keep each contrast separate.
 
 | Task and regression role | Task ID | Task hash / starter commit (prefixes) | Partner for A1 | Cold pair tokens |
 | --- | --- | --- | --- | ---: |
@@ -52,6 +52,23 @@ Pending maintainer and control approval. Run one interactive pair per row in ord
 Use `uv run briefbench bench --bench bench/bench-2.json interactive --case TASK_ID --max-tokens 1500000 --plan` with one of `--variant skill:variants/delivery-shell`, `--variant skill:variants/conditional-clarification` or `--copy-brief`. Compare the displayed task and starter identities with the table. Use Claude Code 2.1.335 (`claude-code`), model `claude-opus-5-5`, medium effort and five minutes per worker turn. The folder hash prefixes in table order are `d3320913ed0f`, `10a8b637bfaa`, `b2771211b6b8` and `10a8b637bfaa`. The clarification candidate tests the posted conditional interview tactic. [Prompt Improver](https://github.com/severity1/claude-code-prompt-improver)
 
 Cold estimate **1,500,000 processed tokens**. Allow 150,000 per worker run plus an estimated 30,000 per worker for follow-up and requester turns, and 60,000 for the single copy preparation. These are planning allowances. Check actual cumulative usage before every call. A call already running can cross the ceiling. Stop on a configuration or task mismatch, unequal access, cap breach, failed or incomplete turn, unknown usage, or an unexpected handoff. Do not retry in the pilot. Review the private transcripts, first-attempt resolution, invocation, activation, questions and per-role usage before considering an eight-task panel. The unattended A0/B1 study retains its own controls.
+
+#### Pilot result, 8 December 2026
+
+Development evidence, not a verdict. Claude Code 2.1.335, `claude-opus-5-5`, medium effort, in pool `bench-2.interactive-2`. The first attempt, in `bench-2.interactive`, stopped after 2.55 seconds on an expired login with unknown usage. That pool stays locked with its log records unchanged. `bench interactive --pool` started the fresh pool without retrying it.
+
+| Task | Contrast | Questions (A1 / candidate) | Resolved (A1 / candidate) | Tokens (A1 / candidate) |
+| --- | --- | --- | --- | ---: |
+| `t74f1993bbaa6` | Empty shell | 0 / 0 | yes / yes | 88,729 / 88,829 |
+| `tc4ca06543a16` | Conditional clarification | 0 / 0 | yes / yes | 94,174 / 105,310 |
+| `t18d5288aa6d9` | 0.2.1 copy brief | 0 / 0 | yes / yes | 68,876 / 71,477 |
+| `ta92b6e4ae98d` | Conditional clarification | 1 / 1 | yes / yes | 95,806 / 71,795 |
+
+All eight arms were invoked and resolved the task on their first attempt. That gives four ties, all with both arms resolved, and no wins or losses. No assignment failed or was interrupted. There were no retries, handoffs, cap breaches or turns with unknown usage. The pilot used 684,996 processed tokens, 46% of the cold estimate, and 303 seconds of recorded role time. The token counts include the copy preparation (12,227) and the two requester turns (4,142 and 5,787). The CLI estimated the cost at $1.56; that is not a subscription charge.
+
+A review of the private transcripts found that each first worker request matched the frozen prompt exactly. No prompt or brief contained goal or check text, and no arm hit a permission denial. The only tool errors were two ordinary commands that failed and that the worker recovered from. On the missing-fact task both arms asked one question, and the scripted requester disclosed one of its three facts to each. The clarification candidate reported `activated: false` on both its tasks, including the one where it asked, so this self-report does not show whether the tactic ran. The 0.2.1 copy preparation asked no questions. It turned the 151-character request into a 706-character brief that added diagnostic hints and a report-back requirement, and its worker still resolved the task.
+
+**Decision, 8 December 2026:** the ordinary interactive agent resolved all four tasks, a control ceiling. The eight-task `bench-2` panel (1.5–4.5M) is paused so those tokens are not spent against that ceiling. Reopen it only with tasks on which A1 fails, added through the [bank update procedure](bench.md#design-a-screen-and-update-the-bank).
 
 ## 2. What is built
 
