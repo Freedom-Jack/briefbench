@@ -280,7 +280,9 @@ def test_public_registry_preserves_existing_claims_without_inventing_adoptions()
         "write-check-first", "test-feedback-loop", "direct-project-rule", "stage-test-and-commit",
         "separate-planning-session", "fresh-code-review", "independent-draft-feedback", "affected-runtime-replay",
     } <= cards.keys()
-    assert len(entries) == 59
+    assert len(entries) == 60
+    assert "I03" in entries
+    assert {r["to"] for r in data["relations"] if r["from"] == "I03"} == {"F16", "F20", "F22", "D02"}
     assert cards['test-feedback-loop']['url'].endswith('human-in-the-loop---verify-test-and-review-everything')
     assert cards['test-feedback-loop']['skill_fit'] == 'no'
     assert len(data['historical']) == 7

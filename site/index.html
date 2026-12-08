@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <title>BriefBench leaderboard: posted prompting advice, measured</title>
-  <meta name="description" content="Development observations for posted prompting advice, each compared with an ordinary request on fixed tasks.">
+  <title>Prompt Advice Screening Log · BriefBench</title>
+  <meta name="description" content="Quick screens of posted prompting advice. See what ran, what the baseline already handled and which questions remain open.">
   <link rel="stylesheet" href="styles.css">
   <script type="module" src="app.js"></script>
 </head>
@@ -18,12 +18,16 @@
       <a class="cta" href="https://github.com/Freedom-Jack/briefbench">Clone BriefBench &amp; test your own skill <span aria-hidden="true">→</span></a>
     </div>
     <div class="wrap hero">
-      <h1>Does posted prompting advice help?</h1>
+      <h1>Prompt Advice Screening Log</h1>
       <p class="lede">
-        Published tips about prompts, settings, commands and workflows, each run against an ordinary request on small,
-        fixed sets of tasks. Every result is a <strong>development observation</strong> on those tasks, not formal
-        confirmation. The bench runs on the Claude Code or Codex plan you already have, with no API keys, so you can
-        repeat it on your own tasks.
+        Tier 1 screens use small task sets (typically N = 2–10) to spot baseline ceilings, overhead and large signals
+        in posted prompting advice. Formal confirmation takes a separate Tier 2 test.
+        “Not in <code>brief</code>” describes our engineering bar for shipping advice.
+        An author's approach may still help on other tasks.
+      </p>
+      <p class="meta">
+        <a href="https://github.com/Freedom-Jack/briefbench/blob/main/docs/METHODOLOGY.md">How to read a screen</a> ·
+        <a href="https://github.com/Freedom-Jack/briefbench/blob/99b42a055851bf5f601c872e7626b76968b8dc18/claims/results/questions-first.md#round-1-worse">Tier 2 example · Round 1 report</a>
       </p>
       <p class="meta">
         Evidence as of <time id="evidence-date">…</time> ·
@@ -60,8 +64,8 @@
 
   <footer class="wrap footer">
     <p>
-      Directions describe the measured component on its stated metric and scope. Formal benefit or harm requires a
-      separate confirmation. Usage is processed tokens for the named group and can overlap between rows.
+      Repeat a screen on your own tasks through your Claude Code or Codex subscription. Each usage figure counts
+      processed tokens for a named group. Shared work can appear in several rows.
     </p>
     <p>
       Offline copy: <a href="https://github.com/Freedom-Jack/briefbench/blob/main/bench/campaign.md">bench/campaign.md</a> ·
@@ -75,7 +79,7 @@
       status.classList.add("status-file");
       status.replaceChildren(
         Object.assign(document.createElement("p"), { className: "status-title",
-          textContent: "The leaderboard did not load because this page was opened as a file, not from a web server." }),
+          textContent: "Open the screening log through a web server to load its evidence." }),
         Object.assign(document.createElement("p"), { textContent:
           "Browsers block it from reading the evidence that way. From the repository root, run:" }),
         Object.assign(document.createElement("pre"), { textContent: "python3 -m http.server 8000" }),

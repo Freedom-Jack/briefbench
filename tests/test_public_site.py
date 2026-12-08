@@ -1,8 +1,8 @@
-"""site/: the static leaderboard published to GitHub Pages by .github/workflows/pages.yml.
+"""site/: the static screening log published to GitHub Pages by .github/workflows/pages.yml.
 
 The page computes every label from bench/public-evidence.json in the browser, so its classifier must agree with
 public_labels in scripts/bench.py. When Node is installed, the parity test runs the page's own JavaScript on all
-59 entries; the structural test runs everywhere. Neither adds a dependency: Node is optional and nothing is
+60 entries; the structural test runs everywhere. Neither adds a dependency: Node is optional and nothing is
 installed."""
 import ast
 import importlib.util
@@ -26,8 +26,11 @@ _spec.loader.exec_module(bench)
 NODE = shutil.which("node")
 # Tracked src/ and scripts/ Python lines including both interactive session transports.
 CODE_LINE_BUDGET = 20_625
-EXPECTED = {"R07": "effect unknown", "F14": "observed gain", "F22": "component measured",
-            "H01": "observed gain", "I01": "observed loss"}
+EXPECTED = {"R07": "baseline ceiling", "D01": "baseline ceiling", "F14": "observed gain",
+            "F22": "component measured", "H01": "observed gain", "I01": "observed loss",
+            "F02": "measured tie", "O04": "uncertain direction", "X01": "uncertain direction",
+            "O03": "mixed observations", "F05": "limited probe", "F17": "limited probe",
+            "P01": "limited probe", "F24": "limited probe", "I02": "incomplete"}
 
 
 def site_files():
@@ -50,6 +53,10 @@ def variants(data):
         yield f"{name}/untreated", c | {"treatment_ran": False}, "treatment"
         flipped = [e | {"prefer": "lower" if e["prefer"] == "higher" else "higher"} for e in c.get("endpoints", [])]
         yield f"{name}/flipped", c | {"endpoints": flipped}, "treatment"
+    stretch = data["comparisons"]["stretch-target"]
+    for rate in ([0, 0], [1, 2], None):
+        counts = stretch["counts"] | {"stretch_pass": rate}
+        yield f"partial-baseline/{rate}", stretch | {"counts": counts}, "treatment"
 
 
 @pytest.mark.skipif(NODE is None, reason="Node is not installed; test_site_classifier_mirrors_bench_rules still runs")
@@ -67,6 +74,7 @@ const cases = JSON.parse(readFileSync({json.dumps(str(tmp_path / "cases.json"))}
 const model = buildModel(data);
 console.log(JSON.stringify({{
   entries: Object.fromEntries(model.entries.map((e) => [e.id, [e.stage, e.outcome]])),
+  groups: Object.fromEntries(model.entries.map((e) => [e.id, model.groups[e.group].label])),
   comparisons: Object.fromEntries(model.comparisons.map((c) => [c.id, [c.stage, c.outcome]])),
   shared: Object.fromEntries(model.comparisons.map((c) => [c.id, c.sources.map((e) => e.id)])),
   usage: Object.fromEntries(model.entries.map((e) => [e.id, usageText(data, e.c.usage_id)])),
@@ -80,8 +88,10 @@ console.log(JSON.stringify({{
     assert result.returncode == 0, result.stderr
     site = json.loads(result.stdout)
     entries, comparisons = python_labels(data)
-    assert len(site["entries"]) == 59 and site["entries"] == entries
-    assert len(site["comparisons"]) == 56 and site["comparisons"] == comparisons
+    assert len(site["entries"]) == 60 and site["entries"] == entries
+    assert len(site["comparisons"]) == 57 and site["comparisons"] == comparisons
+    labels = {o: g["label"] for g in data["screening_groups"].values() for o in g["outcomes"]}
+    assert site["groups"] == {entry: labels[outcome] for entry, (_, outcome) in entries.items()}
     assert site["variants"] == {n: list(bench.public_labels(c, arm)) for n, c, arm in variants(data)}
     for id_, outcome in EXPECTED.items():
         assert site["entries"][id_] == ["development_observation", outcome], id_
@@ -89,11 +99,11 @@ console.log(JSON.stringify({{
     assert site["shared"]["adviser-lookup"] == ["H01", "I01"]
     assert site["shared"]["project-convention"] == ["F03", "F14"]
     assert site["shared"]["sample-verification"] == ["F01", "F13"]
-    assert site["counts"] == {"articles": 15, "entries": 59, "comparisons": 56,
+    assert site["counts"] == {"articles": 15, "entries": 60, "comparisons": 57,
                               "pools": len(data["control_pools"]), "cohorts": len(data["run_groups"])}
     assert set(site["cohorts"]) == data["run_groups"].keys()
     # A missing total is shown as unknown, never as zero; a measured zero stays zero.
-    assert site["usage"]["I02"] == site["usage"]["B02"] == site["usage"]["F04"] == "unknown"
+    assert site["usage"]["I02"] == site["usage"]["I03"] == site["usage"]["B02"] == site["usage"]["F04"] == "unknown"
     assert site["usage"]["R09"] == "0 tokens" and site["usage"]["F14"] == "290,030 tokens"
 
 
@@ -110,21 +120,52 @@ def test_site_classifier_mirrors_bench_rules():
     missing = sorted(text for text in literals if f'"{text}"' not in body and f".{text}" not in body)
     assert not missing, f"the page's classifier does not handle {missing}"
     outcomes = {"observed gain", "observed loss", "mixed observations", "measured tie", "no clear difference",
-                "component measured", "activation verified", "effect unknown", "incomplete"}
+                "component measured", "activation verified", "effect unknown", "incomplete", "limited probe",
+                "baseline ceiling", "uncertain direction"}
     assert outcomes <= literals
-    groups = re.search(r"export const GROUPS = \[(.*?)\];", js, re.S).group(1)
-    grouped = [label for listed in re.findall(r"outcomes: \[([^\]]*)\]", groups) for label in re.findall(r'"([^"]+)"', listed)]
-    assert sorted(grouped) == sorted(outcomes)
     data = json.loads(EVIDENCE.read_text())
-    entries, _ = python_labels(data)
+    groups = data["screening_groups"]
+    assert sorted(o for g in groups.values() for o in g["outcomes"]) == sorted(outcomes)
+    guide = (ROOT / "docs/METHODOLOGY.md").read_text().split("## 2.")[1].split("## 3.")[0]
+    for group in groups.values():
+        [row] = [s for s in guide.splitlines() if s.startswith(f'| **{group["label"]}** |')]
+        assert all(o in row for o in group["outcomes"])
+    entries, comparisons = python_labels(data)
     for id_, outcome in EXPECTED.items():
         assert entries[id_] == ["development_observation", outcome], id_
+    assert entries["I03"] == entries["D02"] == ["source_claim", "effect unknown"]
+    assert sum(outcome == "baseline ceiling" for _, outcome in comparisons.values()) == 16
+    assert sum(stage == "source_claim" for stage, _ in comparisons.values()) == 10
+    for name, c, arm in variants(data):
+        if name.startswith("partial-baseline/"):
+            assert bench.public_labels(c, arm)[1] == "incomplete"
+
+
+def test_comparisons_identify_the_sample_and_actual_grader():
+    data = json.loads(EVIDENCE.read_text())
+    rows = {r["id"]: data["comparisons"][r["comparison_id"]] for a in data["articles"] for r in a["entries"]}
+    for c in rows.values():
+        assert c["grader"] and re.search(r"\b[0-9]+\b", c["task_scope"])
+        if bench.public_labels(c)[0] == "source_claim":
+            assert c["grader"] == "none" and c["task_scope"].startswith("0 scored")
+    for id_ in ("O02", "O03", "O04", "L01", "X01", "R03", "R06", "R11", "R12", "R13", "F12"):
+        assert "cross-vendor AI" in rows[id_]["grader"]
+    for id_ in ("O03", "O04", "X01", "L01"):
+        assert "3 scenarios × 2 repeats per arm" in rows[id_]["task_scope"]
+    assert rows["O04"]["counts"]["control_pass"] == [5, 6]
+    assert rows["O04"]["counts"]["treatment_pass"] == [3, 6]
+    assert rows["F14"]["grader"] == "automated check"
+    for id_ in ("P01", "F05", "F17", "F24"):
+        c = rows[id_]
+        assert c["probe_limit"]
+        assert bench.public_labels({k: v for k, v in c.items() if k != "probe_limit"})[1] != "limited probe"
 
 
 def test_site_is_self_contained_and_private():
     files = site_files()
     assert {p.name for p in files} == {"index.html", "styles.css", "app.js"}
     html = (SITE / "index.html").read_text()
+    assert "docs/METHODOLOGY.md" in html and "claims/results/questions-first.md#round-1-worse" in html
     assert re.findall(r'<script[^>]*\bsrc="([^"]+)"', html) == ["app.js"]
     assert re.findall(r'<link[^>]*\bhref="([^"]+)"', html) == ["styles.css"]
     for path in files:

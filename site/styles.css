@@ -1,4 +1,4 @@
-/* BriefBench leaderboard. Plain CSS, system fonts, light and dark from prefers-color-scheme. */
+/* BriefBench screening log. Plain CSS, system fonts, light and dark from prefers-color-scheme. */
 
 :root {
   color-scheme: light;
@@ -20,9 +20,11 @@
   --o-loss: #ec4647;
   --o-mixed: #f2a600;
   --o-tie: #8c8c8c;
-  --o-component: #257de0;
+  --o-probe: #257de0;
+  --o-ceiling: #198177;
+  --o-unclear: #91715a;
   --o-incomplete: #6a4ce2;
-  --o-unknown: #c9c9c5;
+  --o-untested: #c9c9c5;
 
   --radius: 10px;
   --radius-sm: 6px;
@@ -51,9 +53,11 @@
     --o-loss: #eb6263;
     --o-mixed: #d28e05;
     --o-tie: #8a8a8a;
-    --o-component: #338ced;
+    --o-probe: #338ced;
+    --o-ceiling: #54b8ad;
+    --o-unclear: #bd9680;
     --o-incomplete: #9887ef;
-    --o-unknown: #4a4a4a;
+    --o-untested: #4a4a4a;
     --shadow: none;
   }
 }
@@ -115,7 +119,7 @@ button { font: inherit; color: inherit; }
 .wordmark { margin: 0; font-weight: 700; letter-spacing: -0.01em; display: flex; align-items: center; gap: 0.5rem; }
 .wordmark-mark {
   width: 1.1rem; height: 1.1rem; border-radius: 4px;
-  background: linear-gradient(135deg, var(--o-gain) 0 33%, var(--o-tie) 33% 66%, var(--o-unknown) 66%);
+  background: linear-gradient(135deg, var(--o-gain) 0 33%, var(--o-tie) 33% 66%, var(--o-untested) 66%);
 }
 
 .cta {
@@ -148,8 +152,8 @@ button { font: inherit; color: inherit; }
 .breakdown-title { margin: 0 0 0.45rem; font-size: 0.85rem; color: var(--ink-2); }
 .bar { display: flex; gap: 2px; height: 12px; border-radius: 4px; overflow: hidden; background: var(--surface); }
 .bar-seg { flex-basis: 0; min-width: 4px; background: var(--seg); }
-.bar-seg[data-group="unknown"] {
-  background: repeating-linear-gradient(135deg, var(--o-unknown) 0 3px, transparent 3px 6px), var(--surface-2);
+.bar-seg[data-group="untested"] {
+  background: repeating-linear-gradient(135deg, var(--o-untested) 0 3px, transparent 3px 6px), var(--surface-2);
 }
 
 .legend {
@@ -173,13 +177,15 @@ button { font: inherit; color: inherit; }
 [data-group="loss"] { --seg: var(--o-loss); }
 [data-group="mixed"] { --seg: var(--o-mixed); }
 [data-group="tie"] { --seg: var(--o-tie); }
-[data-group="component"] { --seg: var(--o-component); }
+[data-group="probe"] { --seg: var(--o-probe); }
+[data-group="ceiling"] { --seg: var(--o-ceiling); }
+[data-group="unclear"] { --seg: var(--o-unclear); }
 [data-group="incomplete"] { --seg: var(--o-incomplete); }
-[data-group="unknown"] { --seg: var(--o-unknown); }
+[data-group="untested"] { --seg: var(--o-untested); }
 
 .swatch { width: 0.75rem; height: 0.75rem; border-radius: 3px; background: var(--seg, transparent); flex: none; }
-/* Unknown is hatched everywhere, so it never depends on colour alone. */
-[data-group="unknown"] > .swatch, [data-group="unknown"] > .dot, .strip-cell[data-group="unknown"] {
+/* Untested is hatched everywhere, so it never depends on colour alone. */
+[data-group="untested"] > .swatch, [data-group="untested"] > .dot, .strip-cell[data-group="untested"] {
   background: repeating-linear-gradient(135deg, var(--ink-3) 0 1.5px, transparent 1.5px 3.5px);
   box-shadow: inset 0 0 0 1px var(--ink-3);
 }
@@ -215,9 +221,9 @@ button { font: inherit; color: inherit; }
 .search input { width: 100%; padding: 0.42rem 0.95rem; }
 .search input::placeholder { color: var(--ink-3); }
 
-.show { display: inline-flex; align-items: center; gap: 0.45rem; font-size: 0.88rem; color: var(--ink-2); }
+.show { display: inline-flex; max-width: 100%; align-items: center; gap: 0.45rem; font-size: 0.88rem; color: var(--ink-2); }
 .show select {
-  appearance: none; cursor: pointer; padding: 0.42rem 2rem 0.42rem 0.9rem;
+  min-width: 0; appearance: none; cursor: pointer; padding: 0.42rem 2rem 0.42rem 0.9rem;
   background-image:
     linear-gradient(45deg, transparent 50%, var(--ink-2) 50%),
     linear-gradient(135deg, var(--ink-2) 50%, transparent 50%);
@@ -246,14 +252,14 @@ main { padding-block: 1.25rem 3rem; outline: none; scroll-margin-top: var(--tool
 
 /* A result chip: the legend's colour and name. */
 .chip {
-  justify-self: start; display: inline-flex; align-items: center; gap: 0.38rem; white-space: nowrap;
+  justify-self: start; display: inline-flex; align-items: center; gap: 0.38rem; max-width: 100%;
   font-size: 0.8rem; font-weight: 600; line-height: 1.3; color: var(--ink);
   padding: 0.14rem 0.55rem 0.14rem 0.45rem; border-radius: 999px;
   background: color-mix(in srgb, var(--seg) 15%, var(--surface));
 }
 .dot { width: 0.55rem; height: 0.55rem; border-radius: 50%; background: var(--seg); flex: none; }
-.chip[data-group="unknown"] { background: none; box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--ink-2); font-weight: 500; }
-.chip[data-group="unknown"] > .dot { border-radius: 2px; }
+.chip[data-group="untested"] { background: none; box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--ink-2); font-weight: 500; }
+.chip[data-group="untested"] > .dot { border-radius: 2px; }
 
 /* Whether brief already does it: a full or half circle, so it is not colour alone. */
 .brief-mark { justify-self: start; display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.78rem; color: var(--ink-2); white-space: nowrap; }
@@ -282,7 +288,7 @@ main { padding-block: 1.25rem 3rem; outline: none; scroll-margin-top: var(--tool
 .row-main { font-size: 0.95rem; line-height: 1.4; }
 
 .trick-rows { --pop-left: 5.35rem; }
-.trick-row { grid-template-columns: 3.25rem minmax(0, 1fr) 7rem 7.5rem; }
+.trick-row { grid-template-columns: 3.25rem minmax(0, 1fr) 12rem 7.5rem; }
 .flash { animation: flash 1.6s ease-out; }
 @keyframes flash { from { background-color: var(--flash); } }
 @media (prefers-reduced-motion: reduce) { .flash { animation: none; outline: 2px solid var(--focus); } }
@@ -397,7 +403,7 @@ tbody th { font-weight: 400; }
   .row { scroll-margin-top: 1rem; }
   .stats { gap: 0.15rem 1rem; }
   .legend { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .legend-about { display: none; }
+  .legend-about { grid-column: 1 / -1; }
 
   .article-head { grid-template-columns: 1fr; }
   .article-meta { padding-left: 0; }

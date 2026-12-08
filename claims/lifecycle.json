@@ -540,6 +540,30 @@
       "to": "test-feedback-loop",
       "relation": "component",
       "reason": "Prescribed use of existing tests after editing and repair on failure tests one part of the supervised workflow."
+    },
+    {
+      "from": "I03",
+      "to": "F16",
+      "relation": "related",
+      "reason": "8 Dec maintainer intake: I03 tests an end-to-end single-host multi-session role split (such as planning, implementation and verification), whereas F16 isolates only the planning-to-execution boundary; F16's small-bank control ceiling does not settle I03."
+    },
+    {
+      "from": "I03",
+      "to": "F20",
+      "relation": "related",
+      "reason": "8 Dec maintainer intake: Staged step-by-step delivery with tested commits overlaps multi-stage execution, but keeps one continuing session rather than resetting sessions across roles."
+    },
+    {
+      "from": "I03",
+      "to": "F22",
+      "relation": "related",
+      "reason": "8 Dec maintainer intake: Fresh-session code review isolates the verification boundary of a multi-session workflow; I03 covers end-to-end role splitting on the same host and excludes cross-model review."
+    },
+    {
+      "from": "I03",
+      "to": "D02",
+      "relation": "related",
+      "reason": "8 Dec maintainer intake: Native multi-agent mode targets parallel divisible subtasks inside one host invocation, whereas I03 tests sequential role-based session resets; neither transfers evidence to the other."
     }
   ],
   "instructions": [],

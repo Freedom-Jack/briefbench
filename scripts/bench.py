@@ -1393,16 +1393,21 @@ def campaign_batch(recipes, found):
 
 def public_labels(c, advice_arm="treatment"):
     """Return the evidence stage and the outcome from the advised arm's perspective."""
-    observed = c["treatment_ran"] or bool(c["counts"]) and c["research_scope"] != "preparation only"
-    stage = "development_observation" if observed else "source_claim"
+    counts, scope = c["counts"], c["research_scope"]
     if not c["treatment_ran"]:
-        return stage, "effect unknown"
-    if c["research_scope"] == "interrupted comparison":
+        if not counts or scope == "preparation only":
+            return "source_claim", "effect unknown"
+        rates = [counts.get(key) for key in c.get("ceiling_checks", [])]
+        ceiling = rates and all(isinstance(rate, list) and len(rate) == 2 and rate[0] == rate[1] > 0 for rate in rates)
+        return "development_observation", "baseline ceiling" if ceiling else "incomplete"
+    stage = "development_observation"
+    if scope == "interrupted comparison":
         return stage, "incomplete"
-    counts = c["counts"]
-    if c["research_scope"] == "activation probe" and c["activation_verified"]:
+    if c.get("probe_limit"):
+        return stage, "limited probe"
+    if scope == "activation probe" and c["activation_verified"]:
         return stage, "activation verified"
-    if c["research_scope"] == "single-arm probe":
+    if scope == "single-arm probe":
         return stage, "component measured"
     def value(key):
         v = counts[key]
@@ -1420,6 +1425,8 @@ def public_labels(c, advice_arm="treatment"):
     if gains and losses:
         return stage, "mixed observations"
     if gains or losses:
+        if scope == "repeated scenario screen":
+            return stage, "uncertain direction"
         return stage, "observed gain" if gains else "observed loss"
     return stage, "measured tie" if not counts.get("split") else "no clear difference"
 
@@ -1428,15 +1435,20 @@ def campaign(*, view="sources", include_estimates=False):
     data = read(ROOT / "bench/public-evidence.json")
     comparisons = data["comparisons"]
     source_ids = {}
-    out = ["# Prompt advice leaderboard", "",
-           "Development observations on the tested tasks. A control-only ceiling leaves the effect unknown. "
-           "Directions describe the measured component. Formal benefit or harm requires confirmation. Counts use each row's stated metric and scope. "
-           "Usage is processed tokens for the named group and can overlap between rows.", "",
-           "[Public evidence](public-evidence.json) · [December follow-up](2026-12-02-follow-up.md)", ""]
+    labels = {outcome: g["label"] for g in data["screening_groups"].values() for outcome in g["outcomes"]}
+    def screening(c, arm="treatment"):
+        stage, outcome = public_labels(c, arm)
+        return f"{labels[outcome]} ({stage} × {outcome})"
+    out = ["# Prompt Advice Screening Log", "",
+           "Tier 1 screens typically use 2–10 tasks to find baseline ceilings, overhead and large signals. "
+           "Formal confirmation requires Tier 2. Inclusion in `brief` has its own engineering adoption bar. "
+           "Usage groups can overlap across rows.", "",
+           "[Methodology and label guide](../docs/METHODOLOGY.md) · [Public evidence](public-evidence.json) · "
+           "[December follow-up](2026-12-02-follow-up.md)", ""]
     for article in data["articles"]:
         if view == "sources":
             out += ["## " + article["title"], "", " · ".join(f"[Source]({u})" for u in article["sources"]), "",
-                    f"| Advice | Evidence stage × outcome | What happened | Usage group | In brief {data['brief_version']}? |",
+                    f"| Advice | Tier 1 reading | What happened | Usage group | In brief {data['brief_version']}? |",
                     "| --- | --- | --- | --- | --- |"]
         for row in article["entries"]:
             name = row["comparison_id"]
@@ -1445,13 +1457,13 @@ def campaign(*, view="sources", include_estimates=False):
             if view == "sources":
                 usage = data["usage"].get(c["usage_id"])
                 tokens = f"{usage['tokens']:,} ({c['usage_id']})" if usage and usage['tokens'] is not None else "unknown"
-                labels = public_labels(c, row.get("advice_arm", "treatment"))
+                label = screening(c, row.get("advice_arm", "treatment"))
                 out.append(f'| <a id="{row["id"].lower()}"></a>**{row["id"]}** {row["advice"]} | '
-                           f'{" × ".join(labels)} | {row["finding"]} | {tokens} | {row["skill_inclusion"]} |')
+                           f'{label} | {row["finding"]} | {tokens} | {row["skill_inclusion"]} |')
         if view == "sources":
             out.append("")
     if view == "comparisons":
-        out += ["## Comparisons", "", "| Comparison | Sources | Stage × outcome | Scope and primary metric | Observations | Control pool |",
+        out += ["## Comparisons", "", "| Comparison | Sources | Tier 1 reading | Scope and primary metric | Observations | Control pool |",
                 "| --- | --- | --- | --- | --- | --- |"]
         groups = {}
         for name, ids in source_ids.items():
@@ -1460,7 +1472,7 @@ def campaign(*, view="sources", include_estimates=False):
             for group in (data["control_pools"][pool] if pool else []) + c.get("observed_groups", []):
                 groups.setdefault(group, []).append(name)
             counts = ", ".join(f"{k}: {v}" for k, v in c["counts"].items()) or "unmeasured"
-            out.append(f"| {name} | {', '.join(ids)} | {' × '.join(public_labels(c))} | {c['task_scope']} · "
+            out.append(f"| {name} | {', '.join(ids)} | {screening(c)} | {c['task_scope']} · "
                        f"{c['primary_metric']} | {counts} | {pool or '—'} |")
         out += ["", "## Shared controls and other scored work", "", "Each cohort appears once across both roles, including archived workers "
                 "used for a replay. Counts cover the primary observations. Usage groups can also include preparation, retries or reviews.", "",
@@ -1472,11 +1484,10 @@ def campaign(*, view="sources", include_estimates=False):
     if not include_estimates:
         return "\n".join(out)
     config = read(ROOT / "bench/campaign-records.json")
-    recipe = read(ROOT / config["article_bank"])
     out += ["## Local estimates", "", "| Batch | Remaining shared controls | Remaining treatment workers | Estimated tokens |",
             "| --- | ---: | ---: | ---: |"]
     found = entries()
-    groups = [("First batch", [recipe])]
+    groups = [("First batch", [read(ROOT / config["article_bank"])])]
     groups += [(group["label"], [read(ROOT / path) for path in group["banks"]])
                for group in config.get("prepared_batches", [])]
     if label := config.get("retail_signal_batch"):
@@ -1494,16 +1505,13 @@ def campaign(*, view="sources", include_estimates=False):
         states, plain, treatment, tokens, unavailable = campaign_batch(recipes, found)
         if unavailable:
             out.append(f"| {label} | — | — | — |")
-            if unavailable == ["article-r09-codex"]:
-                notes.append("- Restore the pinned R09 discovery artifacts and dataset manifests before estimating the forecast batch.")
-            elif unavailable == ["article-f12-codex"]:
-                notes.append("- Restore the pinned F12 matched worktree materials before estimating this batch.")
-            else:
-                notes.append(f"- Make the local article bank(s) for {label} using {', '.join(unavailable)}.")
+            remedies = {"article-r09-codex": "Restore the pinned R09 discovery artifacts and dataset manifests before estimating the forecast batch.",
+                        "article-f12-codex": "Restore the pinned F12 matched worktree materials before estimating this batch."}
+            remedy = remedies.get(unavailable[0]) if len(unavailable) == 1 else None
+            notes.append("- " + (remedy or f"Make the local article bank(s) for {label} using {', '.join(unavailable)}."))
         else:
             out.append(f"| {label} | {plain} | {treatment} | {tokens:,.0f} |")
-        for (bank, id_), state in states.items():
-            notes.append(f"- `{bank}/{id_}`. {state}")
+        notes.extend(f"- `{bank}/{id_}`. {state}" for (bank, id_), state in states.items())
     out += ["", "Each row is a separate batch. Controls count once per matching pool and task. Estimates come from "
             "saved matching controls or the cold fallback, before early stops.", ""]
     if notes:
@@ -1622,14 +1630,17 @@ def interactive_screen(recipe, tasks, args):
 
 
 def main(argv=None) -> int:
+    def execution_options(command, plan, yes, required=False):
+        mode = command.add_mutually_exclusive_group(required=required)
+        mode.add_argument("--plan", action="store_true", help=plan)
+        mode.add_argument("--yes", action="store_true", help=yes)
+
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--bench", type=Path, default=RECIPE, help="the bench's recipe (default bench/bench-2-codex.json)")
     commands = parser.add_subparsers(dest="command", required=True)
     study = commands.add_parser("development-study", help="plan or execute a recorded December comparison")
     study.add_argument("name", choices=sorted(DEVELOPMENT_STUDIES))
-    mode = study.add_mutually_exclusive_group()
-    mode.add_argument("--plan", action="store_true", help="show the cold estimate and protocol (default)")
-    mode.add_argument("--yes", action="store_true", help="run using the protocol and its required task materials")
+    execution_options(study, "show the cold estimate and protocol (default)", "run using the protocol and its required task materials")
     replay = commands.add_parser("replay", help="recompute a published development comparison without model calls")
     replay.add_argument("study", choices=("model-choice", "retail-lead"))
     replay.add_argument("--history", type=Path, help="normalized historical retail CSV for the lead-time replay")
@@ -1640,30 +1651,24 @@ def main(argv=None) -> int:
     i.add_argument("--max-tokens", type=int, help="persistent pool ceiling")
     i.add_argument("--pool", help="start or resume this named pool (default <bank>.interactive); others stay untouched")
     i.add_argument("--retry", action="store_true", help="retry a reviewed, fully metered failure")
-    mode = i.add_mutually_exclusive_group()
-    mode.add_argument("--plan", action="store_true", help="estimate only (default)")
-    mode.add_argument("--yes", action="store_true", help="execute the selected interactive arms")
+    execution_options(i, "estimate only (default)", "execute the selected interactive arms")
     commands.add_parser("make", help="make the bench's tasks, once; no model is called")
     p = commands.add_parser("plain", help="the plain prompt, twice on each task")
     r = commands.add_parser("run", help="a trick, once on each task it can change")
     r.add_argument("trick", help="its id in bench/tricks.json, the same as its claim card's")
     r.add_argument("--anyway", action="store_true", help="run a trick that has no room, to look for harm only")
     for c in (p, r):
-        mode = c.add_mutually_exclusive_group()
-        mode.add_argument("--plan", action="store_true", help="show missing work and estimated usage with no model calls")
+        execution_options(c, "show missing work and estimated usage with no model calls", "go ahead without asking")
         c.add_argument("--full", action="store_true", help="explicitly use the whole bank instead of a completed screen")
         c.add_argument("--max-tokens", type=int, help="persistent comparison guardrail, checked between tasks")
         c.add_argument("--allow-unknown-usage", action="store_true",
                        help="acknowledge reviewed unmetered work; the ceiling then bounds known consumption only")
         c.add_argument("--limit", type=int, default=0, help="stop after this many tasks (default: no limit)")
-        mode.add_argument("--yes", action="store_true", help="go ahead without asking")
     b = commands.add_parser("board", help="the table of every trick")
     b.add_argument("--write", action="store_true", help="also write it to bench/board.md")
     pr = commands.add_parser("review-packet", help="obtain a private independent AI development assessment")
     pr.add_argument("--file", type=Path, required=True, help="private masked packet, rubric, schema and reviewer settings")
-    choice = pr.add_mutually_exclusive_group(required=True)
-    choice.add_argument("--plan", action="store_true", help="estimate with no calls")
-    choice.add_argument("--yes", action="store_true", help="run the approved reviewer")
+    execution_options(pr, "estimate with no calls", "run the approved reviewer", required=True)
     h = commands.add_parser("review", help="manage an explicitly human-evaluated development screen")
     h.add_argument("action", choices=["rubric", "approve-rubric", "packet", "record", "tools", "record-tools",
                                       "rewrites", "record-fidelity", "depth-packet"])
@@ -1671,25 +1676,19 @@ def main(argv=None) -> int:
     s = commands.add_parser("retail-signal", help="capture or evaluate the R09 forecast pair")
     s.add_argument("action", choices=["status", "rubric", "approve", "capture", "audit", "precommit", "score"])
     s.add_argument("--file", type=Path, help="retail reviewer's private protocol approval")
-    estimate = s.add_mutually_exclusive_group()
-    estimate.add_argument("--plan", action="store_true", help="show the missing forecast captures without model calls")
-    estimate.add_argument("--yes", action="store_true", help="run the approved forecast capture")
+    execution_options(s, "show the missing forecast captures without model calls", "run the approved forecast capture")
     w = commands.add_parser("worktree-review", help="capture and review the F12 worktree comparison")
     w.add_argument("action", choices=["capture", "packet", "record", "board"])
     w.add_argument("--file", type=Path, help="private reviewer receipt")
     w.add_argument("--patch", type=Path, help="full resolved patch against the starter")
     w.add_argument("--write", action="store_true", help="write the saved aggregate board")
-    options = w.add_mutually_exclusive_group()
-    options.add_argument("--plan", action="store_true", help="estimate with no worker calls")
-    options.add_argument("--yes", action="store_true", help="run the approved capture")
+    execution_options(w, "estimate with no worker calls", "run the approved capture")
     chat = commands.add_parser("chat", help="capture and review shared support chat comparisons")
     chat.add_argument("action", choices=["capture", "rubric", "approve", "packet", "record"])
     chat.add_argument("contrast", choices=["all", "O03", "O04", "X01", "L01"], nargs="?", default="all")
     chat.add_argument("--phase", choices=["controls"], help="review neutral controls for X01 or L01")
     chat.add_argument("--file", type=Path, help="private human review receipt")
-    chat_options = chat.add_mutually_exclusive_group()
-    chat_options.add_argument("--plan", action="store_true", help="estimate the missing turns without worker calls")
-    chat_options.add_argument("--yes", action="store_true", help="capture the approved comparison")
+    execution_options(chat, "estimate the missing turns without worker calls", "capture the approved comparison")
     c = commands.add_parser("campaign", help="inventory the full article queue and estimate the prepared batch")
     c.add_argument("--write", action="store_true", help="update the GitHub-readable bench/campaign.md")
     c.add_argument("--view", choices=("sources", "comparisons"), default="sources")

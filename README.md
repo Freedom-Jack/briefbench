@@ -4,15 +4,15 @@ A prompt improver you use every day, and a small bench that checks on your own t
 
 > **Status, 29 Nov 2026.** The local daily-use package is **0.2.1**. It asks for a missing required input before rewriting. Claude Code and Codex each passed the missing-input replay and two contrasts covering complete inputs and an explicitly authorized partial review. Four other real requests still await owner judgment. No article-derived technique has qualified for adoption. [Skill checks and results](docs/skill-acceptance.md#required-input-29-november)
 
-The **[article leaderboard](bench/campaign.md)** groups 59 entries by source. Each row shows what happened when the advice was tried, when the ordinary setup already handled the task, or what evidence is still missing. It also shows whether the behavior is in `brief` 0.2.1. Run `uv run briefbench bench campaign --view comparisons` for the deduplicated view. Both views use the [audited public evidence](bench/public-evidence.json). The [December follow-up](bench/2026-12-02-follow-up.md) shows what scripted users, blind reviewers and automatic checks measured, with two comparisons you can replay locally.
+The **[article leaderboard](bench/campaign.md)** groups 60 entries by source. Each row shows what happened when the advice was tried, when the ordinary setup already handled the task, or what evidence is still missing. It also shows whether the behavior is in `brief` 0.2.1. Run `uv run briefbench bench campaign --view comparisons` for the deduplicated view. Both views use the [audited public evidence](bench/public-evidence.json). The [December follow-up](bench/2026-12-02-follow-up.md) shows what scripted users, blind reviewers and automatic checks measured, with two comparisons you can replay locally.
 
-Browse and filter it on the **[web leaderboard](https://freedom-jack.github.io/briefbench/)**, where each trick's details also show its comparison's raw counts and shared runs. [bench/campaign.md](bench/campaign.md) is built from the same file and reads offline.
+Browse and filter it on the **[web leaderboard](https://freedom-jack.github.io/briefbench/)**, where each trick's details also show its comparison's raw counts and shared runs. [bench/campaign.md](bench/campaign.md) is built from the same file and reads offline. Read the 1-page **[Methodology](docs/METHODOLOGY.md)** for the Two-Tier Funnel (lightweight Tier 1 development screens vs. optional Tier 2 pre-registered confirmation), claim boundaries, and why "not adopted into `brief`" is an engineering bar rather than calling an author wrong.
 
 You can use the skill on its own or adapt a personal copy with advice you choose. Running this bench is optional. The published tables explain how the maintainer evaluates additions to the distributed version. Each finding applies to the named tasks, models and comparison.
 
 Earlier rounds tested the skill's own instructions, not posted advice: round 1 was worse and nothing was adopted; round 2's final result remains owed (record (local only)). See the [build plan](docs/build-plan.md) for release gates.
 
-Start with the [standing candidate queue](BACKLOG.md#resume-here) for all captured articles, maintainer ideas, command/workflow suggestions such as `/goal` and `/loop`, retired proposals and evaluation prerequisites. Its pending tasks are the required starting point for future bench work: "continue bench work" resumes the queue without reconstructing the source list. The claim cards cover a subset of the 59 tracked entries. Model runs still require a concrete scope, expected usage and authorization.
+Start with the [standing candidate queue](BACKLOG.md#resume-here) for all captured articles, maintainer ideas, command/workflow suggestions such as `/goal` and `/loop`, retired proposals and evaluation prerequisites. Its pending tasks are the required starting point for future bench work: "continue bench work" resumes the queue without reconstructing the source list. The claim cards cover a subset of the 60 tracked entries. Model runs still require a concrete scope, expected usage and authorization.
 
 ## Why
 
@@ -24,7 +24,7 @@ The bench studies publicly documented prompt wording, settings, native command r
 
 ## How the two parts fit
 
-The bench compares the advice with ordinary practice and records the outcome, including a tie or a stop when every relevant control already passes. A change to the daily skill must also preserve the requester’s intent, pass the published evidence and fidelity checks, and fit the skill’s job. A qualifying setting or command recommendation can appear as an optional note after the brief. The downstream agent chooses methods and executes the task. [Adoption method](docs/design.md#a-method-for-public-results)
+The bench compares the advice with ordinary practice and records the outcome, including a tie or a stop when every relevant control already passes. A change to the daily skill must also preserve the requester’s intent, pass the published evidence and fidelity checks, and fit the skill’s job. A qualifying setting or command recommendation can appear as an optional note after the brief. The downstream agent chooses methods and executes the task. [Methodology](docs/METHODOLOGY.md) · [Adoption method](docs/design.md#a-method-for-public-results)
 
 ## Two ways in
 
@@ -125,6 +125,12 @@ Everything stays under `~/.briefbench/`, a private folder; set `BRIEFBENCH_HOME`
 
 ## Develop
 
+Repository structure separates the skill, the core CLI, and optional study tooling:
+
+- `skills/brief/`: the standalone `brief` prompt skill (`SKILL.md`, ≤150 lines; 57 in 0.2.1).
+- `src/briefbench/`: the lean, zero-runtime-dependency Python standard-library core CLI (~6,000 lines across 26 modules: frozen experiments, paired runner, OS confinement, exact statistics, scoring, and maintenance).
+- `scripts/` (including `scripts/materials/`): optional shared-bench orchestration, planning/auditing helpers, and synthetic task/grader generators (~14,600 lines), bounded together with `src/` by `CODE_LINE_BUDGET` in `tests/test_public_site.py`.
+
 ```bash
 uv sync
 uv run pytest                            # offline, Python 3.11
@@ -132,7 +138,7 @@ uv run --isolated --python 3.14 pytest   # the same tests on Python 3.14
 uv run pytest -m live -v -rA             # real agent CLI calls on your plans; skips a CLI that isn't logged in
 ```
 
-Read [AGENTS.md](AGENTS.md) and [docs/design.md](docs/design.md) before changing code. [CONTRIBUTING.md](CONTRIBUTING.md) explains the contribution routes; [SECURITY.md](SECURITY.md) how to report a vulnerability.
+Read [AGENTS.md](AGENTS.md), [docs/METHODOLOGY.md](docs/METHODOLOGY.md) and [docs/design.md](docs/design.md) before changing code. [CONTRIBUTING.md](CONTRIBUTING.md) explains the contribution routes; [SECURITY.md](SECURITY.md) how to report a vulnerability.
 
 ## Roadmap
 
@@ -141,7 +147,7 @@ Read [AGENTS.md](AGENTS.md) and [docs/design.md](docs/design.md) before changing
 | Built | `/brief`; `init`, `ab`, `score`, `clean`; the judge; the skill's own questions, `clarified`, fidelity reviews, two decision rules | Done; live tests of the judge and headless calls pass through Claude Code and Codex |
 | P0 Readiness | The skill accepted on real prompts in two hosts; a real trial on each plan, Claude Code and Codex as the worker; public release basics. No release yet | Ten real-prompt captures await human review. The real-task and release gates remain open. |
 | P1 Unattended trials | Task files, check-only scoring, generated tasks with a planted answer, and a pilot of the first trick | In progress |
-| P2 Posts under test | Each trick first gets a completed source-family screen with fixed regression checks and shared controls ([docs/bench.md](docs/bench.md)); larger tests are explicit | The current article queue has 59 recorded dispositions, with development outcomes and actual usage. The ten-task Codex interview gained two tasks and lost zero, below its frozen flag. [Full leaderboard](bench/campaign.md) |
+| P2 Posts under test | Each trick first gets a completed source-family screen with fixed regression checks and shared controls ([docs/bench.md](docs/bench.md)); larger tests are explicit | The current article queue has 60 tracked entries (59 with recorded dispositions and 1 queued maintainer proposal), with development outcomes and actual usage. The ten-task Codex interview gained two tasks and lost zero, below its frozen flag. [Full leaderboard](bench/campaign.md) |
 | P3 The skill grows from empty | Growth rounds, one piece of posted advice at a time, starting with Claude Code's advice to let Claude interview you | Started: rounds 1 and 2 tested the skill's own question section instead; round 1's was worse and was not added, and round 2's result is not recorded yet. Round 3, on Claude Code's interview advice, had its pilot on 20 Nov (development, not evidence): with the interview, 5 of 5 incomplete requests passed against 0 of 5, and 5 of 5 complete ones either way |
 | P4 First public release | The grown skill, with every result published | Not started |
 | P5 Replication | An outside reproduction, and rerunning tasks after a model change | Not started |

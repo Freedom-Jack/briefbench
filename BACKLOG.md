@@ -1,8 +1,8 @@
 # Candidate queue
 
-Updated 6 Dec 2026. **This is the standing work queue for upcoming bench candidates.** It contains the five practitioner articles the repository explicitly names, your two personal candidate ideas, and the other suggestions already recorded elsewhere. Future bench sessions resume this queue without asking the maintainer to name the articles again.
+Updated 8 Dec 2026. **This is the standing work queue for upcoming bench candidates.** It contains the five practitioner articles the repository explicitly names, your three personal candidate ideas, and the other suggestions already recorded elsewhere. Future bench sessions resume this queue without asking the maintainer to name the articles again.
 
-There are **24 suggestions from the five practitioner case studies, two personal ideas, and 33 additional source entries** below. These are **59 source-attributed entries, not 59 independent tricks**: repeated advice retains its source, and some existing claim cards combine more than one entry. This inventory does not filter items out because of age, present skill fit or missing evaluation support. Those remain separate decisions under [the design](docs/design.md).
+There are **24 suggestions from the five practitioner case studies, three personal ideas, and 33 additional source entries** below. These are **60 source-attributed entries, not 60 independent tricks**: repeated advice retains its source, and some existing claim cards combine more than one entry. This inventory does not filter items out because of age, present skill fit or missing evaluation support. Those remain separate decisions under [the design](docs/design.md).
 
 The five-article set comes from [More case studies: famous practitioners](docs/research/value-of-prompting/report.md#more-case-studies-famous-practitioners). That section records 30 points: 24 actionable suggestions below and six observations/examples kept as references at the end. Its Mollick case includes a companion essay.
 
@@ -19,6 +19,8 @@ The five-article set comes from [More case studies: famous practitioners](docs/r
 | 4 · Decide | Review both comparisons and human fidelity before deciding on the v0.3 delivery shell and whether any tested trick earned adoption. The skill grows from empty; unconfirmed tricks stay out. |
 
 **Human P0 work remains open.** The requester still needs to judge four original cases across both hosts. The maintainer must also review the Round 2 final-answer table before recording its result. Automated trials cannot supply either judgment. [Acceptance record](docs/skill-acceptance.md#interactive-captures-on-26-november) · [Round 2 plan](claims/plans/questions-first-2.md)
+
+**Queued maintainer research (8 December 2026).** **I03** (splitting a complex task across separate single-host sessions by role instead of one continuous session) is queued behind the current Phase 3/4 priorities. It shares the harder-task prerequisite exposed by the 8 December A1 control ceiling and adds no model authorization or claim card. Cross-model pipelines remain intentionally out of scope for this single-host bench.
 
 **Methods retained from the external review.** These inform the shared bench and the candidate. No external framework is adopted.
 
@@ -76,10 +78,14 @@ The first source reassessment (local only) and November preparation record (loca
 
 This is a persistent project queue, resumed during bench work; it does not schedule background runs. Experimental changes stay in variants, and development results retain the existing fidelity, equal-information and adoption gates.
 
-## Your two personal candidate ideas
+## Your three personal candidate ideas
 
 - [x] **I01:** Recommend the model, effort and multi-agent setting appropriate to the task. [Following model and effort advice tied a fixed default; multi-agent choice remains open](bench/campaign.md#i01).
 - [x] **I02:** Recommend relevant host commands when they suit the task; `/goal` and `/loop` are examples, not limits. [Benched · Stopped at missing usage](bench/campaign.md#i02).
+- [ ] **I03:** Split a complex task across separate single-host sessions by role (for example, planning, implementation and verification) instead of completing it in one continuous session. [Queued · Awaits harder shared tasks and matched single-session verify control](bench/campaign.md#i03).
+  - **Provenance and scope:** Maintainer workflow proposal on one maintained host (Claude Code or Codex) with fixed model and settings; cross-model pipelines are intentionally excluded. Not posted advice; any future `brief` fit is at most a vendor-neutral Path B handoff note backed by a posted source and passing adoption gates.
+  - **Overlaps:** Related in `claims/lifecycle.json` to `F16` (plan/execute split), `F20` (staged steps), `F22` (fresh-session code review) and `D02` (native multi-agent delegation), none of which settles an end-to-end role-split pipeline.
+  - **Blocker and next action:** Parked behind the Phase 3/4 priorities. Reopen only after adding a reusable harder shared task slot where single-session controls actually fail, then freeze a matched comparison (single continuous session including a self-verify turn vs. fresh-session role handoffs passing only the spec/workspace, plus an easy routine sentinel for overhead), state expected usage and obtain approval.
 
 ## The five practitioner articles
 

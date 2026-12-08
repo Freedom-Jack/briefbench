@@ -1,16 +1,22 @@
-// BriefBench leaderboard: a static page computed entirely from bench/public-evidence.json.
+// BriefBench screening log: a static page computed entirely from bench/public-evidence.json.
 // No framework and no dependencies. The pure functions at the top are exported so the offline
 // tests can check them against scripts/bench.py; the page code runs only in a browser.
 
 // Mirrors public_labels in scripts/bench.py. tests/test_public_site.py checks the two agree on every entry.
 export function publicLabels(c, adviceArm = "treatment") {
   const counts = c.counts;
-  const observed = c.treatment_ran || (Object.keys(counts).length > 0 && c.research_scope !== "preparation only");
-  const stage = observed ? "development_observation" : "source_claim";
-  if (!c.treatment_ran) return [stage, "effect unknown"];
-  if (c.research_scope === "interrupted comparison") return [stage, "incomplete"];
-  if (c.research_scope === "activation probe" && c.activation_verified) return [stage, "activation verified"];
-  if (c.research_scope === "single-arm probe") return [stage, "component measured"];
+  const scope = c.research_scope;
+  if (!c.treatment_ran) {
+    if (!Object.keys(counts).length || scope === "preparation only") return ["source_claim", "effect unknown"];
+    const rates = (c.ceiling_checks || []).map((key) => counts[key]);
+    const ceiling = rates.length && rates.every((r) => Array.isArray(r) && r.length === 2 && r[0] === r[1] && r[1] > 0);
+    return ["development_observation", ceiling ? "baseline ceiling" : "incomplete"];
+  }
+  const stage = "development_observation";
+  if (scope === "interrupted comparison") return [stage, "incomplete"];
+  if (c.probe_limit) return [stage, "limited probe"];
+  if (scope === "activation probe" && c.activation_verified) return [stage, "activation verified"];
+  if (scope === "single-arm probe") return [stage, "component measured"];
   const value = (key) => {
     const v = counts[key];
     return Array.isArray(v) ? v[0] / v[1] : v;
@@ -24,39 +30,22 @@ export function publicLabels(c, adviceArm = "treatment") {
   let losses = Boolean(counts.losses) || Boolean(counts.wrong_belief_losses) || directions.some((d) => d < 0);
   if (adviceArm === "control") [gains, losses] = [losses, gains];
   if (gains && losses) return [stage, "mixed observations"];
-  if (gains || losses) return [stage, gains ? "observed gain" : "observed loss"];
+  if (gains || losses) {
+    if (scope === "repeated scenario screen") return [stage, "uncertain direction"];
+    return [stage, gains ? "observed gain" : "observed loss"];
+  }
   return [stage, counts.split ? "no clear difference" : "measured tie"];
-}
-
-// Result groups, as the legend and the filter name them. Each outcome label belongs to exactly one.
-export const GROUPS = [
-  { key: "gain", label: "Gain", outcomes: ["observed gain"],
-    about: "The advice did better on the measured result." },
-  { key: "loss", label: "Loss", outcomes: ["observed loss"],
-    about: "The advice did worse on the measured result." },
-  { key: "mixed", label: "Mixed", outcomes: ["mixed observations"],
-    about: "Better on some tasks or measures, worse on others." },
-  { key: "tie", label: "Tie", outcomes: ["measured tie", "no clear difference"],
-    about: "No difference from the ordinary request." },
-  { key: "component", label: "Component", outcomes: ["component measured", "activation verified"],
-    about: "One part was measured alone, or a setting was shown to take effect. No head-to-head result." },
-  { key: "incomplete", label: "Incomplete", outcomes: ["incomplete"],
-    about: "The comparison stopped early or has no usable result." },
-  { key: "unknown", label: "Unknown", outcomes: ["effect unknown"],
-    about: "The advice itself never ran: only the ordinary request was tested, or nothing was tested yet." },
-];
-// The summary bar, the legend and the filter keep hues that are hard to tell apart away from each other.
-const BAR_ORDER = ["gain", "tie", "mixed", "component", "loss", "incomplete", "unknown"];
-
-export function groupOf(outcome) {
-  const group = GROUPS.find((g) => g.outcomes.includes(outcome));
-  if (!group) throw new Error(`Unknown outcome label: ${outcome}`);
-  return group.key;
 }
 
 // Everything the page shows, derived once from the evidence file.
 export function buildModel(data) {
   const entries = [];
+  const groups = data.screening_groups;
+  const groupOf = (outcome) => {
+    const match = Object.keys(groups).find((k) => groups[k].outcomes.includes(outcome));
+    if (!match) throw new Error(`Unknown screening outcome: ${outcome}`);
+    return match;
+  };
   const users = new Map();
   data.articles.forEach((article, articleIndex) => {
     for (const row of article.entries) {
@@ -86,6 +75,7 @@ export function buildModel(data) {
   });
   return {
     data,
+    groups,
     entries,
     comparisons,
     cohorts: [...cohorts.values()],
@@ -117,7 +107,6 @@ const REPO = "https://github.com/Freedom-Jack/briefbench";
 // The deployed site serves the evidence next to index.html; a local preview of the repository reads it in place.
 export const EVIDENCE = { deployed: "./public-evidence.json", repository: "../bench/public-evidence.json" };
 
-const BY_KEY = Object.fromEntries(GROUPS.map((g) => [g.key, g]));
 const state = { query: "", show: "all" };
 const collapsed = new Set();    // articles the visitor closed; cleared whenever the filters change
 const details = new WeakMap();  // row button -> builds the contents of its detail window
@@ -155,8 +144,8 @@ function plural(n, word) {
   return `${n} ${n === 1 ? word : `${word}s`}`;
 }
 
-function chip(group, text = BY_KEY[group].label) {
-  return h("span", { class: "chip", "data-group": group }, h("span", { class: "dot", "aria-hidden": "true" }), text);
+function chip(group) {
+  return h("span", { class: "chip", "data-group": group }, h("span", { class: "dot", "aria-hidden": "true" }), model.groups[group].label);
 }
 
 function stageText(stage) {
@@ -164,7 +153,7 @@ function stageText(stage) {
 }
 
 function ranText(c) {
-  return c.treatment_ran ? "advice ran" : "advice never ran";
+  return c.treatment_ran ? "treatment or probe ran" : "treatment did not run";
 }
 
 function inBrief(e) {
@@ -197,7 +186,7 @@ function matches(haystack) {
   return words().every((w) => text.includes(w));
 }
 
-// `show` is "all", "ran" (the advice itself ran) or a result group.
+// `show` is "all", "ran" (including probes and replays) or a result group.
 function showOk(item, show) {
   if (show === "all") return true;
   if (show === "ran") return item.c.treatment_ran;
@@ -206,7 +195,7 @@ function showOk(item, show) {
 
 function entryText(e) {
   return [e.id, e.advice, e.finding, e.article.title, e.comparison_id, e.c.research_scope, e.skill_inclusion,
-    e.c.task_scope, e.c.primary_metric, e.c.control_pool_id || ""];
+    model.groups[e.group].label, e.c.grader, e.c.task_scope, e.c.primary_metric, e.c.control_pool_id || ""];
 }
 
 function entryMatches(e, show = state.show) {
@@ -224,32 +213,32 @@ function renderSummary() {
   document.getElementById("evidence-date").textContent = data.date;
   document.getElementById("evidence-date").setAttribute("datetime", data.date);
   for (const el of document.querySelectorAll("[data-brief-version]")) el.textContent = data.brief_version;
-  const tally = Object.fromEntries(GROUPS.map((g) => [g.key, 0]));
+  const tally = Object.fromEntries(Object.keys(model.groups).map((key) => [key, 0]));
   for (const e of entries) tally[e.group] += 1;
-  const shown = BAR_ORDER.filter((key) => tally[key] > 0);
+  const shown = Object.keys(model.groups).filter((key) => tally[key] > 0);
   const stat = (n, what) => h("span", { class: "stat" }, h("strong", {}, String(n)), ` ${what}`);
   document.getElementById("summary").replaceChildren(
     h("p", { class: "stats" },
-      stat(counts.articles, "articles"),
-      stat(counts.entries, "tricks"),
+      stat(counts.articles, "source groups"),
+      stat(counts.entries, "entries"),
       stat(counts.comparisons, "comparisons"),
       stat(counts.pools, "shared control pools"),
       stat(entries.filter(inBrief).length, `already in brief ${data.brief_version}, fully or partly`)),
-    h("p", { class: "breakdown-title", id: "breakdown-title" }, `Results for all ${counts.entries} tricks`,
+    h("p", { class: "breakdown-title", id: "breakdown-title" }, `Readings for all ${counts.entries} entries`,
       h("span", { class: "muted" }, " · select one to filter")),
     h("div", { class: "bar", role: "img", "aria-labelledby": "breakdown-title", "aria-describedby": "legend" },
       shown.map((key) => h("span", {
         class: "bar-seg", "data-group": key, style: `flex-grow:${tally[key]}`,
-        title: `${BY_KEY[key].label}: ${tally[key]} of ${counts.entries}`,
+        title: `${model.groups[key].label}: ${tally[key]} of ${counts.entries}`,
       }))),
     h("ul", { class: "legend", id: "legend" }, shown.map((key) => h("li", {}, h("button", {
       type: "button", class: "legend-item", "data-group": key, "data-filter": key, "aria-pressed": "false",
       onclick: () => setShow(state.show === key ? "all" : key),
     },
     h("span", { class: "swatch", "aria-hidden": "true" }),
-    h("span", { class: "legend-name" }, BY_KEY[key].label),
+    h("span", { class: "legend-name" }, model.groups[key].label),
     h("span", { class: "legend-count" }, String(tally[key])),
-    h("span", { class: "legend-about" }, BY_KEY[key].about))))),
+    h("span", { class: "legend-about" }, model.groups[key].about))))),
     sharedNote(),
   );
 }
@@ -260,9 +249,9 @@ function sharedNote() {
   if (!shared.length) return null;
   const { entries, comparisons } = model.counts;
   return h("p", { class: "shared-note" },
-    "A comparison is one experiment: the advice against an ordinary request on the same tasks. Some tricks share one (",
+    "Some entries point to the same comparison record (",
     shared.flatMap((cmp, i) => [i ? "; " : "", cmp.sources.flatMap((e, j) => [j ? " and " : "", entryLink(e)])]),
-    `), so the ${entries} tricks come from ${comparisons} separate comparisons.`);
+    `). The ${entries} entries cover ${comparisons} records, including unrun proposals.`);
 }
 
 // ---- toolbar
@@ -271,9 +260,9 @@ function renderFilter() {
   const select = document.getElementById("show");
   const option = (value, text) => h("option", { value, "data-label": text }, text);
   select.replaceChildren(
-    option("all", "All results"),
-    option("ran", "Advice ran"),
-    h("optgroup", { label: "Result" }, BAR_ORDER.map((key) => option(key, BY_KEY[key].label))));
+    option("all", "All entries"),
+    option("ran", "Ran or replayed"),
+    h("optgroup", { label: "Result" }, Object.keys(model.groups).map((key) => option(key, model.groups[key].label))));
   select.addEventListener("change", () => setShow(select.value));
 }
 
@@ -316,8 +305,8 @@ function renderArticles() {
     h("div", { class: "view-tools" },
       h("div", {},
         h("p", { class: "view-count", "aria-live": "polite" }, filtering()
-          ? `${tricks} of ${model.counts.entries} tricks match, in ${plural(articles, "article")}`
-          : `${model.counts.entries} tricks from ${model.counts.articles} articles`),
+          ? `${tricks} of ${model.counts.entries} entries match, in ${plural(articles, "source group")}`
+          : `${model.counts.entries} entries from ${model.counts.articles} source groups`),
         h("p", { class: "view-note" }, hoverable()
           ? "Hover over a trick to see what happened. Select it to keep the details open."
           : "Tap a trick to see what happened.")),
@@ -350,12 +339,12 @@ function articleCard(article, index, all, hits) {
 
 // One small square per trick, in the legend's colours.
 function strip(all, hits) {
-  const said = GROUPS.filter((g) => all.some((e) => e.group === g.key))
-    .map((g) => `${all.filter((e) => e.group === g.key).length} ${g.label.toLowerCase()}`);
+  const said = Object.keys(model.groups).filter((key) => all.some((e) => e.group === key))
+    .map((key) => `${all.filter((e) => e.group === key).length} ${model.groups[key].label.toLowerCase()}`);
   return h("span", { class: "strip", role: "img", "aria-label": `Results: ${said.join(", ")}` },
     all.map((e) => h("span", {
       class: hits.includes(e) ? "strip-cell" : "strip-cell is-dim", "data-group": e.group,
-      title: `${e.id}: ${BY_KEY[e.group].label}`,
+      title: `${e.id}: ${model.groups[e.group].label}`,
     })));
 }
 
@@ -380,23 +369,25 @@ function trickDetail(e) {
   const usage = e.c.usage_id ? model.data.usage[e.c.usage_id] : null;
   const tokens = usageText(model.data, e.c.usage_id);
   return [
-    h("div", { class: "pop-head" }, h("span", { class: "row-id" }, e.id), chip(e.group, e.outcome)),
+    h("div", { class: "pop-head" }, h("span", { class: "row-id" }, e.id), chip(e.group)),
     h("h3", { class: "pop-title", id: "detail-title" }, rich(e.advice)),
     h("p", { class: "pop-from" }, e.article.title),
     h("p", { class: "pop-finding" }, rich(e.finding)),
     e.arm === "control" ? h("p", { class: "pop-note" }, "This advice is the ordinary side (control arm) of its "
       + "comparison, so its result is read from that side. In the counts below, its advice is the control.") : null,
     h("dl", { class: "pop-facts" },
-      fact("Evidence", `${stageText(e.stage)} · ${ranText(e.c)}`),
-      fact("Scope", e.c.research_scope),
+      fact("Evidence", `${stageText(e.stage)} · ${e.outcome}`),
+      fact("Sample (N)", rich(e.c.task_scope)),
+      fact("Grader", e.c.grader),
       fact(`In brief ${model.data.brief_version}`, e.skill_inclusion)),
     h("p", { class: "pop-section" }, h("span", { class: "pop-label" }, "Comparison"), " ", h("code", {}, cmp.id),
       others.length ? [" · shared with ", others.flatMap((other, i) => [i ? ", " : "", entryLink(other),
         other.arm === "control" ? " (control arm)" : ""])] : null),
     h("dl", { class: "pop-facts" },
-      fact("Tested on", rich(e.c.task_scope)),
+      fact("Design", `${e.c.research_scope} · ${ranText(e.c)}`),
+      e.c.probe_limit ? fact("Probe limit", e.c.probe_limit) : null,
       fact("Metric", rich(e.c.primary_metric)),
-      fact("Counts", counts.length
+      fact("Descriptive counts", counts.length
         ? h("ul", { class: "counts" }, counts.map(([k, v]) =>
           h("li", {}, h("span", { class: "count-key" }, k), " ", h("span", { class: "count-value" }, countValue(v)))))
         : h("span", { class: "unknown" }, "unmeasured")),
@@ -614,14 +605,12 @@ function fail(error) {
 }
 
 async function boot() {
-  let data;
   try {
-    data = await load();
+    model = buildModel(await load());
   } catch (error) {
     fail(error);
     return;
   }
-  model = buildModel(data);
   comparisonsById = new Map(model.comparisons.map((cmp) => [cmp.id, cmp]));
   document.getElementById("status").hidden = true;
   document.getElementById("app").hidden = false;

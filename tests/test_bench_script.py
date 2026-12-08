@@ -654,34 +654,34 @@ def test_packet_screen_and_claim_specific_headroom(setup, agents, replace_prompt
 
 def test_adviser_lookup_labels_follow_each_sources_advised_arm():
     sources = bench.campaign().splitlines()
-    for source, outcome in (("H01", "observed gain"), ("I01", "observed loss")):
+    for source, label, outcome in (("H01", "Signal +", "observed gain"), ("I01", "Signal − / Costly", "observed loss")):
         row = next(line for line in sources if f"**{source}**" in line)
-        assert row.split(" | ")[1] == f"development_observation × {outcome}"
+        assert row.split(" | ")[1] == f"{label} (development_observation × {outcome})"
     comparisons = bench.campaign(view="comparisons").splitlines()
     [shared] = [row for row in comparisons if row.startswith("| adviser-lookup |")]
-    assert shared.split(" | ")[1:3] == ["H01, I01", "development_observation × observed loss"]
+    assert shared.split(" | ")[1:3] == ["H01, I01", "Signal − / Costly (development_observation × observed loss)"]
 
 
 def test_campaign_covers_the_current_queue_without_calls(agents):
     data = bench.read(ROOT / "bench/public-evidence.json")
     rows = [r for a in data["articles"] for r in a["entries"]]
-    assert len(rows) == len({r["id"] for r in rows}) == 59
+    assert len(rows) == len({r["id"] for r in rows}) == 60
     assert {r["id"] for r in rows} == bench.maintenance.registry(ROOT)[2].keys()
     assert {r["comparison_id"] for r in rows} == data["comparisons"].keys()
     for c in data["comparisons"].values():
         assert type(c["treatment_ran"]) is bool
         assert c["control_pool_id"] is None or c["control_pool_id"] in data["control_pools"]
         assert c["usage_id"] is None or c["usage_id"] in data["usage"]
-        assert bench.public_labels(c | {"treatment_ran": False})[1] == "effect unknown"
     report = bench.campaign()
     assert report == (ROOT / "bench/campaign.md").read_text()
     by_id = {m[1]: line for line in report.splitlines() if (m := re.search(r'\*\*([A-Z]\d+)\*\*', line))}
     for id_, excerpts in {
-        "R07": ("effect unknown", "six controls", "never ran"),
+        "R07": ("Baseline 100% (development_observation × baseline ceiling)", "six controls", "never ran"),
         "F14": ("observed gain", "4/4", "3/8", "added information", "delivery was untested"),
         "F22": ("component measured", "3/3", "0/3", "still open"),
         "I01": ("observed loss", "archived runs", "raised total tokens", "4/4", "raised time"),
         "I02": ("incomplete", "| unknown |"),
+        "I03": ("source_claim × effect unknown", "Queued maintainer proposal", "| unknown |"),
     }.items():
         assert all(text in by_id[id_] for text in excerpts)
     comparisons = bench.campaign(view="comparisons")

@@ -6,7 +6,7 @@ Guidance for AI coding agents working in this repository, such as Claude Code, C
 
 Read [docs/design.md](docs/design.md) before changing anything, then the relevant work package in [docs/build-plan.md](docs/build-plan.md). The project is going public: a portable `brief` skill, and a small bench that tests prompting claims against it on the user's own tasks. [docs/design-review.md](docs/design-review.md) explains why the design is what it is.
 
-Use the [agent walkthrough](docs/design.md#agent-walkthrough) to find behavior, symbols and relevant tests, and the [document authority table](docs/design.md#read-this-design-in-layers) to distinguish requirements from history.
+Use the [agent walkthrough](docs/design.md#agent-walkthrough) to find behavior, symbols and relevant tests, the [methodology overview](docs/METHODOLOGY.md) for the Two-Tier Funnel and claim boundaries, and the [document authority table](docs/design.md#read-this-design-in-layers) to distinguish requirements from history.
 
 [BACKLOG.md](BACKLOG.md) is the standing pending-work queue for sources, maintainer ideas, command/workflow proposals, current and retired claims, and prerequisites. **Every bench continuation must read its "Resume here" section and follow its standard continuation procedure**, even when the user does not name a candidate. Resume the first unblocked authorized task unless the user gives another priority; update its state, blocker and next action before handing off. Do not require the user to reconstruct the article list. Current claim cards are not the full backlog. Keep ideas such as model/effort recommendations and `/goal`/`/loop` command advice visible with their provenance and scope status; tracking them does not relax the rules below or authorize execution.
 
@@ -33,7 +33,7 @@ which skill or trick to test. Discuss a trial count when the chosen study needs 
   - Say whether the results pass the frozen rule's test, and what blocked adoption.
   - Never present a single run or a single pair as an improvement.
 - **Keep user data local.** Never write the user's prompts, answers or outputs into the repository. One narrow exception, adopted 2026-11-05: deliberately written public examples and properly licensed public fixtures may be committed after human review, with their provenance and license. The bench handles no API keys: it removes key variables from each agent CLI's environment and scrubs their values from what it prints and logs. The judge sends diffs to its vendor only for repos where the user allowed it.
-- **Keep it small.** `SKILL.md` stays at most 150 lines, and the bench near its current 2,900 lines (2,980 on 2026-11-20; docs/design.md, "Decisions at a glance"). Reuse what docs/design.md names before writing new code.
+- **Keep it small.** `SKILL.md` stays at most 150 lines (57 in 0.2.1). Keep the lean, zero-runtime-dependency core CLI (`src/briefbench/`, ~6,000 lines across 26 stdlib modules) distinct from optional shared-bench orchestration, study helpers and synthetic task/grader scripts (`scripts/` and `scripts/materials/`, ~14,600 lines). Combined `src/` and `scripts/` Python lines stay within `CODE_LINE_BUDGET` in `tests/test_public_site.py` (20,625 lines; no net growth without removing or simplifying code, and no new one-off article study scripts). Reuse what `docs/design.md` names before writing new code.
 - **Keep dependencies few.** The bench has none at run time. Add one only when it removes real work.
 
 ## Current work and evidence

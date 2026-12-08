@@ -25,6 +25,7 @@ Follow explicit supersession links rather than choosing a document by date alone
 | [Build plan](build-plan.md) | Ordered work packages, acceptance checks, release gates and the next steps |
 | [Maintenance](maintenance.md) | Use-triggered reviews, canonical relationships, scoped adoption/retirement records and completion semantics |
 | [The bench](bench.md) | Current default and opt-in banks, execution, isolation, reuse and reporting; historical configurations are labeled separately |
+| [Methodology](METHODOLOGY.md) | One-page overview of the Two-Tier Funnel (Tier 1 screens vs. Tier 2 confirmation), claim boundaries, implemented foundations and known limits |
 | [Experiment protocol](experiment-protocol.md) | Treatments, outcomes, decision rules, missing data and what a report must show |
 | [Data formats](data-formats.md) | The log, experiment and repo-settings files: a contract with later stages |
 | [Evidence records](evidence-records.md) | How claims, experiments, trials, findings and decisions map onto those files |
@@ -120,7 +121,7 @@ release still require separate authorization.
 | Public results | After the trick's runs on the bench and your yes (2026-11-20), seven steps, adopted 2026-11-09: name what is measured, calibrate the materials on the plain prompt, plan N from the calibration, publish a dated plan before the tasks exist, analyse each kind of task apart, give the cost with intervals, and mark a trick better only after a second test agrees |
 | Evidence | Claim cards in `claims/` (public). Frozen experiments, the trial log and each trial's output under `~/.briefbench/` (private). A finding is the JSON from `briefbench score --json`. Nothing is published automatically |
 | Reuse | Agent Skills for the front end; Claude Code and Codex as runners; Arena-Hard-Auto's judge prompt (Apache-2.0); MT-Bench's both-orders rule; later, evalstats, promptfoo imports, Inspect and GEPA where they remove real work |
-| Size | Skill at most 150 lines (57 in 0.2.1). The original bench target was about 2,900 lines. Phase 1 allows no net growth across `src/` and `scripts/` combined. The core has no runtime dependencies |
+| Size | Skill at most 150 lines (57 in 0.2.1). Zero-runtime-dependency stdlib core CLI (`src/briefbench/`, ~6,000 lines; originally ~2,980 in Nov 2026) kept distinct from optional study/material scripts (`scripts/`, ~14,600 lines); combined `src/` and `scripts/` lines are capped by `CODE_LINE_BUDGET` (`tests/test_public_site.py`, 20,625 lines; no net growth) |
 
 ## Only advice people have posted
 

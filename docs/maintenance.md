@@ -110,7 +110,7 @@ have separate private clocks; reviewed public decisions are shared through Git.
 ## Deduplicate before creating a claim or treatment
 
 `claims/lifecycle.json` adds relationships to the existing cards and queue. It
-contains no private prompts or outputs. Search includes all current cards, all 59
+contains no private prompts or outputs. Search includes all current cards, all 60
 source entries and seven historical records; it uses lexical matches and suggests
 at most eight candidates. Try alternate wording and inspect the inventory too:
 no match is not proof of novelty. No embeddings, service or automatic merging is
