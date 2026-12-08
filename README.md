@@ -6,7 +6,7 @@ A prompt improver you use every day, and a small bench that checks on your own t
 
 The **[article leaderboard](bench/campaign.md)** groups 59 entries by source. Each row shows what happened when the advice was tried, when the ordinary setup already handled the task, or what evidence is still missing. It also shows whether the behavior is in `brief` 0.2.1. Run `uv run briefbench bench campaign --view comparisons` for the deduplicated view. Both views use the [audited public evidence](bench/public-evidence.json). The [December follow-up](bench/2026-12-02-follow-up.md) shows what scripted users, blind reviewers and automatic checks measured, with two comparisons you can replay locally.
 
-Browse and filter both views on the **[web leaderboard](https://freedom-jack.github.io/briefbench/)**. [bench/campaign.md](bench/campaign.md) holds the same tables from the same file and reads offline.
+Browse and filter it on the **[web leaderboard](https://freedom-jack.github.io/briefbench/)**, where each trick's details also show its comparison's raw counts and shared runs. [bench/campaign.md](bench/campaign.md) is built from the same file and reads offline.
 
 You can use the skill on its own or adapt a personal copy with advice you choose. Running this bench is optional. The published tables explain how the maintainer evaluates additions to the distributed version. Each finding applies to the named tasks, models and comparison.
 

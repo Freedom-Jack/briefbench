@@ -20,18 +20,14 @@
     <div class="wrap hero">
       <h1>Does posted prompting advice help?</h1>
       <p class="lede">
-        BriefBench takes advice people have published about prompts, settings, commands and prompt-driven workflows,
-        and compares it with an ordinary request on small, fixed sets of tasks. Every result below is a
-        <strong>development observation</strong> on the named tasks, models and comparison, not formal confirmation.
-        When the ordinary request already passed every check, the effect of the advice is unknown.
-      </p>
-      <p class="lede">
-        The bench runs through the Claude Code and Codex logins you already have, at no cost beyond your existing plan
-        and with no API keys, so you can repeat it on your own tasks or test your own prompt-rewriting skill.
+        Published tips about prompts, settings, commands and workflows, each run against an ordinary request on small,
+        fixed sets of tasks. Every result is a <strong>development observation</strong> on those tasks, not formal
+        confirmation. The bench runs on the Claude Code or Codex plan you already have, with no API keys, so you can
+        repeat it on your own tasks.
       </p>
       <p class="meta">
         Evidence as of <time id="evidence-date">…</time> ·
-        compared with the <code>brief</code> skill <span data-brief-version>…</span> ·
+        <code>brief</code> skill <span data-brief-version>…</span> ·
         <a href="https://github.com/Freedom-Jack/briefbench/blob/main/bench/public-evidence.json">public-evidence.json</a>
       </p>
     </div>
@@ -45,27 +41,20 @@
   <div id="app" hidden>
     <div class="toolbar">
       <div class="wrap toolbar-inner">
-        <div class="toolbar-row">
-          <div class="tabs" role="tablist" aria-label="View">
-            <button type="button" role="tab" id="tab-articles" data-view="articles" aria-controls="view-articles" aria-selected="true">Articles</button>
-            <button type="button" role="tab" id="tab-comparisons" data-view="comparisons" aria-controls="view-comparisons" aria-selected="false" tabindex="-1">Comparisons</button>
-          </div>
-          <label class="search">
-            <span class="visually-hidden">Search articles, trick IDs, advice and findings</span>
-            <input id="search" type="search" placeholder="Search titles, IDs, advice or findings  ( / )" autocomplete="off" spellcheck="false">
-          </label>
-          <div class="pill-group" role="group" aria-label="Filter by whether the advice ran" id="tested-pills"></div>
-        </div>
-        <div class="toolbar-row filters">
-          <div class="pill-group" role="group" aria-label="Filter by outcome" id="outcome-pills"></div>
-          <button type="button" id="clear" class="text-button" hidden>Clear filters</button>
-        </div>
+        <label class="search">
+          <span class="visually-hidden">Search articles, trick IDs, advice and findings</span>
+          <input id="search" type="search" placeholder="Search titles, IDs, advice or findings  ( / )" autocomplete="off" spellcheck="false">
+        </label>
+        <label class="show">
+          <span class="show-label">Show</span>
+          <select id="show"></select>
+        </label>
+        <button type="button" id="clear" class="text-button" hidden>Clear</button>
       </div>
     </div>
 
     <main id="main" class="wrap" tabindex="-1">
-      <section id="view-articles" role="tabpanel" aria-labelledby="tab-articles"></section>
-      <section id="view-comparisons" role="tabpanel" aria-labelledby="tab-comparisons" hidden></section>
+      <section id="view-articles" aria-label="Tricks by article"></section>
     </main>
   </div>
 
@@ -81,9 +70,17 @@
   </footer>
   <script>
     // Browsers do not run module scripts on a file:// page, so say how to preview it instead of loading forever.
-    if (location.protocol === "file:") {
-      document.querySelector("#status p").textContent = "This page needs a local web server. From the repository root run "
-        + "python3 -m http.server, then open http://localhost:8000/site/.";
+    if (!/^https?:$/.test(location.protocol)) {
+      const status = document.querySelector("#status");
+      status.classList.add("status-file");
+      status.replaceChildren(
+        Object.assign(document.createElement("p"), { className: "status-title",
+          textContent: "The leaderboard did not load because this page was opened as a file, not from a web server." }),
+        Object.assign(document.createElement("p"), { textContent:
+          "Browsers block it from reading the evidence that way. From the repository root, run:" }),
+        Object.assign(document.createElement("pre"), { textContent: "python3 -m http.server 8000" }),
+        Object.assign(document.createElement("p"), { textContent: "Then open http://localhost:8000/site/ in your browser. "
+          + "The published copy is at https://freedom-jack.github.io/briefbench/ once Pages is enabled." }));
     }
   </script>
 </body>

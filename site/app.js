@@ -28,17 +28,24 @@ export function publicLabels(c, adviceArm = "treatment") {
   return [stage, counts.split ? "no clear difference" : "measured tie"];
 }
 
-// Filter groups, in the order the filter pills show them. Each outcome label belongs to exactly one.
+// Result groups, as the legend and the filter name them. Each outcome label belongs to exactly one.
 export const GROUPS = [
-  { key: "gain", label: "Observed gain", outcomes: ["observed gain"] },
-  { key: "loss", label: "Observed loss", outcomes: ["observed loss"] },
-  { key: "mixed", label: "Mixed", outcomes: ["mixed observations"] },
-  { key: "tie", label: "Tie", outcomes: ["measured tie", "no clear difference"] },
-  { key: "component", label: "Component & activation", outcomes: ["component measured", "activation verified"] },
-  { key: "unknown", label: "Effect unknown", outcomes: ["effect unknown"] },
-  { key: "incomplete", label: "Incomplete", outcomes: ["incomplete"] },
+  { key: "gain", label: "Gain", outcomes: ["observed gain"],
+    about: "The advice did better on the measured result." },
+  { key: "loss", label: "Loss", outcomes: ["observed loss"],
+    about: "The advice did worse on the measured result." },
+  { key: "mixed", label: "Mixed", outcomes: ["mixed observations"],
+    about: "Better on some tasks or measures, worse on others." },
+  { key: "tie", label: "Tie", outcomes: ["measured tie", "no clear difference"],
+    about: "No difference from the ordinary request." },
+  { key: "component", label: "Component", outcomes: ["component measured", "activation verified"],
+    about: "One part was measured alone, or a setting was shown to take effect. No head-to-head result." },
+  { key: "incomplete", label: "Incomplete", outcomes: ["incomplete"],
+    about: "The comparison stopped early or has no usable result." },
+  { key: "unknown", label: "Unknown", outcomes: ["effect unknown"],
+    about: "The advice itself never ran: only the ordinary request was tested, or nothing was tested yet." },
 ];
-// The summary bar keeps hues that are hard to tell apart away from each other.
+// The summary bar, the legend and the filter keep hues that are hard to tell apart away from each other.
 const BAR_ORDER = ["gain", "tie", "mixed", "component", "loss", "incomplete", "unknown"];
 
 export function groupOf(outcome) {
@@ -110,10 +117,12 @@ const REPO = "https://github.com/Freedom-Jack/briefbench";
 // The deployed site serves the evidence next to index.html; a local preview of the repository reads it in place.
 export const EVIDENCE = { deployed: "./public-evidence.json", repository: "../bench/public-evidence.json" };
 
-const state = { view: "articles", query: "", group: "all", tested: "all" };
-const open = new Set();      // articles the visitor opened while nothing is filtered
-const closed = new Set();    // articles the visitor closed while a filter is on
+const BY_KEY = Object.fromEntries(GROUPS.map((g) => [g.key, g]));
+const state = { query: "", show: "all" };
+const collapsed = new Set();    // articles the visitor closed; cleared whenever the filters change
+const details = new WeakMap();  // row button -> builds the contents of its detail window
 let model;
+let comparisonsById;
 
 function h(tag, attrs = {}, ...children) {
   const el = document.createElement(tag);
@@ -134,10 +143,6 @@ function rich(text) {
   return text.split("`").map((part, i) => (i % 2 ? h("code", {}, part) : part));
 }
 
-function label(text) {
-  return text.replaceAll("_", " ");
-}
-
 function host(url) {
   try {
     return new URL(url).hostname.replace(/^www\./, "");
@@ -146,19 +151,39 @@ function host(url) {
   }
 }
 
-function badge(stage, outcome, group) {
-  return h("span", { class: "badge", "data-group": group, title: `${stage} × ${outcome}` },
-    h("span", { class: "badge-stage" }, label(stage)),
-    h("span", { class: "badge-sep", "aria-hidden": "true" }, "×"),
-    h("span", { class: "badge-outcome" }, outcome));
+function plural(n, word) {
+  return `${n} ${n === 1 ? word : `${word}s`}`;
+}
+
+function chip(group, text = BY_KEY[group].label) {
+  return h("span", { class: "chip", "data-group": group }, h("span", { class: "dot", "aria-hidden": "true" }), text);
+}
+
+function stageText(stage) {
+  return stage === "development_observation" ? "Development observation" : "Source claim";
+}
+
+function ranText(c) {
+  return c.treatment_ran ? "advice ran" : "advice never ran";
+}
+
+function inBrief(e) {
+  return e.skill_inclusion !== "Not added";
+}
+
+function briefMark(e) {
+  if (!inBrief(e)) return h("span", { class: "brief-mark" });
+  const full = e.skill_inclusion.startsWith("Already present");
+  return h("span", { class: `brief-mark ${full ? "is-full" : "is-part"}`,
+    title: `brief ${model.data.brief_version}: ${e.skill_inclusion}` }, full ? "In brief" : "Partly in brief");
 }
 
 function entryLink(entry) {
   return h("a", { href: `#${entry.id.toLowerCase()}`, class: "id-link" }, entry.id);
 }
 
-function comparisonLink(id) {
-  return h("a", { href: `#cmp-${id}`, class: "cmp-link" }, h("code", {}, id));
+function fact(term, ...value) {
+  return h("div", {}, h("dt", {}, term), h("dd", {}, value));
 }
 
 // ---- filtering
@@ -172,303 +197,248 @@ function matches(haystack) {
   return words().every((w) => text.includes(w));
 }
 
-function testedOk(c, tested) {
-  return tested === "all" || (tested === "tested") === c.treatment_ran;
+// `show` is "all", "ran" (the advice itself ran) or a result group.
+function showOk(item, show) {
+  if (show === "all") return true;
+  if (show === "ran") return item.c.treatment_ran;
+  return item.group === show;
 }
 
 function entryText(e) {
-  return [e.id, e.advice, e.finding, e.article.title, e.comparison_id, e.c.research_scope, e.skill_inclusion];
+  return [e.id, e.advice, e.finding, e.article.title, e.comparison_id, e.c.research_scope, e.skill_inclusion,
+    e.c.task_scope, e.c.primary_metric, e.c.control_pool_id || ""];
 }
 
-// `group` and `tested` default to the current filters; the pills pass their own to count what they would show.
-function entryMatches(e, { group = state.group, tested = state.tested } = {}) {
-  return (group === "all" || e.group === group) && testedOk(e.c, tested) && matches(entryText(e));
-}
-
-function comparisonMatches(cmp, { group = state.group, tested = state.tested } = {}) {
-  const text = [cmp.id, cmp.c.task_scope, cmp.c.primary_metric, cmp.c.research_scope, cmp.c.control_pool_id || "",
-    ...cmp.sources.flatMap(entryText)];
-  return (group === "all" || cmp.group === group) && testedOk(cmp.c, tested) && matches(text);
+function entryMatches(e, show = state.show) {
+  return showOk(e, show) && matches(entryText(e));
 }
 
 function filtering() {
-  return state.query.trim() !== "" || state.group !== "all" || state.tested !== "all";
+  return state.query.trim() !== "" || state.show !== "all";
 }
 
-// ---- summary
+// ---- summary: the counts, the results bar and its legend, which also filters
 
 function renderSummary() {
   const { counts, data, entries } = model;
   document.getElementById("evidence-date").textContent = data.date;
   document.getElementById("evidence-date").setAttribute("datetime", data.date);
   for (const el of document.querySelectorAll("[data-brief-version]")) el.textContent = data.brief_version;
-  const tiles = [
-    [counts.articles, "articles"],
-    [counts.entries, "source entries"],
-    [counts.comparisons, "deduplicated comparisons"],
-    [counts.pools, "shared control pools"],
-  ];
   const tally = Object.fromEntries(GROUPS.map((g) => [g.key, 0]));
   for (const e of entries) tally[e.group] += 1;
-  const byKey = Object.fromEntries(GROUPS.map((g) => [g.key, g]));
   const shown = BAR_ORDER.filter((key) => tally[key] > 0);
-  const summary = document.getElementById("summary");
-  summary.replaceChildren(
-    h("dl", { class: "tiles" }, tiles.map(([n, what]) =>
-      h("div", { class: "tile" }, h("dt", {}, what), h("dd", {}, String(n))))),
-    h("div", { class: "breakdown" },
-      h("p", { class: "breakdown-title", id: "breakdown-title" },
-        `Outcomes across ${counts.entries} source entries, read from the advised arm`),
-      h("div", { class: "bar", role: "img", "aria-labelledby": "breakdown-title",
-        "aria-describedby": "breakdown-legend" },
-        shown.map((key) => h("span", {
-          class: "bar-seg", "data-group": key, style: `flex-grow:${tally[key]}`,
-          title: `${byKey[key].label}: ${tally[key]} of ${counts.entries}`,
-        }))),
-      h("ul", { class: "legend", id: "breakdown-legend" }, shown.map((key) =>
-        h("li", {}, h("button", {
-          type: "button", class: "legend-item", "data-group": key, "data-filter-group": key,
-          onclick: () => setGroup(state.group === key ? "all" : key),
-        }, h("span", { class: "swatch", "aria-hidden": "true" }), `${byKey[key].label} `,
-        h("strong", {}, String(tally[key]))))))),
+  const stat = (n, what) => h("span", { class: "stat" }, h("strong", {}, String(n)), ` ${what}`);
+  document.getElementById("summary").replaceChildren(
+    h("p", { class: "stats" },
+      stat(counts.articles, "articles"),
+      stat(counts.entries, "tricks"),
+      stat(counts.comparisons, "comparisons"),
+      stat(counts.pools, "shared control pools"),
+      stat(entries.filter(inBrief).length, `already in brief ${data.brief_version}, fully or partly`)),
+    h("p", { class: "breakdown-title", id: "breakdown-title" }, `Results for all ${counts.entries} tricks`,
+      h("span", { class: "muted" }, " · select one to filter")),
+    h("div", { class: "bar", role: "img", "aria-labelledby": "breakdown-title", "aria-describedby": "legend" },
+      shown.map((key) => h("span", {
+        class: "bar-seg", "data-group": key, style: `flex-grow:${tally[key]}`,
+        title: `${BY_KEY[key].label}: ${tally[key]} of ${counts.entries}`,
+      }))),
+    h("ul", { class: "legend", id: "legend" }, shown.map((key) => h("li", {}, h("button", {
+      type: "button", class: "legend-item", "data-group": key, "data-filter": key, "aria-pressed": "false",
+      onclick: () => setShow(state.show === key ? "all" : key),
+    },
+    h("span", { class: "swatch", "aria-hidden": "true" }),
+    h("span", { class: "legend-name" }, BY_KEY[key].label),
+    h("span", { class: "legend-count" }, String(tally[key])),
+    h("span", { class: "legend-about" }, BY_KEY[key].about))))),
+    sharedNote(),
   );
+}
+
+// The results count tricks; say which tricks share one comparison, so no reader counts a shared result twice.
+function sharedNote() {
+  const shared = model.comparisons.filter((cmp) => cmp.sources.length > 1);
+  if (!shared.length) return null;
+  const { entries, comparisons } = model.counts;
+  return h("p", { class: "shared-note" },
+    "A comparison is one experiment: the advice against an ordinary request on the same tasks. Some tricks share one (",
+    shared.flatMap((cmp, i) => [i ? "; " : "", cmp.sources.flatMap((e, j) => [j ? " and " : "", entryLink(e)])]),
+    `), so the ${entries} tricks come from ${comparisons} separate comparisons.`);
 }
 
 // ---- toolbar
 
-function renderPills() {
-  const outcome = document.getElementById("outcome-pills");
-  outcome.replaceChildren(
-    pill("all", "All", () => setGroup("all")),
-    ...GROUPS.map((g) => pill(g.key, g.label, () => setGroup(g.key))),
-  );
-  const tested = document.getElementById("tested-pills");
-  tested.replaceChildren(
-    pill("all", "All", () => setTested("all")),
-    pill("tested", "Tested", () => setTested("tested")),
-    pill("untested", "Controls only / untested", () => setTested("untested")),
-  );
+function renderFilter() {
+  const select = document.getElementById("show");
+  const option = (value, text) => h("option", { value, "data-label": text }, text);
+  select.replaceChildren(
+    option("all", "All results"),
+    option("ran", "Advice ran"),
+    h("optgroup", { label: "Result" }, BAR_ORDER.map((key) => option(key, BY_KEY[key].label))));
+  select.addEventListener("change", () => setShow(select.value));
 }
 
-function pill(key, text, onclick) {
-  return h("button", { type: "button", class: "pill", "data-key": key, "data-group": key, onclick, "aria-pressed": "false" },
-    h("span", { class: "swatch", "aria-hidden": "true" }), text, " ", h("span", { class: "pill-count" }));
-}
-
-function updatePills() {
-  const items = state.view === "articles" ? model.entries : model.comparisons;
-  const test = state.view === "articles" ? entryMatches : comparisonMatches;
-  const show = (el, n, pressed) => {
-    el.querySelector(".pill-count").textContent = String(n);
-    el.setAttribute("aria-pressed", String(pressed));
-    el.classList.toggle("is-empty", n === 0);
-  };
-  for (const el of document.querySelectorAll("#outcome-pills .pill")) {
-    const key = el.dataset.key;
-    show(el, items.filter((item) => test(item, { group: key })).length, state.group === key);
+// Each option counts what it would show with the current search.
+function updateFilter() {
+  const select = document.getElementById("show");
+  for (const option of select.querySelectorAll("option")) {
+    option.textContent = `${option.dataset.label} (${model.entries.filter((e) => entryMatches(e, option.value)).length})`;
   }
-  for (const el of document.querySelectorAll("#tested-pills .pill")) {
-    const key = el.dataset.key;
-    show(el, items.filter((item) => test(item, { tested: key })).length, state.tested === key);
-  }
-  for (const el of document.querySelectorAll("[data-filter-group]")) {
-    el.setAttribute("aria-pressed", String(state.group === el.dataset.filterGroup));
+  select.value = state.show;
+  for (const el of document.querySelectorAll("[data-filter]")) {
+    el.setAttribute("aria-pressed", String(state.show === el.dataset.filter));
   }
   document.getElementById("clear").hidden = !filtering();
 }
 
-function setGroup(key) {
-  state.group = key;
-  closed.clear();
+function setShow(key) {
+  state.show = key;
+  collapsed.clear();
   render();
 }
 
-function setTested(key) {
-  state.tested = key;
-  closed.clear();
-  render();
-}
-
-function setView(view, { push = true } = {}) {
-  state.view = view;
-  for (const tab of document.querySelectorAll("[role=tab]")) {
-    const selected = tab.dataset.view === view;
-    tab.setAttribute("aria-selected", String(selected));
-    tab.tabIndex = selected ? 0 : -1;
-  }
-  document.getElementById("view-articles").hidden = view !== "articles";
-  document.getElementById("view-comparisons").hidden = view !== "comparisons";
-  if (push) history.replaceState(null, "", `#${view}`);
-  render();
-}
-
-// ---- articles view
+// ---- articles view: one card per article, one line per trick
 
 function renderArticles() {
+  closeDetail();
   const root = document.getElementById("view-articles");
-  const active = filtering();
   const list = h("div", { class: "articles" });
-  let shown = 0;
+  let articles = 0;
+  let tricks = 0;
   model.data.articles.forEach((article, index) => {
     const all = model.entries.filter((e) => e.articleIndex === index);
     const hits = all.filter((e) => entryMatches(e));
-    if (active && hits.length === 0) return;
-    shown += 1;
-    const expanded = active ? !closed.has(index) : open.has(index);
-    list.append(articleCard(article, index, all, active ? hits : all, expanded));
+    if (!hits.length) return;
+    articles += 1;
+    tricks += hits.length;
+    list.append(articleCard(article, index, all, hits));
   });
-  const tools = h("div", { class: "view-tools" },
-    h("p", { class: "view-count", "aria-live": "polite" },
-      active ? `${shown} of ${model.counts.articles} articles match` : `${model.counts.articles} articles`),
-    h("div", { class: "view-actions" },
-      h("button", { type: "button", class: "text-button", onclick: () => expandAll(true) }, "Expand all"),
-      h("button", { type: "button", class: "text-button", onclick: () => expandAll(false) }, "Collapse all")));
-  root.replaceChildren(tools, shown ? list : empty());
-}
-
-function articleCard(article, index, all, visible, expanded) {
-  const panelId = `article-${index}-panel`;
-  const tally = new Map();
-  for (const e of all) tally.set(e.group, (tally.get(e.group) || 0) + 1);
-  const byKey = Object.fromEntries(GROUPS.map((g) => [g.key, g]));
-  const sources = article.sources.length
-    ? article.sources.map((url) => h("a", { href: url, class: "source-link", rel: "noopener" }, host(url)))
-    : [h("span", { class: "muted" }, "No external source: proposed by the maintainer")];
-  const toggle = h("button", {
-    type: "button", class: "article-toggle", "aria-expanded": String(expanded), "aria-controls": panelId,
-    onclick: () => toggleArticle(index, card),
-  }, h("span", { class: "chevron", "aria-hidden": "true" }), h("span", { class: "article-title" }, article.title));
-  const counted = visible.length === all.length
-    ? `${all.length} ${all.length === 1 ? "trick" : "tricks"}`
-    : `${visible.length} of ${all.length} tricks match`;
-  const card = h("section", { class: "article", "data-index": String(index) },
-    h("header", { class: "article-head" },
-      h("h2", {}, toggle),
-      h("div", { class: "article-meta" },
-        h("span", { class: "sources" }, sources),
-        h("span", { class: "trick-count" }, counted),
-        h("span", { class: "mini-pills", "aria-label": "Outcomes in this article" },
-          GROUPS.filter((g) => tally.has(g.key)).map((g) =>
-            h("span", { class: "mini-pill", "data-group": g.key, title: byKey[g.key].label },
-              h("span", { class: "swatch", "aria-hidden": "true" }), `${tally.get(g.key)} ${byKey[g.key].label.toLowerCase()}`))))),
-    h("div", { class: "article-panel", id: panelId, hidden: !expanded },
-      h("div", { class: "tricks" }, visible.map(trickCard))));
-  return card;
-}
-
-function trickCard(e) {
-  const shared = model.comparisons.find((cmp) => cmp.id === e.comparison_id).sources.filter((other) => other !== e);
-  const usage = e.c.usage_id ? model.data.usage[e.c.usage_id] : null;
-  const usageLine = usageText(model.data, e.c.usage_id);
-  return h("article", { class: "trick", id: e.id.toLowerCase(), "data-group": e.group },
-    h("header", { class: "trick-head" },
-      h("span", { class: "trick-id" }, e.id),
-      badge(e.stage, e.outcome, e.group)),
-    h("h3", { class: "advice" }, rich(e.advice)),
-    h("div", { class: "tags" },
-      h("span", { class: "tag tag-scope", title: "Research scope" }, e.c.research_scope),
-      h("span", { class: `tag ${e.c.treatment_ran ? "tag-ran" : "tag-not-ran"}` },
-        e.c.treatment_ran ? "advice ran" : "advice never ran"),
-      e.arm === "control" ? h("span", { class: "tag tag-arm", title:
-        "This advice matches the comparison's control arm, so the outcome is read from that side." },
-      "advice = control arm") : null),
-    shared.length ? h("p", { class: "shared" },
-      "Shares comparison ", comparisonLink(e.comparison_id), " with ",
-      shared.flatMap((other, i) => [i ? ", " : "", entryLink(other)]),
-      ". It is counted once in the comparisons view.") : null,
-    h("dl", { class: "facts" },
-      h("div", {}, h("dt", {}, "What happened"), h("dd", {}, rich(e.finding))),
-      h("div", { class: "facts-row" },
-        h("div", {}, h("dt", {}, "Usage"), h("dd", {},
-          h("span", { class: usageLine === "unknown" ? "unknown" : "" }, usageLine),
-          usage ? h("span", { class: "usage-scope" }, ` · ${e.c.usage_id}: ${usage.scope}`) : null)),
-        h("div", {}, h("dt", {}, "In brief ", h("span", { "data-brief-version": "" }, model.data.brief_version), "?"),
-          h("dd", {}, e.skill_inclusion)))),
-    h("p", { class: "trick-foot" }, "Comparison ", comparisonLink(e.comparison_id)));
-}
-
-function toggleArticle(index, card) {
-  const button = card.querySelector(".article-toggle");
-  const panel = card.querySelector(".article-panel");
-  const expanded = button.getAttribute("aria-expanded") !== "true";
-  button.setAttribute("aria-expanded", String(expanded));
-  panel.hidden = !expanded;
-  if (filtering()) {
-    if (expanded) closed.delete(index);
-    else closed.add(index);
-  } else if (expanded) open.add(index);
-  else open.delete(index);
-}
-
-function expandAll(expanded) {
-  model.data.articles.forEach((_, index) => {
-    if (filtering()) {
-      if (expanded) closed.delete(index);
-      else closed.add(index);
-    } else if (expanded) open.add(index);
-    else open.delete(index);
-  });
-  renderArticles();
-}
-
-// ---- comparisons view
-
-function renderComparisons() {
-  const root = document.getElementById("view-comparisons");
-  const rows = model.comparisons.filter((cmp) => comparisonMatches(cmp));
-  const table = h("table", { class: "comparisons" },
-    h("caption", { class: "visually-hidden" }, "Deduplicated comparisons"),
-    h("thead", {}, h("tr", {}, ["Comparison", "Sources", "Stage × outcome", "Scope · primary metric", "Observations",
-      "Control pool"].map((t) => h("th", { scope: "col" }, t)))),
-    h("tbody", {}, rows.map(comparisonRow)));
   root.replaceChildren(
     h("div", { class: "view-tools" },
-      h("p", { class: "view-count", "aria-live": "polite" },
-        filtering() ? `${rows.length} of ${model.counts.comparisons} comparisons match`
-          : `${model.counts.comparisons} comparisons, each counted once`),
-      h("p", { class: "view-note" },
-        "Outcomes here are read from the treatment arm. A source whose advice is the control arm reads the opposite way.")),
-    rows.length ? h("div", { class: "table-wrap" }, table) : empty(),
+      h("div", {},
+        h("p", { class: "view-count", "aria-live": "polite" }, filtering()
+          ? `${tricks} of ${model.counts.entries} tricks match, in ${plural(articles, "article")}`
+          : `${model.counts.entries} tricks from ${model.counts.articles} articles`),
+        h("p", { class: "view-note" }, hoverable()
+          ? "Hover over a trick to see what happened. Select it to keep the details open."
+          : "Tap a trick to see what happened.")),
+      h("div", { class: "view-actions" },
+        h("button", { type: "button", class: "text-button", onclick: () => expandAll(true) }, "Expand all"),
+        h("button", { type: "button", class: "text-button", onclick: () => expandAll(false) }, "Collapse all"))),
+    articles ? list : empty(),
     cohortTable());
 }
 
-function comparisonRow(cmp) {
-  const { c } = cmp;
-  const counts = Object.entries(c.counts);
-  return h("tr", { id: `cmp-${cmp.id}`, "data-group": cmp.group },
-    h("th", { scope: "row", "data-label": "Comparison" }, h("code", {}, cmp.id),
-      h("span", { class: "tag tag-scope" }, c.research_scope)),
-    h("td", { "data-label": "Sources" }, h("span", { class: "source-ids" }, cmp.sources.map((e) =>
-      h("span", { class: "source-id" }, entryLink(e), e.arm === "control" ? h("span", { class: "arm-note" }, " (control arm)") : null)))),
-    h("td", { "data-label": "Stage × outcome" }, badge(cmp.stage, cmp.outcome, cmp.group)),
-    h("td", { "data-label": "Scope · metric" }, h("span", {}, c.task_scope),
-      h("span", { class: "metric" }, c.primary_metric)),
-    h("td", { "data-label": "Observations" }, counts.length
-      ? h("ul", { class: "counts" }, counts.map(([k, v]) => h("li", {}, h("span", { class: "count-key" }, k), " ",
-        h("span", { class: "count-value" }, countValue(v)))))
-      : h("span", { class: "unknown" }, "unmeasured"),
-    cmp.cohorts.length ? h("details", { class: "row-cohorts" },
-      h("summary", {}, `${cmp.cohorts.length} run ${cmp.cohorts.length === 1 ? "cohort" : "cohorts"}`),
-      h("ul", {}, cmp.cohorts.map(({ name, role }) => {
+function articleCard(article, index, all, hits) {
+  const panelId = `article-${index}-tricks`;
+  const expanded = !collapsed.has(index);
+  const sources = article.sources.length
+    ? article.sources.map((url) => h("a", { href: url, class: "source-link", rel: "noopener" }, host(url)))
+    : [h("span", {}, "proposed by the maintainer")];
+  const rows = h("ul", { class: "rows trick-rows", id: panelId, hidden: !expanded }, hits.map(trickRow));
+  const toggle = h("button", {
+    type: "button", class: "article-toggle", "aria-expanded": String(expanded), "aria-controls": panelId,
+    onclick: () => toggleArticle(index, toggle, rows),
+  }, h("span", { class: "chevron", "aria-hidden": "true" }), h("span", { class: "article-title" }, article.title));
+  return h("section", { class: "article" },
+    h("header", { class: "article-head" },
+      h("h2", {}, toggle),
+      h("p", { class: "article-meta" }, sources,
+        h("span", {}, hits.length === all.length ? plural(all.length, "trick") : `${hits.length} of ${all.length} tricks`)),
+      strip(all, hits)),
+    rows);
+}
+
+// One small square per trick, in the legend's colours.
+function strip(all, hits) {
+  const said = GROUPS.filter((g) => all.some((e) => e.group === g.key))
+    .map((g) => `${all.filter((e) => e.group === g.key).length} ${g.label.toLowerCase()}`);
+  return h("span", { class: "strip", role: "img", "aria-label": `Results: ${said.join(", ")}` },
+    all.map((e) => h("span", {
+      class: hits.includes(e) ? "strip-cell" : "strip-cell is-dim", "data-group": e.group,
+      title: `${e.id}: ${BY_KEY[e.group].label}`,
+    })));
+}
+
+function trickRow(e) {
+  const row = h("button", {
+    type: "button", class: "row trick-row", id: e.id.toLowerCase(), "data-group": e.group, "data-detail": "",
+    "aria-haspopup": "dialog", "aria-expanded": "false",
+  },
+  h("span", { class: "row-id" }, e.id),
+  h("span", { class: "row-main" }, rich(e.advice)),
+  chip(e.group),
+  briefMark(e));
+  details.set(row, () => trickDetail(e));
+  return h("li", { class: "row-item" }, row);
+}
+
+// What happened, then the comparison behind it: its tasks, metric, raw counts and the runs it used.
+function trickDetail(e) {
+  const cmp = comparisonsById.get(e.comparison_id);
+  const others = cmp.sources.filter((other) => other !== e);
+  const counts = Object.entries(e.c.counts);
+  const usage = e.c.usage_id ? model.data.usage[e.c.usage_id] : null;
+  const tokens = usageText(model.data, e.c.usage_id);
+  return [
+    h("div", { class: "pop-head" }, h("span", { class: "row-id" }, e.id), chip(e.group, e.outcome)),
+    h("h3", { class: "pop-title", id: "detail-title" }, rich(e.advice)),
+    h("p", { class: "pop-from" }, e.article.title),
+    h("p", { class: "pop-finding" }, rich(e.finding)),
+    e.arm === "control" ? h("p", { class: "pop-note" }, "This advice is the ordinary side (control arm) of its "
+      + "comparison, so its result is read from that side. In the counts below, its advice is the control.") : null,
+    h("dl", { class: "pop-facts" },
+      fact("Evidence", `${stageText(e.stage)} · ${ranText(e.c)}`),
+      fact("Scope", e.c.research_scope),
+      fact(`In brief ${model.data.brief_version}`, e.skill_inclusion)),
+    h("p", { class: "pop-section" }, h("span", { class: "pop-label" }, "Comparison"), " ", h("code", {}, cmp.id),
+      others.length ? [" · shared with ", others.flatMap((other, i) => [i ? ", " : "", entryLink(other),
+        other.arm === "control" ? " (control arm)" : ""])] : null),
+    h("dl", { class: "pop-facts" },
+      fact("Tested on", rich(e.c.task_scope)),
+      fact("Metric", rich(e.c.primary_metric)),
+      fact("Counts", counts.length
+        ? h("ul", { class: "counts" }, counts.map(([k, v]) =>
+          h("li", {}, h("span", { class: "count-key" }, k), " ", h("span", { class: "count-value" }, countValue(v)))))
+        : h("span", { class: "unknown" }, "unmeasured")),
+      fact("Control pool", e.c.control_pool_id ? h("code", {}, e.c.control_pool_id) : h("span", { class: "muted" }, "none")),
+      cmp.cohorts.length ? fact("Run groups", h("ul", { class: "group-list" }, cmp.cohorts.map(({ name, role }) => {
         const g = model.data.run_groups[name];
         return h("li", {}, h("code", {}, name), ` · ${g.count.toLocaleString("en-US")} ${g.unit} · ${role}`);
-      }))) : null),
-    h("td", { "data-label": "Control pool" }, c.control_pool_id ? h("code", {}, c.control_pool_id) : h("span", { class: "muted" }, "—")));
+      }))) : null,
+      fact("Usage", h("span", { class: tokens === "unknown" ? "unknown" : "" }, tokens),
+        usage ? h("span", { class: "muted" }, ` · ${e.c.usage_id}: ${usage.scope}`) : null)),
+  ];
+}
+
+function toggleArticle(index, toggle, rows) {
+  const expanded = toggle.getAttribute("aria-expanded") !== "true";
+  toggle.setAttribute("aria-expanded", String(expanded));
+  rows.hidden = !expanded;
+  if (!expanded && pop.anchor && rows.contains(pop.anchor)) closeDetail();
+  if (expanded) collapsed.delete(index);
+  else collapsed.add(index);
+}
+
+function expandAll(expanded) {
+  model.data.articles.forEach((_, index) => (expanded ? collapsed.delete(index) : collapsed.add(index)));
+  renderArticles();
 }
 
 function cohortTable() {
   return h("details", { class: "cohorts" },
-    h("summary", {}, h("span", { class: "cohorts-title" }, "Shared controls and other scored work"),
-      h("span", { class: "muted" }, ` · ${model.counts.cohorts} run cohorts, each counted once`)),
-    h("p", { class: "view-note" }, "Each cohort appears once across both roles, including archived workers used for a replay. "
-      + "Counts cover the primary observations. Usage groups can also include preparation, retries or reviews."),
+    h("summary", {}, h("span", { class: "cohorts-title" }, "Shared run groups"),
+      h("span", { class: "muted" }, ` · ${model.counts.cohorts}, each counted once`)),
+    h("p", { class: "view-note" }, "Ordinary-request runs are reused by several tricks. Each group appears once here, "
+      + "including archived workers used for a replay. Counts cover the primary observations; usage can also include "
+      + "preparation, retries or reviews."),
     h("div", { class: "table-wrap" }, h("table", { class: "cohort-table" },
-      h("thead", {}, h("tr", {}, ["Cohort", "Count", "Unit", "Comparisons using it"].map((t) => h("th", { scope: "col" }, t)))),
+      h("thead", {}, h("tr", {}, ["Run group", "Count", "Unit", "Used by tricks"].map((t) => h("th", { scope: "col" }, t)))),
       h("tbody", {}, model.cohorts.map((g) => h("tr", {},
-        h("th", { scope: "row", "data-label": "Cohort" }, h("code", {}, g.name)),
-        h("td", { "data-label": "Count", class: "num" }, g.count.toLocaleString("en-US")),
-        h("td", { "data-label": "Unit" }, g.unit),
-        h("td", { "data-label": "Used by" }, g.comparisons.flatMap((id, i) => [i ? ", " : "", comparisonLink(id)]))))))));
+        h("th", { scope: "row" }, h("code", {}, g.name)),
+        h("td", { class: "num" }, g.count.toLocaleString("en-US")),
+        h("td", {}, g.unit),
+        h("td", {}, g.comparisons.flatMap((id) => comparisonsById.get(id).sources)
+          .flatMap((e, i) => [i ? ", " : "", entryLink(e)]))))))));
 }
 
 function empty() {
@@ -478,40 +448,120 @@ function empty() {
 
 function clearFilters() {
   state.query = "";
-  state.group = "all";
-  state.tested = "all";
+  state.show = "all";
   document.getElementById("search").value = "";
-  closed.clear();
+  collapsed.clear();
   render();
 }
 
-// ---- routing: #articles, #comparisons, #f14 (a source entry) and #cmp-<id> (a comparison)
+// ---- detail window: hovering a row previews it, selecting the row keeps it open
 
-function route({ initial = false } = {}) {
-  const hash = decodeURIComponent(location.hash.slice(1));
-  if (hash === "articles" || hash === "comparisons") {
-    if (state.view !== hash) setView(hash, { push: false });
-    return;
-  }
-  const entry = model.entries.find((e) => e.id.toLowerCase() === hash.toLowerCase());
-  if (entry) {
-    if (!entryMatches(entry)) clearFilters();
-    if (state.view !== "articles") setView("articles", { push: false });
-    if (filtering()) closed.delete(entry.articleIndex);
-    else open.add(entry.articleIndex);
-    renderArticles();
-    reveal(entry.id.toLowerCase(), { smooth: !initial });
-    return;
-  }
-  const cmp = hash.startsWith("cmp-") && model.comparisons.find((x) => x.id === hash.slice(4));
-  if (cmp) {
-    if (!comparisonMatches(cmp)) clearFilters();
-    if (state.view !== "comparisons") setView("comparisons", { push: false });
-    reveal(`cmp-${cmp.id}`, { smooth: !initial });
-  }
+const pop = { el: null, anchor: null, pinned: false, timer: 0 };
+
+function hoverable() {
+  return matchMedia("(hover: hover) and (pointer: fine) and (min-width: 761px)").matches;
 }
 
-// Linked cards scroll to just below the sticky toolbar, whatever height its wrapped rows give it.
+function openDetail(anchor, { pin = false, focus = false, below = false } = {}) {
+  clearTimeout(pop.timer);
+  pop.el ||= h("div", { class: "pop", id: "detail", role: "dialog", "aria-labelledby": "detail-title", tabindex: "-1" });
+  const el = pop.el;
+  if (pop.anchor !== anchor) {
+    if (pop.anchor) pop.anchor.setAttribute("aria-expanded", "false");
+    el.replaceChildren(
+      h("button", { type: "button", class: "pop-close", "aria-label": "Close details",
+        onclick: () => closeDetail({ restoreFocus: true }) }, "×"),
+      ...details.get(anchor)().filter(Boolean),
+      h("p", { class: "pop-hint" }, "Select the row to keep this open."));
+    anchor.after(el);
+    pop.anchor = anchor;
+  }
+  pop.pinned = pin;
+  el.classList.toggle("is-pinned", pin);
+  if (pin) el.removeAttribute("aria-hidden");
+  else el.setAttribute("aria-hidden", "true");
+  anchor.setAttribute("aria-expanded", String(pin));
+  el.hidden = false;
+  place(el, anchor, below);
+  if (focus) el.focus({ preventScroll: true });
+}
+
+// Below the row when it fits, else above it when that fits, else on the roomier side with a shorter window.
+function place(el, anchor, below) {
+  el.classList.remove("above");
+  el.style.maxHeight = "";
+  if (below || getComputedStyle(el).position === "fixed") return;
+  const row = anchor.getBoundingClientRect();
+  const roof = Math.max(0, document.querySelector(".toolbar").getBoundingClientRect().bottom) + 8;
+  const room = { below: innerHeight - row.bottom - 8, above: row.top - roof };
+  const height = el.getBoundingClientRect().height;
+  if (height <= room.below) return;
+  const side = height <= room.above || room.above > room.below ? "above" : "below";
+  el.classList.toggle("above", side === "above");
+  if (height > room[side]) el.style.maxHeight = `${Math.max(160, room[side])}px`;
+}
+
+function closeDetail({ restoreFocus = false } = {}) {
+  clearTimeout(pop.timer);
+  const anchor = pop.anchor;
+  if (!anchor) return;
+  anchor.setAttribute("aria-expanded", "false");
+  pop.el.remove();
+  pop.anchor = null;
+  pop.pinned = false;
+  if (restoreFocus) anchor.focus();
+}
+
+function wireDetails() {
+  // A preview ignores the pointer, so moving down the list previews each row in turn.
+  document.addEventListener("mouseover", (event) => {
+    if (pop.pinned || !hoverable()) return;
+    const row = event.target.closest("[data-detail]");
+    if (!row) return;
+    clearTimeout(pop.timer);
+    if (row !== pop.anchor) pop.timer = setTimeout(() => openDetail(row), pop.anchor ? 40 : 300);
+  });
+  document.addEventListener("mouseout", (event) => {
+    if (pop.pinned) return;
+    const row = event.target.closest("[data-detail]");
+    if (!row || row.contains(event.relatedTarget)) return;
+    clearTimeout(pop.timer);
+    if (pop.anchor) pop.timer = setTimeout(() => closeDetail(), 120);
+  });
+  document.addEventListener("click", (event) => {
+    const row = event.target.closest("[data-detail]");
+    if (!row) return;
+    if (pop.pinned && pop.anchor === row) closeDetail();
+    else openDetail(row, { pin: true, focus: true });
+  });
+  document.addEventListener("pointerdown", (event) => {
+    if (pop.pinned && !pop.el.contains(event.target) && !pop.anchor.contains(event.target)) closeDetail();
+  });
+  document.addEventListener("focusout", (event) => {
+    if (!pop.pinned || !(pop.el.contains(event.target) || event.target === pop.anchor)) return;
+    const next = event.relatedTarget;
+    if (next && !pop.el.contains(next) && next !== pop.anchor) closeDetail();
+  });
+  addEventListener("scroll", () => {
+    if (pop.anchor && !pop.pinned) closeDetail();
+  }, { passive: true });
+}
+
+// ---- routing: #f14 opens a trick; #cmp-<id>, from the former comparisons view, opens the first trick it covers
+
+function route({ initial = false } = {}) {
+  const hash = decodeURIComponent(location.hash.slice(1)).toLowerCase();
+  const cmp = hash.startsWith("cmp-") ? comparisonsById.get(hash.slice(4)) : null;
+  const entry = cmp ? cmp.sources[0] : model.entries.find((e) => e.id.toLowerCase() === hash);
+  if (!entry) return;
+  if (!entryMatches(entry)) clearFilters();
+  collapsed.delete(entry.articleIndex);
+  renderArticles();
+  const row = reveal(entry.id.toLowerCase(), { smooth: !initial });
+  if (row) openDetail(row, { pin: true, focus: !initial, below: true });
+}
+
+// Linked rows scroll to just below the sticky toolbar.
 function measureToolbar() {
   const toolbar = document.querySelector(".toolbar");
   const sticky = getComputedStyle(toolbar).position === "sticky";
@@ -520,21 +570,21 @@ function measureToolbar() {
 
 function reveal(id, { smooth = true } = {}) {
   const el = document.getElementById(id);
-  if (!el) return;
+  if (!el) return null;
   measureToolbar();
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
   el.scrollIntoView({ behavior: smooth && !reduce ? "smooth" : "auto", block: "start" });
   el.classList.remove("flash");
   void el.offsetWidth;
   el.classList.add("flash");
+  return el;
 }
 
 // ---- boot
 
 function render() {
-  updatePills();
-  if (state.view === "articles") renderArticles();
-  else renderComparisons();
+  updateFilter();
+  renderArticles();
 }
 
 async function load() {
@@ -572,36 +622,22 @@ async function boot() {
     return;
   }
   model = buildModel(data);
+  comparisonsById = new Map(model.comparisons.map((cmp) => [cmp.id, cmp]));
   document.getElementById("status").hidden = true;
   document.getElementById("app").hidden = false;
   renderSummary();
-  renderPills();
+  renderFilter();
   const search = document.getElementById("search");
   search.addEventListener("input", () => {
     state.query = search.value;
-    closed.clear();
+    collapsed.clear();
     render();
   });
   document.getElementById("clear").addEventListener("click", clearFilters);
-  const tabs = [...document.querySelectorAll("[role=tab]")];
-  for (const tab of tabs) {
-    tab.addEventListener("click", () => {
-      setView(tab.dataset.view);
-      const main = document.getElementById("main");
-      if (main.getBoundingClientRect().top < 0) {
-        measureToolbar();
-        main.scrollIntoView({ block: "start" });
-      }
-    });
-    tab.addEventListener("keydown", (event) => {
-      if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
-      const next = tabs[(tabs.indexOf(tab) + (event.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length];
-      next.focus();
-      setView(next.dataset.view);
-    });
-  }
   document.addEventListener("keydown", (event) => {
-    if (event.key === "/" && document.activeElement !== search && !event.metaKey && !event.ctrlKey) {
+    if (event.key === "Escape" && pop.anchor) closeDetail({ restoreFocus: pop.pinned });
+    const typing = event.target instanceof Element && event.target.closest("input, select, textarea");
+    if (event.key === "/" && !typing && !event.metaKey && !event.ctrlKey) {
       event.preventDefault();
       search.focus();
     }
@@ -610,15 +646,15 @@ async function boot() {
   document.addEventListener("click", (event) => {
     const link = event.target.closest("a[href^='#']");
     if (!link || event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
-    if (!/^#(articles|comparisons|[a-z]\d+|cmp-[\w-]+)$/.test(link.getAttribute("href"))) return;   // e.g. the skip link
+    if (!/^#([a-z]\d+|cmp-[\w-]+)$/.test(link.getAttribute("href"))) return;   // e.g. the skip link
     event.preventDefault();
     if (link.getAttribute("href") !== location.hash) history.pushState(null, "", link.getAttribute("href"));
     route();
   });
-  window.addEventListener("popstate", route);
+  window.addEventListener("popstate", () => route());
   new ResizeObserver(measureToolbar).observe(document.querySelector(".toolbar"));
-  const start = location.hash.slice(1) === "comparisons" || location.hash.startsWith("#cmp-") ? "comparisons" : "articles";
-  setView(start, { push: false });
+  wireDetails();
+  render();
   // A deep link scrolls once the browser has finished its own load-time scroll to the fragment.
   if (location.hash) {
     const first = () => requestAnimationFrame(() => route({ initial: true }));
