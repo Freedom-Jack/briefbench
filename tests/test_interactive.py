@@ -182,6 +182,23 @@ def test_usage_and_requester_failures_stop_before_another_worker(screen, monkeyp
         assert [r["tokens"] for r in charged] == list(turn_tokens(screen))
 
 
+def test_fresh_pool_starts_cleanly_beside_a_locked_pool(screen, monkeypatch):
+    _, _, run, records, calls = screen
+    monkeypatch.setenv("FAKE_CODEX_USAGE", "missing")
+    monkeypatch.setenv("FAKE_STREAM_USAGE", "missing")
+    assert run("--yes") == 4 and run("--yes", "--retry") == 4
+    locked = records()
+    frozen = Path(os.environ["BRIEFBENCH_HOME"]) / "bench" / "interactive" / "test-interactive.interactive"
+    manifest = (frozen / "experiment.json").read_bytes()
+    monkeypatch.delenv("FAKE_CODEX_USAGE")
+    monkeypatch.delenv("FAKE_STREAM_USAGE")
+    assert run("--pool", "Bad Pool", "--yes") == 2 and records() == locked and len(calls()) == 1
+    assert run("--pool", "test-interactive.interactive-2", "--yes") == 0
+    assert records()[:len(locked)] == locked and (frozen / "experiment.json").read_bytes() == manifest
+    assert {r["experiment"] for r in records()[len(locked):]} == {"test-interactive.interactive-2"}
+    assert results(records)[-1]["status"] == "complete" and results(records)[-1]["resolved"]
+
+
 def test_copy_and_worker_cannot_each_spend_the_full_question_cap(screen, monkeypatch):
     _, _, run, records, calls = screen
     assert run("--yes") == 0

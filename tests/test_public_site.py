@@ -25,7 +25,7 @@ _spec.loader.exec_module(bench)
 
 NODE = shutil.which("node")
 # Tracked src/ and scripts/ Python lines including both interactive session transports.
-CODE_LINE_BUDGET = 20_624
+CODE_LINE_BUDGET = 20_625
 EXPECTED = {"R07": "effect unknown", "F14": "observed gain", "F22": "component measured",
             "H01": "observed gain", "I01": "observed loss"}
 

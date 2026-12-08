@@ -1579,7 +1579,7 @@ def interactive_screen(recipe, tasks, args):
         raise BriefbenchError("The configured session worker is unavailable.")
     worker = launch["worker_settings"](recipe, agent, executable, os.environ, interactive=True)
     rules = recipe.get("interactive_handoffs", {})
-    pool = plain_name(recipe).removesuffix(".plain") + ".interactive"
+    pool = args.pool or plain_name(recipe).removesuffix(".plain") + ".interactive"
     study = interactive.Study(pool, worker, limit, os.environ)
     if args.max_tokens is None:
         caps = [r["token_ceiling"] for r in study.records() if r["kind"] == "interactive-assigned"]
@@ -1638,6 +1638,7 @@ def main(argv=None) -> int:
     i.add_argument("--variant", help="invoke skill:<folder> in the worker session")
     i.add_argument("--copy-brief", action="store_true", help="also compare the released copy handoff interactively")
     i.add_argument("--max-tokens", type=int, help="persistent pool ceiling")
+    i.add_argument("--pool", help="start or resume this named pool (default <bank>.interactive); others stay untouched")
     i.add_argument("--retry", action="store_true", help="retry a reviewed, fully metered failure")
     mode = i.add_mutually_exclusive_group()
     mode.add_argument("--plan", action="store_true", help="estimate only (default)")
