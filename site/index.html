@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>BriefBench leaderboard: posted prompting advice, measured</title>
+  <meta name="description" content="Development observations for posted prompting advice, each compared with an ordinary request on fixed tasks.">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to the results</a>
+
+  <header class="masthead">
+    <div class="wrap topbar">
+      <p class="wordmark"><span class="wordmark-mark" aria-hidden="true"></span>BriefBench</p>
+      <a class="cta" href="https://github.com/Freedom-Jack/briefbench">Clone BriefBench &amp; test your own skill <span aria-hidden="true">→</span></a>
+    </div>
+    <div class="wrap hero">
+      <h1>Does posted prompting advice help?</h1>
+      <p class="lede">
+        BriefBench takes advice people have published about prompts, settings, commands and prompt-driven workflows,
+        and compares it with an ordinary request on small, fixed sets of tasks. Every result below is a
+        <strong>development observation</strong> on the named tasks, models and comparison, not formal confirmation.
+        When the ordinary request already passed every check, the effect of the advice is unknown.
+      </p>
+      <p class="lede">
+        The bench runs through the Claude Code and Codex logins you already have, at no cost beyond your existing plan
+        and with no API keys, so you can repeat it on your own tasks or test your own prompt-rewriting skill.
+      </p>
+      <p class="meta">
+        Evidence as of <time id="evidence-date">…</time> ·
+        compared with the <code>brief</code> skill <span data-brief-version>…</span> ·
+        <a href="https://github.com/Freedom-Jack/briefbench/blob/main/bench/public-evidence.json">public-evidence.json</a>
+      </p>
+    </div>
+    <section class="wrap summary" id="summary" aria-label="Summary of the evidence"></section>
+  </header>
+
+  <div id="status" class="wrap status" role="status">
+    <p>Loading the evidence…</p>
+  </div>
+
+  <div id="app" hidden>
+    <div class="toolbar">
+      <div class="wrap toolbar-inner">
+        <div class="toolbar-row">
+          <div class="tabs" role="tablist" aria-label="View">
+            <button type="button" role="tab" id="tab-articles" data-view="articles" aria-controls="view-articles" aria-selected="true">Articles</button>
+            <button type="button" role="tab" id="tab-comparisons" data-view="comparisons" aria-controls="view-comparisons" aria-selected="false" tabindex="-1">Comparisons</button>
+          </div>
+          <label class="search">
+            <span class="visually-hidden">Search articles, trick IDs, advice and findings</span>
+            <input id="search" type="search" placeholder="Search titles, IDs, advice or findings  ( / )" autocomplete="off" spellcheck="false">
+          </label>
+          <div class="pill-group" role="group" aria-label="Filter by whether the advice ran" id="tested-pills"></div>
+        </div>
+        <div class="toolbar-row filters">
+          <div class="pill-group" role="group" aria-label="Filter by outcome" id="outcome-pills"></div>
+          <button type="button" id="clear" class="text-button" hidden>Clear filters</button>
+        </div>
+      </div>
+    </div>
+
+    <main id="main" class="wrap" tabindex="-1">
+      <section id="view-articles" role="tabpanel" aria-labelledby="tab-articles"></section>
+      <section id="view-comparisons" role="tabpanel" aria-labelledby="tab-comparisons" hidden></section>
+    </main>
+  </div>
+
+  <footer class="wrap footer">
+    <p>
+      Directions describe the measured component on its stated metric and scope. Formal benefit or harm requires a
+      separate confirmation. Usage is processed tokens for the named group and can overlap between rows.
+    </p>
+    <p>
+      Offline copy: <a href="https://github.com/Freedom-Jack/briefbench/blob/main/bench/campaign.md">bench/campaign.md</a> ·
+      Source: <a href="https://github.com/Freedom-Jack/briefbench">github.com/Freedom-Jack/briefbench</a> · MIT license
+    </p>
+  </footer>
+  <script>
+    // Browsers do not run module scripts on a file:// page, so say how to preview it instead of loading forever.
+    if (location.protocol === "file:") {
+      document.querySelector("#status p").textContent = "This page needs a local web server. From the repository root run "
+        + "python3 -m http.server, then open http://localhost:8000/site/.";
+    }
+  </script>
+</body>
+</html>
