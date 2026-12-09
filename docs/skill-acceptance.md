@@ -4,11 +4,13 @@ The local daily skill is [version 0.2.1](../skills/brief/SKILL.md). Its version 
 
 ## Validation record
 
+**P0.1 status: partly done, and open on purpose.** One of the five real requests has been judged: 0.2.0 failed it in both hosts, and 0.2.1 fixes it and passed its retest. The other four wait for the judgment of the person who wrote them, which no automated check can replace. The requests and replies are real work, so they stay out of this repository; this page records only the aggregate.
+
 Five real prompts ran in both supported interactive hosts on 0.2.0. The requester clarified the expected behavior for one case. Both hosts missed it. The revised instructions passed a focused retest on both hosts. The other four original cases await the requester's judgment.
 
 | Date | Text checked | Check | Result |
 | --- | --- | --- | --- |
-| 2026-11-03 | The first skill, 0.1.0 at commit 32883ab (a different text, with three fixed questions) | Headless runs through Codex on made-up prompts | Asked only open questions; invented no stretch target |
+| 2026-11-03 | The first skill, 0.1.0 at commit f5d1037 (a different text, with three fixed questions) | Headless runs through Codex on made-up prompts | Asked only open questions; invented no stretch target |
 | 2026-11-03 | The text that became 0.2.0, then labelled 0.1.0 on a parallel line | The skill-creator structural validator; ten synthetic requests forward-tested in two isolated Codex subagent contexts, replies reviewed | Validator passed. All ten matched the criteria below: specified methods and literal details kept, domain choices left open, no task executed, no intake or evidence work taken on. Negative cases were routing checks in the harness, not installed-host discovery |
 | 2026-11-04 | 0.2.0: the same body, plus `disable-model-invocation: true` and `allow_implicit_invocation: false` | A live headless rewrite through Codex; an offline Codex check of invocation | Rewrite passed. Codex no longer offered the skill on its own, while an explicit `$brief` still used it |
 | 2026-11-05 | 0.2.0 | The bench's two headless calls, live through Claude Code 2.1.317 and Codex 0.166.0-alpha.6, on a clear prompt (rename a variable in one file) | Both listed no questions and returned the prompt unchanged, as the skill says for a sufficient prompt |
@@ -19,7 +21,7 @@ Five real prompts ran in both supported interactive hosts on 0.2.0. The requeste
 
 **Pending** are the remaining human acceptance decisions, interactive invocation following installation from GitHub in both hosts, and controlled evidence of better downstream results.
 
-On 29 November, Codex 0.171.0-alpha.13.2 and Claude Code 2.1.330 each installed `brief@briefbench` from the GitHub marketplace in a fresh isolated profile. GitHub `main` resolved to `06c6a76c4adf06e3d8207cee4c86898d56289e04`. Each host listed 0.2.0 as enabled. Both installed skill files matched the packaged source byte for byte. These installation checks used zero model calls. The interactive captures below used the personal installations.
+On 29 November, Codex 0.171.0-alpha.13.2 and Claude Code 2.1.330 each installed `brief@briefbench` from the GitHub marketplace in a fresh isolated profile. GitHub `main` resolved to `06c6a76c4adf06e3d8207cee4c86898d56289e04`; after a later history rewrite the same files are at commit `ee60dc4429e2a29bf7ff8c10470118fbc9e5191e`. Each host listed 0.2.0 as enabled. Both installed skill files matched the packaged source byte for byte. These installation checks used zero model calls. The interactive captures below used the personal installations.
 
 On 23 Nov 2026 the maintainer delegated selection of the acceptance prompts. Five real-request candidates were frozen privately from existing briefbench conversations and the current Codex work: an adequate coding request, a consequential reference ambiguity, missing comparison material, a project-direction investigation, and a request with a required bench method. The packet's SHA-256 is `8ac726b16c4f86b923d6de50b7daff370ba243d96cbf3163c68975fc925f7ba5`. It includes each request's provenance, bounded context and review criteria; some are bounded replays rather than reproductions of every earlier conversation turn. The raw text is outside this repository. This narrow project-specific set does not establish behavior across unrelated domains.
 
@@ -31,7 +33,7 @@ The generic skill scaffold validator rejects the required host-specific manual-i
 files matched the source byte for byte. The extracted skill and both personal
 installation folders matched the [changelog's folder hash](../CHANGELOG.md).
 All 26 packaging and distribution tests passed. The
-[article leaderboard](../bench/campaign.md) records zero adoptions. The
+[screening log](../bench/campaign.md) records zero adoptions. The
 private acceptance packet still matched the 23 November digest above.
 
 ### Interactive captures on 26 November

@@ -123,7 +123,8 @@ grader material out of the excerpt. Once those cases exist, price the missing
 executions. The broader documentation claim remains open.
 
 One development case comes from briefbench's own change to carry task kinds into
-saved trial records (starter `84e919b`, completed change `267bf81`). The task
+saved trial records (starter `9c69b7a`, completed change `418b5ed`; `84e919b` and
+`267bf81` before a later history rewrite, with the same files). The task
 loader and the caller that writes the record live in different modules. The
 starter caller in `cmd_ab` copies an explicit list of fields. It is a candidate
 excerpt that either worker could find in the starter. In an offline replay the
@@ -141,7 +142,7 @@ worker ran. Hashes cover the indicated starter lines, including the final newlin
 
 | Situation | Starter excerpt | SHA-256 |
 | --- | --- | --- |
-| The task label must survive both loading and recording. The record writer independently chooses which fields to copy. | `84e919b31b4bb2ac32f718ebffbfaf5d48a8f89b`, `src/briefbench/cli.py` lines 438–440 | `8b09ca1b9f3afce6e24a61d4d70f1c6d93c5c34cf598e743181626a617da2209` |
+| The task label must survive both loading and recording. The record writer independently chooses which fields to copy. | `9c69b7a8d4e525606a8c79fdbfdf3976ba77ed2d`, `src/briefbench/cli.py` lines 438–440 | `8b09ca1b9f3afce6e24a61d4d70f1c6d93c5c34cf598e743181626a617da2209` |
 | The execution-reporting request points directly to the full contract in the README. Both prompts can follow it. | Shared `integration-state/2` accounting case `t0ff0c2596206`, starter `a5a7f8c8d27bc5307979cee1a4c1624ebcca40c6`, `worklog/service.py` lines 8–9 | `4de10a6989471c41b0582ee578ade535b9e0b1ecb25034b0631d5670ab1e434f` |
 
 These selections establish one case for a possible benefit and one for cost or

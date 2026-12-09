@@ -1,6 +1,6 @@
 # Review of the 2026-11-04 design
 
-Review date: 2026-11-05. This reviews the public-project design written on 2026-11-04 (design, build plan, experiment protocol, evidence records, community plan and design research) against the two research threads it drew on, the code already built, and the constraints you set earlier. The decisions it reaches are folded into [design.md](design.md) and [build-plan.md](build-plan.md). Later decisions changed some of what it describes; design.md's "Decisions" lists them. Since 2026-11-18 only prompting advice people have posted is tested, so the value report's five skill refinements and the outside judge, which this review kept as claim cards, are no longer cards.
+Review date: 2026-11-05. This reviews the public-project design written on 2026-11-04 (design, build plan, experiment protocol, evidence records, community plan and design research) against the two research threads it drew on, the code already built, and the constraints you set earlier. The decisions it reaches are folded into [design.md](design.md) and [build-plan.md](build-plan.md). Later decisions changed some of what it describes; the [design history](design-history.md#decision-log-5-to-20-november-2026) keeps their dated log, and design.md's "Decisions" lists those still holding. Since 2026-11-18 only prompting advice people have posted is tested, so the value report's five skill refinements and the outside judge, which this review kept as claim cards, are no longer cards.
 
 ## 6 December 2026 review decisions
 
@@ -62,7 +62,7 @@ Every statistical claim in both designs was recomputed by exact enumeration on 2
 
 | The 2026-11-04 design | Your decisions, the research, and the code | Revision |
 | --- | --- | --- |
-| Keep `briefbench rewrite` and its API provider layer | You retired them on 2026-11-03: every model call through agent CLIs on your plans, never a paid API; no API keys are set on your machine | Stays retired; it is in git at commit 5662bcc |
+| Keep `briefbench rewrite` and its API provider layer | You retired them on 2026-11-03: every model call through agent CLIs on your plans, never a paid API; no API keys are set on your machine | Stays retired; it is in git at commit 830f28e |
 | Gate all new work on a two-vendor live check with API keys | That check tested the retired command | Replaced by the bench's own live tests through Claude Code and Codex on your plans (`uv run pytest -m live`). Both pass on 2026-11-05, through Claude Code 2.1.317 and Codex 0.166.0-alpha.6; they cover the judge and the headless calls |
 | Run experiments by hand in native-host sessions; build a runner only in P5 | The bench runs the skill headless as a black box (your 2026-11-03 decision), and that runner is built | Headless runs are the default. Every finding names its environment; a native-host study is a separate manual protocol |
 | Build an evidence backend: eight entity types, revisions, an event index, staging, content-addressed artifacts (5–10 engineering days) | "Keep it small" and "stitch existing tools"; the built bench already freezes experiments, logs trials and reports | Keep the existing files and add fields. Claim cards are Markdown files in `claims/`; a finding is the JSON from `score --json`. The heavier model waits until imports from other tools exist |

@@ -19,7 +19,7 @@ revise the result. This screen measures that executable form on a report.
 ## Outside evidence
 
 The essay describes a workflow without paired outcomes. The
-[historical outside-check card](https://github.com/Freedom-Jack/briefbench/blob/c893ab2/claims/outside-check.md)
+[historical outside-check card](https://github.com/Freedom-Jack/briefbench/blob/2cc1541/claims/outside-check.md)
 preserves an earlier proposal. The retail rehearsal (local only)
 demonstrated partial feedback, isolation and independent grading with
 scripted drafts. [F22's model reviewer](fresh-code-review.md) is a related

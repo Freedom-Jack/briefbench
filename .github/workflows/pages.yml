@@ -1,4 +1,4 @@
-# Publishes the static leaderboard in site/ to GitHub Pages (https://freedom-jack.github.io/briefbench/).
+# Publishes the static screening log in site/ to GitHub Pages (https://freedom-jack.github.io/briefbench/).
 # The page reads public-evidence.json next to index.html, so the build copies bench/public-evidence.json in;
 # the repository keeps a single copy. Nothing is installed or built: the page has no dependencies.
 # Before the first run, a maintainer sets Settings > Pages > Source to "GitHub Actions".

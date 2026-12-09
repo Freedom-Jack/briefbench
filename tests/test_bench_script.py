@@ -652,14 +652,15 @@ def test_packet_screen_and_claim_specific_headroom(setup, agents, replace_prompt
     assert code == 0 and "2/2 plain runs and 1/1 treatment runs" in board
 
 
-def test_adviser_lookup_labels_follow_each_sources_advised_arm():
+def test_adviser_lookup_measures_overhead_and_only_proxies_human_preference():
     sources = bench.campaign().splitlines()
-    for source, label, outcome in (("H01", "Signal +", "observed gain"), ("I01", "Signal − / Costly", "observed loss")):
+    for source, label, outcome in (("H01", "Limited probe", "limited probe"),
+                                   ("I01", "Negative / Costlier (small-N)", "observed loss")):
         row = next(line for line in sources if f"**{source}**" in line)
         assert row.split(" | ")[1] == f"{label} (development_observation × {outcome})"
     comparisons = bench.campaign(view="comparisons").splitlines()
     [shared] = [row for row in comparisons if row.startswith("| adviser-lookup |")]
-    assert shared.split(" | ")[1:3] == ["H01, I01", "Signal − / Costly (development_observation × observed loss)"]
+    assert shared.split(" | ")[1:3] == ["H01, I01", "Negative / Costlier (small-N) (development_observation × observed loss)"]
 
 
 def test_campaign_covers_the_current_queue_without_calls(agents):
@@ -676,8 +677,10 @@ def test_campaign_covers_the_current_queue_without_calls(agents):
     assert report == (ROOT / "bench/campaign.md").read_text()
     by_id = {m[1]: line for line in report.splitlines() if (m := re.search(r'\*\*([A-Z]\d+)\*\*', line))}
     for id_, excerpts in {
-        "R07": ("Baseline 100% (development_observation × baseline ceiling)", "six controls", "never ran"),
-        "F14": ("observed gain", "4/4", "3/8", "added information", "delivery was untested"),
+        "R07": ("Baseline ceiling (untested) (development_observation × baseline ceiling)", "six controls", "never ran"),
+        "F03": ("source_claim × effect unknown", "No worker deleted instructions", "| unknown |"),
+        "F08": ("incomplete", "1/6 full-grade", "Both Claude suites failed"),
+        "F14": ("limited probe", "4/4", "3/8", "added information", "delivery was untested"),
         "F22": ("component measured", "3/3", "0/3", "still open"),
         "I01": ("observed loss", "archived runs", "raised total tokens", "4/4", "raised time"),
         "I02": ("incomplete", "| unknown |"),
@@ -685,14 +688,14 @@ def test_campaign_covers_the_current_queue_without_calls(agents):
     }.items():
         assert all(text in by_id[id_] for text in excerpts)
     comparisons = bench.campaign(view="comparisons")
-    assert comparisons.count("| project-convention | F03, F14 |") == 1
+    assert comparisons.count("| project-convention | F14 |") == 1
     subsets = comparisons.split("## Shared controls")[1]
     assert subsets.count("| opus-two-mechanical | 4 | workers |") == 1
     assert subsets.count("| smaller-mechanical-lookup | 2 | workers |") == 1
     assert len(re.findall(r"^\| [\w-]+ \| \d+ \|", subsets, re.M)) == len(data["run_groups"])
     assert "smaller-worker" in subsets and "held-out-model-choice" in subsets
-    c = data["comparisons"]["project-convention"]
-    assert bench.public_labels(c | {"counts": {"control_pass": [4, 4], "treatment_pass": [0, 4]}})[1] == "observed loss"
+    c = data["comparisons"]["smaller-worker"]
+    assert bench.public_labels(c)[1] == "observed gain" and bench.public_labels(c, "control")[1] == "observed loss"
     assert not agents()
 
 
@@ -702,7 +705,8 @@ def test_campaign_keeps_source_adoption_scoped_and_shows_local_progress(monkeypa
     shutil.copy(ROOT / "bench/public-evidence.json", folder)
     monkeypatch.setattr(bench, "ROOT", tmp_path)
     public = bench.campaign()
-    assert "In brief 0.2.1?" in public and "Already present" in public
+    assert "Overlap with hand-written brief 0.2.1" in public and "Already present" in public
+    assert "0 posted tricks have been adopted via Tier 2" in public
     (folder / "campaign-records.json").write_text(json.dumps({"article_bank": "bench/local.json"}))
     (folder / "local.json").write_text(json.dumps({"name": "demo"}))
     monkeypatch.setattr(bench, "entries", lambda: [])

@@ -12,7 +12,7 @@ experiments: [article-retail-methods-1-codex.shared-analysis]
 
 ## Claim
 
-Rieseberg's essay asks for depth: work the way a field's best professionals do. Its rewrite technique has the model write a deeper version of the prompt after stating what a top professional would do that wasn't asked, the rawest material, their methods and tools, and what outside check would show the result is right. This list follows the project's earlier design, at commit b5e2867 ([design history](../docs/design-history.md)); the value report names only the last question.
+Rieseberg's essay asks for depth: work the way a field's best professionals do. Its rewrite technique has the model write a deeper version of the prompt after stating what a top professional would do that wasn't asked, the rawest material, their methods and tools, and what outside check would show the result is right. This list follows the project's earlier design, at commit 772e145 ([design history](../docs/design-history.md)); the value report names only the last question.
 
 ## Outside evidence
 

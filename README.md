@@ -1,18 +1,25 @@
 # briefbench
 
-A prompt improver you use every day, and a small bench that checks on your own tasks whether it helps, at no cost beyond the Claude or ChatGPT plan you already have.
+**briefbench** is an open-source harness for paired A/B tests of prompting advice on your own tasks, run through Claude Code and Codex on the plans you already have. It needs no API key and adds no per-token charges: it calls models only through the logged-in agent CLIs and removes API key variables from their environment. Each arm runs from the same commit in its own worktree, with OS-level read confinement, and neither arm's prompt contains the goal or the check that scores it.
 
-> **Status, 29 Nov 2026.** The local daily-use package is **0.2.1**. It asks for a missing required input before rewriting. Claude Code and Codex each passed the missing-input replay and two contrasts covering complete inputs and an explicitly authorized partial review. Four other real requests still await owner judgment. No article-derived technique has qualified for adoption. [Skill checks and results](docs/skill-acceptance.md#required-input-29-november)
+It ships with **`brief`**, a prompt-rewriting skill that serves as the reference treatment under test.
 
-The **[article leaderboard](bench/campaign.md)** groups 60 entries by source. Each row shows what happened when the advice was tried, when the ordinary setup already handled the task, or what evidence is still missing. It also shows whether the behavior is in `brief` 0.2.1. Run `uv run briefbench bench campaign --view comparisons` for the deduplicated view. Both views use the [audited public evidence](bench/public-evidence.json). The [December follow-up](bench/2026-12-02-follow-up.md) shows what scripted users, blind reviewers and automatic checks measured, with two comparisons you can replay locally.
+> **Status, 9 Dec 2026.** `brief` 0.2.1 is an **experimental reference skill under test**, written by hand. It is not the skill that the adoption bar grows from empty: 0 posted tricks have passed Tier 2, so none has been adopted. 0.2.1 asks for a missing required input before rewriting, and passed that check in both hosts. Four other real requests still await their requester's judgment, and no release has been published. [Skill checks](docs/skill-acceptance.md#required-input-29-november) · [Adoption bar](docs/design.md#the-skill-grows-from-empty)
 
-Browse and filter it on the **[web leaderboard](https://freedom-jack.github.io/briefbench/)**, where each trick's details also show its comparison's raw counts and shared runs. [bench/campaign.md](bench/campaign.md) is built from the same file and reads offline. Read the 1-page **[Methodology](docs/METHODOLOGY.md)** for the Two-Tier Funnel (lightweight Tier 1 development screens vs. optional Tier 2 pre-registered confirmation), claim boundaries, and why "not adopted into `brief`" is an engineering bar rather than calling an author wrong.
+**What the bench has found so far**
 
-You can use the skill on its own or adapt a personal copy with advice you choose. Running this bench is optional. The published tables explain how the maintainer evaluates additions to the distributed version. Each finding applies to the named tasks, models and comparison.
+- **A pre-registered test caught a regression.** Round 1 compared the skill's own question section (0.2.0) with the plain prompt on 121 paired generated tasks, with Claude Code and `claude-opus-5-5`. Where the request left out a fact, it gained 77 points (0 of 52 passed, then 40 of 52). Where the request was complete, it lost 16 points (69 of 69, then 58 of 69; 95% CI −26 to −9; p = 0.0010). The verdict was *worse*, and the section was not adopted. Round 2, a one-sentence change written after reading round 1's losses, ran all 121 planned trials on 14 and 15 Nov 2026 and is not scored yet: its [plan](claims/plans/questions-first-2.md) has the maintainer read both runs' final answers in every decided pair before the verdict, and that reading is still to do. [Round 1 report](claims/results/questions-first.md#round-1-worse)
+- **The small development screens are triage, not proof.** The 60 posted-advice entries map to 58 comparison records. In 14, the plain-prompt baseline already passed every check on the small synthetic tasks, so the advice's effect is unknown. The 32 that ran a treatment, probe or replay used small samples, typically 2 to 10 tasks, and their readings are development observations, not significance tests. Another 11 have no scored comparison, and 1 is incomplete. On 8 Dec 2026 the ordinary Opus 5.5 control also resolved all four tasks of the interactive pilot. [Methodology](docs/METHODOLOGY.md) · [Screening log](bench/campaign.md)
 
-Earlier rounds tested the skill's own instructions, not posted advice: round 1 was worse and nothing was adopted; round 2's final result remains owed (record (local only)). See the [build plan](docs/build-plan.md) for release gates.
+The **[screening log](bench/campaign.md)** groups 60 entries by source. Each row shows what happened when the advice was tried, when the ordinary setup already handled the task, or what evidence is still missing. It also shows whether the behavior is in `brief` 0.2.1. Run `uv run briefbench bench campaign --view comparisons` for the deduplicated view. Both views use the [audited public evidence](bench/public-evidence.json). The [December follow-up](bench/2026-12-02-follow-up.md) shows what scripted users, blind reviewers and automatic checks measured, with two comparisons you can replay locally.
 
-Start with the [standing candidate queue](BACKLOG.md#resume-here) for all captured articles, maintainer ideas, command/workflow suggestions such as `/goal` and `/loop`, retired proposals and evaluation prerequisites. Its pending tasks are the required starting point for future bench work: "continue bench work" resumes the queue without reconstructing the source list. The claim cards cover a subset of the 60 tracked entries. Model runs still require a concrete scope, expected usage and authorization.
+Browse and filter it on the **[web page](https://freedom-jack.github.io/briefbench/)**, where each trick's details also show its comparison's raw counts and shared runs. [bench/campaign.md](bench/campaign.md) is built from the same file and reads offline. Read the 1-page **[Methodology](docs/METHODOLOGY.md)** for the Two-Tier Funnel (lightweight Tier 1 development screens vs. optional Tier 2 pre-registered confirmation), claim boundaries, and why "not adopted into `brief`" is an engineering bar rather than calling an author wrong.
+
+You can use the skill on its own or adapt a personal copy with advice you choose. Running this bench is optional. The published tables explain how the maintainer evaluates additions to the distributed version. Each finding applies to the named tasks, models and comparison. The [build plan](docs/build-plan.md) sets the release gates.
+
+**What you can inspect, and what stays local.** The screening log is rebuilt from [bench/public-evidence.json](bench/public-evidence.json), which holds every count it shows. The task generators, the plans and the replay commands are in this repository, and [three bench tasks can be audited](examples/bench-audit.md) with zero model calls. Per-run logs, task-level tables and dated working notes stay on the maintainer's machine by design ([AGENTS.md](AGENTS.md), "Keep user data local"). Working documents such as the backlog name such a record in plain text, marked "(local only)".
+
+The [standing candidate queue](BACKLOG.md#resume-here) lists all captured articles, maintainer proposals, command and workflow suggestions such as `/goal` and `/loop`, retired proposals and evaluation prerequisites. The claim cards cover a subset of its 60 entries. A model run still needs a concrete scope, its expected usage stated first and the maintainer's yes.
 
 ## Why
 
@@ -35,7 +42,7 @@ same skill in different hosts; `variants/` contains test inputs. Neither adds a
 product or a separate user workflow.
 
 1. **Use the skill.** It makes your request clearer before an agent works on it. No setup beyond installing it as a plugin, or linking a folder.
-2. **Check the evidence.** Read the [claim cards](claims/README.md): each prompting claim, its outside evidence, and why the skill does or doesn't carry it. Run the bench on your own tasks, or [contribute](CONTRIBUTING.md) a claim, a counterexample or a replication.
+2. **Check the evidence.** Read the [claim cards](claims/README.md): each prompting claim, its outside evidence, and why the skill does or doesn't carry it. [Audit three of the bench's tasks](examples/bench-audit.md) without a model call, run the bench on your own tasks, or [contribute](CONTRIBUTING.md) a claim, a counterexample or a replication.
 
 ## The skill
 
@@ -133,10 +140,11 @@ Repository structure separates the skill, the core CLI, and optional study tooli
 
 ```bash
 uv sync
-uv run pytest                            # offline, Python 3.11
-uv run --isolated --python 3.14 pytest   # the same tests on Python 3.14
-uv run pytest -m live -v -rA             # real agent CLI calls on your plans; skips a CLI that isn't logged in
+uv run pytest                  # offline tests, on the checkout's pinned Python (3.11)
+uv run pytest -m live -v -rA   # real agent CLI calls on your plans; skips a CLI that isn't logged in
 ```
+
+One local run is enough. [CI](.github/workflows/tests.yml) runs the same offline tests on Python 3.11 and 3.14 for every pull request and every push to `main`.
 
 Read [AGENTS.md](AGENTS.md), [docs/METHODOLOGY.md](docs/METHODOLOGY.md) and [docs/design.md](docs/design.md) before changing code. [CONTRIBUTING.md](CONTRIBUTING.md) explains the contribution routes; [SECURITY.md](SECURITY.md) how to report a vulnerability.
 
@@ -145,10 +153,10 @@ Read [AGENTS.md](AGENTS.md), [docs/METHODOLOGY.md](docs/METHODOLOGY.md) and [doc
 | Phase | What you get | Status |
 |---|---|---|
 | Built | `/brief`; `init`, `ab`, `score`, `clean`; the judge; the skill's own questions, `clarified`, fidelity reviews, two decision rules | Done; live tests of the judge and headless calls pass through Claude Code and Codex |
-| P0 Readiness | The skill accepted on real prompts in two hosts; a real trial on each plan, Claude Code and Codex as the worker; public release basics. No release yet | Ten real-prompt captures await human review. The real-task and release gates remain open. |
+| P0 Readiness | The skill accepted on real prompts in two hosts; a real trial on each plan, Claude Code and Codex as the worker; public release basics. No release yet | Partly done. Five real requests ran in both hosts. One was judged: 0.2.0 missed a required input, and 0.2.1 fixes it and passed its retest. The other four wait for the judgment of the person who wrote them. Their text stays private, and the [acceptance record](docs/skill-acceptance.md) carries the aggregate. The real-task and release gates remain open. |
 | P1 Unattended trials | Task files, check-only scoring, generated tasks with a planted answer, and a pilot of the first trick | In progress |
-| P2 Posts under test | Each trick first gets a completed source-family screen with fixed regression checks and shared controls ([docs/bench.md](docs/bench.md)); larger tests are explicit | The current article queue has 60 tracked entries (59 with recorded dispositions and 1 queued maintainer proposal), with development outcomes and actual usage. The ten-task Codex interview gained two tasks and lost zero, below its frozen flag. [Full leaderboard](bench/campaign.md) |
-| P3 The skill grows from empty | Growth rounds, one piece of posted advice at a time, starting with Claude Code's advice to let Claude interview you | Started: rounds 1 and 2 tested the skill's own question section instead; round 1's was worse and was not added, and round 2's result is not recorded yet. Round 3, on Claude Code's interview advice, had its pilot on 20 Nov (development, not evidence): with the interview, 5 of 5 incomplete requests passed against 0 of 5, and 5 of 5 complete ones either way |
+| P2 Posts under test | Each trick first gets a completed source-family screen with fixed regression checks and shared controls ([docs/bench.md](docs/bench.md)); larger tests are explicit | The current article queue has 60 tracked entries (59 with recorded dispositions and 1 queued maintainer proposal), with development outcomes and actual usage. The ten-task Codex interview gained two tasks and lost zero, below its frozen flag. [Full screening log](bench/campaign.md) |
+| P3 The skill grows from empty | Growth rounds, one piece of posted advice at a time, starting with Claude Code's advice to let Claude interview you | Started: rounds 1 and 2 tested the skill's own question section instead; round 1's was worse and was not added; round 2 ran in full and stays unscored until the maintainer's reading of its final answers, which its plan requires before the verdict. Round 3, on Claude Code's interview advice, had its pilot on 20 Nov (development, not evidence): with the interview, 5 of 5 incomplete requests passed against 0 of 5, and 5 of 5 complete ones either way |
 | P4 First public release | The grown skill, with every result published | Not started |
 | P5 Replication | An outside reproduction, and rerunning tasks after a model change | Not started |
 

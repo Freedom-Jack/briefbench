@@ -7,7 +7,7 @@ briefbench has two separate parts:
 - **`brief`**, an Agent Skill in [skills/brief/](skills/brief/). It improves a prompt, then stops. It keeps no records.
 - **`briefbench`**, a CLI in [src/briefbench/](src/briefbench/). It runs blind paired trials of two prompt treatments on your own repo tasks. It calls models only through agent CLIs logged in with your own plans, such as Claude Code and Codex, never through paid APIs.
 
-One test has been scored: round 1 of the skill's growth, which tested the skill's own question section and gave "worse" (record (local only)). No trick from a post has been tested yet. Nothing here shows that the skill improves results. Finding out is part of the work.
+One test has been scored: round 1 of the skill's growth, which tested the skill's own question section and gave "worse" ([report](claims/results/questions-first.md#round-1-worse)). A second round has run and is not scored yet ([status](claims/README.md#tests-of-the-skills-own-instructions)). No trick from a post has been tested yet. Nothing here shows that the skill improves results. Finding out is part of the work.
 
 ## Two ways to help
 
@@ -28,7 +28,7 @@ One test has been scored: round 1 of the skill's growth, which tested the skill'
 | An adapter for another agent CLI | An issue: what the current interface can't do | Does the CLI document scripted use on a subscription plan, with no API key and no per-token billing? Is there a real need, and someone to maintain it? |
 | A docs problem | A pull request or a short issue | Can a new user finish the task more easily? |
 
-Propose publicly documented advice about prompt content, model settings, native commands or workflows initiated through a prompt. Give the source, the situation in which it recommends the trick, the ordinary alternative and a way to check the outcome. A workflow can earn a leaderboard result even when executing it belongs to the downstream agent. A change to the skill also needs evidence of benefit, fidelity and fit. [Claim card format](claims/README.md) · [Research scope](docs/design.md#research-scope-and-product-boundary)
+Propose publicly documented advice about prompt content, model settings, native commands or workflows initiated through a prompt. Give the source, the situation in which it recommends the trick, the ordinary alternative and a way to check the outcome. A workflow can earn a result in the screening log even when executing it belongs to the downstream agent. A change to the skill also needs evidence of benefit, fidelity and fit. [Claim card format](claims/README.md) · [Research scope](docs/design.md#research-scope-and-product-boundary)
 
 ## Open an issue first
 
@@ -56,11 +56,10 @@ You need Python 3.11 or later, [uv](https://docs.astral.sh/uv/) and git. From a 
 
 ```bash
 uv sync
-uv run pytest                            # offline tests on Python 3.11
-uv run --isolated --python 3.14 pytest   # the same tests on Python 3.14
+uv run pytest   # offline tests, on the checkout's pinned Python (3.11)
 ```
 
-Both runs must pass. The offline tests use fake agent CLIs, with no keys and no network, and never touch your `~/.briefbench/`. CI runs them on both Python versions for pull requests and for pushes to `main`.
+This one run must pass. The offline tests use fake agent CLIs, with no keys and no network, and never touch your `~/.briefbench/`. CI runs them on Python 3.11 and 3.14 for pull requests and for pushes to `main` ([tests.yml](.github/workflows/tests.yml)), so you don't need a second local run.
 
 The live tests (`uv run pytest -m live`) call real agent CLIs on your own plan logins. CI never runs them.
 

@@ -21,4 +21,4 @@ Bench hash: `584e1717d2b6c840c53706050e42cd4ef9a6e5e0bad632d1e00cb5b2ae1ccbb9`
 
 Bench hash: `698d6d2bddf83bb832eb69c82423990607708144190d07ee7bb8a70a50f4f456`
 
-- The first version, which asked three fixed questions. It stays in git at commit 32883ab and was never released.
+- The first version, which asked three fixed questions. It stays in git at commit f5d1037 and was never released.

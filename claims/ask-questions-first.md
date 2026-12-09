@@ -5,9 +5,9 @@ source: Anthropic, Claude Code best practices, "Brainstorm with Claude first" (n
 url: https://code.claude.com/docs/en/best-practices
 retrieved: 2026-11-19
 kind: specification
-status: deferred
+status: tested
 skill_fit: yes
-experiments: []
+experiments: [bench-1.ask-questions-first-5cc8f61c, bench-2-codex.ask-questions-first-5cc8f61c]
 ---
 
 ## Claim
@@ -23,7 +23,7 @@ Claude Code's own best-practice guide says that when you don't yet know exactly 
 
 ## Fit with the brief skill
 
-Yes. Asking the requester before the work starts, then writing down what the work should be, is the skill's job, and a spec is a brief. In the skill's form, the skill would interview as the guide says, until the brief could be written, and put the answers into the brief. Like every trick that enters the skill, it would be a conditional part ([design](../docs/design.md), "The skill grows from empty"): the guide gives the advice for when you don't yet know exactly what you want, with a new feature as its example, so the skill would interview only when a request meets that condition. Version 0.2.0's question section is a different instruction, written by the project: at most three questions, asked once, only when an answer would change the brief. Rounds 1 and 2 tested that section, not this advice (record (local only)).
+Yes. Asking the requester before the work starts, then writing down what the work should be, is the skill's job, and a spec is a brief. In the skill's form, the skill would interview as the guide says, until the brief could be written, and put the answers into the brief. Like every trick that enters the skill, it would be a conditional part ([design](../docs/design.md), "The skill grows from empty"): the guide gives the advice for when you don't yet know exactly what you want, with a new feature as its example, so the skill would interview only when a request meets that condition. Version 0.2.0's question section is a different instruction, written by the project: at most three questions, asked once, only when an answer would change the brief. Rounds 1 and 2 tested that section, not this advice ([record](results/questions-first.md)).
 
 ## Proposed comparison
 
@@ -35,7 +35,7 @@ A result must report how often the interview started on each kind of task, and m
 
 ## Status
 
-deferred: round 3 of the skill's growth is being prepared ([build-plan.md](../docs/build-plan.md), P3, step 5). Its coding tasks were designed, approved and built on 19 Nov 2026. The bench's interview in turns and the variant, `variants/interview`, were built the same day. Its pilot ran on 20 Nov 2026 (development, not evidence; Claude Code with `claude-opus-5-5`, 10 trials): where the request left the decisions out, the variant passed 5 of 5 and the plain prompt 0 of 5; where the request stated them, both passed 5 of 5. That did not stop the trick. The interview also started on 3 of the 5 complete requests, outside the guide's condition, and there the specs added choices the requester never made, which the hidden tests can't see. On 20 Nov 2026 the maintainer chose to pilot the other tricks first, so this trick's factual check of each spec, calibration and public test wait until then. Rounds 1 and 2, from 11 to 15 Nov 2026, were filed under this card at first, but they tested the skill's own question section on short data requests, not this advice; their results are in results/questions-first.md (local only).
+tested: two development screens of the interview are complete, on bench-1 with Claude Code (21 to 22 Nov 2026) and on Codex (23 Nov 2026), both below; they are development data, not evidence. The skill-form test, round 3 of the skill's growth, is still deferred: it is being prepared ([build-plan.md](../docs/build-plan.md), P3, step 5). Its coding tasks were designed, approved and built on 19 Nov 2026. The bench's interview in turns and the variant, `variants/interview`, were built the same day. Its pilot ran on 20 Nov 2026 (development, not evidence; Claude Code with `claude-opus-5-5`, 10 trials): where the request left the decisions out, the variant passed 5 of 5 and the plain prompt 0 of 5; where the request stated them, both passed 5 of 5. That did not stop the trick. The interview also started on 3 of the 5 complete requests, outside the guide's condition, and there the specs added choices the requester never made, which the hidden tests can't see. On 20 Nov 2026 the maintainer chose to pilot the other tricks first, so this trick's factual check of each spec, calibration and public test wait until then. Rounds 1 and 2, from 11 to 15 Nov 2026, were filed under this card at first, but they tested the skill's own question section on short data requests, not this advice; their results are in [results/questions-first.md](results/questions-first.md).
 
 Bench, 21 to 22 Nov 2026: development, not evidence (board (local only); bench-1, Claude Code 2.1.330 with `claude-opus-5-5`, one run per task against the plain prompt's two). The table reads **worth a full test** and **it hurt**, both. On its own kind, feature requests with the decisions left out, the variant passed 4 of 4 and the plain prompt 0 of 8 (+4). It also gained 3 data questions with the fact left out and 2 bug reports with more failures, where asking got the stand-in's facts. It lost 3 of 4 wrong-belief analyses that the plain prompt passed 8 of 8: in two, the rewrite turned "the name it has in the data" into "the event's name" (one even gave `storm_alert` as the example), which rules out the real cause, a value in another table; in the third the brief kept that wording and the worker still named the belief. That is the rewrite changing the request, not a fault in the check. It asked questions on 4 of 4 tasks of its kind and 25 of 28 others, outside the guide's condition. Median extra tokens +54%, time +136%; its 32 runs used 7.05 million tokens. Three of its runs were flagged as naming a folder they must not read; each log shows only Claude Code's notice that it saved a large tool output in its session folder, under a session id that 2.1.330 no longer matches with the call's, and no call opened the file.
 
@@ -43,7 +43,7 @@ Bench-2 attempt, 23 Nov 2026: **incomplete**, development, not evidence (record 
 
 Codex screen, 23 Nov 2026: **10/10 completed**, development, not evidence (board (local only); implementation/result (local only)). This tests transfer of the guide's advice to Codex CLI 0.171.0-alpha.13, with `gpt-6.1-sol` at medium effort and fresh controls. Where feature decisions were omitted, the treatment passed 2/4 against controls 0/8; where stated, 4/4 against 8/8. The fixed import sentinel failed both ways; the complete data sentinel passed both ways. There were two gains, zero losses, five both-passed ties and three both-failed ties. The frozen screen rule reads **no clear difference**: two net source-kind gains fall below three. Execution used 2,559,123 tokens, including controls and stand-in answers; treatment-only consumption was 908,201. No execution failed, no task was excluded, no worker timed out, no isolation flag was recorded and no usage was unknown. It asked on all four source-kind tasks and one of six others, the complete data question. All ten briefs remain unreviewed for fidelity. No wording was tuned to the missed ordering requirement or route exemption, and no larger run or adoption followed.
 
-briefbench evidence: none yet.
+No public test of this advice has run yet; the screens above are development data.
 
 ## When the interview started
 

@@ -1403,10 +1403,10 @@ def public_labels(c, advice_arm="treatment"):
     stage = "development_observation"
     if scope == "interrupted comparison":
         return stage, "incomplete"
-    if c.get("probe_limit"):
-        return stage, "limited probe"
     if scope == "activation probe" and c["activation_verified"]:
         return stage, "activation verified"
+    if c.get("probe_limit") or (advice_arm == "control" and c.get("control_probe_limit")):
+        return stage, "limited probe"
     if scope == "single-arm probe":
         return stage, "component measured"
     def value(key):
@@ -1422,11 +1422,11 @@ def public_labels(c, advice_arm="treatment"):
     losses = counts.get("losses", 0) or counts.get("wrong_belief_losses", 0) or any(d < 0 for d in directions)
     if advice_arm == "control":
         gains, losses = losses, gains
+    if scope == "repeated scenario screen" and (gains or losses):
+        return stage, "uncertain direction"
     if gains and losses:
         return stage, "mixed observations"
     if gains or losses:
-        if scope == "repeated scenario screen":
-            return stage, "uncertain direction"
         return stage, "observed gain" if gains else "observed loss"
     return stage, "measured tie" if not counts.get("split") else "no clear difference"
 
@@ -1440,15 +1440,15 @@ def campaign(*, view="sources", include_estimates=False):
         stage, outcome = public_labels(c, arm)
         return f"{labels[outcome]} ({stage} × {outcome})"
     out = ["# Prompt Advice Screening Log", "",
-           "Tier 1 screens typically use 2–10 tasks to find baseline ceilings, overhead and large signals. "
-           "Formal confirmation requires Tier 2. Inclusion in `brief` has its own engineering adoption bar. "
-           "Usage groups can overlap across rows.", "",
+           "Tier 1 screens typically use 2–10 tasks. Formal confirmation requires Tier 2. "
+           f"The hand-written {data['brief_version']} baseline already overlaps some advice. "
+           f"{data['tier2_posted_tricks_adopted']} posted tricks have been adopted via Tier 2. Usage groups can overlap across rows.", "",
            "[Methodology and label guide](../docs/METHODOLOGY.md) · [Public evidence](public-evidence.json) · "
            "[December follow-up](2026-12-02-follow-up.md)", ""]
     for article in data["articles"]:
         if view == "sources":
             out += ["## " + article["title"], "", " · ".join(f"[Source]({u})" for u in article["sources"]), "",
-                    f"| Advice | Tier 1 reading | What happened | Usage group | In brief {data['brief_version']}? |",
+                    f"| Advice | Tier 1 reading | What happened | Usage group | Overlap with hand-written brief {data['brief_version']} |",
                     "| --- | --- | --- | --- | --- |"]
         for row in article["entries"]:
             name = row["comparison_id"]
@@ -1469,7 +1469,7 @@ def campaign(*, view="sources", include_estimates=False):
         for name, ids in source_ids.items():
             c = comparisons[name]
             pool = c["control_pool_id"]
-            for group in (data["control_pools"][pool] if pool else []) + c.get("observed_groups", []):
+            for group in dict.fromkeys(data["control_pools"].get(pool, []) + c.get("observed_groups", [])):
                 groups.setdefault(group, []).append(name)
             counts = ", ".join(f"{k}: {v}" for k, v in c["counts"].items()) or "unmeasured"
             out.append(f"| {name} | {', '.join(ids)} | {screening(c)} | {c['task_scope']} · "

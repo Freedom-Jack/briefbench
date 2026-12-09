@@ -14,8 +14,8 @@ export function publicLabels(c, adviceArm = "treatment") {
   }
   const stage = "development_observation";
   if (scope === "interrupted comparison") return [stage, "incomplete"];
-  if (c.probe_limit) return [stage, "limited probe"];
   if (scope === "activation probe" && c.activation_verified) return [stage, "activation verified"];
+  if (c.probe_limit || (adviceArm === "control" && c.control_probe_limit)) return [stage, "limited probe"];
   if (scope === "single-arm probe") return [stage, "component measured"];
   const value = (key) => {
     const v = counts[key];
@@ -29,11 +29,9 @@ export function publicLabels(c, adviceArm = "treatment") {
   let gains = Boolean(counts.wins) || directions.some((d) => d > 0);
   let losses = Boolean(counts.losses) || Boolean(counts.wrong_belief_losses) || directions.some((d) => d < 0);
   if (adviceArm === "control") [gains, losses] = [losses, gains];
+  if (scope === "repeated scenario screen" && (gains || losses)) return [stage, "uncertain direction"];
   if (gains && losses) return [stage, "mixed observations"];
-  if (gains || losses) {
-    if (scope === "repeated scenario screen") return [stage, "uncertain direction"];
-    return [stage, gains ? "observed gain" : "observed loss"];
-  }
+  if (gains || losses) return [stage, gains ? "observed gain" : "observed loss"];
   return [stage, counts.split ? "no clear difference" : "measured tie"];
 }
 
@@ -67,18 +65,25 @@ export function buildModel(data) {
       ...pool.map((name) => ({ name, role: "control pool" })),
       ...(c.observed_groups || []).map((name) => ({ name, role: "observed" })),
     ];
-    for (const { name } of own) {
+    for (const name of new Set(own.map((g) => g.name))) {
       if (!cohorts.has(name)) cohorts.set(name, { name, ...data.run_groups[name], comparisons: [] });
       cohorts.get(name).comparisons.push(id);
     }
     return { id, c, sources, stage, outcome, group: groupOf(outcome), cohorts: own };
   });
+  const pools = Object.keys(data.control_pools).map((name) => ({
+    name, comparisons: comparisons.filter((cmp) => cmp.c.control_pool_id === name).map((cmp) => cmp.id),
+  }));
   return {
     data,
     groups,
     entries,
     comparisons,
     cohorts: [...cohorts.values()],
+    sharedRuns: [
+      ...pools.map((g) => ({ ...g, kind: "Control pool" })),
+      ...[...cohorts.values()].map((g) => ({ ...g, kind: "Run group" })),
+    ].filter((g) => g.comparisons.length > 1),
     counts: {
       articles: data.articles.length,
       entries: entries.length,
@@ -164,7 +169,7 @@ function briefMark(e) {
   if (!inBrief(e)) return h("span", { class: "brief-mark" });
   const full = e.skill_inclusion.startsWith("Already present");
   return h("span", { class: `brief-mark ${full ? "is-full" : "is-part"}`,
-    title: `brief ${model.data.brief_version}: ${e.skill_inclusion}` }, full ? "In brief" : "Partly in brief");
+    title: `Hand-written brief ${model.data.brief_version}: ${e.skill_inclusion}` }, full ? "Full overlap" : "Partial overlap");
 }
 
 function entryLink(entry) {
@@ -222,8 +227,9 @@ function renderSummary() {
       stat(counts.articles, "source groups"),
       stat(counts.entries, "entries"),
       stat(counts.comparisons, "comparisons"),
-      stat(counts.pools, "shared control pools"),
-      stat(entries.filter(inBrief).length, `already in brief ${data.brief_version}, fully or partly`)),
+      stat(counts.pools, "control pools"),
+      stat(entries.filter(inBrief).length, `entries overlap the hand-written brief ${data.brief_version} baseline`),
+      stat(data.tier2_posted_tricks_adopted, "posted tricks adopted via Tier 2")),
     h("p", { class: "breakdown-title", id: "breakdown-title" }, `Readings for all ${counts.entries} entries`,
       h("span", { class: "muted" }, " · select one to filter")),
     h("div", { class: "bar", role: "img", "aria-labelledby": "breakdown-title", "aria-describedby": "legend" },
@@ -243,15 +249,17 @@ function renderSummary() {
   );
 }
 
-// The results count tricks; say which tricks share one comparison, so no reader counts a shared result twice.
+// Keep a shared source record distinct from reuse of the same workers across different records.
 function sharedNote() {
   const shared = model.comparisons.filter((cmp) => cmp.sources.length > 1);
-  if (!shared.length) return null;
-  const { entries, comparisons } = model.counts;
-  return h("p", { class: "shared-note" },
-    "Some entries point to the same comparison record (",
-    shared.flatMap((cmp, i) => [i ? "; " : "", cmp.sources.flatMap((e, j) => [j ? " and " : "", entryLink(e)])]),
-    `). The ${entries} entries cover ${comparisons} records, including unrun proposals.`);
+  const links = (sources) => sources.flatMap((e, i) => [i ? ", " : "", entryLink(e)]);
+  const reused = model.sharedRuns.map((g) => h("li", {}, g.kind, " ", h("code", {}, g.name), " · ",
+    links(g.comparisons.flatMap((id) => comparisonsById.get(id).sources))));
+  return h("div", { class: "shared-note" },
+    `The ${model.counts.entries} entries cover ${model.counts.comparisons} records, including unrun proposals. `,
+    shared.length ? ["Entries sharing a record: ", shared.flatMap((cmp, i) => [i ? " / " : "", links(cmp.sources)]), "."] : null,
+    reused.length ? h("details", {}, h("summary", {}, "See where distinct comparisons reuse controls or other runs"),
+      h("ul", {}, reused)) : null);
 }
 
 // ---- toolbar
@@ -368,6 +376,10 @@ function trickDetail(e) {
   const counts = Object.entries(e.c.counts);
   const usage = e.c.usage_id ? model.data.usage[e.c.usage_id] : null;
   const tokens = usageText(model.data, e.c.usage_id);
+  const limit = (e.arm === "control" && e.c.control_probe_limit) || e.c.probe_limit;
+  const runtime = (value) => value && typeof value === "object"
+    ? Object.entries(value).map(([role, setting]) => h("div", {}, role, " · ", setting ?? "Unrecorded"))
+    : value ?? "Unrecorded";
   return [
     h("div", { class: "pop-head" }, h("span", { class: "row-id" }, e.id), chip(e.group)),
     h("h3", { class: "pop-title", id: "detail-title" }, rich(e.advice)),
@@ -379,14 +391,20 @@ function trickDetail(e) {
       fact("Evidence", `${stageText(e.stage)} · ${e.outcome}`),
       fact("Sample (N)", rich(e.c.task_scope)),
       fact("Grader", e.c.grader),
-      fact(`In brief ${model.data.brief_version}`, e.skill_inclusion)),
+      fact(`Overlap with brief ${model.data.brief_version}`, inBrief(e) ? e.skill_inclusion : "None")),
     h("p", { class: "pop-section" }, h("span", { class: "pop-label" }, "Comparison"), " ", h("code", {}, cmp.id),
       others.length ? [" · shared with ", others.flatMap((other, i) => [i ? ", " : "", entryLink(other),
         other.arm === "control" ? " (control arm)" : ""])] : null),
     h("dl", { class: "pop-facts" },
       fact("Design", `${e.c.research_scope} · ${ranText(e.c)}`),
-      e.c.probe_limit ? fact("Probe limit", e.c.probe_limit) : null,
+      limit ? fact("Probe limit", limit) : null,
       fact("Metric", rich(e.c.primary_metric)),
+      fact("Host", runtime(e.c.host)),
+      fact("Configured model", runtime(e.c.model)),
+      fact("Effort", runtime(e.c.effort)),
+      fact("Run date", runtime(e.c.run_date)),
+      e.c.runtime_sources?.length ? fact("Runtime records", e.c.runtime_sources.flatMap((path, i) =>
+        [i ? " · " : "", h("a", { href: `${REPO}/blob/main/${path}` }, path.split("/").pop())])) : null,
       fact("Descriptive counts", counts.length
         ? h("ul", { class: "counts" }, counts.map(([k, v]) =>
           h("li", {}, h("span", { class: "count-key" }, k), " ", h("span", { class: "count-value" }, countValue(v)))))

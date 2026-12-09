@@ -1,6 +1,6 @@
 # Processing the full article queue
 
-The [article leaderboard](../bench/campaign.md) groups recommendations and maintainer proposals by source. It reports the measured result against an ordinary request, other comparisons where relevant, and whether a behavior already exists or was added to the skill. The local campaign report retains the study records and cost accounting.
+The [screening log](../bench/campaign.md) groups recommendations and maintainer proposals by source. It reports the measured result against an ordinary request, other comparisons where relevant, and whether a behavior already exists or was added to the skill. The local campaign report retains the study records and cost accounting.
 
 The maintainer gave standing approval on 26 November to finish the current 59-entry development queue. The dated estimates below describe the original batches. Estimate before spending and retain all control, metering and reviewer checks. Future sources and public-release decisions follow the project’s usual approval rules. [Current outcomes and prerequisites](../bench/campaign.md)
 
@@ -74,7 +74,7 @@ The F08 test-first comparison illustrates the ordinary coding workflow. On the m
    ties, failures and exclusions, and check the prescribed worker actions
    before recording a result. Update the claim card, queue and
    [audited public evidence](../bench/public-evidence.json) with the aggregate
-   costs and source attribution, then regenerate the campaign table.
+   costs and source attribution, then regenerate the screening log.
 
    ```sh
    uv run briefbench bench --bench bench/article-regressions-1-codex.json board --write
@@ -455,7 +455,7 @@ comparisons and later approval gates still apply to any adoption claim.
 
 Use a small stand-in when it preserves the actual decision and a wrong answer can fail the check. For O01, a worker can read a fictional mailbox, worksheet, policy and warehouse record, then allocate stock. The independent checker catches a stale order. Both amended-order controls passed, so the extra prompt was skipped. This result applies to local exports. O01 board (local only)
 
-Some outcomes depend on the host itself. B06 requires a real one-turn effort override. D02 requires the provider to delegate to child workers and account for all their work. For O02, a local display received real update text before the first tool call on both treatment tasks. Adaptive native reminders and delivery to the actual desktop client require their own host receipts. M01 requires an eligible failure under sustained work followed by access to the specified escalation model. A mock can exercise the plumbing for these cases; it cannot supply the missing behavior or turn it into a skill recommendation. The recorded host probes and fixture rehearsals are linked from the individual [leaderboard entries](../bench/campaign.md). I02 is recorded as an attempted benchmark because its native reviewer actually ran; its missing usage receipt stopped the comparison before repair.
+Some outcomes depend on the host itself. B06 requires a real one-turn effort override. D02 requires the provider to delegate to child workers and account for all their work. For O02, a local display received real update text before the first tool call on both treatment tasks. Adaptive native reminders and delivery to the actual desktop client require their own host receipts. M01 requires an eligible failure under sustained work followed by access to the specified escalation model. A mock can exercise the plumbing for these cases; it cannot supply the missing behavior or turn it into a skill recommendation. The recorded host probes and fixture rehearsals are linked from the individual [screening log entries](../bench/campaign.md). I02 is recorded as an attempted benchmark because its native reviewer actually ran; its missing usage receipt stopped the comparison before repair.
 
 ## Continue across every source
 
@@ -467,10 +467,10 @@ The four screens begin the campaign. For each remaining ID, follow the source li
 | Tool, session or staged workflow | Exercise the actual mechanism. For F08, inspect the check the worker constructs against known-good and known-bad outputs. For F16, keep information and clarifying access equal and verify the separate execution session. For F20, retain the intermediate commits. For F21, make visible feedback available, retain the repair and retest sequence, and evaluate on independent inputs. For F22, keep independent reviewer identity, findings, revision and total usage. Explain which intervention the control omits. |
 | Model, effort or command | Freeze the real setting and host version. Reuse the retained results within their tested scope. I02 requires resolving the recorded accounting gap before further native runs. |
 | Human judgment, learning or personal productivity | Use a real participant or the required real work. Blind outcome judging can use the existing interactive paired pick. Named human-evaluation tasks stay outside automatic check scoring. For writing, preserve meaning and judge usefulness from anonymized outputs. For learning, arrange a later independent task for the participant. Carry other claims forward while waiting for inputs. |
-| Candidate for the daily skill | Compare a small change against the incumbent with equal information. Follow the fidelity, fresh-task, replication and acceptance rules applicable to the claim. A workflow that works downstream can deserve a leaderboard entry regardless of whether it belongs in the skill. |
+| Candidate for the daily skill | Compare a small change against the incumbent with equal information. Follow the fidelity, fresh-task, replication and acceptance rules applicable to the claim. A workflow that works downstream can deserve a screening log entry regardless of whether it belongs in the skill. |
 
 ## Prompt for the next processing chat
 
-> Resume the current article queue from BACKLOG.md “Resume here” and docs/article-run.md. Use the campaign table and existing records to identify the next missing work. Show one combined estimate for the next distinct batch. Apply the authorization recorded in the queue, run the authorized comparisons serially, reuse compatible controls and honor the no-room and usage stops. Record outcomes, costs, evidence links, blockers and skill decisions for each source. Keep calibration, public tests and release under their separate approvals.
+> Resume the current article queue from BACKLOG.md “Resume here” and docs/article-run.md. Use the screening log and existing records to identify the next missing work. Show one combined estimate for the next distinct batch. Apply the authorization recorded in the queue, run the authorized comparisons serially, reuse compatible controls and honor the no-room and usage stops. Record outcomes, costs, evidence links, blockers and skill decisions for each source. Keep calibration, public tests and release under their separate approvals.
 
 The standing progress comparison (local only) and [mock retail decision](../claims/range-other-fields.md#mock-decision-results) show how to retain a measurable part of broader guidance.

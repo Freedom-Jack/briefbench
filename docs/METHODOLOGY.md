@@ -16,36 +16,42 @@ To stay cheap without lowering its bar for public claims, BriefBench separates f
 | **Controls & design** | Two plain-prompt baseline runs per task cached and reused across comparisons; treatment runs once per task; default 10-task screen flags *Worth a full test* at ≥3 net source-kind gains and *It hurt* at ≥2 losses | Separate plain-prompt calibration (`--aa`) → `plan_trials.py` → dated plan + `drand` beacon seed → paired trials (1 run/arm, hidden check, OS confinement, no peeking) |
 | **Inference & evidence stage** | `development_observation` (or `source_claim` if unrun). **Development data, never adoption evidence.** Cannot establish statistical significance or equivalence | Exact two-sided McNemar + Tango 95% CI per stratum, Berger IUT harm bound, exact order-statistic cost CIs, and **Held (2023) Two-Trials replication** (`≤ K / 1,600` expected false wins) |
 
-**What actually ran publicly:** Across the **60 tracked entries from 15 source groups (14 external + maintainer proposals), covering 57 deduplicated comparisons** in [bench/public-evidence.json](../bench/public-evidence.json) and the [screening log](../bench/campaign.md):
-- **31 comparisons** ran a treatment, probe, or replay (23 paired/settings/interview/information-supply/component screens, 2 activation probes, 1 single-arm defect probe, 2 offline/archived replays, 1 adviser replay, and 2 incomplete runs).
-- **16 comparisons** stopped at controls-only or fixed-settings baselines (`baseline ceiling`)—avoiding wasted treatment tokens once the plain setup already passed.
-- **10 comparisons** have no scored outcome for the advice (`source_claim × effect unknown`): human/long-horizon practices outside this bench, missing prerequisites, retired advice, or queued items.
+The public ledger covers **60 entries from 15 source groups** (14 external groups and the maintainer proposals). F01/F13 and H01/I01 each share a record, giving **58 distinct comparison records**. Some records also reuse the same workers. [Public evidence](../bench/public-evidence.json) · [Screening log](../bench/campaign.md)
 
-**Tier 1 statistical caveat:** At N = 2–10, power for moderate effects is near zero. Even a clean sweep (such as 4/4 vs. 0/4) is a triage signal, not proof—especially when generated cases share one authored template with numeric variation or when an interview treatment receives requester facts unavailable to a one-shot plain prompt (which requires a `clarified` equal-information control to isolate rewriting).
+- **32 records** ran a treatment, probe or replay. These include 23 comparative screens, 3 activation probes, 1 single-arm defect probe, 2 offline replays, 1 adviser study using archived workers and 2 interrupted comparisons. D01 counts among the comparative screens because both fixed settings ran.
+- **14 records** stopped at a baseline ceiling. Every named baseline check passed on the relevant cases and the treatment was skipped.
+- **1 controls-only record** (F08) is incomplete. Only 1/6 original controls passed the whole-task grade. Both Claude feed suites also failed their full grade.
+- **11 source claims** have no scored comparison. They include untested instruction deletion (F03), human or long-horizon outcomes, missing prerequisites, retired advice and queued work.
+
+**Check it yourself, with zero model calls.** [Audit three bench tasks](../examples/bench-audit.md) regenerates a ceiling case, a signal case and two of Round 1's tasks from their seeds, shows what a worker is given and runs the hidden check. `uv run briefbench bench campaign` rebuilds the screening log from the public evidence file, and `uv run briefbench bench replay model-choice` recomputes a published comparison.
+
+With only four independent matched tasks, even four wins in four discordant pairs give a two-sided exact sign-test p-value of 0.125. Many screens reuse templates, repeat a scenario or score several decisions per request. An interview can also gain access to facts withheld from a one-shot worker. Isolating the rewrite requires a `clarified` control with the same answers.
 
 ---
 
 ## 2. Claim Boundaries & the `brief` Adoption Bar
 
-Read each Tier 1 entry against its named tasks, host, model, settings and metric. The web page and the [screening log](../bench/campaign.md) use the same labels. Directions follow the arm the source advises, including when two sources recommend opposite sides of one comparison.
+Read each Tier 1 entry against its named tasks and metric. The detail window gives the host, configured model, effort and run date for the reported observations, with roles distinguished when settings differ. Unrecorded values display as “Unrecorded”. The web page and the [screening log](../bench/campaign.md) use these labels.
 
 | Tier 1 reading | Audited outcome | How to use it |
 | --- | --- | --- |
-| **Signal +** | `observed gain` | The advised arm did better on the named measure. Check whether the same opportunity exists on your tasks. |
-| **Signal − / Costly** | `observed loss` | The advised arm regressed on the measured task or added time or tokens at the same observed score. Read the metric to see which. |
+| **Positive probe (small-N)** | `observed gain` | The advised arm did better on the named measure in this screen. B04 used fewer resources at the same observed pass rate. |
+| **Negative / Costlier (small-N)** | `observed loss` | The advised arm scored worse or cost more at the same observed pass rate. B03 used more tokens and time at high effort. |
 | **Mixed** | `mixed observations` | Results moved in both directions across tasks or measures. Check the conditions before applying the advice. |
 | **Flat (small-N)** | `measured tie`, `no clear difference` | No clear edge appeared on this metric. A small screen leaves equivalence open. |
-| **Unclear (small-N)** | `uncertain direction` | Pass counts moved one way across a few repeated scenarios. Read the counts and look for fresh cases before inferring a direction. |
-| **Limited probe** | `limited probe`, `component measured`, `activation verified` | A proxy, grading limitation or mechanism bounds the result. P01 measures automated routing overhead. F05 and F24 depend on an exact-label grader. F17 assumes verbatim copying. |
-| **Baseline 100%** | `development_observation × baseline ceiling` | The ordinary or fixed-setting baseline passed the relevant checks. The proposed treatment was skipped and its effect is unknown. A representative failure can reopen the question, as it did for R02 and F22. [Follow-up](../bench/2026-12-02-follow-up.md) |
-| **Incomplete** | `incomplete` | Read which outcomes were available when the comparison stopped. A timeout or missing usage receipt can leave the downstream effect open. |
+| **Unclear (small-N)** | `uncertain direction` | Pass counts moved on cases with only two draws per arm. Both one-way and opposing movements leave the direction unresolved on F10 and the four support-chat screens. |
+| **Limited probe** | `limited probe`, `component measured`, `activation verified` | The study measured a component, activation or proxy, or its design limits attribution. Read the specific limit, such as F14’s selection after observing edits or O02’s opening-update check. |
+| **Baseline ceiling (untested)** | `development_observation × baseline ceiling` | The baseline passed every named check on these cases. The treatment was skipped and its effect is unknown. [Follow-up](../bench/2026-12-02-follow-up.md) |
+| **Incomplete** | `incomplete` | A partial grade, missing receipt or interrupted comparison leaves the effect open. F08 stopped on behavior checks even though controls failed the frozen whole-task grade. |
 | **Untested / Out of bench** | `source_claim × effect unknown` | No outcome comparison exists. The entry gives the reason, such as a human or long-horizon outcome, missing prerequisite, retired advice or queued proposal (I03). |
 
 **Reading N.** The sample names the unit behind each count. O04 has 3 support scenarios × 2 repeats per arm. Its 3/6 and 5/6 are descriptive pass counts. The shared bank often uses two controls and one treatment per task, and a report can contain several scored decisions. An exact two-sided sign test requires discordant wins and losses from independent tasks with one matched observation per arm. None of the current aggregate screens documents such discordances. The log therefore reports descriptive counts. Each entry names its grader, including any blinded cross-vendor AI review used for development.
 
-**Adoption.** “Not in `brief`” records an engineering decision about shipping the advice. Adoption requires a fit with the skill's job, replicated in-scope benefit within the harm bound, and acceptable fidelity and overhead. Workflow practices can still be valuable in their own setting. [Skill adoption criteria](design.md#the-skill-grows-from-empty)
+**Settings and cost.** At equal observed pass rates, recorded time or token differences can give a direction for the setting or workflow actually compared. B03 and B04 tested fixed settings directly. I01 counts the adviser's measured overhead with archived downstream costs. Design limits take precedence for D01 (dynamic escalation untested), F07 (no leaderboard comparator), H01 (the same I01 replay as a proxy for human preference) and B05 (time to first text as a proxy for human review). R01 is mixed across measures. Its unequal-information interview gained target passes and added 117% median workflow time.
 
-Tier 2 uses the pre-registered verdicts **Better in one test**, **Better, replicated**, **Worse**, **No difference shown**, and **No room on these materials**. Round 1 tested the skill's own question section on 121 tasks and exposed a regression on complete requests. [Formal verdicts](experiment-protocol.md#10-verdicts-and-release-decisions) · [Round 1 report](https://github.com/Freedom-Jack/briefbench/blob/99b42a055851bf5f601c872e7626b76968b8dc18/claims/results/questions-first.md#round-1-worse)
+**Adoption.** Nine entries overlap the hand-written `brief` 0.2.1 baseline fully or partly. Zero posted tricks have been adopted via Tier 2. Adoption requires a fit with the skill's job, replicated in-scope benefit within the harm bound, and acceptable fidelity and overhead. [Skill adoption criteria](design.md#the-skill-grows-from-empty)
+
+Tier 2 uses the pre-registered verdicts **Better in one test**, **Better, replicated**, **Worse**, **No difference shown**, and **No room on these materials**. Round 1 tested the skill's own question section on 121 tasks and exposed a regression on complete requests. [Formal verdicts](experiment-protocol.md#10-verdicts-and-release-decisions) · [Round 1 report](../claims/results/questions-first.md#round-1-worse)
 
 ---
 
@@ -72,7 +78,7 @@ Full derivations and bibliographies live in [docs/research/benchmark-methodology
 
 ## 4. Known Limitations
 
-- **Small synthetic task ceilings & template reuse:** Modern frontier models frequently ace small synthetic tasks (16 baseline ceilings in the public ledger, plus a 4/4 `A1` interactive ceiling on Opus 5.5 on 8 Dec 2026). Seeded numeric variations of one authored template are development cases, not independent real-world holdouts.
+- **Small synthetic task ceilings & template reuse:** The ledger has 14 distinct baseline ceilings. The separate `A1` interactive controls also passed 4/4 on Opus 5.5 on 8 Dec 2026. Seeded variations of one authored template share its assumptions.
 - **Hidden CLI model routing:** Consumer CLIs are black boxes. Claude Code reports a model ID per run while Codex leaves its reported model field null; silent provider routing or CLI prompt updates remain an unobservable limitation.
 - **Tier 1 blinded AI packet reviewers:** [scripts/packet_reviewer.py](../scripts/packet_reviewer.py) enables bounded Tier 1 assessment of open-ended artifacts using a vendor independent of every worker and rewriter, but AI reviewers still carry documented position/verbosity/style biases (Zheng et al. 2023). They **never** decide Tier 2 confirmatory verdicts, replace human fidelity reviews, or clear release gates.
 - **Human & long-horizon outcomes:** Personal learning, management time, ownership decisions, and multi-week project health cannot be measured by synthetic agent runs and are honestly left outside this bench.
@@ -81,12 +87,12 @@ Full derivations and bibliographies live in [docs/research/benchmark-methodology
 
 ## 5. Tier 2 Proof of Rigor: Round 1
 
-[Round 1 (`claims/results/questions-first.md`)](https://github.com/Freedom-Jack/briefbench/blob/99b42a055851bf5f601c872e7626b76968b8dc18/claims/results/questions-first.md#round-1-worse) demonstrates Steps 1–6 of the formal Tier 2 protocol on consumer subscriptions—catching a real off-condition regression:
+[Round 1 (`claims/results/questions-first.md`)](../claims/results/questions-first.md#round-1-worse) demonstrates Steps 1–6 of the formal Tier 2 protocol on consumer subscriptions—catching a real off-condition regression:
 
-- **Pre-registered & calibrated:** Plan committed at [`fb23bc3`](https://github.com/Freedom-Jack/briefbench/blob/fb23bc35940e3474fdf72bef17f1eb6d8e323983/claims/plans/questions-first-1.md) (11 Nov 2026) after a 30-task plain-prompt calibration and a 20-report blind human checker audit (`audit_check.py`).
+- **Pre-registered & calibrated:** Plan committed at [`6d379ce`](https://github.com/Freedom-Jack/briefbench/blob/6d379ce0b4c3798c7d2b3d6c034aebfa8820b819/claims/plans/questions-first-1.md) (11 Nov 2026) after a 30-task plain-prompt calibration and a 20-report blind human checker audit (`audit_check.py`).
 - **Planned & beacon-seeded:** `plan_trials.py` set **N = 121** (52 `gap` + 69 `no-gap` tasks on `missing-fact/1`), seeded one hour later from **drand quicknet round `33874640`**, and run paired on Claude Code 2.1.321 (`claude-opus-5-5`).
 - **Stratified result (`Worse` / `harm_supported`):**
   - `gap` (incomplete requests): plain 0/52 (0%) vs. variant 40/52 (77%) — **+77 points** (Tango 95% CI +64 to +86, exact McNemar p < 0.0001).
   - `no-gap` (complete requests): plain 69/69 (100%) vs. variant 58/69 (84%) — **−16 points** (Tango 95% CI −26 to −9, 0 wins / 11 losses, exact McNemar **p = 0.0010**), failing the −10-point non-inferiority harm bound.
   - Median overhead: **+128% time** (95% CI +120% to +141%), **+56% tokens** (95% CI +49% to +64%), 34.9M tokens across 242 worker runs and 360 headless calls (plus one failed trial's rerun).
-- **Honest scope caveats:** Round 1 tested `brief` 0.2.0's own question section rather than posted advice; the 40-brief human fidelity review was stopped early because synthetic stand-in answers broke the human requester role; and Step 7 (two-trials replication) remains unexercised because a `Worse` verdict publishes after one test (Round 2 ran on 14–15 Nov and awaits maintainer review of its final-answer table).
+- **Honest scope caveats:** Round 1 tested `brief` 0.2.0's own question section rather than posted advice; the 40-brief human fidelity review was stopped early because synthetic stand-in answers broke the human requester role; and Step 7 (two-trials replication) remains unexercised because a `Worse` verdict publishes after one test (Round 2 ran all 121 planned trials on 14–15 Nov and stays unscored until the maintainer's reading of its final answers, which its plan requires before the verdict).

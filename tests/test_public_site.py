@@ -26,11 +26,13 @@ _spec.loader.exec_module(bench)
 NODE = shutil.which("node")
 # Tracked src/ and scripts/ Python lines including both interactive session transports.
 CODE_LINE_BUDGET = 20_625
-EXPECTED = {"R07": "baseline ceiling", "D01": "baseline ceiling", "F14": "observed gain",
-            "F22": "component measured", "H01": "observed gain", "I01": "observed loss",
-            "F02": "measured tie", "O04": "uncertain direction", "X01": "uncertain direction",
-            "O03": "mixed observations", "F05": "limited probe", "F17": "limited probe",
-            "P01": "limited probe", "F24": "limited probe", "I02": "incomplete"}
+EXPECTED = {
+    **dict.fromkeys("F05 F07 F09 F14 F17 F24 R02 R05 R09 B05 D01 H01 P01".split(), "limited probe"),
+    **dict.fromkeys("F10 L01 O03 O04 X01".split(), "uncertain direction"),
+    "B01": "mixed observations", "R01": "mixed observations", "B03": "observed loss", "B04": "observed gain",
+    "I01": "observed loss", "R07": "baseline ceiling", "F22": "component measured", "O02": "activation verified",
+    "F02": "measured tie", "F08": "incomplete", "I02": "incomplete",
+}
 
 
 def site_files():
@@ -77,6 +79,7 @@ console.log(JSON.stringify({{
   groups: Object.fromEntries(model.entries.map((e) => [e.id, model.groups[e.group].label])),
   comparisons: Object.fromEntries(model.comparisons.map((c) => [c.id, [c.stage, c.outcome]])),
   shared: Object.fromEntries(model.comparisons.map((c) => [c.id, c.sources.map((e) => e.id)])),
+  sharedRuns: model.sharedRuns,
   usage: Object.fromEntries(model.entries.map((e) => [e.id, usageText(data, e.c.usage_id)])),
   cohorts: model.cohorts.map((g) => g.name),
   counts: model.counts,
@@ -89,7 +92,7 @@ console.log(JSON.stringify({{
     site = json.loads(result.stdout)
     entries, comparisons = python_labels(data)
     assert len(site["entries"]) == 60 and site["entries"] == entries
-    assert len(site["comparisons"]) == 57 and site["comparisons"] == comparisons
+    assert len(site["comparisons"]) == 58 and site["comparisons"] == comparisons
     labels = {o: g["label"] for g in data["screening_groups"].values() for o in g["outcomes"]}
     assert site["groups"] == {entry: labels[outcome] for entry, (_, outcome) in entries.items()}
     assert site["variants"] == {n: list(bench.public_labels(c, arm)) for n, c, arm in variants(data)}
@@ -97,10 +100,20 @@ console.log(JSON.stringify({{
         assert site["entries"][id_] == ["development_observation", outcome], id_
     assert site["comparisons"]["adviser-lookup"][1] == "observed loss"   # the treatment's side, as bench.py shows
     assert site["shared"]["adviser-lookup"] == ["H01", "I01"]
-    assert site["shared"]["project-convention"] == ["F03", "F14"]
+    assert site["shared"]["project-convention"] == ["F14"]
+    assert site["shared"]["instruction-removal"] == ["F03"]
     assert site["shared"]["sample-verification"] == ["F01", "F13"]
-    assert site["counts"] == {"articles": 15, "entries": 60, "comparisons": 57,
+    assert site["counts"] == {"articles": 15, "entries": 60, "comparisons": 58,
                               "pools": len(data["control_pools"]), "cohorts": len(data["run_groups"])}
+    reuse = {(g["kind"], g["name"]): set(g["comparisons"]) for g in site["sharedRuns"]}
+    for pool, names in {"opus-model": {"held-out-model-choice", "smaller-worker"},
+                        "feed-target": {"repair-loop", "producer-context"},
+                        "cohort-reports": {"challenge-premise", "external-feedback"},
+                        "decision-memos": {"action-reframe", "cross-field-check"}}.items():
+        assert reuse["Control pool", pool] == names
+    assert reuse["Run group", "smaller-mechanical-lookup"] == {
+        "held-out-model-choice", "smaller-worker", "adviser-lookup"}
+    assert reuse["Run group", "regression-new"] == {"model-regression", "project-convention"}
     assert set(site["cohorts"]) == data["run_groups"].keys()
     # A missing total is shown as unknown, never as zero; a measured zero stays zero.
     assert site["usage"]["I02"] == site["usage"]["I03"] == site["usage"]["B02"] == site["usage"]["F04"] == "unknown"
@@ -133,9 +146,16 @@ def test_site_classifier_mirrors_bench_rules():
     entries, comparisons = python_labels(data)
     for id_, outcome in EXPECTED.items():
         assert entries[id_] == ["development_observation", outcome], id_
-    assert entries["I03"] == entries["D02"] == ["source_claim", "effect unknown"]
-    assert sum(outcome == "baseline ceiling" for _, outcome in comparisons.values()) == 16
-    assert sum(stage == "source_claim" for stage, _ in comparisons.values()) == 10
+    assert entries["F03"] == entries["I03"] == entries["D02"] == ["source_claim", "effect unknown"]
+    methodology = (ROOT / "docs/METHODOLOGY.md").read_text()
+    ran = sum(c["treatment_ran"] for c in data["comparisons"].values())
+    ceilings = sum(outcome == "baseline ceiling" for _, outcome in comparisons.values())
+    claims = sum(stage == "source_claim" for stage, _ in comparisons.values())
+    partial = len(comparisons) - ran - ceilings - claims
+    assert (ran, ceilings, partial, claims) == (32, 14, 1, 11)
+    for phrase in (f"{len(comparisons)} distinct comparison records", f"{ran} records** ran",
+                   f"{ceilings} records** stopped", f"{partial} controls-only record", f"{claims} source claims"):
+        assert phrase in methodology
     for name, c, arm in variants(data):
         if name.startswith("partial-baseline/"):
             assert bench.public_labels(c, arm)[1] == "incomplete"
@@ -146,12 +166,28 @@ def test_comparisons_identify_the_sample_and_actual_grader():
     rows = {r["id"]: data["comparisons"][r["comparison_id"]] for a in data["articles"] for r in a["entries"]}
     for c in rows.values():
         assert c["grader"] and re.search(r"\b[0-9]+\b", c["task_scope"])
+        fields = [c[k] for k in ("host", "model", "effort", "run_date")]
+        assert all(v is None or isinstance(v, (str, dict)) for v in fields)
+        if any(fields):
+            assert c["runtime_sources"] and all((ROOT / path).is_file() for path in c["runtime_sources"])
         if bench.public_labels(c)[0] == "source_claim":
             assert c["grader"] == "none" and c["task_scope"].startswith("0 scored")
+            assert fields == [None] * 4
+    assert rows["D01"]["counts"] == {"fixed_medium": [20, 20], "fixed_xhigh": [10, 10],
+                                     "median_time_change_pct": 88.1, "median_token_change_pct": 33.4}
+    assert rows["D01"]["model"] == "gpt-6.1-sol" and rows["D01"]["run_date"] == "2026-11-24"
+    assert rows["D01"]["effort"] == {"Control": "medium", "Treatment": "xhigh"}
+    assert data["usage"][rows["D01"]["usage_id"]]["tokens"] == 2_464_908
+    assert rows["F08"]["counts"]["original_full_grade"] == [1, 6]
+    assert rows["F08"]["counts"]["claude_feed_full_grade"] == [0, 2]
+    assert not rows["F08"]["treatment_ran"]
+    assert rows["R01"]["counts"]["interview_started"] == [10, 10]
     for id_ in ("O02", "O03", "O04", "L01", "X01", "R03", "R06", "R11", "R12", "R13", "F12"):
         assert "cross-vendor AI" in rows[id_]["grader"]
     for id_ in ("O03", "O04", "X01", "L01"):
         assert "3 scenarios × 2 repeats per arm" in rows[id_]["task_scope"]
+        assert (rows[id_]["host"], rows[id_]["model"], rows[id_]["effort"]) == (
+            "Claude Code", "claude-opus-5-5", "medium")
     assert rows["O04"]["counts"]["control_pass"] == [5, 6]
     assert rows["O04"]["counts"]["treatment_pass"] == [3, 6]
     assert rows["F14"]["grader"] == "automated check"
@@ -200,6 +236,6 @@ def test_code_lines_stay_within_budget():
     assert lines <= CODE_LINE_BUDGET, f"src/ and scripts/ hold {lines} Python lines; the budget is {CODE_LINE_BUDGET}"
 
 
-def test_readme_links_the_published_leaderboard():
+def test_readme_links_the_published_screening_log():
     readme = (ROOT / "README.md").read_text()
     assert "https://freedom-jack.github.io/briefbench/" in readme and "bench/campaign.md" in readme
