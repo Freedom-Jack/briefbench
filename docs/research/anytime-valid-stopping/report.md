@@ -1,6 +1,8 @@
 # Stopping a test early: the CELEUS paper and the bench
 
-Date: 2026-12-11. Research and analysis; written in this repository.
+Date: 2026-12-11. Research and analysis; written in this repository. Corrected on 2026-12-12, when
+[calculations.py](calculations.py) was added: two ranges in section 4 and two figures in sections 6.1 and 7 now
+match its output.
 
 > **Status.** This is a recommendation, not a decision. Nothing in [design.md](../../design.md),
 > [experiment-protocol.md](../../experiment-protocol.md) or any frozen experiment changes until the maintainer
@@ -191,7 +193,7 @@ already works.
 
 The same comparison for other levels of disagreement:
 
-| d | Trials planned now | Stop at any time with the same limit: chance of finding 15 points | Limit needed for an 80% chance | Average trials at that limit: gain of 15 / gain of 30 / advice does nothing |
+| d | Trials planned now | Stop at any time with the same limit: chance of finding 15 points | Limit needed to match the fixed-size test's chance (80.0% to 81.2%) | Average trials at that limit: gain of 15 / gain of 30 / advice does nothing |
 | --- | --- | --- | --- | --- |
 | 0% | 52 | 52.8% | 68 | 51 / 27 / 68 |
 | 5% | 72 | 58.9% | 103 | 66 / 31 / 103 |
@@ -203,8 +205,8 @@ The same comparison for other levels of disagreement:
 Read across, a pure stop-at-any-time test:
 
 - **needs a higher limit** of trials, 1.3 to 1.7 times today's planned number, to keep the 80% chance;
-- **saves little at the planned gain**: 3% to 8% fewer trials than today's fixed number;
-- **saves a lot only for large gains**: about 65% fewer trials when the gain is twice the planned one;
+- **saves little at the planned gain**: 2% to 10% fewer trials than today's fixed number;
+- **saves a lot only for large gains**: 49% to 66% fewer trials when the gain is twice the planned one;
 - **costs more when the advice does nothing**: up to the whole higher limit, unless the halfway look is kept. On the
   [leaderboard](../../../bench/campaign.md), 16 of 59 entries ended because the plain prompt already met the check,
   and of the 14 compared directly with the plain prompt, 5 showed a gain. Advice that does nothing is the common
@@ -267,8 +269,8 @@ A proposal, not adopted:
 - **No peeking.** The runner checks the score itself and shows nothing to a person before a stop or the end. The
   rule of [experiment-protocol.md](../../experiment-protocol.md) that `score` shows no result before the end still
   holds.
-- **Planning.** `scripts/plan_trials.py` would add about 3% to the planned trials to keep the 80% chance (130 becomes
-  134 when d is 20%).
+- **Planning.** `scripts/plan_trials.py` would add about 3% to the planned trials, so that the chance of finding the
+  planned gain stays at least that of the current option: 130 becomes 134 when d is 20% (80.6% against 80.4%).
 - **Effect, when d is 20%.** At the planned gain, 119 trials instead of 129 (the current option with the halfway
   look). When the gain is twice the planned one, 70 instead of 130. When the advice does nothing, 97 instead of 94.
   Round 1 would have used 83 trials instead of 121.
@@ -322,7 +324,7 @@ judge. This is worth building only when a plan needs more than about 100 reading
 ## 7. What adopting 6.1 would take
 
 1. The maintainer decides whether the next public test should be able to stop early, and with what share of the 5%:
-   0.5% is used above; 1% stops sooner, for example 113 instead of 129 trials at the planned gain, but lowers the
+   0.5% is used above; 1% stops sooner, for example 112 instead of 129 trials at the planned gain, but lowers the
    chance of finding it from 80.4% to 77.9% unless more trials are planned.
 2. Build it under the build plan's phase order, with offline tests only. It needs no model runs.
 3. Use it first in a new experiment. Frozen experiments, Round 2 included, keep their rules.
@@ -349,8 +351,10 @@ judge. This is worth building only when a plan needs more than about 100 reading
 - **Population correction:** √(log(2/0.025) / (2N)), the paper's correction for scores between 0 and 1.
 - **Reading sizes:** the smallest number t of random readings with C(N − K, t) / C(N, t) ≤ 0.05 when K = k + 1 items
   fail. This is the chance of reading no failure among t items when the pool holds one failure more than allowed.
-- The calculation scripts use only Python's standard library. They are kept with the local research run, outside Git;
-  the formulas above are enough to recompute every figure.
+- **[calculations.py](calculations.py)** recomputes every figure in this report with Python's standard library in
+  under a minute: run `python3 docs/research/anytime-valid-stopping/calculations.py` from the repository root. Its
+  Round 1 replay reads the private trial log and is skipped where that log is absent; it prints only counts and
+  stopping points.
 
 ## Sources
 
