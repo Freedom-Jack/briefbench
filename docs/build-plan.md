@@ -65,8 +65,9 @@ three-question budget. Interpret this as a whole-product comparison.
 
 ### Framework and review · 13 December 2026
 
-Follow the [staged handoff](CLAUDE-HANDOFF.md). Run the full offline
-matrix separately from any article request. A fresh environment needs
+Follow the [staged handoff](CLAUDE-HANDOFF.md). Claude Code runs all tests and
+routine repairs, then continues to host checks, queue preparation and a
+consolidated plan. Keep live runs behind their own approval gates. A fresh environment needs
 its own login, owner checks and targeted real-host acceptance before
 scaling up. Synthetic round trips cover review and accounting. The
 owner's P0 judgments, approval of each run, and release gates remain open.

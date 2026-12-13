@@ -76,7 +76,7 @@ The skill's version is `metadata.version` in `SKILL.md`, now 0.2.1 in this check
 
 ## The bench
 
-**[交给 Claude Code 的中文指令](docs/CLAUDE-HANDOFF.md)** · Start with the offline handoff. For a later article request, open the checkout in either host and say “帮我 bench 这篇 article” with the source. The host drafts candidates for review. The backend handles scope, matched controls, cost, approval and result transfer. The standalone `brief` skill remains independent.
+**[交给 Claude Code 的中文指令](docs/CLAUDE-HANDOFF.md)** · 一句话启动「请接手 Freedom-Jack/briefbench 的 codex/briefbench-local-validation 分支，读取 CLAUDE.md，按交接流程从当前检查点连续执行。」 For a single article, open the checkout in either host and say “帮我 bench 这篇 article” with the source. The host drafts candidates for review. The backend handles scope, matched controls, cost, approval and result transfer. The standalone `brief` skill remains independent.
 
 **Start with a preview.** From the checkout, run `uv sync` and
 `uv run briefbench bench preview R07`. To search earlier work, use

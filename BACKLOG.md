@@ -10,15 +10,15 @@ The five-article set comes from [More case studies: famous practitioners](docs/r
 
 ## Resume here
 
-**13 December 2026 · Framework handoff.** The [Claude Code instructions](docs/CLAUDE-HANDOFF.md)
-start with offline regression on 3.11 and 3.14. Return ordinary fixes and
-the test summary. Escalate protocol or evidence changes for independent
-review. The article and receipt commands have been exercised with synthetic
-agents and a local Git transfer. No real host acceptance, new article run,
-automatic approval or public adoption follows. The next research step,
-only on a separate request, is to verify the source, compare the candidate
-against prior records and preview the exact account and control scope.
-Keep H and U locked and I closed. Preserve their original ledgers.
+**13 December 2026 · Continuous handoff.** [Claude Code starts here](docs/CLAUDE-HANDOFF.md).
+Resume the latest verified checkpoint. Claude Code owns all tests, routine fixes,
+retests, host checks, source and queue preparation, approved research and
+sanitized return. Continue across the full queue even when an item is blocked.
+Group ready comparisons, costs, missing approvals and sharing decisions in
+one request. Local Codex owns version refinement, architecture, key decisions
+and result review. Preserve H/U locks and the conditional closure of I.
+The local Git round trip used synthetic agents. Live host acceptance, human
+judgments and unapproved experiments remain open.
 
 **13 December 2026 · Local product handoff.** Start with the
 [zero-call preview](docs/paired-screen.md#try-it-without-a-model) in
