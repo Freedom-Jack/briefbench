@@ -323,3 +323,108 @@ digests, public check result, feedback digest and observed test disposition.
 and retained behavior grades for paired retries. These two records carry no
 model usage. The private ledger stores digests in place of session transcripts
 and feedback text.
+
+## Paired development records
+
+Under the private data root, `bench/interactive/paired-1.POOL/` holds
+`experiment.json`, the append-only `log.jsonl`, and the per-assignment
+outputs. `ordinary` and `interactive` use the same pool. A saved manifest
+binds host identity, version, settings, worker and requester templates,
+checks, panel, frozen budget, rendering code and skill digests. The
+private `screen.lock` serializes writers. Keep these directories intact.
+
+- A plan or report includes a plain-language `comparison`, `plan_tier`,
+  `reading_source` and `turn_timeout_s`. The tier is the reported label.
+  `reading_context` distinguishes saved, supplied, preflight and unavailable
+  readings. `week_cap` retains the original optional limit in percentage
+  points. A locked pool can have unfinished work and zero available calls.
+  A timeout bounds one role, and does not predict overall duration.
+  Unavailable plan and source values are null. A simulation retains
+  `simulated: true` when it is reopened from a saved fixture.
+- Latency results distinguish the host's independent seven `samples_ms`
+  from the worker's `reported_median_ms`. `verification` describes the
+  agreement with command events. Missing support, conflicting results and
+  invalid reports remain distinct. A successful observed measurement and
+  a declaration that nothing was measured conflict. Resource fields
+  `job_cpu_seconds` and `job_peak_bytes` cover the grading job, including
+  its runtime. Absent measurements remain null. After the first panel,
+  an unsuccessful exchange can also record `measurement_error` and
+  `responses_before_error`. These describe the error class and the number
+  of responses received before it. Keep earlier missing details unknown.
+- `screen-approved` or `screen-resume` records the authorized study and
+  plan digest. On new latency screens, `timing_rule: 2` on the initial
+  approval adds a [prospective bound](research/paired-screen.md#prospective-timing-rule-2).
+  Older approvals retain the stretch-only stop. A resume cannot select a
+  different rule. `interactive-assigned` and `interactive-result` identify a
+  case, side, attempt and path. Completion, invocation, question count,
+  observed behavior, declared activation and eligibility are separate.
+  A separately approved discovery repair adds `route-repair.json` to the
+  same pool. It binds the missed case, first result ID and original manifest
+  digest. Both attempts count. A writer holding the lock can have an open
+  assignment. The read-only report labels it `awaiting result`. Once the
+  writer exits, an unmatched reservation locks the pool.
+- Transfer results with `transfer_check: 2` evaluate the entire operator
+  handoff. A prompt-only request still needs the required text inside a
+  copyable block. Earlier results retain their original term matches and
+  cannot by themselves establish a transfer error for reopening a panel.
+  Compare observed handoff, content checks and the additional candidate
+  convention separately. Review meaning before acting on the results.
+- Each `workflow-turn-start` reserves one role. Its unique
+  `workflow-turn-finish` names that start and stores elapsed seconds, model
+  and usage. A second finish, missing receipt or nonpositive token count
+  leaves usage unknown. A `screen-window` links a post-turn snapshot and
+  observed change to the start. Budget totals count a shared turn once.
+  An orphan receipt or a completed attempt without metering contributes
+  at least one unknown turn. New results include `role_turns` when a role
+  was reserved. This count detects loss of an entire exchange even when
+  other roles survived. A window must agree with its reservation on the
+  start ID, experiment, task, side, pair and attempt. A mismatch locks
+  the pool even when the token receipt survived.
+- `bench/allowances.jsonl` stores a `screen-measurement` only after an
+  explicit quiet-window attestation. It includes a local pseudonym,
+  matching conditions, timestamps, measured intervals and a deduplication
+  receipt. Never merge it with public evidence. [Window definitions](subscription-windows.md)
+  use points of the whole interval, including the uncertainty of both endpoints.
+- Old records keep their existing names and meaning. No missing activation,
+  allowance, version, tie type, exclusion or cost is inferred from silence.
+  Seeded task sets pin any shared builder and JSON fixture copied alongside
+  their private checkers in `checker_dependencies_sha256`. A saved generator
+  may be read for a historical board only when its copy, frozen key tree,
+  starter commits, recipe and task list agree. A changed builder cannot
+  silently activate that set.
+
+## Portable review files
+
+`bench screen STUDY --export FILE` and `bench article FILE --pick N --export OUT`
+create a new `briefbench-screen/1` JSON file. The exchange is optional. Keep
+the approval, raw events and private source on the execution machine.
+
+- `run` carries the application and host versions, model, effort, speed,
+  code revision when available, implementation and protocol fingerprints,
+  recipe and skill hashes, ceilings, study, state and simulation marker.
+  The revision is the latest commit affecting the measured inputs, or
+  null if the checkout is unverified. Record the actual checkout SHA
+  separately in the handoff. For an article the public locator, normalized
+  instruction and source context are represented by digests. Only the
+  treatment kind is literal. Compare the candidate digest with the locally
+  reviewed draft and a separately approved public summary.
+- `events` contains structured approval, resume, assignment, turn,
+  post-turn receipt and outcome events. `controls` retains reused A1
+  events for an article. Event identifiers and links are hashed. Known
+  usage includes input, output, cache reads and writes when available.
+  A missing count stays unknown. USD estimates are diagnostic. Failures
+  use broad categories. The raw errors, answers, files, tool transcripts,
+  paths, account identity and window readings remain private.
+- `sha256` covers the ordered list of run metadata, events and controls
+  using the same sorted-key JSON digest as the panel. Check the trusted
+  Git revision separately. A checksum cannot prove who produced a file,
+  that the original grading was fair or that a login was genuine.
+- `bench receive FILE` validates the schema and reconstructs comparisons
+  using the checkout recipe. Reject additional fields and mismatched
+  versions of the recipe. For an older procedure use its trusted checkout.
+  `--save` stores a verified copy under `bench/inbox/` in the private data
+  root. `bench receive --json` reads the saved index. Duplicate and older
+  snapshots add no calls. A later snapshot must extend the same event
+  sequence from a pending state. A conflicting receipt requires review.
+  `distinct_usage` counts shared starts once and separates simulations.
+  No imported event can create a budget, unlock a pool or resume a run.

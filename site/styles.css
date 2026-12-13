@@ -143,13 +143,16 @@ button { font: inherit; color: inherit; }
 
 /* ---- summary: counts, the results bar and its legend */
 
-.summary { padding-block: 0.25rem 1.5rem; }
+#coverage > summary { cursor: pointer; color: var(--accent); padding-block: .75rem; font-size: .9rem; }
+@media (min-width: 761px) { #coverage[open] > summary { display: none; } }
 .summary:empty { display: none; }
 
 .stats { display: flex; flex-wrap: wrap; gap: 0.25rem 1.5rem; margin: 0 0 1.1rem; color: var(--ink-2); font-size: 0.92rem; }
 .stat strong { color: var(--ink); font-size: 1.15rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 
 .breakdown-title { margin: 0 0 0.45rem; font-size: 0.85rem; color: var(--ink-2); }
+.legend-details > summary { cursor: pointer; font-size: .86rem; color: var(--accent); padding-block: .4rem; }
+#summary { padding-block: 1rem .25rem; }
 .bar { display: flex; gap: 2px; height: 12px; border-radius: 4px; overflow: hidden; background: var(--surface); }
 .bar-seg { flex-basis: 0; min-width: 4px; background: var(--seg); }
 .bar-seg[data-group="untested"] {
@@ -199,7 +202,7 @@ button { font: inherit; color: inherit; }
 .status p { max-width: 75ch; }
 .status-file .status-title { color: var(--ink); font-weight: 600; font-size: 1.15rem; }
 .status-file pre {
-  display: inline-block; margin: 0.25rem 0; padding: 0.5rem 0.9rem;
+  display: inline-block; margin: 0.25rem 0; padding: 0.5rem 0.9rem; white-space: pre-wrap; overflow-wrap: anywhere;
   font-family: var(--mono); color: var(--ink);
   background: var(--surface-2); border: 1px solid var(--line-strong); border-radius: var(--radius-sm);
 }
@@ -265,9 +268,9 @@ main { padding-block: 1.25rem 3rem; outline: none; scroll-margin-top: var(--tool
 .chip[data-group="ceiling"] { color: var(--ink-2); background: var(--surface-2); font-weight: 500; }
 
 /* Whether brief already does it: a full or half circle, so it is not colour alone. */
-.brief-mark { justify-self: start; display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.78rem; color: var(--ink-2); white-space: nowrap; }
-.brief-mark::before { content: ""; width: 0.6rem; height: 0.6rem; border-radius: 50%; border: 1.5px solid var(--accent); flex: none; }
-.brief-mark:empty::before { display: none; }
+.brief-mark { justify-self: start; display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: 0.35rem; font-size: 0.78rem; color: var(--ink-2); }
+.brief-mark small { grid-column: 2; font-size: .74rem; }
+.brief-mark:is(.is-full,.is-part)::before { content: ""; width: 0.6rem; height: 0.6rem; border-radius: 50%; border: 1.5px solid var(--accent); }
 .brief-mark.is-full { color: var(--ink); }
 .brief-mark.is-full::before { background: var(--accent); }
 .brief-mark.is-part::before { background: linear-gradient(90deg, var(--accent) 50%, transparent 50%); }
@@ -288,10 +291,14 @@ main { padding-block: 1.25rem 3rem; outline: none; scroll-margin-top: var(--tool
 .row[aria-expanded="true"] { background: color-mix(in srgb, var(--accent) 9%, var(--surface)); }
 .row:focus-visible { outline-offset: -2px; border-radius: 0; }
 .row-id { font-family: var(--mono); font-size: 0.82rem; font-weight: 600; color: var(--ink-2); overflow-wrap: anywhere; }
-.row-main { font-size: 0.95rem; line-height: 1.4; }
+.row-main { display: grid; gap: .24rem; font-size: 0.95rem; line-height: 1.4; overflow-wrap: anywhere; }
+.row-main strong { font-weight: 625; }
+.row-scope { font-size: .79rem; color: var(--ink-3); }
+.row-finding { font-size: .88rem; color: var(--ink-2); }
+.row-result { display: grid; justify-items: start; gap: .24rem; font-size: .78rem; color: var(--ink-2); }
 
 .trick-rows { --pop-left: 5.35rem; }
-.trick-row { grid-template-columns: 3.25rem minmax(0, 1fr) 12rem 7.5rem; }
+.trick-row { grid-template-columns: 3.25rem minmax(0, 1fr) 13rem 7.5rem; padding-block: .9rem; }
 .flash { animation: flash 1.6s ease-out; }
 @keyframes flash { from { background-color: var(--flash); } }
 @media (prefers-reduced-motion: reduce) { .flash { animation: none; outline: 2px solid var(--focus); } }
@@ -359,8 +366,8 @@ tbody th { font-weight: 400; }
 .pop:focus { outline: none; }
 .pop:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .pop-close {
-  position: absolute; top: 0.45rem; right: 0.45rem; display: none; place-items: center;
-  width: 1.9rem; height: 1.9rem; border: 0; border-radius: 50%; background: none; cursor: pointer;
+  position: sticky; float: right; top: -.4rem; display: none; place-items: center;
+  width: 2rem; height: 2rem; border: 1px solid var(--line); border-radius: 50%; background: var(--surface); cursor: pointer;
   font-size: 1.3rem; line-height: 1; color: var(--ink-2);
 }
 .pop.is-pinned .pop-close { display: inline-grid; }
@@ -400,7 +407,11 @@ tbody th { font-weight: 400; }
 
 @media (max-width: 760px) {
   body { font-size: 15px; }
-  .topbar { flex-wrap: wrap; }
+  .topbar { flex-wrap: wrap; padding-block: .65rem; gap: .5rem; }
+  main { padding-top: .35rem; }
+  .view-tools { row-gap: .2rem; margin-bottom: .55rem; }
+  .view-tools .view-note { display: none; }
+  #summary { padding-top: 0; }
   .cta { font-size: 0.88rem; padding: 0.45rem 0.8rem; white-space: normal; }
   .toolbar { position: static; }
   .row { scroll-margin-top: 1rem; }
@@ -414,7 +425,8 @@ tbody th { font-weight: 400; }
 
   /* Rows wrap: the labels on one line, the text under them. */
   .trick-row { grid-template-columns: max-content minmax(0, 1fr) max-content; grid-template-areas: "id chip brief" "main main main"; row-gap: 0.3rem; column-gap: 0.6rem; }
-  .row-id { grid-area: id; } .row-main { grid-area: main; } .row .chip { grid-area: chip; }
+  .row-id { grid-area: id; } .row-main { grid-area: main; } .row-result { grid-area: chip; min-width: 0; overflow-wrap: anywhere; }
+  .row-result .chip { white-space: normal; }
   .row .brief-mark { grid-area: brief; }
 
   /* The detail window becomes a sheet along the bottom of the screen. */
@@ -424,6 +436,21 @@ tbody th { font-weight: 400; }
   }
 }
 
+@media (max-width: 480px) {
+  .pop-facts { grid-template-columns: 1fr; gap: .25rem; }
+  .pop-facts dt { margin-top: .4rem; font-weight: 600; }
+  .hero { padding-block: 0 .4rem; }
+  .hero h1 { font-size: clamp(1.15rem, 5.8vw, 1.42rem); margin-block: .2rem .4rem; }
+  .lede, .meta { margin-block: .35rem; }
+  .toolbar-inner { gap: .4rem; }
+  .show select { width: 100%; }
+  .stats, .meta, .lede { font-size: .85rem; }
+  .show { flex: 1 1 auto; }
+  .search input { font-size: 1rem; }
+  .trick-row { grid-template-areas: "id chip chip" "main main main" "brief brief brief"; padding-inline: .8rem; }
+  .row-result { display: flex; align-items: center; flex-wrap: wrap; column-gap: .55rem; }
+  .row .brief-mark { display: flex; gap: .5rem; }
+}
 @media (forced-colors: active) {
   .dot, .swatch, .bar-seg, .strip-cell, .brief-mark::before { forced-color-adjust: none; border: 1px solid CanvasText; }
 }

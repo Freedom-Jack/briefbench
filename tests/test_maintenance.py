@@ -10,6 +10,7 @@ import pytest
 
 from briefbench import cli, maintenance
 from briefbench.errors import ConfigError
+from conftest import assert_private
 
 START = datetime(2026, 11, 23, tzinfo=timezone.utc)
 REPO = Path(__file__).resolve().parents[1]
@@ -218,7 +219,7 @@ def test_symlink_journal_refused_and_existing_permissions_repaired(records, tmp_
     path = Path(os.environ['BRIEFBENCH_HOME']) / 'maintenance/events.jsonl'
     path.chmod(0o644)
     check()
-    assert path.stat().st_mode & 0o777 == 0o600
+    assert_private(path)
     other = tmp_path / 'other'
     path.rename(other)
     path.symlink_to(other)

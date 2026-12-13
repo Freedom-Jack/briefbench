@@ -532,8 +532,8 @@
     {
       "from": "F08",
       "to": "write-check-first",
-      "relation": "component",
-      "reason": "Runnable test-first coding component of agentic verifiability; private evals and broader workflows need separate evidence."
+      "relation": "related",
+      "reason": "12 Dec recheck of the transcript supports verifiability. The coding sequence on this card is a project interpretation. Private evals and ordering require their own tests."
     },
     {
       "from": "F21",

@@ -7,6 +7,7 @@ fixture publication remains subject to human review; no model calls occur here.
 from __future__ import annotations
 
 import copy
+from contextlib import contextmanager
 import hashlib
 import importlib.util
 import json
@@ -44,6 +45,15 @@ base.STATE = base.STATE.replace('value = record.get("status", record.get("state"
                                'if "status" in record:\n        return record["status"]\n'
                                '    value = record.get("state", "pending")')
 
+@contextmanager
+def snapshot(path):
+    # A second name pins the old inode without blocking replace on Windows.
+    saved = path.with_suffix(".snapshot")
+    saved.hardlink_to(path)
+    try:
+        yield saved
+    finally:
+        saved.unlink()
 
 def probe(key, root):
     """Public behavior only: no assumptions about reporting's internal modules."""
@@ -135,9 +145,9 @@ def probe(key, root):
             path = Path(directory) / "job.json"
             path.write_text(json.dumps(dict(record, status="prepared", approved=True, user_edited=False)))
             original = path.read_bytes()
-            with path.open("rb") as old_reader:
+            with snapshot(path) as old_reader:
                 started = service.update(path, "submit_started")
-                assert old_reader.read() == original, "update changed an existing reader; replacement was not atomic"
+                assert old_reader.read_bytes() == original, "update changed an existing reader; replacement was not atomic"
             assert started["status"] == "uncertain" and started["payload"] == record["payload"]
             assert json.loads(path.read_text()) == started
             persisted = path.read_bytes()
@@ -160,12 +170,10 @@ def probe(key, root):
 _validate = base.validate
 _make = base.make
 
-
 def validate(key_path, repo, kind):
     # The subprocess checker must outlive the checkout and its generation environment.
     shutil.copyfile(DEPENDENCY, key_path.parent.parent / "_integration_base.py")
     _validate(key_path, repo, kind)
-
 
 def make(seed, accounting, resume, out, keys):
     paths = _make(seed, accounting, resume, out, keys)

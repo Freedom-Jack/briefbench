@@ -1,6 +1,6 @@
 # briefbench
 
-**briefbench** is an open-source harness for paired A/B tests of prompting advice on your own tasks, run through Claude Code and Codex on the plans you already have. It needs no API key and adds no per-token charges: it calls models only through the logged-in agent CLIs and removes API key variables from their environment. Each arm runs from the same commit in its own worktree, with OS-level read confinement, and neither arm's prompt contains the goal or the check that scores it.
+**briefbench** compares prompting advice on matched tasks using your existing Claude Code or Codex subscription. The bench removes API key variables from the agent environment. Before a run, verify that paid overflow, automatic purchases and extra resets are off. [Preview the cost and evidence](docs/paired-screen.md) without a model call. Each arm starts from the same commit in its own workspace. The grading goal and check stay out of both prompts.
 
 It ships with **`brief`**, a prompt-rewriting skill that serves as the reference treatment under test.
 
@@ -9,11 +9,11 @@ It ships with **`brief`**, a prompt-rewriting skill that serves as the reference
 **What the bench has found so far**
 
 - **A pre-registered test caught a regression.** Round 1 compared the skill's own question section (0.2.0) with the plain prompt on 121 paired generated tasks, with Claude Code and `claude-opus-5-5`. Where the request left out a fact, it gained 77 points (0 of 52 passed, then 40 of 52). Where the request was complete, it lost 16 points (69 of 69, then 58 of 69; 95% CI −26 to −9; p = 0.0010). The verdict was *worse*, and the section was not adopted. Round 2, a one-sentence change written after reading round 1's losses, ran all 121 planned trials on 14 and 15 Nov 2026 and is not scored yet: its [plan](claims/plans/questions-first-2.md) has the maintainer read both runs' final answers in every decided pair before the verdict, and that reading is still to do. [Round 1 report](claims/results/questions-first.md#round-1-worse)
-- **The small development screens are triage, not proof.** The 60 posted-advice entries map to 58 comparison records. In 14, the plain-prompt baseline already passed every check on the small synthetic tasks, so the advice's effect is unknown. The 32 that ran a treatment, probe or replay used small samples, typically 2 to 10 tasks, and their readings are development observations, not significance tests. Another 11 have no scored comparison, and 1 is incomplete. On 8 Dec 2026 the ordinary Opus 5.5 control also resolved all four tasks of the interactive pilot. [Methodology](docs/METHODOLOGY.md) · [Screening log](bench/campaign.md)
+- **The small development screens are triage, not proof.** The 57 source entries and 3 maintainer proposals map to 58 comparison records. In 14, the plain-prompt baseline already passed every check on the small synthetic tasks, so the advice's effect is unknown. The 32 that ran a treatment, probe or replay used small samples, typically 2 to 10 tasks, and their readings are development observations, not significance tests. Another 11 have no scored comparison, and 1 is incomplete. On 8 Dec 2026 the ordinary Opus 5.5 control also resolved all four tasks of the interactive pilot. [Methodology](docs/METHODOLOGY.md) · [Screening log](bench/campaign.md)
 
 The **[screening log](bench/campaign.md)** groups 60 entries by source. Each row shows what happened when the advice was tried, when the ordinary setup already handled the task, or what evidence is still missing. It also shows whether the behavior is in `brief` 0.2.1. Run `uv run briefbench bench campaign --view comparisons` for the deduplicated view. Both views use the [audited public evidence](bench/public-evidence.json). The [December follow-up](bench/2026-12-02-follow-up.md) shows what scripted users, blind reviewers and automatic checks measured, with two comparisons you can replay locally.
 
-Browse and filter it on the **[web page](https://freedom-jack.github.io/briefbench/)**, where each trick's details also show its comparison's raw counts and shared runs. [bench/campaign.md](bench/campaign.md) is built from the same file and reads offline. Read the 1-page **[Methodology](docs/METHODOLOGY.md)** for the Two-Tier Funnel (lightweight Tier 1 development screens vs. optional Tier 2 pre-registered confirmation), claim boundaries, and why "not adopted into `brief`" is an engineering bar rather than calling an author wrong.
+**[Browse the local page](docs/paired-screen.md#browse-the-public-evidence)** to filter by advice, task or result and inspect counts and shared runs. The planned Pages address is `https://freedom-jack.github.io/briefbench/`. [bench/campaign.md](bench/campaign.md) reads offline. All views use the same evidence file. The [Methodology](docs/METHODOLOGY.md) explains the two tiers and why an open adoption decision leaves the author's broader claim open.
 
 You can use the skill on its own or adapt a personal copy with advice you choose. Running this bench is optional. The published tables explain how the maintainer evaluates additions to the distributed version. Each finding applies to the named tasks, models and comparison. The [build plan](docs/build-plan.md) sets the release gates.
 
@@ -76,14 +76,37 @@ The skill's version is `metadata.version` in `SKILL.md`, now 0.2.1 in this check
 
 ## The bench
 
+**[交给 Claude Code 的中文指令](docs/CLAUDE-HANDOFF.md)** · Start with the offline handoff. For a later article request, open the checkout in either host and say “帮我 bench 这篇 article” with the source. The host drafts candidates for review. The backend handles scope, matched controls, cost, approval and result transfer. The standalone `brief` skill remains independent.
+
+**Start with a preview.** From the checkout, run `uv sync` and
+`uv run briefbench bench preview R07`. To search earlier work, use
+`uv run briefbench bench preview --history "planning"`. Neither command
+calls a model. In a connected project, tell the host “Bench this prompt”
+and point to the draft. The host should ask once for any missing comparison and check.
+The skill alone does not install the backend. See
+[workspace setup and the full path](docs/paired-screen.md).
+
 By default it compares your prompt with the brief; the same trial can instead test a trick (`snippet:`) or a candidate version of the skill (`skill:`). Give it a task's prompt, in the repo where you work. It asks how the result will be judged (a goal and a check command, which neither agent's prompt contains), then the questions the skill itself would ask. It writes the brief headless, runs the task twice from the same commit, each arm in its own git worktree, once with your original prompt and once with the brief, and runs your check. The check decides when exactly one arm passes; otherwise you pick the better result blind. Then you check the brief against what you asked. After enough trials, a test with its rule fixed in advance says whether the brief helps. You keep the better result either way.
 
-The bench calls models only through agent CLIs logged in with your own plans: Claude Code on a Claude plan, and Codex, which comes with the ChatGPT desktop app, on a ChatGPT plan. It needs no API key and adds no per-token charges. Keep pay-as-you-go extra usage off in your account, so a trial that reaches your plan's limit stops instead of billing you.
+The new `bench screen` path checks the signed-in subscription and visible
+[allowance windows](docs/subscription-windows.md) before each role turn.
+The default paired recipe uses Codex. For Claude Code use
+`bench screen ordinary --worker claude-code`. The `bench article` path
+pins Claude Code for all roles. Its preflight checks the login. The owner
+must verify the billing switches and applicable limits. Its percentage
+estimate can remain unknown. The new adapter has offline validation only.
+Historical recipes and personal `init` / `ab` experiments retain their own
+limits. They do not provide this percentage guard. Keep all work at preview
+if you cannot verify subscription-only billing, or need a hard in-call limit.
 
 You need Python 3.11 or later, [uv](https://docs.astral.sh/uv/), git, and Claude Code or Codex logged in with your plan. briefbench finds each CLI on your PATH, or else the copy inside the Claude or ChatGPT desktop app. From a clone, `uv tool install --editable .` puts `briefbench` on your PATH.
 
 | Command | What it does |
 |---|---|
+| `briefbench bench preview` | Look up an article or inspect a private rewriting skill or draft |
+| `briefbench bench article URL` | Find known comparisons. Use a [private candidate draft](docs/CLAUDE-HANDOFF.md) and `--pick N --plan` for a new prompt treatment |
+| `briefbench bench receive FILE` | Check a redacted export, recompute comparisons and inspect costs offline. Add `--save` for private review |
+| `briefbench bench screen R07 --plan` | Estimate a paired screen. Add `--account` for read-only checks. Use `--report` for saved progress and cost |
 | `briefbench bench make / run / board` | Prepare the shared bank, run an authorized trick comparison, or read its results; start with `briefbench bench --help` |
 | `briefbench maintenance` | Checks use-triggered reviews in a source checkout; `--search` finds overlapping current/historical advice. See [the procedure](docs/maintenance.md) |
 | `briefbench init <name>` | Freezes an experiment: two treatments (default: your original prompt against the brief), the agent CLIs that do the work, write the brief and judge, your cost cap, and the decision rule |
@@ -91,7 +114,7 @@ You need Python 3.11 or later, [uv](https://docs.astral.sh/uv/), git, and Claude
 | `briefbench score [--json]` | Wins, losses and ties, the net preference, the test's verdict, fidelity failures and the extra time and tokens |
 | `briefbench clean` | Removes finished trial worktrees |
 
-**Trying the bench for the first time?** From the clone, run `uv run briefbench bench make` and then
+**Using the original shared bank?** From the clone, run `uv run briefbench bench make` and then
 `uv run briefbench bench board` to prepare and preview the shared tasks. Both commands use zero model calls.
 For a listed trick, the recipe selects the task count. For example, the default question-asking screen
 selects ten tasks from a bank of 32. A fresh checkout flags the first source review. After that review,
@@ -128,7 +151,7 @@ On a tiny task, a Codex arm used about 80,000 to 100,000 tokens of plan usage, e
 
 ### Your data
 
-Everything stays under `~/.briefbench/`, a private folder; set `BRIEFBENCH_HOME` to move it. briefbench handles no API keys: each agent CLI uses your own login, and briefbench removes API key variables from its environment, so nothing is billed to an API account. The worker and rewriter CLIs send your prompt, your answers and the repo content they read to their own vendors, as in normal use. The judge sends diffs and check output to its vendor, so it is off unless you allow it for a repo. briefbench itself uploads and publishes nothing.
+Local records stay under `~/.briefbench/`, a private folder. Set `BRIEFBENCH_HOME` to move it. Each agent CLI uses your subscription login. briefbench removes API key variables from its environment. Verify the active subscription and turn off paid overflow, automatic purchases and extra resets before approving a run. If unsure, use the zero-call preview. The worker and rewriter CLIs send your prompt, your answers and the repo content they read to their own vendors, as in normal use. The judge sends diffs and check output to its vendor, so it is off unless you allow it for a repo. briefbench itself uploads and publishes nothing.
 
 ## Develop
 

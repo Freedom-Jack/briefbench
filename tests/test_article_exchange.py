@@ -1,0 +1,304 @@
+"""Offline only. The checkout CLI, two private homes and synthetic subscription processes."""
+import io
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+import pytest
+
+from briefbench import cli, log, presets
+
+HOST = ("--worker", "claude-code")
+BASE = ("screen", "ordinary", *HOST)
+ALLOW = ("--subscription-only","--first-measurement")
+
+
+@pytest.fixture
+def panel(monkeypatch, agents, tmp_path):
+    for k in ("CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CONFIG_DIR"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("FAKE_PANEL", "1")
+    monkeypatch.setenv("FAKE_VERSION", "2.1.332")
+    monkeypatch.setenv("FAKE_ASKER", "none")
+    find = presets.Agent.find
+    def only_stub(agent):
+        assert agent.name == "claude-code"
+        path = find(agent)
+        assert path and Path(path).parent == tmp_path/"bin"
+        return path
+    monkeypatch.setattr(presets.Agent,"find",only_stub)
+
+    def call(*args, fail=False):
+        out, err = io.StringIO(), io.StringIO()
+        code = cli.run(["bench",*map(str,args),"--json"],stdout=out,stderr=err)
+        if fail:
+            assert code, out.getvalue()
+            return err.getvalue()
+        assert not code, err.getvalue()
+        return json.loads(out.getvalue())
+    return call, agents
+
+
+def test_one_host_bound_pause_and_requester(panel,monkeypatch):
+    call, agents = panel
+    monkeypatch.setenv("FAKE_INTERACTIVE","ask")
+    monkeypatch.setenv("ANTHROPIC_API_KEY","test-api-key-must-never-leave")
+    monkeypatch.setenv("ANTHROPIC_BASE_URL","https://example.invalid")
+    assert not call(*BASE,"--plan").get("approval")
+    first = call(*BASE,"--account","--limit",1)
+    assert first["simulated"] and first["allowance"]["weekly"]=="unknown"
+    assert first["approval_scope"]=={"assignments":[["clear","A1"]],"max_new_calls":4,"new_tokens":180000}
+    assert "approval" not in call(*BASE,"--account","--week-cap",2)
+    assert "Approval" in call(*BASE,"--approve",first["approval"],*ALLOW,fail=True)
+    assert "unknown" in call(*BASE,"--approve",first["approval"],"--limit",1,"--subscription-only",fail=True)
+    assert not agents()
+    row = call(*BASE,"--approve",first["approval"],"--limit",1,*ALLOW)
+    assert row["model_calls"]==1 and len(row["pending"])==7 and row["state"]=="pending"
+    assert "Approval" in call(*BASE,"--approve",first["approval"],"--limit",1,*ALLOW,fail=True)
+    second = call(*BASE,"--account","--limit",1)
+    row = call(*BASE,"--approve",second["approval"],"--limit",1,*ALLOW)
+    assert row["roles"]["requester"]["calls"]==1 and row["roles"]["worker"]["calls"]==3
+    assert row["pool"]["known_tokens"]==4*41 and row["pool"]["unknown"]==0
+    assert [c["role"] for c in agents()]==["worker","worker","answerer","worker"]
+    for c in agents():
+        assert c["name"]=="claude" and not c["keys"]
+        args = c["argv"]
+        assert set(("--restricted","--no-session-persistence","--strict-mcp-config")) <= set(args)
+        assert args[args.index("--tools")+1] == ("" if c["role"]=="answerer" else "Read,Edit,Write")
+        assert "Bash" not in args and "claude-opus-5-5" in args and "--bare" not in args
+    assert agents()[1]["pid"]==agents()[3]["pid"]!=agents()[2]["pid"]
+
+
+def test_preflight_refuses_fallback_or_unsupported_version(panel,monkeypatch):
+    call, agents = panel
+    for k,v,expected in (("FAKE_LOGIN","api","subscription"), ("FAKE_PLAN","free","payment"),
+                         ("FAKE_VERSION","2.1.200","restricted"),("CLAUDE_CODE_OAUTH_TOKEN","fake","payment")):
+        with monkeypatch.context() as m:
+            m.setenv(k,v)
+            assert expected in call(*BASE,"--account",fail=True)
+    assert "protocol" in call("screen","routes",*HOST,"--account",fail=True)
+    monkeypatch.setattr(sys,"platform","win32")
+    assert "Linux" in call("screen","R07",*HOST,"--account",fail=True)
+    assert not agents()
+
+
+ADVICE = "Ask about the eligibility rule before changing anything."
+SECRET = "UNTRUSTED-DRAFT-SHOULD-NEVER-LEAVE"
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def original(tmp_path):
+    c = dict(quote="ask for a rule", kind="clarification", condition="ambiguous request", instruction=ADVICE)
+    data = dict(url="https://example.invalid/test", text=SECRET+" ask for a rule", candidates=[
+        c, c | {"instruction":ADVICE.lower()+"   "}, c | {"kind":"command","instruction":"use a native feature"},
+        c | {"match":"F19","instruction":"prepare a separate spec"}])
+    path = tmp_path/"draft.json"
+    path.write_text(json.dumps(data))
+    return path
+
+
+def test_article_scope_and_history_are_inert(panel,tmp_path):
+    call, agents = panel
+    url = json.loads((ROOT/"bench/public-evidence.json").read_bytes())["articles"][0]["sources"][0]
+    assert "F01" in call("article",url+"#top")["registered"]
+    path = original(tmp_path)
+    found = call("article",path)
+    assert found["model_calls"]==0 and not found["approved"] and SECRET not in str(found)
+    assert found["candidates"][0]["related"]
+    for i,reason in enumerate(("duplicate","separate protocol","reuse record F19"),2):
+        assert reason in call("article",path,"--pick",i,"--account",fail=True)
+    state = call("article",path,"--pick",1,"--account")
+    assert state["state"]=="closed" and state["with_controls"]==2880000 and "approval" not in state
+    assert state["worker"]["agent"]=="claude-code"
+    path.write_text(path.read_text().replace("ask for a rule","not in text",1))
+    assert "exact source" in call("article",path,fail=True)
+    assert not agents()
+
+
+@pytest.mark.parametrize("flag", ["FAKE_REQUESTER_UNKNOWN","FAKE_OVERAGE"])
+def test_lost_usage_or_limit_signal_locks_original_pool(panel,monkeypatch,flag,tmp_path):
+    call, agents = panel
+    monkeypatch.setenv("FAKE_INTERACTIVE","ask")
+    monkeypatch.setenv(flag,"1")
+    plan = call(*BASE,"--account")
+    args = (*BASE,"--approve",plan["approval"],*ALLOW)
+    error = call(*args,fail=True)
+    limit = flag=="FAKE_OVERAGE"
+    assert ("limit" if limit else "requester") in error
+    report = call(*BASE,"--report")
+    assert report["failed"]==1 and report["state"]=="locked" and not report["max_new_calls"]
+    assert report["pool"]["unknown"]==int(not limit)
+    before = agents()
+    assert "receipts" in call(*args,fail=True) and len(before)==(1 if limit else 3)
+    assert agents()==before
+    path = tmp_path/"failed.json"
+    call(*BASE,"--export",path)
+    with monkeypatch.context() as m:
+        m.setenv("BRIEFBENCH_HOME",str(tmp_path/"review"))
+        review, = call("receive",path,"--save")["runs"]
+        assert review["state"]=="locked" and review["pool"]==report["pool"] and review["failed"]==1
+        assert review["results"][-1]["failure"]=="agent" and "error" not in review["results"][-1]
+        assert "Matching imported" in call(*BASE,"--account",fail=True)
+    assert agents()==before
+
+
+def binary(cwd,home,*args,fail=False):
+    """Real installed BriefBench entry point in another process. No host or execution flags."""
+    from sysconfig import get_path
+    assert not set(args) & {"--account","--approve"}
+    executable = Path(get_path("scripts"))/("briefbench.exe" if os.name=="nt" else "briefbench")
+    result = subprocess.run([str(executable),"bench",*map(str,args),"--json"], cwd=cwd,
+        env=dict(os.environ,BRIEFBENCH_HOME=str(home),PYTHONUTF8="1"),capture_output=True,encoding="utf-8",timeout=90)
+    if fail:
+        assert result.returncode and "Traceback" not in result.stderr
+        return result.stderr
+    assert not result.returncode, result.stderr
+    return json.loads(result.stdout)
+
+
+def git(directory,*args):
+    subprocess.run(["git","-c","user.name=fixture","-c","user.email=test@example.invalid",
+                    "-c","commit.gpgsign=false",*args],cwd=directory,check=True,capture_output=True)
+
+
+def altered(path,out,change):
+    from briefbench.paired_session import digest
+    packet = json.loads(path.read_bytes())
+    change(packet)
+    packet["sha256"] = digest([packet[k] for k in ("run","events","controls")])
+    out.write_text(json.dumps(packet))
+    return out
+
+
+def test_article_round_trip_with_private_restart_and_fresh_clone(panel,tmp_path,monkeypatch):
+    call, agents = panel
+    home, inbox, repo, clone = log.data_dir(os.environ),tmp_path/"receiver",tmp_path/"outbox",tmp_path/"新 checkout"
+    repo.mkdir()
+    git(repo,"init","-q")
+    path = original(tmp_path)
+    treatment = ("article",path,"--pick",1)
+    assert binary(repo,home,*treatment,"--plan")["state"]=="closed"
+    plan = call(*BASE,"--account")
+    control = call(*BASE,"--approve",plan["approval"],*ALLOW)
+    assert control["state"]=="complete" and control["own"]["calls"]==8
+    assert len(agents())==8
+    base = repo/"a1.json"
+    binary(repo,home,*BASE,"--export",base)
+    with monkeypatch.context() as m:
+        m.setenv("FAKE_ACCOUNT","changed@example.invalid")
+        assert "another host" in call(*treatment,"--account",fail=True)
+    monkeypatch.setenv("FAKE_INTERACTIVE","ask")
+    first = call(*treatment,"--account","--limit",2)
+    assert first["approval_scope"]["max_new_calls"]==11 and first["approval_scope"]["new_tokens"]==360000
+    assert first["max_new_calls"]==41 and first["new_tokens"]==1440000 and first["historical_shared"]==control["own"]
+    run = (*treatment,"--approve",first["approval"],"--limit",2,*ALLOW)
+    assert "Verify original" in call(*run,fail=True)
+    assert call(*run,"--reviewed")["state"]=="pending"
+    part = repo/"part.json"
+    info = binary(repo,home,*treatment,"--export",part)
+    assert info["simulated"] and info["model_calls"]==0
+    assert "replace" in binary(repo,home,*treatment,"--export",part,fail=True)
+    assert not any(s in part.read_text() for s in (SECRET,ADVICE,"invites.json","eligibility rule","example.invalid",
+                    "userprofile",str(tmp_path.name),"account","argv","ledger","request.json","total_cost_usd"))
+    git(repo,"add","--","part.json","a1.json")
+    git(repo,"commit","-qm","Synthetic receipts only")
+    git(tmp_path,"clone","-q","--no-local",str(repo),str(clone))
+    assert binary(clone,inbox,"receive","part.json")["disposition"]=="new" and not inbox.exists()
+    assert binary(clone,inbox,"receive","part.json","--save")["disposition"]=="saved"
+    saved = binary(clone,inbox,"receive","a1.json","--save")
+    assert saved["distinct_usage"]["simulation"]["calls"]==len(agents())==12
+    assert binary(clone,inbox,"receive","part.json","--save")["disposition"]=="duplicate"
+    returned, = binary(clone,inbox,"article",path)["returned"]
+    assert returned["sha256"]==info["sha256"] and returned["candidate"]==first["article"]["candidate"]
+    record = json.loads(part.read_bytes())["events"][0]
+    assert record["reviewed"] and record["assignment_limit"]==2
+    assert binary(clone,inbox,"receive")["distinct_usage"]["development"]["calls"]==0
+    with monkeypatch.context() as m:
+        m.setenv("BRIEFBENCH_HOME",str(inbox))
+        assert "Matching imported" in call(*BASE,"--account",fail=True)
+        assert "approval" not in call(*treatment,"--account")
+    changes = [lambda d:d["run"].update(email=SECRET),lambda d:d["events"][1].update(prompt=SECRET),
+               lambda d:d["run"].update(version=SECRET),lambda d:d["run"].update(state="complete"),
+               lambda d:next(e for e in d["events"] if "tokens" in e).update(tokens=55)]
+    for change in changes:
+        corrupt = altered(part,clone/"bad.json",change)
+        assert SECRET not in binary(clone,inbox,"receive",corrupt,"--save",fail=True)
+    swapped = altered(base,clone/"swapped.json",lambda d:d["run"].update(simulated=False))
+    assert "conflict" in binary(clone,inbox,"receive",swapped,"--save",fail=True)
+    conflict = altered(part,clone/"fork.json",lambda d:next(e for e in d["events"] if "tokens" in e).update(seconds=10.5))
+    assert "conflict" in binary(clone,inbox,"receive",conflict,"--save",fail=True)
+    with monkeypatch.context() as m:
+        m.chdir(repo)
+        resumed = call(*treatment,"--account")
+        final = call(*treatment,"--approve",resumed["approval"],"--reviewed",*ALLOW)
+    assert final["state"]=="complete" and final["model_calls"]==6 and final["own"]["calls"]==10
+    assert all(SECRET not in c["prompt"] for c in agents())
+    assert all(c["name"]=="claude" for c in agents())
+    assert ADVICE not in agents()[10]["prompt"] and agents()[10]["role"]=="answerer"
+    assert sum(ADVICE in c["prompt"] for c in agents())==8
+    comparison = final["comparisons"]["advice vs A1"]
+    assert comparison["counts"]["win"]==1 and comparison["applicable_wins"]==1
+    binary(repo,home,*treatment,"--export","final.json")
+    git(repo,"add","--","final.json")
+    git(repo,"commit","-qm","Synthetic continuation")
+    git(clone,"pull","-q","--ff-only")
+    review = binary(clone,inbox,"receive","final.json","--save")
+    assert review["disposition"]=="saved"
+    latest, = (r for r in review["runs"] if r["study"]=="article")
+    assert latest["run"]["simulated"] and latest["comparisons"]==final["comparisons"] and not latest["adopted"]
+    assert latest["own"]==final["own"] and latest["historical_shared"]==control["own"]
+    assert len(agents())==review["distinct_usage"]["simulation"]["calls"]==18
+    assert binary(clone,inbox,"receive","part.json","--save")["disposition"]=="older"
+    assert not (inbox/"bench"/"interactive").exists()
+
+    # Exercise the preparer only on this synthetic control miss. The review inbox cannot supply live controls.
+    monkeypatch.setenv("FAKE_ASKER","one")
+    paired = ("screen","interactive",*HOST,"--limit",2)
+    plan = call(*paired,"--account")
+    assert "Verify pilot" in call(*paired,"--approve",plan["approval"],*ALLOW,fail=True)
+    session = call(*paired,"--approve",plan["approval"],*ALLOW,"--reviewed")
+    assert session["roles"]["preparer"]["calls"]==4 and session["roles"]["requester"]["calls"]>=1
+    assert all(c["name"]=="claude" for c in agents())
+    assert all(c["argv"][c["argv"].index("--tools")+1]=="Read" for c in agents() if c["role"]=="asker")
+    assert call(*treatment,"--report")["comparisons"]==final["comparisons"]
+    call("screen","interactive",*HOST,"--export",tmp_path/"paired.json")
+    assert call("receive",tmp_path/"paired.json")["runs"][0]["historical_shared"]==control["own"]
+
+
+def test_latency_only_calls_selected_host_and_independent_grader(panel,monkeypatch,tmp_path):
+    """Instrument only the Linux grader. This is not an OS isolation test."""
+    import runpy
+    call, agents = panel
+    original, checks = runpy.run_path, []
+
+    def grade(code=None,*args):
+        checks.append("preflight" if code is None else "measure")
+        if code is None:
+            return ["1"*64,"2"*64]
+        assert b"def totals" in code
+        return dict(median_ms=35,samples_ms=[35]*7,correct=True,fresh_lookup=True)
+
+    def load(path,*args,**kw):
+        module = original(path,*args,**kw)
+        if Path(path).name=="inventory_latency.py":
+            module.update(local_measure=grade,isolated_measure=lambda *a:pytest.fail("another host"))
+        return module
+
+    monkeypatch.setattr(runpy,"run_path",load)
+    study = ("screen","R07",*HOST,"--limit",1)
+    approved = call(*study,"--account")
+    result = call(*study,"--approve",approved["approval"],*ALLOW)
+    assert checks==["preflight","preflight","measure"]
+    worker, = agents()
+    cmd = worker["argv"]
+    assert worker["name"]=="claude" and "--json-schema" not in cmd
+    assert cmd[cmd.index("--tools")+1]=="Bash,Read,Edit,Write"
+    settings = json.loads(cmd[cmd.index("--settings")+1])
+    assert settings["permissions"]["allow"]==["Bash(python3 -B sample_preview.py desk)"]
+    assert settings["sandbox"]["failIfUnavailable"] and not settings["sandbox"]["allowUnsandboxedCommands"]
+    assert result["results"][0]["verification"]=="not measured"
+    call(*study,"--export",tmp_path/"batch.json")
+    review, = call("receive",tmp_path/"batch.json")["runs"]
+    assert review["results"][0]["samples_ms"]==[35]*7 and review["simulated"]

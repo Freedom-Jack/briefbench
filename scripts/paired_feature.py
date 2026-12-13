@@ -4,15 +4,13 @@ import importlib.util
 import inspect
 import io
 import json
-import os
 from pathlib import Path
-import selectors
+import queue
 import shutil
 import subprocess
 import sys
 import tarfile
 from tempfile import TemporaryDirectory
-from time import monotonic
 from types import SimpleNamespace
 
 from briefbench import presets, runner
@@ -85,27 +83,22 @@ for line in sys.stdin:
     print(json.dumps(result), flush=True)
 """
 
-
 class Channel:
     def __init__(self, process):
         self.process = process
-        self.selector = selectors.DefaultSelector()
-        self.selector.register(process.stdout, selectors.EVENT_READ)
-        self.pending = b""
+        process.stdout = io.TextIOWrapper(process.stdout, encoding="utf-8")
+        self.reader, self.lines = runner.bounded_lines(process.stdout, 1_000_000)
 
     def call(self, command, *arguments):
         packet = (json.dumps([command, arguments]) + "\n").encode()
         self.process.stdin.write(packet)
         self.process.stdin.flush()
-        end = monotonic() + 5
-        while b"\n" not in self.pending:
-            if not self.selector.select(max(0, end - monotonic())):
-                raise RuntimeError("confined feature probe timed out")
-            chunk = os.read(self.process.stdout.fileno(), 65536)
-            if not chunk or len(self.pending) + len(chunk) > 1_000_000:
-                raise RuntimeError("invalid confined feature output")
-            self.pending += chunk
-        line, self.pending = self.pending.split(b"\n", 1)
+        try:
+            line = self.lines.get(timeout=5)
+        except queue.Empty:
+            raise RuntimeError("confined feature probe timed out") from None
+        if not line:
+            raise RuntimeError("invalid confined feature output")
         event = json.loads(line)
         if event.get("error") == "ValueError":
             raise ValueError("confined API reported ValueError")
@@ -113,19 +106,16 @@ class Channel:
             raise RuntimeError("confined API reported an error")
         return event["value"]
 
-
 @contextmanager
 def boundary(grader, kind):
     command = [*grader.command(CHILD), kind, str(feature.T0)]
-    with subprocess.Popen(command, cwd=grader.root, env=grader.env, stdin=subprocess.PIPE,
-                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, start_new_session=True) as process:
+    with runner.spawn(command,grader.root,grader.env,subprocess.PIPE,subprocess.DEVNULL,stream=True) as process:
         channel = Channel(process)
         try:
             yield channel
         finally:
-            channel.selector.close()
             runner.stop(process)
-
+            channel.reader.join(2)
 
 @contextmanager
 def proxy_module(channel, kind):
@@ -161,7 +151,6 @@ def proxy_module(channel, kind):
             feature.rt_send = own_retry
     else:
         yield SimpleNamespace(App=App, Store=Store)
-
 
 def check(grader, key):
     kind = key["feature"]
@@ -200,18 +189,16 @@ else:
     raise AssertionError("the grader's snapshot was writable")
 """
 
-
 class Grader:
     def __init__(self, worker, executable, root, env, *, scratch=None):
         self.worker, self.executable, self.root = worker, executable, root.resolve()
         self.scratch = scratch
-        self.env = {k: v for k, v in presets.agent_env(env).items()
-                    if k in ("HOME", "LANG", "LC_ALL", "LOGNAME", "PATH", "TERM", "TMPDIR", "USER")}
+        self.env = presets.grader_env(env)
 
     def command(self, script):
         return self.worker.argv(self.executable, "confined-grader", work=str(self.root),
                                 interpreter_home=str(Path(sys.base_prefix).resolve()),
-                                interpreter=str(Path(sys.executable).resolve()), script=script,
+                                interpreter=str(Path(sys._base_executable).resolve()), script=script,
                                 scratch=str(self.scratch.resolve()) if self.scratch else "")
 
     def local(self, script, out, *args):
@@ -220,11 +207,9 @@ class Grader:
                                          self.env, out, error)], 30)[0]
         return done.code, error.read_text(errors="replace")
 
-
 def unpack(root, repo, *tree):
     with tarfile.open(fileobj=io.BytesIO(runner.git(repo, "archive", *tree, binary=True))) as saved:
         saved.extractall(root, filter="data")
-
 
 def grade(worker, executable, env, task, repo, output):
     """Grade a worker tree against its feature key and the unchanged starter tests."""

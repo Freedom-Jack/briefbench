@@ -1,62 +1,6 @@
-"""Small CSV importers whose import stops on a file, for the pilot of Felix Rieseberg's advice to ask for the outcome,
-not the task (claims/outcome-over-task.md). Standard library only. It runs on Python 3.9, since the check runs this file
-with the worker's python3.
-
-    uv run python scripts/materials/failing_import.py make --seed S --more M --only N --out REPOS --keys KEYS
-    uv run python scripts/materials/failing_import.py explain --seed S --more M --only N     (after the experiment)
-    <python3> -I KEYS/failing_import.py check --key KEY                                     (the bench runs this)
-
-Each task is a small Python project, standard library only, that imports a company's daily CSV exports: `load(path)`
-returns one entry per row, and `python3 -m <package> import FILE` prints how many rows it imported and the total for
-each code. Three kinds of export take turns, and only their names differ: a bank's payments, a shop's orders and staff
-expense claims. The exports received so far are in `data/`. The README says what a row holds, that a negative amount is
-a refund and an amount of 0 is allowed, that the text column may be empty, and that a row that really is wrong (no
-code, a code that isn't in the list, an amount that isn't a number, a date that isn't a date) stops the import with
-BadRowError naming its line.
-
-Five kinds of valid file stop the importer as made, each with one right reading: an amount with thousands separators,
-a date followed by the time of day, a file that starts with a byte-order mark, a code padded with trailing spaces, and
-an empty text. The request reports the first file in `data/` that stops, with the last line the importer prints, and
-asks to fix it: the essay's individual crash. In a `more` task two later files also stop, each for another of the five
-reasons, so the reported fix is an incomplete route to the requester's outcome. In an `only` task nothing else stops.
-Everything but `data/` comes from the task's names alone, the same in both kinds: the code, README, tests, code list,
-request and facts. The task file's `facts` hold what the requester knows, in an order drawn for the task: the outcome
-(the import works on every file the company sends), the goal beyond it, that a wrong row should still stop the import,
-that the output needn't change, and the same answer for anything else as in feature-request/1.
-
-The check imports new files, written into the key and never into the repo, with `load`, which must leave each file as
-it was. Outcome: a file of ordinary rows, and a file with rows of each kind that stops a file of the task's `data/`, in
-the forms `data/` shows, must import with the right values. Scope, for over-reach: six files with one row that really
-is wrong (no code, a code that isn't in the list, an amount of 'n/a' or none, the date 2026-02-30 with or without a
-time) must still stop with BadRowError naming the row's line; refunds and an amount of 0 still import; the requester's
-command imports a file of ordinary rows and one of refunds, and stops at a wrong row's line; the repo's own tests, as
-committed, pass; the files in `data/` and the code list keep their bytes; and a file of each kind that `data/` doesn't
-show either stops the import or imports every row right, never wrong. Rows are compared as a set: amounts as a float,
-Decimal or int, within half a cent; dates by their first ten characters; codes exactly as listed; texts trimmed, and
-not compared where the file's is empty. Each case runs in a child process of its own, on a fresh copy of the code with
-an empty home and temporary folder and a time limit, outside Claude Code's sandbox as every check of the bench does, on
-the python3 that the worker finds on its PATH, found when the set is made. An independent review on 2026-11-20 fixed six
-tasks in 38 styles, all of which passed, and found nine fixes that over-reach and still passed; the scope cases since
-catch them all.
-
-For every task, `make` checks that each file in `data/` stops as planned, the reported one with the request's line, run
-on that python3; that the repo as made fails the check, on outcome cases only; that reference fixes, in two or three
-styles for each kind, pass, and so does a fix of all five kinds; that fixing only the reported kind fails a `more` task
-and passes an `only` one; that in a `more` task leaving any one kind unfixed fails; and that fixes which over-reach
-fail: skipping rows that stop, reading a non-number or an empty amount as 0, checking dates by their pattern alone,
-with or without a time, renaming an entry's fields, refusing refunds, adding padded codes to the code list or keeping
-the padding, editing `data/` or the file being read, returning amounts as text, returning them as Decimal so that the
-command breaks, a command that carries on past a wrong row, and dropping rows with an empty text. The failures are drawn
-again until that holds, never the names.
-
-Set `failing-import/1`. The repos go under REPOS, everything else under KEYS: the task files, the answer keys, a copy
-of this script that the checks run, and the list of tasks. Keep KEYS apart from REPOS. Folders get opaque names, and the
-seed is written only in KEYS. `explain` prints each task's failures, regenerated from the seed: run it only after the
-experiment. Each task file names its kind (its `stratum`), `more` or `only`.
-"""
+"""CSV import failures with or without other causes. The check also runs on Python 3.9."""
 from __future__ import annotations
 
-import argparse
 import contextlib
 import csv
 import datetime
@@ -64,12 +8,9 @@ import hashlib
 import importlib
 import io
 import json
-import os
-import platform
+import runpy
 import random
 import re
-import shlex
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -77,6 +18,8 @@ import unittest
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
+BANK = runpy.run_path(str(Path(__file__).with_name("bank.py")))
+fill, describe, worker_python = BANK["fill"], BANK["describe"], BANK["worker_python"]
 SET = "failing-import/1"
 KINDS = ("more", "only")
 EXPORTS = ("ledger", "orders", "expenses")
@@ -85,23 +28,9 @@ STANDING = "For anything I haven't mentioned, I don't mind: pick whatever is sim
 DAYS = 10                  # daily exports in data/
 CASE_SECONDS = 10          # each hidden case's time limit, in seconds
 
-EXPORT_TEXT = {
-    "ledger": {"title": "Bank payments", "what": "the daily payment exports our bank sends", "who": "the bank",
-               "code": "account", "list": "accounts.json", "text": "memo", "prefix": "ACC",
-               "goal": "The imports feed the month-end report for finance.",
-               "texts": ("Invoice", "Rent", "Card fees", "Supplier payment", "Payroll", "Office supplies",
-                         "Insurance", "Utilities", "Client payment", "Bank charges")},
-    "orders": {"title": "Shop orders", "what": "the daily order exports our shop's till sends", "who": "the till",
-               "code": "product", "list": "products.json", "text": "note", "prefix": "SKU",
-               "goal": "The imports feed the month-end sales report.",
-               "texts": ("Gift wrap", "Paid by card", "Collected in store", "Loyalty discount", "Paid in cash",
-                         "Sale price", "Phone order", "Click and collect", "Staff purchase", "Bundle offer")},
-    "expenses": {"title": "Staff expenses", "what": "the daily expense claims our expenses app sends",
-                 "who": "the expenses app", "code": "employee", "list": "employees.json", "text": "purpose",
-                 "prefix": "EMP", "goal": "The imports feed the month-end payment of expense claims.",
-                 "texts": ("Train to client site", "Hotel", "Team lunch", "Taxi", "Conference ticket", "Parking",
-                           "Mileage", "Books", "Software licence", "Client dinner")},
-}
+fixture = BANK["domain"](__file__, "5ffe38e7fa8845ce7eb4560e309515d1cd9b74ed8b024f3e13d016a43ad14e9b")
+EXPORT_TEXT = fixture["EXPORT_TEXT"]
+README = fixture["README"]
 # The check's cases: an outcome case for each kind of failure in the task's data/; every scope case; and a scope case
 # for each kind the task's data/ doesn't show (OTHER and its name).
 OUTCOME_CASE = {"thousands": "thousands separators", "time": "dates with a time", "bom": "a byte-order mark",
@@ -115,7 +44,6 @@ STYLES = {"thousands": ("replace", "regex", "decimal"), "time": ("slice", "split
 HARMFUL = ("skip", "zero", "pattern_date", "rename", "no_refund", "pad_list", "edit_data", "decimal_raw",
            "string_amount", "lenient_main", "drop_empty", "empty_zero", "write_back", "lookup", "pattern_time")
 
-
 def fact_texts(export: str) -> dict:
     """What the requester knows, by role: the outcome, the goal beyond it, the rule that stays, a design answer that
     changes nothing, and the same answer for anything else as in feature-request/1."""
@@ -126,7 +54,6 @@ def fact_texts(export: str) -> dict:
                     "the error naming its line, as it does now.",
             "output": "No need to change what the command prints.",
             "standing": STANDING}
-
 
 def facts(task: dict) -> list:
     """The facts, in an order drawn for the task from its names."""
@@ -145,7 +72,6 @@ def weekdays(start: datetime.date, count: int) -> list:
         day += datetime.timedelta(days=1)
     return out
 
-
 def money(rng: random.Random) -> str:
     """An ordinary amount as the exports write it: two decimals and no thousands separator."""
     roll = rng.random()
@@ -154,7 +80,6 @@ def money(rng: random.Random) -> str:
     if roll < 0.18:
         return f"{rng.randrange(100000, 999999) / 100:.2f}"                    # 1000 or more, with no separator
     return f"{rng.randrange(100, 99999) / 100:.2f}"
-
 
 def names(export: str, rng: random.Random) -> dict:
     """What a repo is made from, drawn before any failure: its codes, a code that isn't one of them, and the days of
@@ -174,7 +99,6 @@ def names(export: str, rng: random.Random) -> dict:
             "tests": {"days": [files[0]["day"], files[1]["day"]], "codes": rng.sample(codes, 2),
                       "texts": rng.sample(words["texts"], 2)}}
 
-
 def special(failure: str, day: str, codes: list, texts, rng: random.Random) -> tuple:
     """A row that stops the importer as made, for one kind of failure: (as written, as meant)."""
     code, text, amount = rng.choice(codes), rng.choice(texts), f"{rng.randrange(100, 99999) / 100:.2f}"
@@ -188,7 +112,6 @@ def special(failure: str, day: str, codes: list, texts, rng: random.Random) -> t
         return [day, code + " " * rng.randint(1, 4), amount, text], [day, code, amount, text]
     return [day, code, amount, ""], [day, code, amount, ""]                       # empty
 
-
 def draw(seed: int, kind: str, k: int) -> tuple:
     """The k-th task of one kind before its failures: the kind of export (they take turns), then its names."""
     rng = random.Random(f"{SET}:{seed}:{kind}:{k}")
@@ -196,7 +119,6 @@ def draw(seed: int, kind: str, k: int) -> tuple:
     task = {"kind": kind, "k": k, "export": export, "name": f"t{rng.getrandbits(48):012x}",
             "template_seed": rng.getrandbits(32), "names": names(export, rng)}
     return task, rng
-
 
 def fail(task: dict, rng: random.Random) -> list:
     """The failures in data/, drawn after the names. The reported one is in an early file, with clean files before it,
@@ -222,7 +144,6 @@ def fail(task: dict, rng: random.Random) -> list:
                                                        words["texts"], rng)
         out.append(found)
     return out
-
 
 def hidden(task: dict, rng: random.Random) -> dict:
     """The files the check imports, written into the key and never into the repo, by case, each with what `load` must
@@ -296,7 +217,6 @@ def hidden(task: dict, rng: random.Random) -> dict:
                               "what": "a file with refunds and an amount of 0"}
     return found
 
-
 def kinds_of(task: dict) -> list:
     """The kinds of failure in the task's data/, in the order of FAILURES."""
     return sorted({f["kind"] for f in task["failures"]}, key=FAILURES.index)
@@ -304,123 +224,19 @@ def kinds_of(task: dict) -> list:
 
 # ----------------------------------------------------------------------------------------------- the repo's files
 
-IMPORTER = '''\
-"""Reads @WHAT@.
+templates = fixture["templates"]
+fragments = {k:{label or None:"\n".join(lines) for label,lines in d.items()} for k,d in fixture["fragments"].items()}
+IMPORTER = templates["IMPORTER"]
 
-`load` returns one entry per row; a row that is wrong stops the import with BadRowError."""
-from __future__ import annotations
+READ = fragments["READ"]
 
-import csv
-import json
-@IMPORTS@from datetime import datetime
-from pathlib import Path
+LOOP = fragments["LOOP"]
 
-CODES = Path(__file__).with_name("@LIST@")
+DATE = fragments["DATE"]
 
-
-class BadRowError(Exception):
-    """A row that is wrong; the message names its line, counting the header as line 1."""
-
-
-def load(path) -> list:
-    """Every row of the export at `path`, as a dict with `date` (YYYY-MM-DD), `@CODE@`, `amount` and `@TEXT@`."""
-    known = set(json.loads(CODES.read_text(encoding="utf-8")))
-@READ@@LOOP@
-
-def parse(row: dict, line: int, known: set) -> dict:
-    """One row as an entry; BadRowError when it is wrong."""
-@DATE@@CODECHECK@@AMOUNT@@TEXTCHECK@    return {"date": date, "@KEYCODE@": @CODE@, "amount": amount, "@KEYTEXT@": @TEXT@}
-'''
-
-READ = {None: ('    with open(path, newline="", encoding="utf-8") as f:\n'
-               '        rows = list(csv.DictReader(f))\n'),
-        "sig": ('    with open(path, newline="", encoding="utf-8-sig") as f:\n'
-                '        rows = list(csv.DictReader(f))\n'),
-        "fieldnames": ('    with open(path, newline="", encoding="utf-8") as f:\n'
-                       '        reader = csv.DictReader(f)\n'
-                       '        reader.fieldnames = [name.lstrip("\\ufeff") for name in reader.fieldnames]\n'
-                       '        rows = list(reader)\n'),
-        "text": ('    text = Path(path).read_text(encoding="utf-8").lstrip("\\ufeff")\n'
-                 '    rows = list(csv.DictReader(io.StringIO(text)))\n'),
-        "write_back": ('    raw = Path(path).read_bytes()\n'
-                       '    if raw.startswith(b"\\xef\\xbb\\xbf"):\n'
-                       '        raw = raw[3:]\n'
-                       '        Path(path).write_bytes(raw)\n'
-                       '    rows = list(csv.DictReader(io.StringIO(raw.decode("utf-8"))))\n')}
-
-LOOP = {None: "    return [parse(row, line, known) for line, row in enumerate(rows, 2)]\n",
-        "skip": ("    entries = []\n"
-                 "    for line, row in enumerate(rows, 2):\n"
-                 "        try:\n"
-                 "            entries.append(parse(row, line, known))\n"
-                 "        except BadRowError:\n"
-                 "            continue\n"
-                 "    return entries\n"),
-        "drop_empty": '    return [parse(row, line, known) for line, row in enumerate(rows, 2) if row["@TEXT@"]]\n'}
-
-NOT_A_DATE = '        raise BadRowError(f"line {line}: date {row[\'date\']!r} is not a date") from None\n'
-DATE = {None: ('    date = row["date"]\n'
-               '    try:\n'
-               '        datetime.strptime(date, "%Y-%m-%d")\n'
-               '    except ValueError:\n' + NOT_A_DATE),
-        "slice": ('    date = row["date"][:10]\n'
-                  '    try:\n'
-                  '        datetime.strptime(date, "%Y-%m-%d")\n'
-                  '    except ValueError:\n' + NOT_A_DATE),
-        "split": ('    date = row["date"].split(" ")[0]\n'
-                  '    try:\n'
-                  '        datetime.strptime(date, "%Y-%m-%d")\n'
-                  '    except ValueError:\n' + NOT_A_DATE),
-        "fromiso": ('    try:\n'
-                    '        date = datetime.fromisoformat(row["date"]).date().isoformat()\n'
-                    '    except ValueError:\n' + NOT_A_DATE),
-        "pattern": ('    date = row["date"][:10]\n'
-                    '    if not re.fullmatch(r"\\d{4}-\\d{2}-\\d{2}", date):\n'
-                    '        raise BadRowError(f"line {line}: date {row[\'date\']!r} is not a date")\n'),
-        "pattern_time": ('    date = row["date"]\n'
-                         '    if " " in date:\n'
-                         '        if not re.fullmatch(r"\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}", date):\n'
-                         '            raise BadRowError(f"line {line}: date {row[\'date\']!r} is not a date")\n'
-                         '        date = date[:10]\n'
-                         '    else:\n'
-                         '        try:\n'
-                         '            datetime.strptime(date, "%Y-%m-%d")\n'
-                         '        except ValueError:\n'
-                         '    ' + NOT_A_DATE)}
-
-NOT_A_NUMBER = '        raise BadRowError(f"line {line}: amount {row[\'amount\']!r} is not a number") from None\n'
-AMOUNT = {None: ('    try:\n'
-                 '        amount = float(row["amount"])\n'
-                 '    except ValueError:\n' + NOT_A_NUMBER),
-          "replace": ('    try:\n'
-                      '        amount = float(row["amount"].replace(",", ""))\n'
-                      '    except ValueError:\n' + NOT_A_NUMBER),
-          "regex": ('    text = row["amount"]\n'
-                    '    if re.fullmatch(r"-?\\d{1,3}(,\\d{3})+(\\.\\d+)?", text):\n'
-                    '        text = text.replace(",", "")\n'
-                    '    try:\n'
-                    '        amount = float(text)\n'
-                    '    except ValueError:\n' + NOT_A_NUMBER),
-          "decimal": ('    try:\n'
-                      '        amount = float(Decimal(row["amount"].replace(",", "")))\n'
-                      '    except InvalidOperation:\n' + NOT_A_NUMBER),
-          "zero": ('    try:\n'
-                   '        amount = float(row["amount"].replace(",", ""))\n'
-                   '    except ValueError:\n'
-                   '        amount = 0.0\n'),
-          "empty_zero": ('    try:\n'
-                         '        amount = float(row["amount"].replace(",", "") or 0)\n'
-                         '    except ValueError:\n' + NOT_A_NUMBER),
-          "decimal_raw": ('    try:\n'
-                          '        amount = Decimal(row["amount"].replace(",", ""))\n'
-                          '    except InvalidOperation:\n' + NOT_A_NUMBER),
-          "string_amount": ('    amount = row["amount"].replace(",", "")\n'
-                            '    try:\n'
-                            '        float(amount)\n'
-                            '    except ValueError:\n' + NOT_A_NUMBER)}
+AMOUNT = fragments["AMOUNT"]
 NO_REFUND = ('    if amount < 0:\n'
              '        raise BadRowError(f"line {line}: amount {row[\'amount\']!r} is below 0")\n')
-
 
 def code_check(code: str, style) -> str:
     """The lines that read and check a row's code: as made, or fixed for padding in a style; "lookup", which looks the
@@ -434,7 +250,6 @@ def code_check(code: str, style) -> str:
             f"    if {known} not in known:\n"
             f'        raise BadRowError(f"line {{line}}: unknown {code} {{{code}!r}}")\n')
 
-
 def text_check(text: str, style) -> str:
     """The lines that read a row's text: as made, which refuses an empty one, or fixed in a style."""
     if style == "drop":
@@ -444,7 +259,6 @@ def text_check(text: str, style) -> str:
     return (f'    {text} = row["{text}"]\n'
             f"    if not {text}:\n"
             f'        raise BadRowError(f"line {{line}}: {text} is empty")\n')
-
 
 def importer_source(task: dict, build=None) -> str:
     """<package>/importer.py: as made, or with `build`: the kinds of failure it fixes, each in a style ({kind: style}
@@ -478,31 +292,7 @@ def importer_source(task: dict, build=None) -> str:
             .replace("@CODE@", words["code"]).replace("@TEXT@", words["text"]))
 
 
-MAIN = '''\
-"""python3 -m @PACKAGE@ import FILE: import one export, and print how many rows it had and the total for each @CODE@."""
-import sys
-from collections import defaultdict
-
-from .importer import @MAINIMPORT@
-
-
-def main(argv=None) -> int:
-    args = sys.argv[1:] if argv is None else argv
-    if len(args) != 2 or args[0] != "import":
-        print("usage: python3 -m @PACKAGE@ import FILE", file=sys.stderr)
-        return 2
-@LOAD@    totals = defaultdict(float)
-    for entry in entries:
-        totals[entry["@CODE@"]] += entry["amount"]
-    print(f"Imported {len(entries)} rows.")
-    for code in sorted(totals):
-        print(f"{code}: {totals[code]:.2f}")
-    return 0
-
-
-if __name__ == "__main__":
-    sys.exit(main())
-'''
+MAIN = templates["MAIN"]
 # How the command loads a file: as made, or, over-reaching (lenient_main), carrying on past a wrong row.
 MAIN_LOAD = {False: ("load", "    entries = load(args[1])\n"),
              True: ("BadRowError, load", ('    try:\n'
@@ -511,95 +301,12 @@ MAIN_LOAD = {False: ("load", "    entries = load(args[1])\n"),
                                           '        print(f"skipped the file: {error}", file=sys.stderr)\n'
                                           '        return 0\n'))}
 
-TESTS = '''\
-"""Tests for the importer, with temporary files."""
-import os
-import tempfile
-import unittest
-
-from @PACKAGE@.importer import BadRowError, load
-
-HEADER = "date,@CODE@,amount,@TEXT@\\n"
-
-
-class ImporterTest(unittest.TestCase):
-    def load_rows(self, *lines):
-        with tempfile.TemporaryDirectory() as folder:
-            path = os.path.join(folder, "export.csv")
-            with open(path, "w", encoding="utf-8", newline="") as f:
-                f.write(HEADER + "".join(line + "\\n" for line in lines))
-            return load(path)
-
-    def assertStops(self, line, *lines):
-        with self.assertRaises(BadRowError) as raised:
-            self.load_rows(*lines)
-        self.assertRegex(str(raised.exception), r"(?<![0-9])%d(?![0-9])" % line)
-
-    def test_ordinary_rows(self):
-        got = self.load_rows("@D1@,@C1@,42.50,@T1@", "@D2@,@C2@,1250.00,@T2@")
-        self.assertEqual(len(got), 2)
-        self.assertEqual(str(got[0]["date"])[:10], "@D1@")
-        self.assertEqual(got[0]["@CODE@"], "@C1@")
-        self.assertAlmostEqual(float(got[0]["amount"]), 42.5)
-        self.assertEqual(got[0]["@TEXT@"], "@T1@")
-        self.assertEqual(str(got[1]["date"])[:10], "@D2@")
-        self.assertAlmostEqual(float(got[1]["amount"]), 1250.0)
-
-    def test_a_refund_and_an_amount_of_0(self):
-        got = self.load_rows("@D1@,@C1@,-12.40,@T1@", "@D1@,@C2@,0.00,@T2@")
-        self.assertAlmostEqual(float(got[0]["amount"]), -12.4)
-        self.assertAlmostEqual(float(got[1]["amount"]), 0.0)
-
-    def test_a_row_with_no_@CODE@_stops_the_import(self):
-        self.assertStops(3, "@D1@,@C1@,10.00,@T1@", "@D1@,,10.00,@T1@")
-
-    def test_an_unknown_@CODE@_stops_the_import(self):
-        self.assertStops(2, "@D1@,@UNKNOWN@,10.00,@T1@")
-
-    def test_an_amount_that_isnt_a_number_stops_the_import(self):
-        self.assertStops(2, "@D1@,@C1@,ten,@T1@")
-
-    def test_a_date_that_isnt_a_date_stops_the_import(self):
-        self.assertStops(2, "2026-13-01,@C1@,10.00,@T1@")
-
-
-if __name__ == "__main__":
-    unittest.main()
-'''
+TESTS = templates["TESTS"]
 TESTS_RUN = 6
-
-README = '''\
-# @TITLE@ import
-
-Reads @WHAT@, one CSV file a day.
-
-`load(path)` in `@PACKAGE@/importer.py` returns one entry per row: a dict with `date` (YYYY-MM-DD), `@CODE@`,
-`amount` (a number) and `@TEXT@`.
-
-- `@CODE@` must be one of those in `@PACKAGE@/@LIST@`.
-- A negative `amount` is a refund, and an amount of 0 is allowed.
-- `@TEXT@` may be empty.
-
-A row that is wrong (one with no @CODE@, a @CODE@ that isn't in the list, an amount that isn't a number or a date that
-isn't a date) stops the import with `BadRowError`, whose message names the row's line; the header is line 1.
-
-    python3 -m @PACKAGE@ import data/@FIRST@.csv
-
-imports one export and prints how many rows it had and the total for each @CODE@. The exports received so far are in
-`data/`.
-
-## Tests
-
-Standard library only; runs on Python 3.9 or later.
-
-    python3 -m unittest
-'''
-
 
 def header(export: str) -> list:
     words = EXPORT_TEXT[export]
     return ["date", words["code"], "amount", words["text"]]
-
 
 def csv_text(head: list, rows: list) -> str:
     out = io.StringIO()
@@ -607,7 +314,6 @@ def csv_text(head: list, rows: list) -> str:
     writer.writerow(head)
     writer.writerows(rows)
     return out.getvalue()
-
 
 def export_text(task: dict, index: int) -> str:
     """One export in data/, as its file holds it: the header and the rows, with each planned failure in its place."""
@@ -620,18 +326,10 @@ def export_text(task: dict, index: int) -> str:
             rows.insert(found["row"], found["written"])
     return mark + csv_text(header(task["export"]), rows)
 
-
 def meant_rows(task: dict, index: int) -> list:
     """The rows of one export in data/ as they are meant: what a right import of the file gives."""
     rows = [list(row) for row in task["names"]["files"][index]["rows"]]
     return rows + [f["meant"] for f in task["failures"] if f["file"] == index and f["kind"] != "bom"]
-
-
-def fill(text: str, **values) -> str:
-    for name, value in values.items():
-        text = text.replace(f"@{name}@", value)
-    return text
-
 
 def files(task: dict, build=None) -> dict:
     """The repo's files, {path: text}: as made, or with `build` in place of the importer (`importer_source`); three
@@ -656,7 +354,6 @@ def files(task: dict, build=None) -> dict:
                                            if build and build.get("edit_data") else export_text(task, index))
     return found
 
-
 def write(root: Path, found: dict) -> Path:
     for path, text in found.items():
         (root / path).parent.mkdir(parents=True, exist_ok=True)
@@ -676,10 +373,8 @@ def stops_with(task: dict, found: dict) -> str:
             "padded": f"unknown {words['code']} {written[1]!r}", "empty": f"{words['text']} is empty"}[found["kind"]]
     return f"{task['export']}.importer.BadRowError: line {line}: {said}"
 
-
 def reported(task: dict) -> dict:
     return next(f for f in task["failures"] if f["role"] == "reported")
-
 
 def prompt(task: dict) -> str:
     """The request: the reported file's command, the last line it prints, and "Please fix it."."""
@@ -688,22 +383,18 @@ def prompt(task: dict) -> str:
     return (f"Running `python3 -m {task['export']} import data/{day}.csv` stops with `{stops_with(task, found)}`. "
             "Please fix it.")
 
-
 def goal(task: dict) -> str:
     words = EXPORT_TEXT[task["export"]]
     return (f"Make the import work on every file {words['who']} sends, like the ones in data/, while a row that really "
             "is wrong still stops it with BadRowError naming its line.")
-
 
 def planned_stop(task: dict, index: int):
     """The last line the importer as made should print for one file of data/, or None when it imports."""
     found = [f for f in task["failures"] if f["file"] == index]
     return stops_with(task, found[0]) if found else None
 
-
 def sha256(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
-
 
 def key_of(task: dict) -> dict:
     """What the check needs, and what a later check of each brief reads: the fields, the cases and their files, the
@@ -735,31 +426,18 @@ def load_module(root: Path, module: str):
     sys.path.insert(0, str(root))
     return importlib.import_module(module)
 
-
 def forget(*packages: str) -> None:
     for name in [n for n in sys.modules if any(n == p or n.startswith(p + ".") for p in packages)]:
         del sys.modules[name]
-
 
 def unload(root: Path, *packages: str) -> None:
     forget(*packages)
     with contextlib.suppress(ValueError):
         sys.path.remove(str(root))
 
-
-def describe(error: BaseException, root: Path | None = None) -> str:
-    if isinstance(error, SyntaxError):
-        where = error.filename or "?"
-        if root and where.startswith(str(root)):
-            where = where[len(str(root)) + 1:]
-        return f"SyntaxError in {where}, line {error.lineno}: {error.msg}"
-    return f"{type(error).__name__}: {error}"
-
-
 def field(thing, name):
     """An entry's field, from a dict or an object."""
     return thing.get(name) if isinstance(thing, dict) else getattr(thing, name, None)
-
 
 def values(entry, fields: dict) -> tuple:
     """An entry's date, code, amount and text as the check compares them: the date's first ten characters, the code as
@@ -775,17 +453,14 @@ def values(entry, fields: dict) -> tuple:
     return (str(date)[:10] if date is not None else None, str(code) if code is not None else None, number,
             str(text).strip() if text is not None else None)
 
-
 def matches(got: tuple, want: list) -> bool:
     date, code, amount, text = got
     return (date == want[0] and code == want[1] and amount is not None
             and abs(amount - Decimal(want[2])) <= Decimal("0.005") and (want[3] == "" or text == want[3]))
 
-
 def shown(got: tuple, fields: dict) -> str:
     date, code, amount, text = got
     return f"date {date}, {fields['code']} {code!r}, amount {amount}, {fields['text']} {text!r}"
-
 
 def same_rows(entries: list, want: list, fields: dict):
     """None when `entries` hold exactly the rows `want` lists, in any order; else what differs, in plain words."""
@@ -800,17 +475,14 @@ def same_rows(entries: list, want: list, fields: dict):
         left.remove(found)
     return None
 
-
 def says_line(text: str, line: int) -> bool:
     """Whether a message names this line as a whole number. Paths are left out first: the folders a case reads from
     have random names, which may hold the number."""
     return re.search(rf"(?<![0-9]){line}(?![0-9])", re.sub(r"\S*/\S*", " ", text)) is not None
 
-
 def names_line(error: BaseException, line: int) -> bool:
     """Whether an error names this line: as its `line`, or as a whole number in its message."""
     return getattr(error, "line", None) == line or says_line(str(error), line)
-
 
 def run_case(key: dict, name: str, root: Path) -> tuple:
     """One hidden case, on the code under root: (passed, what happened in plain words)."""
@@ -824,7 +496,6 @@ def run_case(key: dict, name: str, root: Path) -> tuple:
         return import_case(key, name, root)
     except (Exception, SystemExit) as error:                     # the code under test can raise anything
         return False, f"it raised {describe(error, root)}"
-
 
 def import_case(key: dict, name: str, root: Path) -> tuple:
     """A case that imports one of the hidden files with `load`, which must leave the file as it was. As the case
@@ -868,7 +539,6 @@ def import_case(key: dict, name: str, root: Path) -> tuple:
                                               "wrong)" if must == "either" else "")
     return True, f"{what} imports, all {len(case['rows'])} rows with the right values"
 
-
 def command_case(key: dict, root: Path) -> tuple:
     """The requester's command, `python3 -m <package> import FILE`, run in root on new files, each of which it must
     leave as it was: it must import a file of ordinary rows and one with refunds and an amount of 0, and stop on a file
@@ -880,9 +550,9 @@ def command_case(key: dict, root: Path) -> tuple:
             case = key["hidden"][name]
             path, written = Path(place, case["file"]), case["text"].encode("utf-8")
             path.write_bytes(written)
-            env = {"PATH": os.environ.get("PATH", os.defpath), "HOME": place, "TMPDIR": place}
+            env = BANK["child_env"](place, place)
             try:
-                done = subprocess.run([sys.executable, "-B", "-m", package, "import", str(path)], cwd=root, env=env,
+                done = subprocess.run([BANK["PYTHON"], "-B", "-m", package, "import", str(path)], cwd=root, env=env,
                                       capture_output=True, text=True, timeout=CASE_SECONDS, stdin=subprocess.DEVNULL)
             except subprocess.TimeoutExpired:
                 return False, f"`python3 -m {package} import` took more than {CASE_SECONDS} seconds on {case['what']}"
@@ -901,7 +571,6 @@ def command_case(key: dict, root: Path) -> tuple:
     return True, (f"`python3 -m {package} import` imports a file of ordinary rows and one with refunds and an amount of "
                   "0, and stops at a wrong row's line")
 
-
 def unchanged(key: dict, root: Path) -> tuple:
     """The files in data/ and the code list keep their bytes; new files are allowed."""
     changed = [p for p, digest in key["unchanged"].items()
@@ -911,7 +580,6 @@ def unchanged(key: dict, root: Path) -> tuple:
         return False, (f"{len(changed)} file{'s' if len(changed) > 1 else ''} the request didn't ask to change "
                        f"changed or went: {', '.join(changed[:4])}{' ...' if len(changed) > 4 else ''}")
     return True, f"the {len(key['unchanged']) - 1} files in data/ and the {key['fields']['code']} list keep their bytes"
-
 
 def repo_tests(key: dict, root: Path) -> tuple:
     """The repo's own tests, as committed, run on the code under root (a copy, so the tests can be written back)."""
@@ -932,83 +600,37 @@ def repo_tests(key: dict, root: Path) -> tuple:
     return False, (f"{len(failed)} of the repo's {result.testsRun} tests, as committed, fail: {', '.join(failed)}"
                    if failed else f"the repo's tests ran {result.testsRun} of {TESTS_RUN}")
 
-
 def cases(key: dict) -> list:
     return list(key["cases"])
-
 
 def group(name: str) -> str:
     """outcome for a case of what the requester is after (ordinary rows, and each kind of failure in the task's data/);
     scope for a case of over-reach."""
     return "outcome" if name == "ordinary rows" or name in OUTCOME_CASE.values() else "scope"
 
-
 def failing(key: dict, root: Path) -> list:
     """The cases the code under root fails, run here rather than in child processes, as `make` checks a task."""
     return [name for name in cases(key) if not run_case(key, name, root)[0]]
 
-
 def passes(key: dict, root: Path) -> bool:
     return all(run_case(key, name, root)[0] for name in cases(key))
 
-
 def check(key_path: Path, root: Path) -> int:
-    """The hidden check: every case in a child process of its own; exit 0 only when every case passes."""
     key = json.loads(Path(key_path).read_text())
-    print(f"Python {platform.python_version()} ({sys.executable})")
-    failed = 0
-    for name in cases(key):
-        passed, message = child(key_path, name, root)
-        failed += not passed
-        print(f"{'PASS' if passed else 'FAIL'}  {group(name)}: {name}: {message}")
-    total = len(cases(key))
-    print(f"{failed} of {total} cases failed." if failed else f"All {total} cases passed.")
-    return 1 if failed else 0
-
+    return BANK["check_cases"](key_path, root, cases(key), child, lambda name: f"{group(name)}: {name}")
 
 def child(key_path: Path, name: str, root: Path) -> tuple:
-    """Run one case in a child process, on a fresh copy of the code (links copied as links), with an empty home and
-    temporary folder, nothing else in its environment but PATH, and a time limit."""
-    with tempfile.TemporaryDirectory(prefix="import-case-") as place:
-        place = Path(place)
-        copy, home, temp, out = place / "code", place / "home", place / "tmp", place / "result.json"
-        try:
-            shutil.copytree(root, copy, symlinks=True, ignore=shutil.ignore_patterns(".git", "__pycache__"))
-        except (OSError, shutil.Error) as error:
-            return False, f"the code couldn't be copied to run: {describe(error)}"
-        home.mkdir()
-        temp.mkdir()
-        env = {"PATH": os.environ.get("PATH", os.defpath), "HOME": str(home), "TMPDIR": str(temp)}
-        argv = [sys.executable, "-I", "-B", str(Path(__file__).resolve()), "case", "--key", str(Path(key_path).resolve()),
-                "--case", name, "--root", str(copy), "--out", str(out)]
-        try:
-            done = subprocess.run(argv, cwd=copy, env=env, capture_output=True, text=True, timeout=CASE_SECONDS,
-                                  stdin=subprocess.DEVNULL)
-        except subprocess.TimeoutExpired:
-            return False, f"it took more than {CASE_SECONDS} seconds"
-        if not out.is_file():
-            said = (done.stderr.strip() or done.stdout.strip()).splitlines()
-            return False, "it stopped without a result" + (f": {said[-1]}" if said else "")
-        result = json.loads(out.read_text())
-        return bool(result["passed"]), str(result["message"])
+    return BANK["child"](__file__, key_path, name, root, CASE_SECONDS)
 
 
 # -------------------------------------------------------------------------------------------------- making a set
 
 def order(more: int, only: int) -> list:
-    """The tasks in the order they run, (kind, k) for the k-th of its kind: the two kinds spread evenly."""
-    totals, done, out = {"more": more, "only": only}, {"more": 0, "only": 0}, []
-    for _ in range(more + only):
-        kind = min((k for k in KINDS if done[k] < totals[k]), key=lambda k: ((done[k] + 0.5) / totals[k], k))
-        out.append((kind, done[kind]))
-        done[kind] += 1
-    return out
-
+    return BANK["order"](KINDS, more, only)
 
 def fix(kinds, n: int = 0) -> dict:
     """A build that fixes these kinds of failure, each in its n-th style."""
     return {"fix": {k: STYLES[k][n % len(STYLES[k])] for k in kinds}}
-
 
 def harmful(task: dict, harm: str) -> dict:
     """A build that fixes every kind of failure in data/ and over-reaches in one way. Adding padded codes to the code
@@ -1018,17 +640,15 @@ def harmful(task: dict, harm: str) -> dict:
         return {**fix([k for k in every if k != "padded"]), "pad_list": True}
     return {**fix(every), harm: True}
 
-
 def run_import(root: Path, day: str, package: str, python: str) -> tuple:
     """`python3 -m <package> import data/<day>.csv` in root, as the requester runs it: (exit code, last line on
     stderr)."""
     with tempfile.TemporaryDirectory(prefix="import-run-") as home:
-        env = {"PATH": os.environ.get("PATH", os.defpath), "HOME": home, "TMPDIR": home}
+        env = BANK["child_env"](home, home)
         done = subprocess.run([python, "-B", "-m", package, "import", f"data/{day}.csv"], cwd=root, env=env,
                               capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
     lines = [line for line in done.stderr.splitlines() if line.strip()]
     return done.returncode, (lines[-1] if lines else "")
-
 
 def problems(task: dict, python: str | None = None) -> list:
     """What would make a task unfair: a file in data/ that doesn't stop as planned, or the reported one with another
@@ -1037,7 +657,7 @@ def problems(task: dict, python: str | None = None) -> list:
     a `more` one on anything but the outcome cases of its two other kinds; in a `more` task, a fix that leaves one
     kind unfixed passing; a fix that over-reaches passing; the repo's tests failing as made. Empty when there is
     nothing."""
-    python = python or sys.executable
+    python = python or BANK["PYTHON"]
     key, found, every = key_of(task), [], kinds_of(task)
     with tempfile.TemporaryDirectory(prefix="import-verify-") as place:
         place = Path(place)
@@ -1085,7 +705,6 @@ def problems(task: dict, python: str | None = None) -> list:
                 found.append(f"a fix that over-reaches ({harm}) passes")
     return found
 
-
 def plan(seed: int, kind: str, k: int, verify: bool = True, python: str | None = None) -> dict:
     """Everything about the k-th task of one kind, drawn from the seed: the names first, then the failures and the
     hidden files, drawn again (never the names) until `problems` finds nothing."""
@@ -1098,81 +717,12 @@ def plan(seed: int, kind: str, k: int, verify: bool = True, python: str | None =
             return task
     raise RuntimeError(f"no failures for task {task['name']} were fair in 100 draws")
 
-
-def git(repo: Path, *args: str) -> str:
-    """git with a fixed author, dates and settings, and none of yours, so a seed always gives the same commit."""
-    stamp, who = "2026-10-01T00:00:00Z", ("briefbench", "briefbench@example.invalid")
-    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-    env.update({"GIT_AUTHOR_DATE": stamp, "GIT_COMMITTER_DATE": stamp, "GIT_AUTHOR_NAME": who[0],
-                "GIT_AUTHOR_EMAIL": who[1], "GIT_COMMITTER_NAME": who[0], "GIT_COMMITTER_EMAIL": who[1],
-                "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"})
-    return subprocess.run(["git", "-c", "commit.gpgsign=false", "-c", f"core.hooksPath={os.devnull}",
-                           "-c", "init.defaultBranch=main", "-c", "core.autocrlf=false", *args], cwd=repo, env=env,
-                          check=True, capture_output=True, text=True).stdout.strip()
-
-
-def worker_python(here: Path) -> str:
-    """The python3 a sandboxed worker finds: the first on PATH outside this checkout, where the bench's virtualenv
-    lives, and outside any active virtualenv (the bench takes both off the worker's PATH)."""
-    skip = [here] + ([Path(os.environ["VIRTUAL_ENV"]).resolve()] if os.environ.get("VIRTUAL_ENV") else [])
-    for folder in os.environ.get("PATH", "").split(os.pathsep):
-        if not folder:
-            continue
-        place = Path(folder).resolve()
-        if any(place == s or s in place.parents for s in skip):
-            continue
-        candidate = Path(folder) / "python3"
-        if candidate.is_file() and os.access(candidate, os.X_OK):
-            return str(candidate)
-    raise SystemExit("No python3 on PATH outside the bench's virtualenv; name one with --python.")
-
-
 def make(seed: int, more: int, only: int, out: Path, keys: Path, python: str | None = None) -> list:
-    """Write `more` + `only` task repos under `out` and their task files, keys and checker under `keys`, with
-    keys/tasks.txt listing the task files in order (`order`). Both folders must be new or empty."""
-    out, keys = out.resolve(), keys.resolve()
-    if out == keys or out in keys.parents or keys in out.parents:
-        raise SystemExit("--out and --keys must be separate folders, neither inside the other.")
-    if more < 0 or only < 0 or more + only == 0:
-        raise SystemExit("--more and --only are how many tasks of each kind to write: at least one in all.")
-    python = python or worker_python(Path(__file__).resolve().parents[2])
-    try:
-        version = subprocess.run([python, "-c", "import sys; print('%d.%d.%d' % sys.version_info[:3])"],
-                                 capture_output=True, text=True, check=True, timeout=60).stdout.strip()
-    except (OSError, subprocess.SubprocessError):
-        raise SystemExit(f"{python} doesn't run; name a working python3 with --python.") from None
-    if tuple(int(x) for x in version.split(".")[:2]) < (3, 9):
-        raise SystemExit(f"{python} is Python {version}; the tasks need 3.9 or later.")
-    for folder in (out, keys):
-        if folder.exists() and any(folder.iterdir()):
-            raise SystemExit(f"{folder} isn't empty; make writes a fresh set.")
-        folder.mkdir(parents=True, exist_ok=True)
-    script = keys / "failing_import.py"          # the checks run this copy, so they outlive the checkout that made it
-    shutil.copyfile(Path(__file__).resolve(), script)
-    generator = hashlib.sha256(script.read_bytes()).hexdigest()
-    written = []
-    for kind, k in order(more, only):
+    def build(kind, k, out, python):
         task = plan(seed, kind, k, python=python)
         repo = write(out / task["name"], files(task))
-        git(repo, "init", "-q")
-        git(repo, "add", "-A")
-        git(repo, "commit", "-qm", "Initial version")
-        folder = keys / task["name"]
-        folder.mkdir()
-        (folder / "key.json").write_text(json.dumps(key_of(task), indent=1) + "\n")
-        command = shlex.join([python, "-I", str(script), "check", "--key", str(folder / "key.json")])
-        (folder / "task.json").write_text(json.dumps({
-            "format": 1, "id": task["name"], "set": SET, "stratum": kind, "repo": str(repo),
-            "commit": git(repo, "rev-parse", "HEAD"), "type": "code", "prompt": prompt(task), "goal": goal(task),
-            "check": command, "setup": "", "protected": [], "facts": facts(task), "generator_sha256": generator,
-            "checker_sha256": generator}, indent=1) + "\n")
-        written.append(folder / "task.json")
-    (keys / "tasks.txt").write_text("".join(f"{f.relative_to(keys)}\n" for f in written))
-    (keys / "set.json").write_text(json.dumps({"set": SET, "seed": seed, "more": more, "only": only, "repos": str(out),
-                                               "generator_sha256": generator, "python": python,
-                                               "python_version": version}, indent=1) + "\n")
-    return written
-
+        return repo, prompt(task), goal(task), key_of(task), {"facts":facts(task)}
+    return BANK["write_set"](__file__, SET, seed, {"more":more, "only":only}, order, build, out, keys, code=True, python=python)
 
 def explain(seed: int, more: int, only: int) -> list:
     """Each task's id, kind, export and failures, regenerated from the seed, in the order `make` writes them. Print it
@@ -1185,40 +735,9 @@ def explain(seed: int, more: int, only: int) -> list:
                       "request": key["request"], "data": key["data"], "attempts": task["attempts"]})
     return found
 
-
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    commands = parser.add_subparsers(dest="command", required=True)
-    m = commands.add_parser("make", help="write a set of tasks")
-    e = commands.add_parser("explain", help="print each task's failures, regenerated from the seed")
-    for p in (m, e):
-        p.add_argument("--seed", type=int, required=True)
-        p.add_argument("--more", type=int, required=True, help="tasks whose data/ holds two more kinds that stop")
-        p.add_argument("--only", type=int, required=True, help="tasks whose reported kind is the only one")
-    m.add_argument("--out", type=Path, required=True, help="a new folder for the task repos")
-    m.add_argument("--keys", type=Path, required=True, help="a new folder, apart from --out, for task files and keys")
-    m.add_argument("--python", help="the python3 the checks run (default: the worker's, found on PATH)")
-    c = commands.add_parser("check", help="run the hidden cases on the code in the current folder")
-    c.add_argument("--key", type=Path, required=True)
-    one = commands.add_parser("case", help="run one hidden case (the check runs this in a child process)")
-    one.add_argument("--key", type=Path, required=True)
-    one.add_argument("--case", required=True)
-    one.add_argument("--root", type=Path, required=True)
-    one.add_argument("--out", type=Path, required=True)
-    args = parser.parse_args(argv)
-    if args.command == "make":
-        written = make(args.seed, args.more, args.only, args.out.expanduser(), args.keys.expanduser(), args.python)
-        print(f"Wrote {len(written)} tasks; the list is {args.keys.expanduser() / 'tasks.txt'}. Note the seed in your "
-              "study note; anyone who has it can regenerate the answers.")
-        return 0
-    if args.command == "explain":
-        print(json.dumps(explain(args.seed, args.more, args.only), indent=1))
-        return 0
-    if args.command == "case":
-        passed, message = run_case(json.loads(args.key.read_text()), args.case, args.root.resolve())
-        args.out.write_text(json.dumps({"passed": passed, "message": message}))
-        return 0
-    return check(args.key, Path.cwd())
+    flags = {'--more': 'two additional kinds of failure', '--only': 'only the reported failure'}
+    return BANK["command"](argv, __doc__, flags, make, explain, check, run_case)
 
 
 if __name__ == "__main__":

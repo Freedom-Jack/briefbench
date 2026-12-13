@@ -117,8 +117,9 @@ def test_staged_and_review_workflows_grade_the_final_public_contract(packet, tmp
         scratch = tmp_path
 
         def local(self, script, out, *args):
-            result = subprocess.run([sys.executable, "-I", "-B", "-c", script, str(self.root), *map(str, args)],
-                                    cwd=self.root, capture_output=True, text=True, timeout=15)
+            # Mirror paired_feature.Grader's interpreter and 30 s envelope for the nested CLI checks.
+            result = subprocess.run([public.base.PYTHON, "-I", "-B", "-c", script, str(self.root), *map(str, args)],
+                                    cwd=self.root, capture_output=True, text=True, timeout=30)
             out.write_text(result.stdout)
             return result.returncode, result.stderr
 

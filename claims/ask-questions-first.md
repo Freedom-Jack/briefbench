@@ -16,6 +16,14 @@ Claude Code's own best-practice guide says that when you don't yet know exactly 
 
 ## Outside evidence
 
+**F19 boundary, 12 December 2026.** [Osmani's specification and planning workflow](https://addyosmani.com/blog/ai-coding-workflow/)
+overlaps the interview component. Asking a scripted requester supplied
+twelve decisions across three incomplete requests. Given the same answers,
+both specifications covered 16/16 decisions across four requests. Assessing
+implementation would require matched final code, tool access, requester
+opportunities, independent checks and the cost of planning. Keep the source
+and the narrower interview claim separate.
+
 - A clarification step before a coding agent ran reached a 69.4% resolve rate on underspecified SWE-bench Verified issues ([Ask or Assume?](https://arxiv.org/abs/2603.26233), arXiv Mar 2026, EMNLP 2026). An earlier study found agents that could ask did up to 74% better (relative) than agents that could not ([Ambig-SWE](https://arxiv.org/abs/2502.13069), arXiv Feb 2025, early-2025 models; ICLR 2026). Both answered with a simulated user who held the withheld specification.
 - Clarifying the goal lost nearly all its value after the first 10% of an agent's run ([Ask Early, Ask Late, Ask Right](https://arxiv.org/abs/2605.07937), 2026), so questions belong before the work starts.
 - Advice differs by vendor and model. OpenAI's Codex prompting guide, written for gpt-5.3-codex, tells the agent to act and ask only when blocked ([guide](https://developers.openai.com/cookbook/examples/gpt-5/codex_prompting_guide); vendor; no date shown). Results may differ between Claude Code and Codex workers.

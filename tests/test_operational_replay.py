@@ -1,6 +1,7 @@
 import hashlib
 import io
 import json
+import os
 import sys
 
 import pytest
@@ -129,8 +130,8 @@ def test_normal_bench_delivers_only_to_matching_packet_and_pins_patch(
     def start(command, cwd, env, out, err=None):
         if isinstance(command, list) and out.name in ("a.out", "b.out"):
             mode = "treatment" if command[-1] == combined else "control"
-            assert env["PATH"].split(":")[0] == str(tmp_path / "developer" / "bin")
-            assert str(tmp_path / "affected") in str(command)
+            assert env["PATH"].split(os.pathsep)[0] == str(tmp_path / "developer" / "bin")
+            assert any(str(tmp_path / "affected") in arg.replace(chr(92) * 2, chr(92)) for arg in command)
             command = [sys.executable, "-c", WORKER, mode, "change" if changed else "same"]
         return launch(command, cwd, env, out, err)
 

@@ -19,6 +19,12 @@ testing when accepting code.
 
 ## Outside evidence
 
+**12 December 2026.** The [source](https://addyosmani.com/blog/ai-coding-workflow/)
+describes an optional fresh review. Three verified detections and zero false
+alarms across six variants show that the planted cases are reviewable.
+Incremental benefit requires matched continuing reviewers with the same
+drafts, review budget, repair permissions and independently scored final work.
+
 The source describes practice without paired results. The
 [native review study](native-review-before-repair.md) started from a seeded
 commit and stopped at an unknown usage receipt. It used a different control.

@@ -156,10 +156,11 @@ def parse(spec: str, environ: Mapping[str, str], base: Path) -> dict:
 
 def system_text(data: bytes) -> str:
     try:
-        text = data.decode("utf-8").removesuffix("\n")
+        text = data.decode("utf-8")
     except UnicodeDecodeError as exc:
         raise UsageError("A system instruction must be UTF-8 text.") from exc
-    if not text.strip() or len(text.splitlines()) != 1 or "\0" in text or "\r" in text:
+    text = text[:-2] if text.endswith("\r\n") else text.removesuffix("\n")
+    if not text.strip() or text.splitlines()!=[text] or "\0" in text:
         raise UsageError("Supply one nonempty system instruction on a single line.")
     return text
 

@@ -50,7 +50,8 @@ export function buildModel(data) {
       const c = data.comparisons[row.comparison_id];
       const arm = row.advice_arm || "treatment";
       const [stage, outcome] = publicLabels(c, arm);
-      const entry = { ...row, arm, article, articleIndex, c, stage, outcome, group: groupOf(outcome) };
+      const adoption = row.adoption ?? (data.tier2_posted_tricks_adopted === 0 ? "Not adopted" : "Unknown");
+      const entry = { ...row, arm, article, articleIndex, c, stage, outcome, adoption, group: groupOf(outcome) };
       entries.push(entry);
       if (!users.has(row.comparison_id)) users.set(row.comparison_id, []);
       users.get(row.comparison_id).push(entry);
@@ -102,13 +103,30 @@ export function usageText(data, usageId) {
 
 // Same spelling as the comparisons view of `briefbench bench campaign`: lists stay lists, never fractions.
 export function countValue(v) {
-  return Array.isArray(v) ? `[${v.join(", ")}]` : String(v);
+  return Array.isArray(v) ? `[${v.join(", ")}]` : String(v ?? "unknown");
+}
+
+export function pairedText(c) {
+  const v = c.counts;
+  if (v.pairs == null) return c.treatment_ran ? "No paired breakdown reported" : "No treatment pairs";
+  const ties = v.ties ?? (v.both_pass != null && v.both_fail != null ? v.both_pass + v.both_fail : null);
+  return `${v.pairs} pairs · ${countValue(v.wins)} wins · ${countValue(v.losses)} losses · ${countValue(ties)} ties`
+    + ` (both passed ${countValue(v.both_pass)}, both failed ${countValue(v.both_fail)}) · splits ${countValue(v.split)}`;
+}
+
+export function searchText(e, group) {
+  return [e.id, e.advice, e.condition, e.intervention, e.bench_boundary, e.brief_fit, e.finding, e.article.title,
+    e.comparison_id, e.c.research_scope, e.skill_inclusion, e.adoption, group.label, e.outcome, e.c.grader,
+    e.c.task_scope, e.c.primary_metric, e.c.control_pool_id, ...[e.c.host, e.c.model].flatMap((v) =>
+      typeof v === "string" ? [v] : Object.values(v || {}))].join(" ").toLowerCase();
 }
 
 // ---------------------------------------------------------------------------------------------
 // Page code. Runs only in a browser.
 
 const REPO = "https://github.com/Freedom-Jack/briefbench";
+// The 9 December records cite that revision's runtime and reports. Review with the next evidence snapshot.
+const RECORDS = `${REPO}/blob/87fd63cf172b73dd5b805dde199b744ba811d9ec`;
 // The deployed site serves the evidence next to index.html; a local preview of the repository reads it in place.
 export const EVIDENCE = { deployed: "./public-evidence.json", repository: "../bench/public-evidence.json" };
 
@@ -162,14 +180,15 @@ function ranText(c) {
 }
 
 function inBrief(e) {
-  return e.skill_inclusion !== "Not added";
+  return Boolean(e.skill_inclusion && e.skill_inclusion !== "Not added");
 }
 
 function briefMark(e) {
-  if (!inBrief(e)) return h("span", { class: "brief-mark" });
+  if (!inBrief(e)) return h("span", { class: "brief-mark" }, e.adoption);
   const full = e.skill_inclusion.startsWith("Already present");
   return h("span", { class: `brief-mark ${full ? "is-full" : "is-part"}`,
-    title: `Hand-written brief ${model.data.brief_version}: ${e.skill_inclusion}` }, full ? "Full overlap" : "Partial overlap");
+    title: `Hand-written brief ${model.data.brief_version} · ${e.skill_inclusion}` },
+    e.adoption, h("small", {}, full ? "Full overlap" : "Partial overlap"));
 }
 
 function entryLink(entry) {
@@ -186,11 +205,6 @@ function words() {
   return state.query.toLowerCase().split(/\s+/).filter(Boolean);
 }
 
-function matches(haystack) {
-  const text = haystack.join(" ").toLowerCase();
-  return words().every((w) => text.includes(w));
-}
-
 // `show` is "all", "ran" (including probes and replays) or a result group.
 function showOk(item, show) {
   if (show === "all") return true;
@@ -198,13 +212,9 @@ function showOk(item, show) {
   return item.group === show;
 }
 
-function entryText(e) {
-  return [e.id, e.advice, e.finding, e.article.title, e.comparison_id, e.c.research_scope, e.skill_inclusion,
-    model.groups[e.group].label, e.c.grader, e.c.task_scope, e.c.primary_metric, e.c.control_pool_id || ""];
-}
-
 function entryMatches(e, show = state.show) {
-  return showOk(e, show) && matches(entryText(e));
+  const text = searchText(e, model.groups[e.group]);
+  return showOk(e, show) && words().every((word) => text.includes(word));
 }
 
 function filtering() {
@@ -230,13 +240,13 @@ function renderSummary() {
       stat(counts.pools, "control pools"),
       stat(entries.filter(inBrief).length, `entries overlap the hand-written brief ${data.brief_version} baseline`),
       stat(data.tier2_posted_tricks_adopted, "posted tricks adopted via Tier 2")),
-    h("p", { class: "breakdown-title", id: "breakdown-title" }, `Readings for all ${counts.entries} entries`,
-      h("span", { class: "muted" }, " · select one to filter")),
+    h("p", { class: "breakdown-title", id: "breakdown-title" }, `Results across all ${counts.entries} entries`),
     h("div", { class: "bar", role: "img", "aria-labelledby": "breakdown-title", "aria-describedby": "legend" },
       shown.map((key) => h("span", {
         class: "bar-seg", "data-group": key, style: `flex-grow:${tally[key]}`,
         title: `${model.groups[key].label}: ${tally[key]} of ${counts.entries}`,
       }))),
+    h("details", { class: "legend-details" }, h("summary", {}, "Filter by result and read the labels"),
     h("ul", { class: "legend", id: "legend" }, shown.map((key) => h("li", {}, h("button", {
       type: "button", class: "legend-item", "data-group": key, "data-filter": key, "aria-pressed": "false",
       onclick: () => setShow(state.show === key ? "all" : key),
@@ -245,7 +255,7 @@ function renderSummary() {
     h("span", { class: "legend-name" }, model.groups[key].label),
     h("span", { class: "legend-count" }, String(tally[key])),
     h("span", { class: "legend-about" }, model.groups[key].about))))),
-    sharedNote(),
+    sharedNote()),
   );
 }
 
@@ -362,8 +372,12 @@ function trickRow(e) {
     "aria-haspopup": "dialog", "aria-expanded": "false",
   },
   h("span", { class: "row-id" }, e.id),
-  h("span", { class: "row-main" }, rich(e.advice)),
-  chip(e.group),
+  h("span", { class: "row-main" }, h("strong", {}, rich(e.advice)),
+    h("span", { class:"row-scope" }, rich(e.c.task_scope)),
+    h("span", { class:"row-finding" }, rich(e.finding))),
+  h("span", { class:"row-result" }, chip(e.group),
+    h("span", {}, stageText(e.stage)),
+    h("span", {}, "Group usage · ", usageText(model.data, e.c.usage_id))),
   briefMark(e));
   details.set(row, () => trickDetail(e));
   return h("li", { class: "row-item" }, row);
@@ -383,14 +397,19 @@ function trickDetail(e) {
   return [
     h("div", { class: "pop-head" }, h("span", { class: "row-id" }, e.id), chip(e.group)),
     h("h3", { class: "pop-title", id: "detail-title" }, rich(e.advice)),
-    h("p", { class: "pop-from" }, e.article.title),
+    h("p", { class: "pop-from" }, e.article.title,
+      e.article.sources.map((url) => [" · ", h("a", { href:url, rel:"noopener" }, host(url))])),
     h("p", { class: "pop-finding" }, rich(e.finding)),
     e.arm === "control" ? h("p", { class: "pop-note" }, "This advice is the ordinary side (control arm) of its "
       + "comparison, so its result is read from that side. In the counts below, its advice is the control.") : null,
     h("dl", { class: "pop-facts" },
       fact("Evidence", `${stageText(e.stage)} · ${e.outcome}`),
+      fact("Condition", rich(e.condition || "Unknown")),
+      fact("Intervention", rich(e.intervention || "Unknown")),
+      fact("Limits", rich(e.bench_boundary || "Unknown")),
       fact("Sample (N)", rich(e.c.task_scope)),
       fact("Grader", e.c.grader),
+      fact("Adoption", e.adoption, " · ", rich(e.brief_fit || "Unknown")),
       fact(`Overlap with brief ${model.data.brief_version}`, inBrief(e) ? e.skill_inclusion : "None")),
     h("p", { class: "pop-section" }, h("span", { class: "pop-label" }, "Comparison"), " ", h("code", {}, cmp.id),
       others.length ? [" · shared with ", others.flatMap((other, i) => [i ? ", " : "", entryLink(other),
@@ -400,11 +419,14 @@ function trickDetail(e) {
       limit ? fact("Probe limit", limit) : null,
       fact("Metric", rich(e.c.primary_metric)),
       fact("Host", runtime(e.c.host)),
+      fact("Host version", runtime(e.c.host_version)),
       fact("Configured model", runtime(e.c.model)),
       fact("Effort", runtime(e.c.effort)),
       fact("Run date", runtime(e.c.run_date)),
+      fact("Pair outcomes", pairedText(e.c)),
+      fact("Failed / excluded", `${countValue(e.c.failed)} / ${countValue(e.c.excluded)}`),
       e.c.runtime_sources?.length ? fact("Runtime records", e.c.runtime_sources.flatMap((path, i) =>
-        [i ? " · " : "", h("a", { href: `${REPO}/blob/main/${path}` }, path.split("/").pop())])) : null,
+        [i ? " · " : "", h("a", { href: `${RECORDS}/${path}` }, path.split("/").pop())])) : null,
       fact("Descriptive counts", counts.length
         ? h("ul", { class: "counts" }, counts.map(([k, v]) =>
           h("li", {}, h("span", { class: "count-key" }, k), " ", h("span", { class: "count-value" }, countValue(v)))))
@@ -483,6 +505,7 @@ function openDetail(anchor, { pin = false, focus = false, below = false } = {}) 
       ...details.get(anchor)().filter(Boolean),
       h("p", { class: "pop-hint" }, "Select the row to keep this open."));
     anchor.after(el);
+    el.scrollTop = 0;
     pop.anchor = anchor;
   }
   pop.pinned = pin;
@@ -559,7 +582,7 @@ function wireDetails() {
 // ---- routing: #f14 opens a trick; #cmp-<id>, from the former comparisons view, opens the first trick it covers
 
 function route({ initial = false } = {}) {
-  const hash = decodeURIComponent(location.hash.slice(1)).toLowerCase();
+  const hash = location.hash.slice(1).toLowerCase();
   const cmp = hash.startsWith("cmp-") ? comparisonsById.get(hash.slice(4)) : null;
   const entry = cmp ? cmp.sources[0] : model.entries.find((e) => e.id.toLowerCase() === hash);
   if (!entry) return;
@@ -603,7 +626,16 @@ async function load() {
   for (const url of sources) {
     try {
       const response = await fetch(url, { cache: "no-cache" });
-      if (response.ok) return await response.json();
+      if (response.ok) {
+        const data = await response.json();
+        document.getElementById("evidence-link").href = url;
+        if (url === EVIDENCE.deployed) {
+          for (const link of document.querySelectorAll("a[data-document]")) {
+            link.href = new URL(link.getAttribute("href"), `${RECORDS}/site/`).href;
+          }
+        }
+        return data;
+      }
       tried.push(`${url} (${response.status})`);
     } catch (error) {
       tried.push(`${url} (${error.message})`);
@@ -617,9 +649,9 @@ function fail(error) {
   status.hidden = false;
   status.replaceChildren(
     h("p", {}, h("strong", {}, "The evidence file did not load. "), error.message),
-    h("p", {}, "To preview locally, serve the repository root with ", h("code", {}, "python3 -m http.server"),
-      " and open ", h("code", {}, "/site/"), ". Opening the file directly does not work. You can also read ",
-      h("a", { href: `${REPO}/blob/main/bench/campaign.md` }, "bench/campaign.md"), " on GitHub."));
+    h("p", {}, "To preview locally, serve the repository root with ", h("code", {}, "uv run python -m http.server 8000 --bind 127.0.0.1"),
+      " and open ", h("code", {}, "http://127.0.0.1:8000/site/"), ". Opening the file directly does not work. You can also read ",
+      h("a", { href: `${RECORDS}/bench/campaign.md` }, "bench/campaign.md"), " on GitHub."));
 }
 
 async function boot() {
@@ -633,6 +665,10 @@ async function boot() {
   document.getElementById("status").hidden = true;
   document.getElementById("app").hidden = false;
   renderSummary();
+  const narrow = matchMedia("(max-width: 760px)");
+  const showCoverage = () => { document.getElementById("coverage").open = !narrow.matches; };
+  showCoverage();
+  narrow.addEventListener("change", showCoverage);
   renderFilter();
   const search = document.getElementById("search");
   search.addEventListener("input", () => {

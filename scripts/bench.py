@@ -12,7 +12,6 @@ Historical bench-1 is available with --bench bench/bench-1.json; its board and r
 from __future__ import annotations
 
 import argparse
-import fcntl
 import hashlib
 import io
 import json
@@ -29,7 +28,7 @@ from statistics import median
 
 from briefbench import cli, experiment, interactive, maintenance, native_guide, native_review, runner, score, settings_policy, treatments
 from briefbench.errors import BriefbenchError
-from briefbench.log import data_dir, prepare, read_entries, workflow_calls
+from briefbench.log import data_dir, exclusive, prepare, read_entries, workflow_calls
 from briefbench.tasks import load, require_check
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -48,8 +47,7 @@ RETAIL_GRADER_WITH_VENV = "aef1f4530322a01f54f0015fa5f6dc1509d08dce019e86705ec18
 # ----------------------------------------------------------------------------- the recipe, the tricks, the tasks
 
 def read(path: Path) -> dict:
-    return json.loads(Path(path).read_text())
-
+    return json.loads(Path(path).read_bytes())
 
 def kinds(recipe: dict) -> list[dict]:
     """Every kind of task in the recipe, in its order, each with its id, `<set>:<name>`, and its set's details."""
@@ -57,22 +55,18 @@ def kinds(recipe: dict) -> list[dict]:
                  "evaluation": s.get("evaluation", "check")}
             for s in recipe["sets"] for k in s["kinds"]]
 
-
 def home(recipe: dict) -> Path:
     return data_dir(os.environ) / "bench" / recipe["name"]
-
 
 def set_home(recipe, spec):
     source = spec.get("reuse_from", recipe["name"])
     experiment.check_name(source)
     return data_dir(os.environ) / "bench" / source / slug(spec["set"])
 
-
 def slug(name: str) -> str:
     return name.replace("/", "-")
 
-
-def bench_tasks(recipe: dict, *, verbatim=False) -> list[dict]:
+def bench_tasks(recipe: dict, *, verbatim=False, archive=False) -> list[dict]:
     """The bench's task files, loaded, in the list's order; none before `make`."""
     listed = home(recipe) / "tasks.txt"
     if not listed.exists():
@@ -83,25 +77,32 @@ def bench_tasks(recipe: dict, *, verbatim=False) -> list[dict]:
             target, generator = set_home(recipe, s), ROOT / s["generator"]
             if (target / "keys" / "tasks.txt").exists():
                 if (not generator.is_file() or not (target / "recipe.json").is_file()
-                        or read(target / "recipe.json") != material_identity(s, target, generator)):
+                        or read(target / "recipe.json") != material_identity(s, target, generator, archive=archive)):
                     raise BriefbenchError("The frozen task materials or recipe changed. Use a new bench name.")
                 keys = target / "keys"
-                expected.extend((keys / n.strip()).resolve() for n in (keys / "tasks.txt").read_text().splitlines()
+                expected.extend((keys / n.strip()).resolve() for n in (keys / "tasks.txt").read_text(encoding="utf-8").splitlines()
                                 if n.strip())
-        actual = [(listed.parent / n.strip()).resolve() for n in listed.read_text().splitlines() if n.strip()]
+        actual = [(listed.parent / n.strip()).resolve() for n in listed.read_text(encoding="utf-8").splitlines() if n.strip()]
         if expected != actual or len(set(actual)) != len(actual):
             raise BriefbenchError("The shared task list differs from its frozen material sets.")
-    return [load(listed.parent / line.strip(), verbatim=verbatim) for line in listed.read_text().splitlines() if line.strip()]
+    return [load(listed.parent / line.strip(), verbatim=verbatim) for line in listed.read_text(encoding="utf-8").splitlines() if line.strip()]
 
-
-def material_identity(spec, target, generator):
+def material_identity(spec, target, generator, *, archive=False):
     keys = target / "keys"
-    names = [n.strip() for n in (keys / "tasks.txt").read_text().splitlines() if n.strip()]
+    names = [n.strip() for n in (keys / "tasks.txt").read_text(encoding="utf-8").splitlines() if n.strip()]
     tasks = [load(keys / n) for n in names]
     digest = hashlib.sha256()
     for path in sorted(p for p in keys.rglob("*") if p.is_file() and "__pycache__" not in p.parts):
         digest.update(str(path.relative_to(keys)).encode() + b"\0" + path.read_bytes() + b"\0")
     generator_hash = hashlib.sha256(generator.read_bytes()).hexdigest()
+    if archive and (copy := keys / generator.name).is_file():
+        stored = hashlib.sha256(copy.read_bytes()).hexdigest()
+        if {t["generator_sha256"] for t in tasks} == {stored}:
+            generator_hash = stored
+    if not archive and (keys / "bank.py").is_file():
+        helper = generator.with_name("bank.py")
+        if not helper.is_file() or (keys / "bank.py").read_bytes() != helper.read_bytes():
+            raise BriefbenchError("The shared generator changed. Keep the old bank for reports only.")
     if (spec["set"] == "retail-appendix/1" and generator_hash == RETAIL_GRADER_WITH_VENV
             and {t["generator_sha256"] for t in tasks} == {RETAIL_GRADER_WITHOUT_VENV}
             and hashlib.sha256((keys / generator.name).read_bytes()).hexdigest() == RETAIL_GRADER_WITHOUT_VENV):
@@ -112,26 +113,21 @@ def material_identity(spec, target, generator):
             "generator_sha256": generator_hash,
             "keys_sha256": digest.hexdigest(), "commits": [cli.runner.head(Path(t["repo"])) for t in tasks]}
 
-
 def kind_of(task: dict) -> str:
     return f"{task['set']}:{task['stratum']}"
-
 
 def sha(line: dict) -> str | None:
     return ((line.get("task") or {}).get("source") or {}).get("sha256")
 
-
 def entries() -> list[dict]:
     path = data_dir(os.environ) / "log.jsonl"
     return read_entries(path) if path.exists() else []
-
 
 def frozen(name: str) -> dict | None:
     try:
         return experiment.load(name, os.environ)
     except BriefbenchError:
         return None
-
 
 def lines(exp: dict | None, found: list[dict]) -> list[dict]:
     """The experiment's log lines; lines of an older experiment with the same name don't count, as in score."""
@@ -140,10 +136,8 @@ def lines(exp: dict | None, found: list[dict]) -> list[dict]:
     created = exp.get("created")
     return [e for e in found if e.get("experiment") == exp["name"] and e.get("experiment_created", created) == created]
 
-
 def plain_name(recipe: dict) -> str:
     return recipe.get("controls_experiment", f"{recipe['name']}.plain")
-
 
 @contextmanager
 def exclusive_bank(recipe):
@@ -152,13 +146,11 @@ def exclusive_bank(recipe):
     experiment.check_name(pool)
     folder = prepare(os.environ).parent / "bench" / ".locks"
     folder.mkdir(parents=True, exist_ok=True, mode=0o700)
-    with (folder / pool).open("a") as lock:
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError as exc:
-            raise BriefbenchError("Another bench operation is using this control pool. Resume after it finishes.") from exc
-        yield
-
+    try:
+        with exclusive(folder / pool, wait=False):
+            yield
+    except BlockingIOError as exc:
+        raise BriefbenchError("Another bench operation is using this control pool. Resume after it finishes.") from exc
 
 def settings_identity(settings):
     policies = {side: settings_policy.freeze(ROOT / values["policy"])
@@ -167,10 +159,8 @@ def settings_identity(settings):
         return {"settings": settings, "native_review_renderer": native_review.sha256()}
     return {"settings": settings, "policies": policies} if policies else settings
 
-
 def bank_record_prefix(name):
     return name if len(name) <= 32 else name[:15] + "-" + hashlib.sha256(name.encode()).hexdigest()[:16]
-
 
 def treatment_record_name(recipe, trick, suffix):
     name = f"{recipe['name']}.{trick['id']}-{suffix}"
@@ -183,14 +173,12 @@ def treatment_record_name(recipe, trick, suffix):
     digest = hashlib.sha256(claim.encode()).hexdigest()[:12]
     return f"{bank}.{visible}-{digest}-{suffix}"
 
-
 def trick_name(recipe: dict, trick: dict, treatment: dict) -> str:
     identity = treatment["sha256"]
     if trick.get("settings"):
         identity = hashlib.sha256(json.dumps({"treatment": identity, "settings": settings_identity(trick["settings"])},
                                              sort_keys=True).encode()).hexdigest()
     return treatment_record_name(recipe, trick, (identity or "none")[:8])
-
 
 def treatment_of(trick: dict, recipe=None) -> dict | None:
     """The trick's treatment as `init` would freeze it, or None while it has none, or its file isn't here yet."""
@@ -209,11 +197,9 @@ def treatment_of(trick: dict, recipe=None) -> dict | None:
     except BriefbenchError:
         return None
 
-
 def can_ask(treatment: dict) -> bool:
     """Whether the treatment can put questions to the requester, as a skill version can; added text can't."""
     return treatment["kind"] in ("skill", "clarified")
-
 
 def selected(recipe, trick, treatment, tasks, full=False):
     """A completed screen: the source's whole task family, plus fixed complete-task regression sentinels.
@@ -237,7 +223,6 @@ def selected(recipe, trick, treatment, tasks, full=False):
     sentinels = [next((t for t in sorted(eligible, key=lambda x: x["id"])
                        if family in (t["set"], kind_of(t)) and not on[kind_of(t)]["needs_answers"]), None) for family in other]
     return own + [t for t in sentinels if t][:recipe["screen"]["sentinels"]]
-
 
 def current_worker(exp):
     """Check all execution settings before creating missing controls or spending any model usage."""
@@ -268,7 +253,6 @@ def current_worker(exp):
                 return False
     return True
 
-
 def usage(found):
     """All work, including stand-in answers and failed attempts. Unknown is explicitly counted, never priced as zero."""
     calls = [c for e in found for c in [*(e.get("arms") or {}).values(),
@@ -284,7 +268,6 @@ def usage(found):
             "cost_usd": sum(c.get("cost_usd") or 0 for c in calls),
             "unpriced": sum(c.get("cost_usd") is None for c in calls), "calls": len(calls)}
 
-
 def guardrail(recipe, names, tasks, limit, allow_unknown=False):
     hashes = {t["sha256"] for t in tasks}
     spent = usage([e for e in entries() if e.get("experiment") in names and sha(e) in hashes])
@@ -294,7 +277,6 @@ def guardrail(recipe, names, tasks, limit, allow_unknown=False):
               "--max-tokens or acknowledging --allow-unknown-usage. Resuming does not reset consumption.", file=sys.stderr)
         return False
     return True
-
 
 def comparison_experiments(recipe, trick, treatment, found):
     """Retain earlier treatment versions against the same usage ceiling."""
@@ -340,7 +322,7 @@ def make(recipe: dict) -> int:
                 return 1
             if recipe.get("screen"):
                 manifest.write_text(json.dumps(material_identity(s, target, generator), sort_keys=True))
-        names = [line.strip() for line in (target / "keys" / "tasks.txt").read_text().splitlines() if line.strip()]
+        names = [line.strip() for line in (target / "keys" / "tasks.txt").read_text(encoding="utf-8").splitlines() if line.strip()]
         made = [load(target / "keys" / name) for name in names]
         wanted = {k["name"]: k["tasks"] for k in s["kinds"]}
         if {t["set"] for t in made} != {s["set"]} or Counter(t["stratum"] for t in made) != Counter(wanted):
@@ -349,7 +331,7 @@ def make(recipe: dict) -> int:
             return 1
         listed += [str(target / "keys" / name) if s.get("reuse_from") else f"{slug(s['set'])}/keys/{name}"
                    for name in names]
-    (folder / "tasks.txt").write_text("".join(f"{line}\n" for line in listed))
+    (folder / "tasks.txt").write_bytes("".join(f"{line}\n" for line in listed).encode())
     if recipe.get("tricks") and not waiting:
         for trick in read(ROOT / recipe["tricks"])["tricks"]:
             if trick.get("packet"):
@@ -357,7 +339,6 @@ def make(recipe: dict) -> int:
     print(f"The bench {recipe['name']} has {len(listed)} tasks, listed in {folder / 'tasks.txt'}."
           + (f" Waiting for their generator: {', '.join(waiting)}." if waiting else ""))
     return 0
-
 
 def packet_record(recipe, trick, tasks):
     """Bind each reviewed literal prompt or supplement to exact task bytes."""
@@ -372,7 +353,7 @@ def packet_record(recipe, trick, tasks):
                 raise BriefbenchError(f"Missing declared claim-specific check for {task['id']}.")
         path = Path(task["file"]).parent / f"packet-{key}.txt"
         if path.is_file() and not path.is_symlink():
-            text = path.read_text()
+            text = path.read_text(encoding="utf-8")
         else:
             # An imported task can supply an existing excerpt of its committed starter.
             source = trick.get("excerpts", {}).get(task["id"])
@@ -391,7 +372,6 @@ def packet_record(recipe, trick, tasks):
     record = {"format": "prompt-packet/2" if trick.get("replace_prompt") else "prompt-packet/1", "tasks": rows}
     treatments.packet_entries(json.dumps(record).encode())
     return record
-
 
 def write_packet(recipe, trick, tasks):
     record = packet_record(recipe, trick, tasks)
@@ -443,7 +423,6 @@ def freeze(name: str, recipe: dict, spec: str, tasks: int, skill: bool, settings
         raise SystemExit(code)
     return experiment.load(name, os.environ)
 
-
 def same_worker(exp: dict | None, recipe: dict) -> bool:
     """Whether the saved reference worker matches the recipe, or has yet to be frozen."""
     if not matching_environment(exp, recipe):
@@ -462,12 +441,10 @@ def same_worker(exp: dict | None, recipe: dict) -> bool:
         return False
     return command[1:] == worker["argv"][1:]
 
-
 def matching_environment(exp, recipe):
     wanted = runner.worker_environment(recipe["worker"].get("environment"))
     guide = native_guide.identity(cli.AGENTS[recipe["worker"]["agent"]]) if recipe.get("native_guide") else None
     return exp is None or (exp.get("worker_environment"), exp.get("native_guide")) == (wanted, guide)
-
 
 def comparable(exp: dict | None, plain_exp: dict | None) -> bool:
     """Whether a trick's runs can be compared with the plain prompt's: the same worker, model, worker command (its
@@ -477,7 +454,6 @@ def comparable(exp: dict | None, plain_exp: dict | None) -> bool:
         return (worker.get("agent"), worker.get("model"), worker.get("version"), (worker.get("argv") or [])[1:],
                 e.get("timeout_s"), e.get("worker_environment"), e.get("native_guide"))
     return bool(exp and plain_exp) and settings(exp) == settings(plain_exp)
-
 
 def stored(recipe: dict, treatment: dict) -> str:
     """The spec of a copy of the treatment kept with the bench's tasks, so that its experiment doesn't depend on the
@@ -496,11 +472,9 @@ def stored(recipe: dict, treatment: dict) -> str:
                          "run again.")
     return spec
 
-
 def per_run(recipe: dict) -> dict:
     """The plain prompt's median tokens and seconds per run, for each kind of task, from the bench's own runs."""
     return control_rates(bench_tasks(recipe), lines(frozen(plain_name(recipe)), entries()))
-
 
 def control_rates(tasks, attempts):
     found, kinds_by_hash = {}, {t["sha256"]: kind_of(t) for t in tasks}
@@ -511,7 +485,6 @@ def control_rates(tasks, attempts):
     return {kind: {key: median(v) if (v := [a[key] for a in arms if a.get(key)]) else GUESS[key] for key in GUESS}
             for kind, arms in found.items()}
 
-
 def estimate(recipe: dict, todo: list[dict], runs_each: int, skill: bool, preparation=False) -> str:
     rates = per_run(recipe)
     cost = {key: sum((rates.get(kind_of(t)) or GUESS)[key] * runs_each + (BRIEFING[key] if skill or preparation else 0)
@@ -521,7 +494,6 @@ def estimate(recipe: dict, todo: list[dict], runs_each: int, skill: bool, prepar
             + (f" plus {len(todo)} preparation calls" if preparation else "") + ", about "
             f"{cost['tokens'] / 1e6:.1f} million tokens and {minutes:.0f} minutes"
             + ("" if rates else ", a guess until the plain prompt's own runs give better numbers"))
-
 
 def agreed(args, what: str) -> bool:
     print(what)
@@ -535,12 +507,10 @@ def agreed(args, what: str) -> bool:
         return False
     return input("Go ahead? (y/n) ").strip().lower() == "y"
 
-
 def done(exp: dict | None, task: dict, kind: str, found: list[dict]) -> bool:
     """Whether the task has its run of this kind under the experiment, or failed twice and is left out."""
     mine = [e for e in lines(exp, found) if sha(e) == task["sha256"]]
     return any(e.get("kind") == kind for e in mine) or sum(e.get("kind") == "failed" for e in mine) >= 2
-
 
 def comparison_identity(recipe, trick, treatment, tasks):
     identity = {"recipe": recipe, "tasks": [t["sha256"] for t in tasks], "treatment": treatment["sha256"]}
@@ -552,7 +522,6 @@ def comparison_identity(recipe, trick, treatment, tasks):
         identity["settings"] = settings_identity(trick["settings"])
         identity["claim_scope"] = {key: trick.get(key) for key in ("kinds", "condition", "estimand", "source")}
     return identity
-
 
 def control_review_digest(recipe, trick, treatment, tasks, found):
     """Bind a retrospective stop to the exact comparison and its complete, reviewed control receipts."""
@@ -569,7 +538,6 @@ def control_review_digest(recipe, trick, treatment, tasks, found):
                 "kinds": trick["kinds"], "controls": sorted(rows, key=sha)}
     return hashlib.sha256(json.dumps(evidence, sort_keys=True).encode()).hexdigest()
 
-
 def reviewed_stop(recipe, trick, treatment, tasks, found):
     review = trick.get("reviewed_stop")
     if review and review["sha256"] and control_review_digest(recipe, trick, treatment, tasks, found) == review["sha256"]:
@@ -580,13 +548,11 @@ def reviewed_stop(recipe, trick, treatment, tasks, found):
         return f"Reviewed no-room stop. No further treatment workers. [Control review](../{review['record']})."
     return None
 
-
 def archived_grader_issue(tasks):
     if any(task.get("checker_sha256") == RETAIL_GRADER_WITHOUT_VENV for task in tasks):
         return ("Archived retail grader lost its Python environment. Use its reviewed recovery "
                 "or make a new bank with the corrected generator before starting a worker.")
     return None
-
 
 def go(exp: dict, todo: list[dict], extra: list[str], kind: str, limit: int, before=None) -> int:
     ran = 0
@@ -618,7 +584,6 @@ def go(exp: dict, todo: list[dict], extra: list[str], kind: str, limit: int, bef
     print(f"Ran {ran} task{'s' if ran != 1 else ''}. `uv run briefbench bench board` shows the table.")
     return 0
 
-
 def plain(recipe: dict, args) -> int:
     if recipe.get("screen") and not args.full:
         print("Use `run TRICK` to create only its missing baselines. `plain --full` explicitly warms the whole bank.")
@@ -647,7 +612,6 @@ def plain(recipe: dict, args) -> int:
     check = (lambda: guardrail(recipe, [exp["name"]], todo, args.max_tokens or recipe["max_tokens"],
                                args.allow_unknown_usage)) if recipe.get("screen") else None
     return go(exp, left, ["--aa"], "aa", args.limit, check)
-
 
 def run(recipe: dict, tricks: dict, args) -> int:
     maintenance.runnable(args.trick)
@@ -819,11 +783,9 @@ def run(recipe: dict, tricks: dict, args) -> int:
 def passed(arm: dict) -> bool:
     return bool((arm.get("check") or {}).get("passed"))
 
-
 def full_check_ceiling(tasks, plains):
     return bool(tasks) and all(len(plains.get(t["sha256"], [])) >= 2 and all(map(passed, plains[t["sha256"]]))
                                for t in tasks)
-
 
 def focus_pass(trick, task, arm):
     names = trick["focus"].get(task["set"])
@@ -832,12 +794,10 @@ def focus_pass(trick, task, arm):
         return None
     return all(results[k] for k in names)
 
-
 def focus_controls(trick, tasks, plains):
     return [value for task in tasks for value in (
         [focus_pass(trick, task, arm) for arm in plains[task["sha256"]]]
         if len(plains.get(task["sha256"], [])) == 2 else [None])]
-
 
 def baseline(recipe: dict, found: list[dict]) -> dict[str, list[dict]]:
     """The plain prompt's runs on each task file, by its sha256: both arms of each noise check."""
@@ -846,7 +806,6 @@ def baseline(recipe: dict, found: list[dict]) -> dict[str, list[dict]]:
         if line.get("kind") == "aa":
             runs.setdefault(sha(line), []).extend(line["arms"][s] for s in ("a", "b"))
     return runs
-
 
 def trick_lines(recipe: dict, trick: dict, found: list[dict]) -> tuple[dict | None, dict, dict]:
     """The experiment of the trick's current treatment, its run on each task file by the file's sha256, as its log
@@ -861,13 +820,11 @@ def trick_lines(recipe: dict, trick: dict, found: list[dict]) -> tuple[dict | No
             failed.setdefault(sha(e), []).append(e.get("stage") or "run")
     return exp, runs, failed
 
-
 def quality_primary(trick):
     metric = trick.get("primary_metric", "quality")
     if metric not in {"quality", "tokens", "time", "cost"}:
         raise BriefbenchError(f"Unknown primary metric {metric!r}.")
     return metric == "quality"
-
 
 def max_net_wins(trick, own, plains, runs):
     """Optimistic upper bound on the final net, including unobserved and partially graded tasks."""
@@ -884,10 +841,8 @@ def max_net_wins(trick, own, plains, runs):
         return maximum
     return min(bound(False), bound(True)) if trick.get("focus") else bound(False)
 
-
 def probe_note(maximum):
     return f"mechanism probe: at most {maximum} net wins; the development threshold is {WORTH}."
-
 
 def compare(tasks: list[dict], plains: dict, runs: dict) -> dict:
     """The trick against the plain prompt on some tasks: its passes, and the tasks it gained (it passed, the plain
@@ -901,7 +856,6 @@ def compare(tasks: list[dict], plains: dict, runs: dict) -> dict:
             "both_pass": sum(mine[s] and bool(p) and all(p) for s, p in both.items()),
             "both_fail": sum(not mine[s] and bool(p) and not any(p) for s, p in both.items()),
             "split": sum(any(p) and not all(p) for p in both.values())}
-
 
 def extra_cost(tasks: list[dict], plains: dict, runs: dict, key: str) -> float | None:
     """The trick's median extra tokens or time over the plain prompt's mean on the same task, in percent; a skill
@@ -917,14 +871,12 @@ def extra_cost(tasks: list[dict], plains: dict, runs: dict, key: str) -> float |
             changes.append(100 * (spent / (sum(mine) / len(mine)) - 1))
     return median(changes) if changes else None
 
-
 def asked(tasks: list[dict], runs: dict) -> tuple[int, int]:
     """On how many of the tasks a skill version asked the requester at least one question, of those it ran on."""
     have = [runs[t["sha256"]] for t in tasks if t["sha256"] in runs]
     started = sum(any(i.get("turns", 0) > 0 for i in ((r.get("task") or {}).get("interview") or {}).values())
                   for r in have)
     return started, len(have)
-
 
 def reading(trick: dict, treatment: dict, tasks: list[dict], plains: dict, runs: dict, failed: dict, on: dict,
             complete=True, usage_blocked=False, stop=None) -> str:
@@ -1005,19 +957,18 @@ def reading(trick: dict, treatment: dict, tasks: list[dict], plains: dict, runs:
                      "for a retry.")
     return " ".join(words)
 
-
 def board(recipe: dict, tricks: dict) -> str:
     if recipe.get("support_chat") or recipe.get("human_review") in RETAIL_REVIEWS:
         backend = "support_chat_screen.py" if recipe.get("support_chat") else "retail_review_screen.py"
         screen = runpy.run_path(str(ROOT / "scripts" / backend))
-        report = screen["board"](recipe, bench_tasks(recipe), os.environ, usage)
+        report = screen["board"](recipe, bench_tasks(recipe, archive=True), os.environ, usage)
         if any(row.get("experiment", "").startswith(recipe["name"] + ".")
                and str(row.get("reviewer", "")).startswith("ai:") for row in entries()):
             report = report.replace("No room on the human source-task grades", "No room on the reviewed source-task grades")
             report = report.replace("Human review complete", "Review complete")
             report += "\nThis development study includes independent AI reviewer assessments.\n"
         return report
-    found, tasks, every = entries(), bench_tasks(recipe), kinds(recipe)
+    found, tasks, every = entries(), bench_tasks(recipe, archive=True), kinds(recipe)
     on = {k["id"]: k for k in every}
     shown = [k for k in every if any(kind_of(t) == k["id"] for t in tasks)]
     plains = baseline(recipe, found)
@@ -1202,7 +1153,7 @@ def board(recipe: dict, tricks: dict) -> str:
         for row in log_rows:
             for side, arm in row.get("arms", {}).items():
                 path = Path(row["output"]) / f"{side}.out"
-                calls = count_tools(path.read_text(errors="replace")) if count_tools and path.is_file() else None
+                calls = count_tools(path.read_text(encoding="utf-8", errors="replace")) if count_tools and path.is_file() else None
                 label = "Ordinary " + side.upper() if row["kind"] == "aa" else "System instruction"
                 task = task_by_hash[sha(row)]
                 results = (arm.get("check") or {}).get("metrics", {})
@@ -1248,13 +1199,12 @@ def board(recipe: dict, tricks: dict) -> str:
     out.append("")
     return "\n".join(out)
 
-
 def read_card(card_id: str) -> dict:
     """A claim card's front matter, as `key: value` lines between two --- lines."""
     path = ROOT / "claims" / f"{card_id}.md"
     if not path.exists():
         return {}
-    fields, _ = maintenance.card_sections(path.read_text())
+    fields, _ = maintenance.card_sections(path.read_text(encoding="utf-8"))
     return fields
 
 
@@ -1329,7 +1279,6 @@ def campaign_bank(recipe, found):
         states[trick["id"]] = state
     return states, missing, remaining
 
-
 def campaign_batch(recipes, found):
     """De-duplicate controls by frozen pool and task, including across banks."""
     missing, remaining, unavailable, states, workers = {}, {}, [], {}, {}
@@ -1390,7 +1339,6 @@ def campaign_batch(recipes, found):
     tokens = sum(missing.values()) + sum(remaining.values()) + human_tokens
     return states, 2 * len(missing) + human_plain, len(remaining) + human_treatment, tokens, unavailable
 
-
 def public_labels(c, advice_arm="treatment"):
     """Return the evidence stage and the outcome from the advised arm's perspective."""
     counts, scope = c["counts"], c["research_scope"]
@@ -1430,7 +1378,6 @@ def public_labels(c, advice_arm="treatment"):
         return stage, "observed gain" if gains else "observed loss"
     return stage, "measured tie" if not counts.get("split") else "no clear difference"
 
-
 def campaign(*, view="sources", include_estimates=False):
     data = read(ROOT / "bench/public-evidence.json")
     comparisons = data["comparisons"]
@@ -1461,10 +1408,14 @@ def campaign(*, view="sources", include_estimates=False):
                 out.append(f'| <a id="{row["id"].lower()}"></a>**{row["id"]}** {row["advice"]} | '
                            f'{label} | {row["finding"]} | {tokens} | {row["skill_inclusion"]} |')
         if view == "sources":
-            out.append("")
+            out += ["", "<details><summary>Conditions, interventions and limits</summary>", ""]
+            for row in article["entries"]:
+                out += [f'**{row["id"]} · {row["condition"]}**', "", row["intervention"], "",
+                        row["bench_boundary"] + " " + row["brief_fit"], ""]
+            out += ["</details>", ""]
     if view == "comparisons":
-        out += ["## Comparisons", "", "| Comparison | Sources | Tier 1 reading | Scope and primary metric | Observations | Control pool |",
-                "| --- | --- | --- | --- | --- | --- |"]
+        out += ["## Comparisons", "", "| Comparison | Sources | Tier 1 reading | Scope and primary metric | Observations | Control pool | Host version | Failed / excluded |",
+                "| --- | --- | --- | --- | --- | --- | --- | --- |"]
         groups = {}
         for name, ids in source_ids.items():
             c = comparisons[name]
@@ -1473,7 +1424,8 @@ def campaign(*, view="sources", include_estimates=False):
                 groups.setdefault(group, []).append(name)
             counts = ", ".join(f"{k}: {v}" for k, v in c["counts"].items()) or "unmeasured"
             out.append(f"| {name} | {', '.join(ids)} | {screening(c)} | {c['task_scope']} · "
-                       f"{c['primary_metric']} | {counts} | {pool or '—'} |")
+                       f"{c['primary_metric']} | {counts} | {pool or '—'} | {c.get('host_version') or 'unknown'} | "
+                       f"{c.get('failed','unknown')} / {c.get('excluded','unknown')} |")
         out += ["", "## Shared controls and other scored work", "", "Each cohort appears once across both roles, including archived workers "
                 "used for a replay. Counts cover the primary observations. Usage groups can also include preparation, retries or reviews.", "",
                 "| Cohort | Count | Unit | Comparisons using it |", "| --- | ---: | --- | --- |"]
@@ -1528,7 +1480,6 @@ DEVELOPMENT_STUDIES = {
     "settings-advice": ("advice_followed_replay.py", "advice-followed", "8 adviser calls with archived workers"),
 }
 
-
 def replay_study(args, parser):
     if args.study == "model-choice":
         if args.history:
@@ -1548,7 +1499,6 @@ def replay_study(args, parser):
             parser.error(str(exc))
     print(json.dumps(result, indent=2))
     return 0
-
 
 def interactive_screen(recipe, tasks, args):
     """Share each ordinary interactive control with every candidate on that frozen task."""
@@ -1628,8 +1578,10 @@ def interactive_screen(recipe, tasks, args):
         interactive.report(selected())
     return 0
 
-
 def main(argv=None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    if argv and argv[0] in ("preview", "screen", "article", "receive"):
+        return runpy.run_path(str(ROOT / "scripts/screen.py"))["main"](argv, ROOT, public_labels)
     def execution_options(command, plan, yes, required=False):
         mode = command.add_mutually_exclusive_group(required=required)
         mode.add_argument("--plan", action="store_true", help=plan)
@@ -1638,6 +1590,10 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--bench", type=Path, default=RECIPE, help="the bench's recipe (default bench/bench-2-codex.json)")
     commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("preview", help="look up a claim or plan a private comparison without any model calls")
+    commands.add_parser("screen", help="plan or resume a frozen paired development screen")
+    commands.add_parser("article", help="inspect sources or compare one reviewed claim with shared controls")
+    commands.add_parser("receive", help="verify and review a shareable screen without model calls")
     study = commands.add_parser("development-study", help="plan or execute a recorded December comparison")
     study.add_argument("name", choices=sorted(DEVELOPMENT_STUDIES))
     execution_options(study, "show the cold estimate and protocol (default)", "run using the protocol and its required task materials")
@@ -1701,7 +1657,7 @@ def main(argv=None) -> int:
             parser.error("--estimates needs local bench/campaign-records.json")
         report = campaign(view=args.view, include_estimates=args.estimates)
         if args.write:
-            (ROOT / "bench/campaign.md").write_text(report)
+            (ROOT / "bench/campaign.md").write_bytes(report.encode())
         print(report, end="")
         return 0
     if args.command == "replay":
@@ -1798,7 +1754,7 @@ def main(argv=None) -> int:
                       if recipe["name"].startswith(("bench-2", "bench-3")) else BOARD)
             if recipe.get("board") and not target.resolve().is_relative_to((ROOT / "bench").resolve()):
                 raise BriefbenchError("A board destination must remain in the checkout's bench folder.")
-            target.write_text(text)
+            target.write_bytes(text.encode())
         return 0
     except BriefbenchError as e:
         print(f"bench: {e}", file=sys.stderr)

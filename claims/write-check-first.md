@@ -24,6 +24,15 @@ Constructing and running checks is a downstream method. The skill preserves veri
 
 ## Proposed comparison
 
+**Source clarification, 12 December 2026.** The [transcript](https://karpathy.bearblog.dev/sequoia-ascent-2026/)
+connects capability to verifiable outcomes and feedback. I could not verify
+a general instruction to write a regression test before every patch there.
+The sequence below is a project hypothesis. A requested regression test is
+an engineering requirement. To isolate order, require the same passing test
+from both arms and observe one running it before implementation and the other
+afterward. Letting A choose when to test measures the added instruction.
+Adding a test only to B measures a change in deliverables.
+
 - **Work and comparison.** Both arms receive the same brownfield project and report-change request. A chooses when and how to check. B builds and runs a targeted acceptance check while the starter is intact, implements, and reruns. Both can use the project's existing tests.
 - **Benefit and harm.** Independent held-out inputs measure requested behavior and retained behavior. A secondary check exercises the newly submitted test on a correct implementation, the starter and a known regression. Review the action log for evidence it ran before edits and again after. A missed change, an irrelevant or overfitted test, extra work or changed protected tests can count against the intervention.
 - **Shared-bank coverage.** Use three authored reporting changes with different retained-behavior edge cases and one routine contrast from `project-regressions/1`. Reuse the same controls as F21. The hidden grader checks output on other data and evaluates submitted checks separately. The routine case lacks an independent known regression implementation beyond the starter.

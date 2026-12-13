@@ -132,7 +132,11 @@ def test_bench_paired_command_plans_before_login_and_reports_both_grades(tmp_pat
         folder.mkdir()
         (folder / "key.json").write_text(json.dumps({"feature": feature}))
         selected.append(task(str(index), kind) | {"set": "feature-request/1", "file": str(folder / "task.json")})
-    monkeypatch.setattr(bench, "bench_tasks", lambda recipe: selected)
+    reads = []
+    def saved_tasks(recipe, *, archive=False):
+        reads.append(archive)
+        return selected
+    monkeypatch.setattr(bench, "bench_tasks", saved_tasks)
     monkeypatch.setattr(bench.maintenance, "require_review", lambda env: None)
     monkeypatch.setattr(presets.Agent, "find", lambda agent: "scripted")
     host_status = {"version": "fixture-1", "checks": []}
@@ -157,6 +161,7 @@ def test_bench_paired_command_plans_before_login_and_reports_both_grades(tmp_pat
     assert bench.main([*command, "--plan"]) == 0
     assert "up to 0 session turns" in capsys.readouterr().out
     assert bench.main(["board"]) == 0
+    assert reads[-1] and not any(reads[:-1])
     output = capsys.readouterr().out
     assert "32 turns, 384 known tokens" in output and "| 0 | 0-0 | A | pass | fail |" in output
     host_status["version"] = "fixture-2"

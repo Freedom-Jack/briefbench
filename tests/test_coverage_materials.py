@@ -8,6 +8,7 @@ from pathlib import Path
 import shlex
 import subprocess
 import sys
+from types import SimpleNamespace
 
 import pytest
 
@@ -28,6 +29,31 @@ integration = script("integration_state_materials", "scripts/materials/integrati
 evidence = script("evidence_synthesis_materials", "scripts/materials/evidence_synthesis.py")
 bench = script("coverage_bench", "scripts/bench.py")
 runner = script("coverage_runner", "scripts/run_tasks.py")
+
+
+@pytest.mark.parametrize("generator", ["project_regressions", "report_contracts", "cohort_followup", "feed_reconciliation"])
+def test_fixed_banks_keep_private_keys_outside_work_and_ignore_personal_git(monkeypatch, tmp_path, generator):
+    material = script(generator, "scripts/materials/" + generator + ".py")
+    case = next(iter(material.CASES))
+    out = tmp_path / "fixture"
+    keys = tmp_path / "answer key"
+    args = SimpleNamespace(out=out, keys=out / "private", seed=1126202,
+                           **{k: int(k == case) for k in material.CASES})
+    with pytest.raises(SystemExit, match="separate"):
+        material.make(args)
+    assert not out.exists()
+    args.keys = keys
+    monkeypatch.setenv("GIT_CONFIG_COUNT", "1")
+    monkeypatch.setenv("GIT_CONFIG_KEY_0", "init.defaultBranch")
+    monkeypatch.setenv("GIT_CONFIG_VALUE_0", "personal")
+    material.make(args)
+    project = out / case
+    ref = subprocess.check_output(["git", "branch", "--show-current"], cwd=project, text=True).strip()
+    assert ref == "main"
+    task = tasks.load(keys / case / "task.json")
+    assert task["stratum"] == case and Path(task["repo"]) == project
+    assert (keys / "tasks.txt").read_text().splitlines() == [case + "/task.json"]
+    assert not any(p.name in ("bank.py", "task.json", "key.json") for p in project.rglob("*"))
 
 
 @pytest.fixture
@@ -135,6 +161,7 @@ def test_saved_checks_outlive_the_environment_that_generated_them(tmp_path, monk
         generator = integration if family == "integration" else evidence
         task = tasks.load(generator.make(23, 1, 0, tmp_path / "repos", tmp_path / "keys")[0])
     interpreter.unlink()
+    assert Path(shlex.split(task["check"])[0]) == Path(sys._base_executable).resolve()
     if family == "integration":
         for name, text in integration.files("accounting", reference=True).items():
             (Path(task["repo"]) / name).write_text(text)

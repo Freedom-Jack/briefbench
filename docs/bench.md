@@ -1,5 +1,14 @@
 # The bench
 
+Start with [a no-call preview](paired-screen.md). The paired development
+path freezes its own comparison, [subscription guard](subscription-windows.md)
+and result beside the existing banks. See the [design comparison](research/paired-screen.md)
+for the smaller sample, the second control and when to stop. Earlier
+experiments keep their original rules. The [Claude handoff](CLAUDE-HANDOFF.md)
+separates offline regression from any future article work. Use `bench article`
+for intake, `bench screen ordinary --worker claude-code` for its controls and
+`bench receive` to review a sanitized return without starting a host.
+
 Start all backend work with **`briefbench`**. Its `bench` subcommand runs the shared
 bank; `maintenance` handles due reviews and overlap lookup; study subcommands cover
 frozen task lists, fidelity review and confirmation planning. Use `--help` on any

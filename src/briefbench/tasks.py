@@ -113,7 +113,7 @@ def freeze(list_path: Path, kinds=None) -> dict:
     one set and one generator, appear once and, with kinds, be of one of them."""
     path = Path(list_path)
     try:
-        names = [line.strip() for line in path.read_text().splitlines() if line.strip()]
+        names = [line.strip() for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
     except OSError as e:
         raise UsageError(f"can't read the task list {path}: {e}") from None
     found = [load(path.parent / name) for name in names]

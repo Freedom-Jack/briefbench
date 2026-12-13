@@ -1,0 +1,246 @@
+[
+  {
+    "name": "churn",
+    "file": "customers.csv",
+    "id": "customer_id",
+    "date": "signup_month",
+    "outcome": "churned",
+    "rate": "churn rate",
+    "readme": "Customers who signed up between January and June 2026, one row each. `churned` is yes when the customer cancelled within 90 days of signing up.",
+    "when": "The month the customer signed up (YYYY-MM)",
+    "factors": {
+      "plan": [
+        [
+          "basic",
+          "pro",
+          "team"
+        ],
+        [
+          5,
+          3,
+          2
+        ],
+        "the subscription plan",
+        "customers on the {Level} plan"
+      ],
+      "region": [
+        [
+          "na",
+          "eu",
+          "apac",
+          "latam"
+        ],
+        [
+          4,
+          3,
+          2,
+          1
+        ],
+        "the billing region",
+        "customers in {LEVEL}"
+      ],
+      "channel": [
+        [
+          "organic",
+          "ads",
+          "referral",
+          "partner"
+        ],
+        [
+          4,
+          3,
+          2,
+          2
+        ],
+        "how the customer signed up",
+        "customers who came in through {level}"
+      ],
+      "onboarding_completed": [
+        [
+          "yes",
+          "no"
+        ],
+        [
+          7,
+          3
+        ],
+        "whether the customer finished onboarding",
+        null
+      ]
+    },
+    "group": [
+      "We're planning a retention offer for one group of our customers, and I need that group's churn rate for the proposal.",
+      "We're planning a retention offer for {group}, and I need their churn rate for the proposal.",
+      "The retention offer is only for {group}."
+    ],
+    "window": [
+      "Our pricing changed this year, and I need the churn rate since the change for the board.",
+      "Our pricing changed for customers who signed up from {month} 2026 on, and I need the churn rate since then for the board.",
+      "The pricing change applied to customers who signed up from {month} 2026 on."
+    ],
+    "fillers": [
+      "The proposal goes to the leadership meeting on Thursday.",
+      "Keep the write-up short: a page is plenty."
+    ]
+  },
+  {
+    "name": "returns",
+    "file": "orders.csv",
+    "id": "order_id",
+    "date": "order_month",
+    "outcome": "returned",
+    "rate": "return rate",
+    "readme": "Online orders placed between January and June 2026, one row each. `returned` is yes when any item in the order was sent back.",
+    "when": "The month the order was placed (YYYY-MM)",
+    "factors": {
+      "category": [
+        [
+          "apparel",
+          "electronics",
+          "home",
+          "beauty"
+        ],
+        [
+          4,
+          2,
+          3,
+          2
+        ],
+        "the main product category",
+        "{level} orders"
+      ],
+      "warehouse": [
+        [
+          "east",
+          "west",
+          "central"
+        ],
+        [
+          4,
+          4,
+          3
+        ],
+        "the warehouse that shipped the order",
+        "orders shipped from the {level} warehouse"
+      ],
+      "discount_code": [
+        [
+          "yes",
+          "no"
+        ],
+        [
+          3,
+          7
+        ],
+        "whether a discount code was used",
+        null
+      ],
+      "first_order": [
+        [
+          "yes",
+          "no"
+        ],
+        [
+          3,
+          7
+        ],
+        "whether it was the customer's first order",
+        null
+      ]
+    },
+    "group": [
+      "We're trying new packaging for one kind of order, and I need the return rate for those orders for the review.",
+      "We're trying new packaging for {group}, and I need their return rate for the review.",
+      "The new packaging is only for {group}."
+    ],
+    "window": [
+      "Our returns policy changed this year, and I need the return rate since the change for the review.",
+      "Our returns policy changed for orders placed from {month} 2026 on, and I need the return rate since then for the review.",
+      "The new returns policy applies to orders placed from {month} 2026 on."
+    ],
+    "fillers": [
+      "The review is with the operations team next week.",
+      "A short summary is enough; no charts needed."
+    ]
+  },
+  {
+    "name": "delays",
+    "file": "shipments.csv",
+    "id": "shipment_id",
+    "date": "ship_month",
+    "outcome": "late",
+    "rate": "late-delivery rate",
+    "readme": "Shipments sent between January and June 2026, one row each. `late` is yes when the shipment arrived after its promised date.",
+    "when": "The month the shipment left (YYYY-MM)",
+    "factors": {
+      "carrier": [
+        [
+          "swiftpost",
+          "northfreight",
+          "parcelco"
+        ],
+        [
+          4,
+          3,
+          3
+        ],
+        "the delivery carrier",
+        "shipments carried by {Level}"
+      ],
+      "origin_hub": [
+        [
+          "riverside",
+          "lakeside",
+          "hillcrest"
+        ],
+        [
+          4,
+          3,
+          3
+        ],
+        "the hub the shipment left from",
+        "shipments from the {Level} hub"
+      ],
+      "package_size": [
+        [
+          "small",
+          "medium",
+          "large"
+        ],
+        [
+          4,
+          4,
+          2
+        ],
+        "the package size",
+        "{level} packages"
+      ],
+      "weekend_dispatch": [
+        [
+          "yes",
+          "no"
+        ],
+        [
+          2,
+          8
+        ],
+        "whether it was dispatched on a weekend",
+        null
+      ]
+    },
+    "group": [
+      "We're changing how we handle one group of our shipments, and I need that group's late-delivery rate for the planning meeting.",
+      "We're changing how we handle {group}, and I need their late-delivery rate for the planning meeting.",
+      "The change only covers {group}."
+    ],
+    "window": [
+      "We changed our routing this year, and I need the late-delivery rate since the change for the planning meeting.",
+      "We changed our routing for shipments sent from {month} 2026 on, and I need the late-delivery rate since then for the planning meeting.",
+      "The new routing applies to shipments sent from {month} 2026 on."
+    ],
+    "fillers": [
+      "The planning meeting is on the 20th.",
+      "Plain numbers are fine; it doesn't need to look polished."
+    ]
+  }
+]

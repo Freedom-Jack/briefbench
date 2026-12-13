@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import stat
 
+from .log import open_at, pin
 from .errors import ConfigError, UsageError
 
 SUBMISSION = "validation-request.json"
@@ -14,10 +15,8 @@ RECEIPT = "validation-response.json"
 FINAL = "appendix.json"
 MAX_BYTES = 8192
 
-
 def fingerprint():
     return hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
-
 
 def report(payload, expected):
     try:
@@ -31,7 +30,6 @@ def report(payload, expected):
                 or any(type(number) is not int for number in fields.values())):
             return None
     return value
-
 
 def contract(path):
     try:
@@ -47,39 +45,42 @@ def contract(path):
         raise UsageError("Invalid private feedback contract.")
     return data
 
-
-def read_at(directory, name):
+def read_at(directory, name, limit=MAX_BYTES):
     try:
-        fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+        fd = open_at(directory, name)
     except OSError:
         return None
     with os.fdopen(fd, "rb") as stream:
         info = os.fstat(stream.fileno())
-        if not stat.S_ISREG(info.st_mode) or info.st_size > MAX_BYTES:
+        if not stat.S_ISREG(info.st_mode) or info.st_size > limit:
             return None
-        content = stream.read(MAX_BYTES + 1)
-        return content if len(content) <= MAX_BYTES else None
+        content = stream.read(limit + 1)
+        return content if len(content) <= limit else None
 
-
-def publish(directory, result):
+def publish(directory, result, name=RECEIPT):
     """Link a complete receipt without following or replacing a worker-created file."""
+    raw = (json.dumps(result, sort_keys=True) + "\n").encode()
     temporary = ".receipt-" + os.urandom(8).hex()
     try:
-        fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=directory)
+        fd = open_at(directory, temporary, create=True)
     except OSError:
         return False
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as stream:
-            json.dump(result, stream, sort_keys=True)
-            stream.write("\n")
-        os.link(temporary, RECEIPT, src_dir_fd=directory, dst_dir_fd=directory, follow_symlinks=False)
-        return True
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(raw)
+        if os.name == "nt":
+            os.rename(directory / temporary, directory / name)  # no replacement on Windows
+        else:
+            os.link(temporary, name, src_dir_fd=directory, dst_dir_fd=directory, follow_symlinks=False)
+        return hashlib.sha256(raw).hexdigest()
     except OSError:
         return False
     finally:
         with suppress(OSError):
-            os.unlink(temporary, dir_fd=directory)
-
+            if os.name == "nt":
+                (directory / temporary).unlink()
+            else:
+                os.unlink(temporary, dir_fd=directory)
 
 @contextmanager
 def observe(workspaces, data):
@@ -90,8 +91,7 @@ def observe(workspaces, data):
         for side, workspace in workspaces.items():
             if any(os.path.lexists(workspace / name) for name in (SUBMISSION, RECEIPT)):
                 raise ConfigError("Feedback requires a fresh request and receipt path.")
-            directory = os.open(workspace, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-            stack.callback(os.close, directory)
+            directory = pin(stack, workspace)
             watchers[side] = directory
             states[side] = {"observed_requests": 0, "delivered": False, "revised_report": None}
 
@@ -115,7 +115,7 @@ def observe(workspaces, data):
                                 for field in data["fields"]} for key, row in candidate.items()}}
                     pending[side] = candidate
                 state.update(submission_sha256=digest, response=result)
-                state["delivered"] = side in active and publish(directory, result)
+                state["delivered"] = side in active and bool(publish(directory, result))
 
         yield poll, states
         poll(set())

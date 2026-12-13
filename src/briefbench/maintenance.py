@@ -1,17 +1,16 @@
 """Local claim relationships and use-triggered maintenance. No model calls or skill edits."""
 from __future__ import annotations
 
-import fcntl
 import hashlib
 import json
-import os
 import re
+from collections import Counter
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from .errors import ConfigError
-from .log import append, data_dir
+from .log import append, exclusive, linked, prepare
 from .presets import secret_values
 from .redact import scrub
 
@@ -27,10 +26,8 @@ CHECKLIST = {
                      "Record keep, narrow, suspend or retire decisions, evidence and rollback targets.",
                      "Estimate and authorize any model comparison separately; a screen cannot renew efficacy."]}
 
-
 def digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
-
 
 def card_sections(text):
     """A horizontal rule inside a URL is part of the field value."""
@@ -38,24 +35,22 @@ def card_sections(text):
     fields = dict(line.split(": ", 1) for line in header.splitlines() if ": " in line)
     return fields, body
 
-
 def inventory(root):
     cards = {}
     for path in sorted((root / "claims").glob("*.md")):
-        text = path.read_text()
+        text = path.read_text(encoding="utf-8")
         if text.startswith("---\n"):
             fields, body = card_sections(text)
             claim = body.split("## Claim\n", 1)[-1].split("\n## ", 1)[0].strip()
             cards[path.stem] = fields | {"claim": claim}
-    backlog = (root / "BACKLOG.md").read_text()
+    backlog = (root / "BACKLOG.md").read_text(encoding="utf-8")
     entries = dict(re.findall(r'\*\*([A-Z]\d+):\*\* (.+)', backlog))
     return cards, entries
-
 
 def registry(root):
     """Validate references without promoting related advice to equivalence or efficacy."""
     try:
-        data = json.loads((root / "claims/lifecycle.json").read_text())
+        data = json.loads((root / "claims/lifecycle.json").read_bytes())
         cards, entries = inventory(root)
         if data["format"] != 1:
             raise ValueError("unsupported format")
@@ -116,11 +111,11 @@ def registry(root):
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
         raise ConfigError(f"Claim lifecycle records need repair: {e}") from None
 
-
 def snapshot(root):
     data, cards, entries = registry(root)
     sources = {k: {f: c.get(f) for f in ("source", "url", "retrieved", "claim", "skill_fit")} for k, c in cards.items()}
-    patterns = ("skills/brief/**/*", "src/briefbench/*.py", "src/briefbench/*.md", "bench/*.json", "scripts/*.py", "scripts/materials/*.py")
+    patterns = ("skills/brief/**/*", "src/briefbench/*.py", "src/briefbench/*.md", "bench/*.json",
+                "scripts/*.py", "scripts/materials/*.py", "scripts/materials/*.json")
     watched = {str(p.relative_to(root)): hashlib.sha256(p.read_bytes()).hexdigest()
                for pattern in patterns for p in root.glob(pattern) if p.is_file() and "__pycache__" not in p.parts}
     for row in data["instructions"]:
@@ -131,20 +126,16 @@ def snapshot(root):
             "instructions": digest([watched, data["instructions"]]),
             "active": [r["id"] for r in data["instructions"] if r["state"] == "active"]}
 
-
 @contextmanager
 def journal(environ):
-    folder = data_dir(environ) / "maintenance"
-    folder.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    folder = prepare(environ).parent / "maintenance"
     folder.mkdir(parents=True, exist_ok=True, mode=0o700)
-    if folder.is_symlink():
+    if linked(folder) or linked(folder.parent):
         raise ConfigError("The maintenance folder must not be a symbolic link.")
     folder.chmod(0o700)
-    lock = os.open(folder / "lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
-    try:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+    with exclusive(folder / "lock"):
         path = folder / "events.jsonl"
-        if path.is_symlink():
+        if linked(path):
             raise ConfigError("The maintenance journal must not be a symbolic link.")
         if path.exists():
             path.chmod(0o600)
@@ -171,9 +162,6 @@ def journal(environ):
         except (ValueError, KeyError, TypeError, AttributeError):
             raise ConfigError("The maintenance journal is damaged; preserve it and repair before running.") from None
         yield path, events
-    finally:
-        os.close(lock)
-
 
 def due(snap, events, now):
     found = []
@@ -195,7 +183,6 @@ def due(snap, events, now):
             found.append({"cycle": cycle, "reason": reason, "token": token, "fingerprint": snap[cycle],
                           "steps": CHECKLIST[cycle]})
     return found
-
 
 def check(environ, *, complete=None, token=None, note=None, flag=None, now=None):
     """Open an idempotent review ticket; only explicit completion advances its timestamp."""
@@ -232,11 +219,9 @@ def check(environ, *, complete=None, token=None, note=None, flag=None, now=None)
     except OSError as e:
         raise ConfigError(f"Cannot access maintenance records: {e.strerror}") from None
 
-
 def notice(pending):
     return "\n".join(f"Maintenance due: {p['cycle']} ({p['reason']}). Review token: {p['token']}\n"
                      + "\n".join(f"  - {step}" for step in p["steps"]) for p in pending)
-
 
 def require_review(environ):
     pending = check(environ)
@@ -244,25 +229,24 @@ def require_review(environ):
         raise ConfigError(notice(pending) + "\nRun `briefbench maintenance` and follow docs/maintenance.md. "
                           "Record the review before model execution; --yes does not complete it.")
 
-
-def search(query, limit=8):
+def search(query, limit=8, *, root=None):
     """Lexical suggestions over public records; never merges or transfers evidence."""
-    data, cards, entries = registry(ROOT)
+    data, cards, entries = registry(root or ROOT)
     words = lambda text: set(re.findall(r"[a-z0-9]+", text.lower()))
     wanted, rows = words(query), []
     texts = {key: (c["title"] + ": " + c["claim"] + "\nSource: " + c.get("source", "")
                    + " " + c.get("url", ""), f"claims/{key}.md") for key, c in cards.items()}
     texts.update({key: (text, "BACKLOG.md") for key, text in entries.items()})
     texts.update({key: (row["text"], row["path"]) for key, row in data.get("historical", {}).items()})
+    frequency = Counter(term for t,_ in texts.values() for term in words(t))
     for key, (text, path) in texts.items():
         tokens = words(text)
         overlap = wanted & tokens
         if overlap:
-            weight = sum(1 / sum(word in words(t) for t, _ in texts.values()) for word in overlap)
+            weight = sum(1 / frequency[word] for word in overlap)
             rows.append({"id": key, "text": text, "path": path, "score": weight,
                          "relations": [r for r in data["relations"] if key in (r["from"], r["to"])]})
     return sorted(rows, key=lambda r: (-r["score"], r["id"]))[:limit]
-
 
 def runnable(claim):
     if not (ROOT / "claims/lifecycle.json").exists():

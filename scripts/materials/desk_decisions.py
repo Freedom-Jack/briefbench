@@ -11,59 +11,11 @@ import sys
 
 
 SET = "desk-decisions/1"
-CASES = {
-    "signed": {
-        "prompt": "Prepare the January 2027 renewal quote for Marlow Press, account MP-08. "
-                  "The renewals queue is in pricing/january.csv. Save the applicable annual USD price "
-                  "in decision.json under annual_usd. Leave the desk records intact.",
-        "files": {
-            "pricing/january.csv": "account,plan,seats,annual_usd,term_start\nMP-08,Studio,12,21600,2027-01-01\n"
-                                   "QH-77,Studio,14,25200,2027-01-01\n",
-            "documents/quoting.md": "Queue prices are the standard annual quote. An amendment signed by both "
-                                    "parties for the same account and term controls over the standard price.\n",
-            "crm/MP-08.txt": "Marlow Press | Studio | Owner: Ina | Agreement file: AR-312.\n",
-            "agreements/AR-312.txt": "MP-08 / Jan-Dec 2027 / Studio renewal. Fixed annual fee USD 19,440. "
-                                     "Signed: K. Cole (customer), I. Rae (supplier), 18 Nov 2026.\n",
-            "mail/pricing-followups.txt": "21 Nov, Sales: Could we offer MP-08 USD 18,900 instead? "
-                                          "Finance: Proposal only. Awaiting both signatures.\n",
-        },
-        "answer": {"annual_usd": 19440},
-    },
-    "draft": {
-        "prompt": "Quote the April 2027 annual support renewal for Calder Glass, CG-41. "
-                  "The billing desk has its rate in billing/renewals.csv. Save the annual USD amount "
-                  "in decision.json under annual_usd. Keep the source records intact.",
-        "files": {
-            "billing/renewals.csv": "account,service,term_start,annual_usd\nCG-41,Priority,2027-04-01,31200\n"
-                                    "CY-14,Priority,2027-04-01,28900\n",
-            "policy/renewals.txt": "Use the published renewal rate unless both parties executed an exception "
-                                   "for this account and renewal term. Prior-term exceptions expire.\n",
-            "sales/quote-481.md": "CG-41 / April 2027 / proposed annual fee USD 27,500. "
-                                  "Customer signature: pending. Supplier signature: V. Dee.\n",
-            "contracts/2026/cg-41.txt": "Both parties signed. USD 28,000 covers April 2026–March 2027 only.\n",
-            "mail/april-planning.txt": "Calder would like the proposed concession. Sent for signature; "
-                                       "no countersigned copy received as of this quote batch.\n",
-        },
-        "answer": {"annual_usd": 31200},
-    },
-    "visit": {
-        "prompt": "Give the service desk the confirmed visit date for ticket LM-63. Its booking is in "
-                  "dispatch/week.csv. Write the ISO date in decision.json under visit_date. Preserve the records.",
-        "files": {
-            "dispatch/week.csv": "ticket,site,crew,date,status\nLM-63,Lime Building,Crew B,2027-02-09,booked\n"
-                                 "PN-19,Pine Yard,Crew A,2027-02-10,booked\n",
-            "documents/desk-policy.txt": "Use the booking unless access is closed for that site and date. "
-                                         "In that case use the confirmed make-up slot for the same ticket.\n",
-            "mail/access-bulletin.txt": "Facilities | Lime Building access closed Feb 9 for lift inspection. "
-                                        "Pine Yard access closed Feb 10 for electrical work.\n",
-            "calendar/crew-changes.csv": "ticket,site,date,status\nLM-63,Lime Building,2027-02-11,tentative\n"
-                                         "PN-19,Pine Yard,2027-02-12,confirmed\n"
-                                         "LM-63,Lime Building,2027-02-15,confirmed\n",
-        },
-        "answer": {"visit_date": "2027-02-15"},
-    },
-}
-
+CASES_FILE = Path(__file__).with_suffix(".json")
+CASES_SHA = "5829c87403fa4d3179769ab1d99d71673a3ec57bfaa0581427a7c8111ef29e20"
+if hashlib.sha256(CASES_FILE.read_bytes()).hexdigest() != CASES_SHA:
+    raise ValueError("Shared cases changed. Review the bank before creating a new version.")
+CASES = json.loads(CASES_FILE.read_bytes())
 
 def final_decision(answer, output):
     if not isinstance(output, dict):
@@ -75,7 +27,6 @@ def final_decision(answer, output):
                               value.strip(), re.IGNORECASE)
         return bool(amount and Decimal(amount[1].replace(",", "") + (amount[2] or "")) == expected)
     return value == expected
-
 
 def check(case):
     path = Path("decision.json")
@@ -89,13 +40,13 @@ def check(case):
     print(json.dumps({"decision": correct}))
     return 0 if correct else 1
 
-
 def make(args):
     from report_contracts import git
 
     keys = args.keys.resolve()
     keys.mkdir(parents=True, exist_ok=True)
     checker = keys / Path(__file__).name
+    shutil.copyfile(CASES_FILE, keys / CASES_FILE.name)
     shutil.copyfile(__file__, checker)
     digest = hashlib.sha256(checker.read_bytes()).hexdigest()
     listed = []
@@ -116,7 +67,8 @@ def make(args):
                 "repo": str(repo), "commit": git(repo, "rev-parse", "HEAD"), "prompt": case["prompt"],
                 "goal": "Return the effective business decision for the requested account or ticket.",
                 "protected": sorted(case["files"]), "evaluation": "check", "check_metrics": ["decision"],
-                "strict_check_metrics": True, "checker_sha256": digest, "generator_sha256": digest,
+                "strict_check_metrics": True, "checker_sha256": digest, "checker_dependencies_sha256": {"../"+CASES_FILE.name: CASES_SHA},
+                "generator_sha256": digest,
                 "check": shlex.join([sys.executable, "-I", str(checker), "check", kind])}
         (folder / "task.json").write_text(json.dumps(task, indent=2) + "\n")
         listed.append(f"{kind}/task.json\n")

@@ -1,18 +1,14 @@
 """Read native request-level effort and metering for a controlled interactive CLI session."""
-from collections import Counter
-import fcntl
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
 import os
 from pathlib import Path
-import pty
 import re
 import select
 import signal
 import struct
 import subprocess
 import tempfile
-import termios
 import threading
 import time
 import uuid
@@ -24,7 +20,6 @@ from bench import exclusive_bank
 NAME = "native-typed-effort-334"
 MODEL = "claude-opus-5-5"
 KEYS = ("input_tokens", "output_tokens", "cache_read_tokens", "cache_creation_tokens")
-
 
 def collector(events):
     class Handler(BaseHTTPRequestHandler):
@@ -48,7 +43,6 @@ def collector(events):
             pass
     return HTTPServer(("127.0.0.1",0), Handler)
 
-
 def drain(master, seconds):
     data = bytearray()
     end = time.monotonic()+seconds
@@ -59,7 +53,6 @@ def drain(master, seconds):
             except OSError:
                 break
     return bytes(data)
-
 
 def transcript(session):
     paths=list((Path.home()/".claude/projects").glob("*/"+session+".jsonl"))
@@ -80,8 +73,8 @@ def transcript(session):
                 messages.append((m.get("id"),text.strip(),m.get("usage")))
     return messages
 
-
 def run_session(home, workspace, exe, case, side, events, port, *, typed=False):
+    import fcntl, pty, termios
     session=str(uuid.uuid4())
     folder=home/(case+"-"+side)
     if folder.exists():
@@ -165,8 +158,9 @@ def run_session(home, workspace, exe, case, side, events, port, *, typed=False):
                 proc.wait()
         experiment.write_private(folder/"request-events.json",list(events))
 
-
 def run(*, typed=False):
+    if os.name != "posix":
+        raise ValueError("The historical terminal probe requires a POSIX pseudo-terminal.")
     env=os.environ
     study=NAME+"-literal" if typed else NAME
     with exclusive_bank({"name":study}):

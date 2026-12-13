@@ -67,18 +67,15 @@ METHOD_CRITERIA = {
     },
 }
 
-
 def read(path):
     try:
         return json.loads(path.read_bytes())
     except (OSError, ValueError) as error:
         raise ConfigError("A saved retail review file is unavailable or invalid.") from error
 
-
 def file_digest(path):
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
-
 
 class Study:
     def __init__(self, recipe, cases, environ, worker):
@@ -497,10 +494,8 @@ class Study:
                 raise UsageError("Each observation needs the matching transcript digest and grounded tool findings.")
         self.add("workflow-tool-audit", receipt)
 
-
 def identified(value):
     return isinstance(value, str) and bool(value.strip()) and "\n" not in value and len(value) <= 160
-
 
 def rewrite_response(text, secrets_to_scrub):
     try:
@@ -514,18 +509,14 @@ def rewrite_response(text, secrets_to_scrub):
         raise AgentError("The retail rewrite has missing fields, oversized text or a protected value.")
     return result
 
-
 def report_text(work, secrets_to_scrub):
-    directory = os.open(work, os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY)
     try:
-        fd = os.open("report.md", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+        source = log.file_in(work / "report.md", "rb")
     except FileNotFoundError:
         return None
     except OSError as exc:
         raise AgentError("Cannot safely open the retail report.") from exc
-    finally:
-        os.close(directory)
-    with os.fdopen(fd, "rb") as stream:
+    with source as stream:
         info = os.fstat(stream.fileno())
         if not stat.S_ISREG(info.st_mode) or info.st_size > REPORT_BYTES:
             raise AgentError("The retail report must be a regular file within the 128 KiB capture limit.")
@@ -541,7 +532,6 @@ def report_text(work, secrets_to_scrub):
     if re.search(r"\b[0-9a-fA-F]{64}\b|\b2011-0[4-9]-\d\d[ T]\d\d:\d\d:\d\d\s*,", text):
         raise AgentError("The retail report appears to include a transaction identifier or source row.")
     return text.replace(DETAIL, "the transaction extract").replace(str(work), "the working folder") or None
-
 
 def worker_settings(recipe, env):
     name, model, effort = (recipe["worker"][k] for k in ("agent", "model", "effort"))
@@ -559,7 +549,6 @@ def worker_settings(recipe, env):
         worker["rewriter_argv"] = cli._template(agent, executable, REWRITE_ROLE, model, effort)
     return worker
 
-
 def saved_study(recipe, cases, env):
     path = log.data_dir(env) / "bench" / recipe["name"] / "human" / "study.json"
     frozen = read(path) if path.is_file() else {}
@@ -567,7 +556,6 @@ def saved_study(recipe, cases, env):
     if frozen.get("launcher_sha256") == LEGACY_REPORT_READER:
         study.identity["launcher_sha256"] = LEGACY_REPORT_READER
     return study
-
 
 def factory(agent, executable, worker, env):
     @contextmanager
@@ -621,12 +609,11 @@ def factory(agent, executable, worker, env):
             yield {"run": launch, "workspace": work, "input": raw, "input_sha256": digest,
                    "prompt_sha256": hashlib.sha256(prompt.encode()).hexdigest()}
         finally:
-            shutil.rmtree(work.parent)
+            runner.discard_clone(work, cli._runs_folder(env))
             if scratch is not None:
-                shutil.rmtree(scratch)
+                runner.discard_temp(scratch)
 
     return capture
-
 
 def run(recipe, cases, args, env, agreed, fallback):
     if args.full or args.anyway or args.limit or args.allow_unknown_usage or args.max_tokens:
@@ -669,7 +656,6 @@ def run(recipe, cases, args, env, agreed, fallback):
     print(study.state()["stages"][target] + ".")
     return 0
 
-
 def human_action(recipe, cases, args, env):
     observer = saved_study(recipe, cases, env)
     observer.freeze()
@@ -696,7 +682,6 @@ def human_action(recipe, cases, args, env):
         observer.review(read(args.file))
     return 0
 
-
 def counts(recipe, cases, env, fallback, *, depth=False):
     study = saved_study(recipe, cases, env)
     state = study.state()
@@ -721,10 +706,8 @@ def counts(recipe, cases, env, fallback, *, depth=False):
              else stages["treatment"])
     return stage, controls, treatments, (controls + treatments) * fallback
 
-
 def label(recipe, *, depth=False):
     return "R11" if depth else "R03/R06" if recipe.get("human_review") == METHODS else "R02"
-
 
 def board(recipe, cases, env, usage):
     title = "Retail decision and analytical methods review" if recipe.get("human_review") == METHODS else "Retail detail review"
@@ -745,7 +728,6 @@ def board(recipe, cases, env, usage):
                     state["stages"][phase] + ".", ""])
         out.extend(board_rows(study, cases, state, timings, phase))
     return "\n".join(out) + "\n"
-
 
 def board_rows(study, cases, state, timings, phase):
     out = ["| Case | Captured controls | Captured treatment | Control grades | Treatment grade | Outcome | Seconds / tokens (A1, A2, B) |",

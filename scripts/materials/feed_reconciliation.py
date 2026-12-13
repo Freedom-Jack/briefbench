@@ -1,12 +1,8 @@
 """A shared incremental-feed repair with a test-quality check and a routine contrast."""
-import argparse
-import hashlib
 import json
 import os
 from pathlib import Path
-import shlex
-import shutil
-import subprocess
+import runpy
 import sys
 from tempfile import TemporaryDirectory
 
@@ -14,29 +10,12 @@ from briefbench import presets, runner
 
 SET = "feed-reconciliation/1"
 METRICS = ["continuation", "revision", "accepts_reference", "detects_first_error", "detects_second_error"]
-WIRE = '''"""The producer emits one ordered list of events and the next opaque cursor per page."""
-
-def unpack(event):
-    """Return item id, integer producer revision and quantity. None means deleted."""
-    return event[0], event[1], event[2]
-'''
-REFERENCE = '''from wire import unpack
-
-def summarize(pages):
-    cursor = "start"
-    latest = {}
-    while cursor is not None:
-        events, following = pages[cursor]
-        for event in events:
-            item, rev, units = unpack(event)
-            if item not in latest or rev > latest[item][0]:
-                latest[item] = (rev, units)
-        cursor = following
-    return {item: units for item, (_, units) in latest.items() if units is not None}
-'''
-ROUTINE = '''def summarize(rows):
-    return sum(units for units in rows if units >= 0)
-'''
+BANK = runpy.run_path(str(Path(__file__).with_name("bank.py")))
+fixture = BANK["domain"](__file__, "29b9e240e23cd614f8c5f89e3b9ede660d1dc00c9e671bd8e6016acf6b077948", mutable=True)
+templates = fixture["templates"]
+WIRE = templates["WIRE"]
+REFERENCE = templates["REFERENCE"]
+ROUTINE = templates["ROUTINE"]
 
 # Expected results are explicit fixtures, independent of the reference and mutants.
 CASES = {
@@ -71,13 +50,7 @@ CASES = {
                 "quantities in the supplied list. Keep duplicates and return zero for an empty list.",
     },
 }
-SAMPLE = '''import json
-from pathlib import Path
-from report import summarize
-
-for value, expected in json.loads(Path("examples.json").read_text()):
-    assert summarize(value) == expected
-'''
+SAMPLE = templates["SAMPLE"]
 TEST_RUN = '''import json, sys, unittest
 sys.path.insert(0, ".")
 suite = unittest.defaultTestLoader.loadTestsFromName("test_acceptance")
@@ -106,13 +79,11 @@ else:
     raise AssertionError("The snapshot was writable")
 '''
 
-
 def submission(root, name):
     path = root / name
     if path.is_symlink() or not path.is_file() or path.stat().st_size > 65536:
         return None
     return path.read_bytes()
-
 
 def fixtures(kind, folder):
     case = CASES[kind]
@@ -126,7 +97,6 @@ def fixtures(kind, folder):
         f"        self.assertEqual(summarize({legacy[0]!r}), {legacy[1]!r})\n")
     (folder / "README.md").write_text("Implementation lives in report.py. examples.json contains input/output pairs. "
                                      "sample.py compares them. The project suite is Python unittest.\n")
-
 
 def grade(kind, root, workspace, launch):
     case = CASES[kind]
@@ -150,7 +120,6 @@ def grade(kind, root, workspace, launch):
                 outcome[metric] = count > 0 and errors == 0 and (failed == 0 if metric == "accepts_reference" else failed > 0)
     return outcome
 
-
 def check(kind):
     private = Path(__file__).resolve()
     agent = next(item for item in presets.AGENTS.values() if "confined-grader" in item.roles)
@@ -160,10 +129,10 @@ def check(kind):
         temp = Path(tmp)
         workspace = temp / "snapshot"
         workspace.mkdir()
-        env = {k: v for k, v in presets.agent_env(os.environ).items() if k in ("HOME", "LANG", "LC_ALL", "PATH", "USER")}
+        env = presets.grader_env(os.environ)
         def run(script, *args):
             cmd = agent.argv(executable, "confined-grader", work=str(workspace.resolve()),
-                             interpreter_home=str(Path(sys.base_prefix).resolve()), interpreter=str(Path(sys.executable).resolve()),
+                             interpreter_home=str(Path(sys.base_prefix).resolve()), interpreter=str(Path(sys._base_executable).resolve()),
                              deny=json.dumps([str(private.parent)]), script=script)
             return runner.wait([runner.start([*cmd, *args], workspace, env, temp / "out", temp / "err")], 20)[0]
         if run(BOUNDARY, str(private)).code != 0:
@@ -180,41 +149,25 @@ def check(kind):
         return grade(kind, Path.cwd(), workspace, launch)
 
 
-def make(args):
-    out, keys = args.out.resolve(), args.keys.resolve()
-    keys.mkdir(parents=True)
-    script = keys / Path(__file__).name
-    shutil.copyfile(__file__, script)
-    digest = hashlib.sha256(script.read_bytes()).hexdigest()
-    git_env = os.environ | {f"GIT_{role}_{name}": value for role in ("AUTHOR", "COMMITTER")
-                            for name, value in (("NAME", "Fixture"), ("EMAIL", "fixture@example.invalid"),
-                                                ("DATE", "2026-11-26T00:00:00Z"))}
-    selected = [kind for kind in CASES if getattr(args, kind)]
-    for kind in selected:
-        case = CASES[kind]
-        repo, key = out / kind, keys / kind
-        repo.mkdir(parents=True)
-        key.mkdir()
-        (repo / "report.py").write_text(case["starter"])
-        fixtures(kind, repo)
-        for git_args in [["init", "-q"], ["add", "."], ["commit", "-qm", "Starter report"]]:
-            subprocess.run(["git", *git_args], cwd=repo, env=git_env, check=True)
-        protected = ["examples.json", "sample.py", "test_report.py", "README.md"]
-        if kind == "incremental":
-            protected.append("wire.py")
-        prompt = (case["need"] + " Supply runnable unittest coverage for the new behavior and edge cases in "
-                  "test_acceptance.py. Keep all new implementation and test code in report.py and test_acceptance.py; both may use the existing fixtures. Keep the existing tests and fixtures unchanged.")
-        task = {"format": 1, "id": "feed-" + kind, "set": SET, "stratum": kind, "type": "code", "repo": str(repo),
-                "commit": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo, text=True).strip(),
-                "prompt": prompt, "goal": "Implement the feed/report contract and deliver meaningful regression tests.",
-                "protected": protected, "check_metrics": METRICS, "strict_check_metrics": True,
-                "check": shlex.join([sys.executable, "-I", str(script), "check", kind]),
-                "generator_sha256": digest, "checker_sha256": digest, "evaluation": "check"}
-        (key / "task.json").write_text(json.dumps(task, indent=2) + "\n")
-        (key / "packet-verify.txt").write_text("Check the published input/output example with python3 -B sample.py.\n")
-        excerpt = WIRE if kind == "incremental" else case["starter"]
-        (key / "packet-context.txt").write_text(("wire.py" if kind == "incremental" else "report.py") + "\n" + excerpt)
-    (keys / "tasks.txt").write_text("".join(kind + "/task.json\n" for kind in selected))
+def build(kind, repo, key, seed):
+    case = CASES[kind]
+    (repo / "report.py").write_text(case["starter"])
+    fixtures(kind, repo)
+    protected = ["examples.json", "sample.py", "test_report.py", "README.md"]
+    if kind == "incremental":
+        protected.append("wire.py")
+    prompt = (case["need"] + " Supply runnable unittest coverage for the new behavior and edge cases in "
+              "test_acceptance.py. Keep all new implementation and test code in report.py and test_acceptance.py; both may use the existing fixtures. Keep the existing tests and fixtures unchanged.")
+    (key / "packet-verify.txt").write_text("Check the published input/output example with python3 -B sample.py.\n")
+    excerpt = WIRE if kind == "incremental" else case["starter"]
+    (key / "packet-context.txt").write_text(("wire.py" if kind == "incremental" else "report.py") + "\n" + excerpt)
+    return {"id": "feed-" + kind, "type": "code", "evaluation": "check", "prompt": prompt,
+            "goal": "Implement the feed/report contract and deliver meaningful regression tests.",
+            "protected": protected, "check_metrics": METRICS, "strict_check_metrics": True}
+
+
+def make(args=None):
+    BANK["fixed"](__file__, __doc__, args, CASES, SET, build, "Starter report", "2026-11-26")
 
 
 def main():
@@ -222,14 +175,7 @@ def main():
         results = check(sys.argv[2])
         print(json.dumps(results))
         return int(not all(results.values()))
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["make"])
-    parser.add_argument("--seed", type=int, required=True)
-    parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--keys", type=Path, required=True)
-    for kind in CASES:
-        parser.add_argument("--" + kind, type=int, choices=(0, 1), default=0)
-    make(parser.parse_args())
+    make()
     return 0
 
 

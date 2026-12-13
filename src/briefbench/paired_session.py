@@ -13,14 +13,11 @@ QUESTIONS = "Inspect the project without editing. Return your questions about th
 PLAN = "Plan the original work without editing. Use the requester clarifications and return actionable steps."
 EXECUTE = "Implement the original request using the clarifications and plan. Preserve existing behavior."
 
-
 def digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
-
 def request(instruction, value):
     return instruction + "\n\n" + json.dumps(value, sort_keys=True, ensure_ascii=False)
-
 
 def response(text, key, *, required=False):
     try:
@@ -31,7 +28,6 @@ def response(text, key, *, required=False):
             or (required and not data[key]) or any(not isinstance(x, str) or not x.strip() for x in data[key])):
         raise AgentError(f"invalid {key} response from the worker session")
     return data[key]
-
 
 class Study:
     """Run under the bench's exclusive control-pool lock, using confined worker and grader callbacks."""
@@ -58,11 +54,14 @@ class Study:
     def freeze(self, *, create=True):
         if create:
             log.prepare(self.environ)
-        path = self.home / "experiment.json"
+        repair = self.manifest.get("route_repair")
+        path = self.home / ("route-repair.json" if repair else "experiment.json")
+        if log.linked(path):
+            raise ConfigError("Refusing a linked experiment manifest")
         if path.exists():
-            if json.loads(path.read_text()) != self.manifest:
+            if json.loads(path.read_bytes()) != self.manifest:
                 raise ConfigError("paired session experiment changed since it was frozen")
-        elif self.records():
+        elif self.records() and not repair:
             raise ConfigError("paired session records exist without their frozen experiment")
         elif create:
             experiment.write_private(path, self.manifest)

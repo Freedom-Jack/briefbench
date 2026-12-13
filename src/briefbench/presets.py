@@ -14,16 +14,21 @@ two headless calls for task files (task-asker, task-rewriter).
 from __future__ import annotations
 
 import glob
+import hashlib
 import json
 import os
+import queue
 import re
 import shlex
 import shutil
+import subprocess
+import tempfile
+import threading
 import tomllib
 from dataclasses import dataclass, replace
 from math import isfinite
 from pathlib import Path
-from time import monotonic
+from time import monotonic, time
 from typing import Callable, Mapping
 from uuid import UUID
 
@@ -35,8 +40,11 @@ KEY_ENVS = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CODEX_API_KEY", "GEMIN
             "OPENAI_API_KEY")
 # Also removed: what would send a CLI to another endpoint or billing account, and the marks of a Claude Code
 # session that briefbench may itself be running in. A token from `claude setup-token` is a plan login, so it stays.
-_ROUTING = ("ANTHROPIC_BASE_URL", "OPENAI_BASE_URL", "CLAUDECODE")
+_ROUTING = ("ANTHROPIC_BASE_URL", "OPENAI_BASE_URL", "CLAUDECODE", "OPENAI_API_BASE",
+            "OPENAI_ORGANIZATION", "OPENAI_PROJECT", "CODEX_MODEL_PROVIDER", "CODEX_BASE_URL",
+            "CODEX_ACCESS_TOKEN", "CHATGPT_BASE_URL", "OPENAI_API_HOST", "OPENAI_ACCESS_TOKEN")
 _KEEP = ("CLAUDE_CODE_OAUTH_TOKEN",)
+HOST_HOME = ("CODEX_HOME",)
 SKILL_DIRS = ("~/.claude/skills/brief", "~/.agents/skills/brief")    # where `brief` looks, in order
 # Where agent CLIs keep other sessions' transcripts and scratch files on this machine, which can hold a study's seed or
 # answers: an arm of a task-file trial may not read them. {uid} is your user id. /tmp/claude-{uid} is the temporary
@@ -58,22 +66,25 @@ _SANDBOX = ('{"sandbox": {"enabled": true, "autoAllowBashIfSandboxed": true, "fa
 _READ_DENY = '{"permissions": {"deny": {deny_rules}}}'
 _SLOT = re.compile(r"\{(\w+)\}")
 
-
 def read_deny_rules(paths):
     return json.dumps([f"Read(/{p}/**)" for p in paths])
-
 
 def secret_values(environ: Mapping[str, str]) -> list[str]:
     """The values of the key variables that are set. Shorter ones, such as placeholders, are ignored."""
     values = ((environ.get(name) or "").strip() for name in KEY_ENVS)
     return [v for v in values if len(v) >= MIN_SECRET]
 
-
 def agent_env(environ: Mapping[str, str]) -> dict[str, str]:
     """The environment an agent CLI runs in: yours, minus API keys and anything that reroutes its billing."""
-    return {k: v for k, v in environ.items() if k not in KEY_ENVS and k not in _ROUTING
-            and (not k.startswith("CLAUDE_CODE_") or k in _KEEP)}
+    return {k: v for k, v in environ.items() if k.upper() not in (*KEY_ENVS, *_ROUTING)
+            and not k.upper().startswith("ANTHROPIC_") and (not k.upper().startswith("CLAUDE_CODE_") or k in _KEEP)}
 
+def grader_env(environ):
+    allowed = {"HOME", "LANG", "LC_ALL", "LOGNAME", "PATH", "TERM", "TMPDIR", "USER", *HOST_HOME}
+    if os.name == "nt":
+        allowed.update(("USERPROFILE","SYSTEMROOT","TEMP","TMP","LOCALAPPDATA","APPDATA","COMSPEC",
+                        "SYSTEMDRIVE","HOMEDRIVE","WINDIR","PROGRAMFILES","PROGRAMDATA","PUBLIC"))
+    return {k:v for k,v in agent_env(environ).items() if k.upper() in allowed}
 
 @dataclass(frozen=True)
 class Reply:
@@ -85,20 +96,17 @@ class Reply:
     cost_usd: float | None = None  # CLI estimate, not a subscription bill
     tool_activity: bool = False  # native events or counters, for roles that forbid tool use
 
-
 @dataclass(frozen=True)
 class ChatTurn:
     reply: Reply
     first_text_seconds: float | None
     auxiliary_tokens: int | None = None
 
-
 @dataclass(frozen=True)
 class RetryReceipt:
     reply: Reply
     session_id: str | None
     test_run: str
-
 
 @dataclass(frozen=True)
 class Agent:
@@ -142,15 +150,19 @@ class Agent:
     tool_count: Callable[[str], int | None] | None = None
     interactive_session: Callable | None = None  # fixed tool set and schema at process startup
     metered_parse: Callable | None = None        # strict single-call requester accounting
+    allowance: Callable | None = None
+    panel: Callable | None = None
 
     def find(self) -> str | None:
         for name in self.commands:
-            if found := shutil.which(name):
+            if found := shutil.which(name + ".exe" if os.name == "nt" else name):
                 return found
         copies = [p for pattern in self.bundled for p in glob.glob(os.path.expanduser(pattern))]
         return max(copies, key=_natural) if copies else None
 
     def argv(self, executable: str, role: str, **slots: str) -> list[str]:
+        if self.panel and slots.get("panel"):
+            return self.panel(executable, role, slots)
         if self.slots:
             slots |= self.slots(role, slots)
         out = [executable]
@@ -166,10 +178,8 @@ class Agent:
             out = self.configure_effort(out, effort)
         return out
 
-
 def _natural(path: str) -> list:
     return [int(x) if x.isdigit() else x for x in re.split(r"(\d+)", path)]
-
 
 def _claude_tool_count(stdout: str) -> int | None:
     """Count distinct tool invocations from completed assistant messages in a worker stream."""
@@ -198,12 +208,10 @@ def _claude_tool_count(stdout: str) -> int | None:
                     calls.add(block["id"])
     return len(calls) if completed else None
 
-
 def _effort_value(value):
     if value not in ("low", "medium", "high", "xhigh", "max"):
         raise ValueError("use an explicitly supported single-agent effort; multi-agent usage needs separate support")
     return value
-
 
 def _claude_effort(argv, value):
     value = _effort_value(value)
@@ -214,7 +222,6 @@ def _claude_effort(argv, value):
     else:
         argv[1:1] = ["--effort", value]
     return argv
-
 
 def _codex_effort(argv, value):
     config = 'model_reasoning_effort=' + json.dumps(_effort_value(value))
@@ -229,7 +236,6 @@ def _codex_effort(argv, value):
         argv[1:1] = ["-c", config]
     return argv
 
-
 def _int(value) -> int:
     return value if isinstance(value, int) and not isinstance(value, bool) else 0
 
@@ -237,8 +243,15 @@ def _int(value) -> int:
 # Claude Code's notice, as a tool's whole result, that the output was too large, so it saved it in the session's own
 # folder: "<persisted-output>\nOutput too large (47.3KB). Full output saved to: ~/.claude/projects/<folder>/<session>/
 # tool-results/<tool call>.txt\n\nPreview (first 2KB): ...", as 2.1.321 printed it in round 1 (2026-11-11).
-_SAVED = re.compile(r"^(.*saved to: )(/.+)$", re.M)
+_SAVED = re.compile(r"^(.*saved to: )((?:/|[A-Za-z]:[\\/]).+)$", re.M)
 
+def _stream_events(stdout):
+    for line in stdout.splitlines():
+        try:
+            event = json.loads(line)
+        except ValueError:
+            event = None
+        yield line, event if isinstance(event, dict) else None
 
 def _claude_actions(stdout: str) -> str:
     """stream-json without what the CLI says of itself. Its start-up report goes (type system, subtype init): it lists
@@ -247,17 +260,12 @@ def _claude_actions(stdout: str) -> str:
     in round 1 that notice flagged six trials, though no call opened the file (fixed 2026-11-14). The rest of the
     notice stays, and the path still counts wherever else it appears, as when the agent reads the file."""
     kept = []
-    for line in stdout.splitlines():
-        try:
-            event = json.loads(line)
-        except ValueError:
-            event = None
-        if not isinstance(event, dict):
+    for line, event in _stream_events(stdout):
+        if event is None:
             kept.append(line)
         elif not (event.get("type") == "system" and event.get("subtype") == "init"):
             kept.append(json.dumps(event, ensure_ascii=False) if _unsaved(event) else line)
     return "\n".join(kept)
-
 
 def _unsaved(event: dict) -> bool:
     """Takes the path out of the CLI's saved-output notices in this event's tool results, in place, and says whether
@@ -279,17 +287,15 @@ def _unsaved(event: dict) -> bool:
         for holder, key in texts:
             text = holder.get(key)
             if isinstance(text, str) and text.startswith("<persisted-output>"):
-                holder[key] = _SAVED.sub(lambda m: m.group(1) + "[the CLI's own file]" if own.search(m.group(2))
+                holder[key] = _SAVED.sub(lambda m: m.group(1) + "[the CLI's own file]" if own.search(m.group(2).replace("\\","/"))
                                          else m.group(0), text)
                 found = found or holder[key] != text
     return found
-
 
 def _active_counts(value):
     if isinstance(value, dict):
         return any(_active_counts(count) for count in value.values())
     return bool(value)
-
 
 def _claude_reply(stdout: str, *, strict=False) -> Reply:
     """json prints one result object; stream-json prints events and then the same result object. A run cut off before
@@ -333,7 +339,6 @@ def _claude_reply(stdout: str, *, strict=False) -> Reply:
     return Reply(text, tokens or None, model, _claude_error(data) if data.get("is_error") else None,
                  detail, cost if type(cost) in (float, int) else None, tool_activity=tools)
 
-
 def _claude_error(data: dict) -> str:
     """A failed run's own message: its result text, or an error subtype's errors, after the HTTP status of an API
     error, such as "HTTP 429: You've hit your usage limit ...". The subtype alone says little: in round 1 a usage
@@ -344,7 +349,6 @@ def _claude_error(data: dict) -> str:
     status, subtype = data.get("api_error_status"), str(data.get("subtype") or "")
     label = f"HTTP {status}" if _int(status) else "" if subtype == "success" else subtype
     return f"{label}: {message}" if label and message else message or label or "error"
-
 
 def _codex_reply(stdout: str) -> Reply:
     text, tokens, error = "", 0, None
@@ -398,23 +402,29 @@ def _codex_reply(stdout: str) -> Reply:
 # Check-scored roles use an explicit allowlist of readable runtime paths and their own workspace/temp.
 # No user configuration, skills, plugins, memories, MCP tools or proactive delegation enter a task.
 _CODEX_CONFIG = ('model_reasoning_effort="medium"', 'forced_login_method="chatgpt"', 'approval_policy="never"',
-                 'model_provider="openai"', 'web_search="disabled"', 'project_doc_max_bytes=0', 'notify=[]',
+                 'model_provider="openai"', 'web_search="disabled"', 'project_doc_max_bytes={project_bytes}', 'notify=[]',
                  'skills.bundled.enabled=false', 'skills.include_instructions=false', 'tools.update_plan.enabled=false',
                  'features.skip_host_skill_discovery=true', 'features.skill_search=false', 'features.plugins=false',
                  'features.apps=false', 'features.memories=false', 'features.hooks=false',
                  'features.multi_agent=false', 'features.multi_agent_v2=false', 'features.shell_snapshot=false',
                  'features.view_image=false', 'features.image_generation=false', 'features.workspace_dependencies=false',
                  'features.sleep_tool=false')
-_CODEX_FLAGS = tuple(arg for value in _CODEX_CONFIG for arg in ("-c", value))
+_WINDOWS_FLAGS = ("-c", 'windows.sandbox="mxc"') if os.name == "nt" else ()
+_SESSION_FLAGS = ("app-server", "--stdio", *(() if os.name == "nt" else ("--strict-config",)),
+                  "-c", 'developer_instructions=""', "-c", 'service_tier="default"', "-c", "allow_login_shell=false",
+                  "-c", "features.code_mode_host=true",  # command dispatch within the existing permission profile
+                  *(arg for name in ("browser_use", "browser_use_external", "computer_use",
+                                     "in_app_browser", "in_app_local_automation", "remote_plugin", "goals",
+                                     "skill_mcp_dependency_install", "tool_suggest", "fast_mode")
+                    for arg in ("-c", f"features.{name}=false")))
+_CODEX_FLAGS = _WINDOWS_FLAGS + tuple(arg for value in _CODEX_CONFIG for arg in ("-c", value))
 _CODEX_CONFINED = (*_CODEX_FLAGS, "-c", 'default_permissions="briefbench"', "-c",
                    "permissions.briefbench={permission_profile}", "-c", "mcp_servers={disabled_servers}")
 _CODEX_EXEC = ("exec", "--json", "--ephemeral", "--ignore-user-config", "--ignore-rules", "--strict-config")
 
-
 def _toml(value):
     return ("{" + ",".join(json.dumps(k) + "=" + _toml(v) for k, v in value.items()) + "}"
             if isinstance(value, dict) else json.dumps(value))
-
 
 def _codex_slots(role, slots):
     if role == "confined-grader":
@@ -427,11 +437,15 @@ def _codex_slots(role, slots):
     if not (role.startswith("task-") or role == "answerer"):
         return {}
     mode = "write" if role == "task-worker" else "read"
-    fs = {":root": "deny", ":minimal": "read", "/Library": "read", "/private/var/db": "read",
+    fs = {":root": "deny", ":minimal": "read",
           ":workspace_roots": {".": mode, **{p: "read" for p in (".git", ".agents", ".codex", ".aws")}}}
+    if os.name != "nt":
+        fs.update({"/Library": "read", "/private/var/db": "read"})
     if temp := slots.get("temp"):
         fs[temp] = "write"
-    if role == "task-worker" and (runtime := slots.get("runtime")):
+    for item in slots.get("backend", ()):
+        fs[item] = "read"
+    if role in ("task-worker", "task-session-worker", "task-interviewer") and (runtime := slots.get("runtime")):
         fs[runtime] = "read"
     if role == "task-worker":
         for path in json.loads(slots.get("readonly_inputs") or "[]"):
@@ -442,16 +456,16 @@ def _codex_slots(role, slots):
 
     # The app server has no --ignore-user-config flag. Disable every configured MCP server explicitly there too.
     path = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex") / "config.toml"
-    config = tomllib.loads(path.read_text()) if role in ("task-interviewer", "task-session-worker") and path.is_file() else {}
+    config = tomllib.loads(path.read_text(encoding="utf-8")) if role in ("task-interviewer", "task-requester", "task-session-worker") and path.is_file() else {}
     servers = {name: {"enabled": False} for name in config.get("mcp_servers", {})}
     permissions = {"filesystem": fs, "network": {"enabled": False}}
-    found = {"permission_profile": _toml(permissions), "disabled_servers": _toml(servers),
+    found = {"project_bytes": "32768" if slots.get("backend") else "0",
+             "permission_profile": _toml(permissions), "disabled_servers": _toml(servers),
              "review_model": json.dumps(slots.get("model") or "")}
     if role == "task-session-worker":
         fs[":workspace_roots"]["."] = "write"
         found["execution_profile"] = _toml(permissions)
     return found
-
 
 @dataclass
 class _CodexTurn:
@@ -460,7 +474,6 @@ class _CodexTurn:
     status: str | None = None
     usage: dict | None = None
     error: str | None = None
-
 
 def _codex_session_usage(total):
     if not isinstance(total, dict):
@@ -474,7 +487,6 @@ def _codex_session_usage(total):
         return None
     return {"input": inputs - cached - written, "cache_write": written, "cache_read": cached, "output": output}
 
-
 class _CodexSession:
     """One ephemeral thread over the subscription CLI's stdio app server; no SDK or paid API client."""
     def __init__(self, cwd, slots):
@@ -485,13 +497,16 @@ class _CodexSession:
         self.permissions = None
         self.thread, self.serial, self.prompt = None, 0, None
         self.cumulative, self.accounted = {}, {}
+        self.discovery = bool(slots.get("backend"))
+        self.actions = []
 
     def request(self, method, params):
         self.serial += 1
         return json.dumps({"id": self.serial, "method": method, "params": params})
 
     def turn(self):
-        options = {"threadId": self.thread, "input": [{"type": "text", "text": self.prompt}], "effort": self.effort}
+        options = {"threadId": self.thread, "input": [{"type": "text", "text": self.prompt}], "effort": self.effort,
+                   "serviceTier": "default"}
         if self.schema is not None:
             options["outputSchema"] = self.schema
         if self.permissions:
@@ -519,7 +534,8 @@ class _CodexSession:
             return [json.dumps({"method": "initialized"}), self.request("thread/start", {
                 "cwd": self.cwd, "runtimeWorkspaceRoots": [self.cwd], "ephemeral": True,
                 "approvalPolicy": "never", "permissions": "briefbench",
-                "allowProviderModelFallback": False,
+                "allowProviderModelFallback": False, "serviceTier": "default", "useSearchMcp": False,
+                "multiAgentMode": "none",
                 **({"developerInstructions": self.instructions} if self.instructions else {})})]
         if event.get("id") == self.serial == 2 and "result" in event:
             result = event["result"]
@@ -528,6 +544,10 @@ class _CodexSession:
             if self.model and (result.get("model"), result.get("modelProvider"), result.get("reasoningEffort")) != (
                     self.model, "openai", self.effort):
                 raise ValueError("the requested session model, provider or effort was not applied")
+            if result.get("serviceTier") not in (None, "default") or result.get("multiAgentMode") == "proactive":
+                raise ValueError("the session did not retain standard speed and single-worker operation")
+            if self.discovery and not any(Path(p) == Path(self.cwd) / "AGENTS.md" for p in result.get("instructionSources", [])):
+                raise ValueError("the host did not load project instructions")
             self.thread = result["thread"]["id"]
             return [self.turn()]
         if event.get("id") == self.serial and "result" in event:
@@ -564,6 +584,18 @@ class _CodexSession:
                 turn.failure = (completed.get("error") or {}).get("message") or "interview turn did not complete"
         elif item.get("type") == "agentMessage":
             turn.text = item.get("text", "")
+        elif item.get("type") == "commandExecution":
+            self.actions.append((item.get("command", ""), item.get("exitCode"), item.get("aggregatedOutput") or ""))
+        elif (item.get("type")=="collabAgentToolCall" and item.get("tool")=="wait" and item.get("status")=="completed"
+              and item.get("receiverThreadIds")==[] and item.get("agentsStates") in ({},[]) and not item.get("prompt")):
+            return  # An idle wait has no recipient. Continue reading through the final usage receipt.
+        elif (item.get("type")=="mcpToolCall" and item.get("server")=="codex" and item.get("tool")=="list_mcp_resources"
+              and item.get("status")=="completed" and item.get("arguments") in ({},None) and not item.get("pluginId")
+              and not item.get("error") and item.get("result")=={"content":[{"type":"text","text":'{"resources":[]}'}],
+                                                               "structuredContent":None,"_meta":None}):
+            return  # Local empty inventory, no server or resource accessed.
+        elif item.get("type") in ("mcpToolCall", "collabAgentToolCall", "webSearch"):
+            turn.failure = "unexpected external tool use"
 
     @property
     def finished(self):
@@ -585,22 +617,12 @@ class _CodexSession:
         if tokens <= 0 or any(value < 0 for value in usage.values()):
             return Reply(turn.text, None, None, "the session did not report a valid turn usage increase")
         self.cumulative = self.accounted[self.turn_id] = turn.usage
-        return Reply(turn.text, tokens, None, turn.failure, usage)
-
+        return Reply(turn.text, tokens, self.model, turn.failure, usage)
 
 def _codex_actions(stdout):
     # RPC startup replies include internal paths; retain all actual actions, outputs and errors for the scan.
-    kept = []
-    for line in stdout.splitlines():
-        try:
-            event = json.loads(line)
-        except ValueError:
-            kept.append(line)
-            continue
-        if "method" in event or "error" in event or "type" in event:
-            kept.append(line)
-    return "\n".join(kept)
-
+    return "\n".join(line for line, event in _stream_events(stdout)
+                     if event is None or not {"id","result"} <= event.keys() or event.keys() & {"method","error","type"})
 
 def _claude_turn_done(line: str) -> bool:
     try:
@@ -614,12 +636,10 @@ _CLAUDE_TURN_COUNTS = {"input": "input_tokens", "cache_write": "cache_creation_i
 _CLAUDE_MODEL_COUNTS = {"input": "inputTokens", "cache_write": "cacheCreationInputTokens",
                         "cache_read": "cacheReadInputTokens", "output": "outputTokens"}
 
-
 def _reported_counts(value, fields):
     if isinstance(value, dict) and all(type(value.get(field)) is int and value[field] >= 0 for field in fields.values()):
         return {component: value[field] for component, field in fields.items()}
     return None
-
 
 def _claude_counts_by_model(reported):
     if not isinstance(reported, dict):
@@ -632,7 +652,6 @@ def _claude_counts_by_model(reported):
         found[model] = counts
     return found
 
-
 def _claude_accounted_usage(main, by_model):
     if not main or not by_model:
         return None
@@ -640,7 +659,6 @@ def _claude_accounted_usage(main, by_model):
     if any(total[key] < value for key, value in main.items()):
         return None
     return total
-
 
 def _claude_test_run(commands):
     """Only a positive observed run or an unambiguous absence supplies eligibility evidence."""
@@ -672,7 +690,6 @@ def _claude_test_run(commands):
             continue
         uncertain = True
     return "unverified" if uncertain else "skipped"
-
 
 def _claude_retry_receipt(stdout):
     """Account from this result's model receipts, excluding any restored baseline total."""
@@ -719,7 +736,6 @@ def _claude_retry_receipt(stdout):
                     tokens=reply.tokens if known else None, usage=reply.usage if known else None, cost_usd=cost)
     return RetryReceipt(reply, session, _claude_test_run(commands) if inspectable else "unverified")
 
-
 def _claude_native_guide(command, guide, native, callback, protected, phase):
     command = list(command)
     index = command.index("--settings") + 1
@@ -739,7 +755,6 @@ def _claude_native_guide(command, guide, native, callback, protected, phase):
         command.remove("-p")
         command.append("--init-only")
     return command
-
 
 class _ClaudeChatStream:
     """Observe a single active turn. The CLI's turn counts must match cumulative model usage deltas."""
@@ -851,18 +866,70 @@ _WORK_TOOLS = "Bash,Read,Edit,Write"
 _READ_TOOLS = "Read,Grep,Glob"
 _STREAM = ("-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose")
 
-
 def _claude_message(prompt):
     return json.dumps({"type": "user", "message": {"role": "user", "content": prompt}})
 
+# Restricted panel roles run on a single subscription. There is no API, model or CLI fallback.
+ARTICLE_WORKER = "claude-code"
+
+def _panel_tools(role, panel):
+    if role == "task-requester":
+        return ""
+    if role == "task-interviewer":
+        return "Read"
+    if role != "task-session-worker" or panel not in ("delivery","batch"):
+        raise ValueError("unsupported panel role")
+    return _WORK_TOOLS if panel == "batch" else "Read,Edit,Write"
+
+def _claude_panel(executable, role, s):
+    version = re.search(r"\b(\d+)\.(\d+)\.(\d+)\b", s["version"])
+    if not version or tuple(map(int,version.groups())) < (2,1,248):
+        raise ValueError("restricted mode requires Claude Code 2.1.248 or later")
+    tools = _panel_tools(role, s["panel"])
+    settings = {"disableAllHooks":True, "autoMemoryEnabled":False, "fastMode":False,
+                "permissions":{"deny":json.loads(s["deny_rules"]) if s["deny_rules"] != "{deny_rules}" else ["{deny_rules}"]}}
+    if "Bash" in tools:
+        settings.update(sandbox={"enabled":True, "failIfUnavailable":True, "allowUnsandboxedCommands":False,
+                         "autoAllowBashIfSandboxed":False, "network":{"allowedDomains":[]},
+                         "filesystem":{"denyRead":json.loads(s["deny"]) if s["deny"] != "{deny}" else ["{deny}"]}})
+        settings["permissions"]["allow"] = [f"Bash(python3 -B sample_preview.py {s.get('case','{case}')})"]
+    cmd = [executable, *_STREAM, "--restricted", "--no-session-persistence", "--disable-slash-commands",
+           "--strict-mcp-config", "--permission-prompts", "none", "--tools", tools, "--settings", json.dumps(settings),
+           "--effort", s["effort"], "--model", s["model"]]
+    if "Write" in tools:
+        cmd.extend(["--permission-mode", "acceptEdits"])
+    if s.get("fixed_schema",True):
+        cmd.extend(["--json-schema", s["schema_json"]])
+    if role == "task-session-worker" and s.get("instructions") and (s.get("fixed_schema") or s["panel"]=="delivery"):
+        cmd.extend(["--append-system-prompt", s["instructions"]])
+    return cmd
+
+def _claude_allowance(executable, environ, model, effort, salt):
+    """Auth status proves a local subscription, never the state of the user's usage-credit switch."""
+    if (environ.get("CLAUDE_CODE_OAUTH_TOKEN") or model != AGENTS[ARTICLE_WORKER].default_model or effort != "medium"):
+        raise ValueError("use a local plan login with the supported settings")
+    status = subprocess.run([executable, "auth", "status"], capture_output=True, stdin=subprocess.DEVNULL,
+                            env=agent_env(environ), timeout=30, text=True)
+    if status.returncode or not _claude_on_plan(status.stdout):
+        raise ValueError("unverified subscription")
+    report = json.loads(status.stdout)
+    plan, identity = report.get("subscriptionType"), report.get("email") or report.get("accountUuid")
+    if plan not in ("pro","max","ultra") or not identity or report.get("apiProvider") != "firstParty":
+        raise ValueError("unverified personal subscription")
+    owner = hashlib.sha256((salt + identity + str(report.get("orgId"))).encode()).hexdigest()
+    return {"source":"subscription login", "account":owner, "plan":plan, "at":time(), "windows":{},
+            "ordinary":True, "paid":None, "attestation_required":True}
 
 class _ClaudeTaskSession(_ClaudeChatStream):
     version = "structured-task-stream/1"
 
     def __init__(self, cwd, slots):
-        self.writable = bool(slots.get("instructions"))
-        tools = (_WORK_TOOLS if self.writable else _READ_TOOLS).split(",")
-        super().__init__(slots["model"], monotonic, [*tools, "StructuredOutput"])
+        self.panel = slots.get("panel")
+        self.writable = slots["role"]=="task-session-worker" if self.panel else bool(slots.get("instructions"))
+        tools = _panel_tools(slots["role"],self.panel) if self.panel else _WORK_TOOLS if self.writable else _READ_TOOLS
+        self.actions, self.commands, self.allowance_stop = [], {}, False
+        self.structured = self.panel and slots["fixed_schema"]
+        super().__init__(slots["model"], monotonic, [*filter(None,tools.split(",")), "StructuredOutput"])
         self.thread = None
 
     def stage(self, phase, schema):
@@ -875,6 +942,20 @@ class _ClaudeTaskSession(_ClaudeChatStream):
 
     def receive(self, line):
         self(line)
+        if self.panel:
+            row = json.loads(line)
+            if row.get("type")=="system" and row.get("subtype")=="init":
+                self.allowance_stop |= row.get("apiKeySource") not in (None,"","none")
+            if row.get("type")=="rate_limit_event":
+                limits = row.get("rate_limit_info") or {}
+                self.allowance_stop |= limits.get("status") != "allowed" or bool(limits.get("isUsingOverage") or limits.get("is_using_overage"))
+            for block in (row.get("message") or {}).get("content",[]):
+                if not isinstance(block,dict):
+                    continue
+                if block.get("type")=="tool_use" and block.get("name")=="Bash":
+                    self.commands[block["id"]] = block["input"]["command"]
+                if block.get("type")=="tool_result" and (cmd:=self.commands.pop(block.get("tool_use_id"),None)):
+                    self.actions.append((cmd,int(bool(block.get("is_error"))),str(block.get("content",""))))
         return []
 
     @property
@@ -883,20 +964,129 @@ class _ClaudeTaskSession(_ClaudeChatStream):
 
     def reply(self):
         reply = self.finish().reply
+        if self.allowance_stop:
+            reply = replace(reply, error="unexpected billing source, subscription limit warning or overage signal. Stop and inspect usage.")
+        if self.structured and not isinstance((self.result or {}).get("structured_output"),dict):
+            reply = replace(reply, error=reply.error or "missing structured output")
         session = (self.result or {}).get("session_id")
         if not isinstance(session, str) or not session or (self.thread and session != self.thread):
             return replace(reply, error=reply.error or "missing or changed worker session identity")
         self.thread = session
         return reply
 
+def _codex_info(executable, environ, model, effort):
+    """Read supported account metadata in memory. No threads, turns or raw stdout on disk."""
+    from . import runner
+    with tempfile.TemporaryDirectory(prefix="bb-account-") as cwd:
+        argv = AGENTS["codex"].argv(executable, "task-interviewer", model=model, effort=effort, deny="[]")
+        p = runner.spawn(argv, cwd, agent_env(environ), subprocess.PIPE, subprocess.DEVNULL, stream=True)
+        events = queue.SimpleQueue()
+        def receive():
+            try:
+                for line in p.stdout:
+                    events.put(json.loads(line))
+            finally:
+                events.put({})
+        reader = threading.Thread(target=receive, daemon=True)
+        reader.start()
+        client = {"clientInfo": {"name": "briefbench", "version": "1"}, "capabilities": {"experimentalApi": True}}
+        queries = [("initialize", client), ("initialized", None), ("config/read", {"includeLayers": False}),
+                   ("mcpServerStatus/list", {}), ("account/read", {"refreshToken": False}),
+                   ("model/list", {"limit": 100}), ("account/rateLimits/read", {})]
+        reply, deadline = {}, monotonic() + 55
+        try:
+            for number, (method, params) in enumerate(queries):
+                obj = {"method": method}
+                if params is not None:
+                    obj.update(id=number, params=params)
+                p.stdin.write((json.dumps(obj) + "\n").encode())
+                p.stdin.flush()
+                while params is not None:
+                    event = events.get(timeout=max(0, deadline - monotonic()))
+                    if not event or "method" in event and "id" in event or monotonic() > deadline:
+                        raise ValueError("unexpected account service response")
+                    if event.get("id") == number:
+                        reply[method] = event["result"]
+                        break
+            return reply
+        except (KeyError, queue.Empty, OSError):
+            raise ValueError("account service unavailable or unsupported") from None
+        finally:
+            runner.stop(p)
+            reader.join(5)
+            p.stdin.close()
+            p.stdout.close()
+
+def _codex_allowance(executable, environ, model, effort, salt):
+    data = _codex_info(executable, environ, model, effort)
+    config, servers = data["config/read"]["config"], data["mcpServerStatus/list"]
+    if (config.get("forced_login_method") != "chatgpt" or config.get("model_provider") != "openai"
+            or config.get("openai_base_url") or config.get("model_providers")
+            or config.get("chatgpt_base_url", "").rstrip("/") != "https://chatgpt.com/backend-api"
+            or config.get("service_tier") not in (None, "default") or config.get("approval_policy") != "never"
+            or config.get("default_permissions") != "briefbench" or config.get("web_search") != "disabled"
+            or os.name == "nt" and config.get("windows", {}).get("sandbox") != "mxc"
+            or any(config.get(k) for k in ("notify", "developer_instructions", "model_instructions_file", "profile"))
+            or any(config["features"].get(k) is not False for k in ("apps", "hooks", "memories", "plugins", "computer_use"))
+            or any(s.get("enabled") is not False for s in config["mcp_servers"].values()) or servers.get("nextCursor")
+            or any(s["name"] != "node_repl" or s["tools"] or s["resources"] for s in servers["data"])):
+        raise ValueError("unexpected host routing, permissions or tools")
+    account = data["account/read"]["account"]
+    rates = data["account/rateLimits/read"]
+    plan = account["planType"]
+    if (account["type"] != "chatgpt" or not rates.get("accountId") or plan not in ("plus", "pro", "prolite", "promax")
+            or rates.get("ordinaryUsageAllowed") is not True):
+        raise ValueError("ordinary personal subscription access is unverified")
+    eligible = [m for m in data["model/list"]["data"] if m["model"] == model and not m.get("hidden")
+                and m.get("defaultServiceTier") in (None, "default")
+                and any(r["reasoningEffort"] == effort for r in m["supportedReasoningEfforts"])]
+    if not eligible:
+        raise ValueError("configured model or effort not available at standard speed")
+    pools = rates.get("rateLimitsByLimitId") or {}
+    fallback = rates.get("rateLimits") or {}
+    base = pools.get("codex") or fallback
+    if (fallback.get("limitId") not in (None, "codex") or fallback.get("planType") not in (None, plan)
+            or fallback.get("credits") not in (None, base.get("credits"))
+            or fallback.get("rateLimitReachedType") or fallback.get("spendControlReached")):
+        raise ValueError("conflicting subscription status")
+    if base.get("planType") != plan or not base.get("credits"):
+        raise ValueError("plan or credits unverified")
+    windows = {}
+    for name, pool in {**pools, "codex": base}.items():
+        if not pool or name != "codex" and pool.get("normalModelSlug") not in (None, model):
+            continue
+        credits = base["credits"] if pool.get("credits") is None else pool["credits"]
+        if (pool.get("limitId") not in (None, name) or credits.get("hasCredits") is not False or credits.get("unlimited") is not False
+                or pool.get("rateLimitReachedType") or pool.get("spendControlReached") or pool.get("planType") not in (None, plan)):
+            raise ValueError("subscription pool unavailable")
+        for view in (pool, fallback) if name == "codex" else (pool,):
+            for slot in ("primary", "secondary"):
+                if w := view.get(slot):
+                    duration = w["windowDurationMins"]
+                    key = f"{name}/{duration}"
+                    window = {"used": w["usedPercent"], "reset": w["resetsAt"], "precision": 1}
+                    if type(duration) is not int or duration <= 0 or windows.setdefault(key, window) != window:
+                        raise ValueError("ambiguous allowance windows")
+    identity = hashlib.sha256((salt + rates["accountId"]).encode()).hexdigest()
+    return {"source": "app-server", "account": identity, "plan": plan, "at": time(), "windows": windows,
+            "ordinary": True, "paid": False}
+
+def status_windows(event, model):
+    """Only fields from an already supplied status-line event. Never start a session to obtain one."""
+    limits = event.get("rate_limits") or {}
+    found = {f"general/{duration}": {"used": row["used_percentage"], "reset": row["resets_at"], "precision": 1}
+             for name, duration in (("seven_day", 10080), ("five_hour", 300)) if (row := limits.get(name))}
+    if "fable" in model.lower():
+        found["model/10080"] = None  # no documented status-line measurement for this sublimit
+    return found
 
 def _claude_on_plan(report: str) -> bool:
     try:
         status = json.loads(report)
     except ValueError:
         return False
-    method = str(status.get("authMethod") or "").lower()
-    return status.get("loggedIn") is True and not any(word in method for word in ("api", "console"))
+    return (isinstance(status, dict) and status.get("loggedIn") is True and status.get("authMethod") == "claude.ai"
+            and not status.get("apiKeySource") and status.get("apiProvider", "firstParty") == "firstParty")
 
 
 AGENTS: dict[str, Agent] = {a.name: a for a in (
@@ -953,10 +1143,10 @@ AGENTS: dict[str, Agent] = {a.name: a for a in (
           native_guide=(("CLAUDE.md", "CLAUDE.local.md"), _claude_native_guide),
           message=_claude_message, interactive_session=_ClaudeTaskSession,
           metered_parse=lambda stdout: _claude_reply(stdout, strict=True),
-          turn_done=_claude_turn_done, configure_effort=_claude_effort),
+          turn_done=_claude_turn_done, configure_effort=_claude_effort, panel=_claude_panel, allowance=_claude_allowance),
     Agent("codex", "openai", ("codex",),
           ("/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex",),
-          ("login", "status"), lambda report: "chatgpt" in report.lower(),
+          ("login", "status"), lambda report: report.strip().lower() == "logged in using chatgpt",
           "Open the ChatGPT app, or run `codex login`, and sign in with ChatGPT rather than an API key.",
           {"worker": ("exec", "--json", "--ephemeral", "-s", "workspace-write", "?--model={model}", "--", "{prompt}"),
            "task-worker": (*_CODEX_EXEC, *_CODEX_CONFINED, "?--model={model}", "--", "{prompt}"),
@@ -965,11 +1155,13 @@ AGENTS: dict[str, Agent] = {a.name: a for a in (
            "task-rewriter": (*_CODEX_EXEC, *_CODEX_CONFINED, "?--model={model}", "--", "{prompt}"),
            "task-reviewer": (*_CODEX_EXEC, *_CODEX_CONFINED, "?--model={model}", "-c", "review_model={review_model}",
                              "review", "--commit", "{commit}"),
-           "task-interviewer": ("app-server", "--stdio", "--strict-config", *_CODEX_CONFINED,
+           "task-interviewer": (*_SESSION_FLAGS, *_CODEX_CONFINED,
                                 '?--config=model="{model}"'),
-           "task-session-worker": ("app-server", "--stdio", "--strict-config", *_CODEX_CONFINED, "-c",
+           "task-requester": (*_SESSION_FLAGS, *_CODEX_CONFINED, "-c", "features.shell_tool=false",
+                              "-c", "features.unified_exec=false", '?--config=model="{model}"'),
+           "task-session-worker": (*_SESSION_FLAGS, *_CODEX_CONFINED, "-c",
                                    "permissions.briefbench-execute={execution_profile}", '?--config=model="{model}"'),
-           "confined-grader": ("-c", 'default_permissions="briefbench-grade"', "-c",
+           "confined-grader": (*_WINDOWS_FLAGS, "-c", 'default_permissions="briefbench-grade"', "-c",
                                "permissions.briefbench-grade={grader_profile}", "sandbox", "-P", "briefbench-grade",
                                "-C", "{work}", "--", "{interpreter}", "-I", "-B", "-c", "{script}", "{work}"),
            "rewriter": ("exec", "--json", "--ephemeral", "-s", "read-only", "?--model={model}", "--", "{prompt}"),
@@ -982,5 +1174,5 @@ AGENTS: dict[str, Agent] = {a.name: a for a in (
                         "?--model={model}", "--", "{prompt}")},
           _codex_reply, confines_reads=True, actions=_codex_actions, message=lambda prompt: prompt,
           session=_CodexSession, slots=_codex_slots, session_version="json-rpc/2",
-          configure_effort=_codex_effort, readonly_worker_inputs=True),
+          configure_effort=_codex_effort, readonly_worker_inputs=True, allowance=_codex_allowance),
 )}

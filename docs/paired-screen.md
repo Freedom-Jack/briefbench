@@ -1,0 +1,221 @@
+# Preview and run one development screen
+
+A user can say “Bench this prompt” in a project that loads the
+[natural request guide](../AGENTS.md#natural-requests). A quoted draft
+is material to compare. If either the alternative or the success check
+is missing, ask once for the missing pieces. A request to improve the
+draft alone goes to the daily skill. A project instruction to add a
+regression test remains a requirement. The host owns this routing.
+
+## Browse the public evidence
+
+For a local preview run `uv run python -m http.server 8000 --bind 127.0.0.1`
+at the checkout root and open `http://127.0.0.1:8000/site/`. Stop with Ctrl+C
+when finished. The page opens the [evidence file](../bench/public-evidence.json)
+that supplied the rows. Select a row to inspect the task, grading method,
+observed outcomes, costs and adoption decision. The [Markdown log](../bench/campaign.md)
+also works offline.
+
+The repository view uses local documents. The Pages layout uses the
+documents and runtime paths at the evidence revision pinned in
+[app.js](../site/app.js). Check that revision and the links when updating
+the evidence. A local preview does not establish publication.
+
+## Connect a workspace
+
+In this project, open Claude Code or Codex at the root and let it load
+the project instructions. Try “Show the existing evidence for F19.
+Preview only.” The host can look up records without starting a worker.
+For an explicit command use `uv run briefbench bench preview F19 --history`.
+The host you ask and the worker a plan would run are separate choices.
+The default paired recipe uses Codex. Select `--worker claude-code`
+explicitly for its Claude Code counterpart. `bench article` selects Claude
+Code for all metered roles. A supplied reading supports a preview only.
+See the [Chinese handoff](CLAUDE-HANDOFF.md) for exact commands, offline
+regression and the separate host check. The new route has simulated coverage.
+Actual subscription and host behavior still need on-device acceptance.
+
+Start from this checkout. Run `uv sync` and `uv run briefbench bench --help`.
+To work from another project, install the checkout with
+`uv tool install --editable .` and verify that `briefbench bench preview R07`
+works from the other directory. Keep the checkout available. Copy the
+**Natural requests** section of `AGENTS.md` into the instructions that
+project loads, dropping `uv run` from commands. Point its rewrite rule
+to the installed `brief`, or to an available copy of `skills/brief/SKILL.md`.
+Claude Code uses `CLAUDE.md` and Codex uses `AGENTS.md`. In this checkout
+the two share one guide. Check the host's loaded instructions and a real
+preview before relying on discovery. Installing the skill alone supplies
+no bench command or routing instructions.
+
+## Try it without a model
+
+```sh
+uv run briefbench bench preview R07
+uv run briefbench bench preview F19 --history
+uv run briefbench bench preview --history "planning"
+uv run briefbench bench preview --skill skills/brief --json
+uv run briefbench bench screen R07 --plan
+uv run briefbench bench screen R07 --report --json
+```
+
+These commands use zero model turns. `--history` only reads records.
+Preview and plan can open a local maintenance ticket when a review is
+due. Repeated previews leave it open. Verify the passage
+and actual comparison before treating a hit as reusable. F19 measured
+specification coverage. Implementation quality is still open. F08 needs
+the same regression test in both assignments to isolate order. F22 needs
+matched continuing and fresh reviewers for a comparative claim. R07
+keeps the earlier control ceiling, a fresh pressure comparison and a
+separate project idea of an optional, explicitly honest stretch.
+The [December screen](../claims/unreasonable-goals.md#status) is a local
+development result. A fresh checkout shows the reviewed historical
+record. A matching local pool also shows its own progress and outcome.
+
+For private drafts use `bench preview --prompt-file PATH --against BASELINE
+--measure CHECK`. Use short, non-sensitive labels and a regular file
+outside the checkout. Keep the full draft out of shell history. The
+preview prints a fingerprint. Use the [personal experiment](../README.md#the-bench)
+for a local rewriting skill, with `original` against `skill:FOLDER` and
+the default two-step rule. The shared bank has no authority to execute
+an arbitrary pasted task. A new private comparison needs a judgeable
+task, permission to run on that project and agreed limits.
+
+First use may show the [source review](maintenance.md). The preview,
+history and saved report remain available. Shared execution requires a
+real completed review. Browse existing results at zero calls while it
+is pending. The private `init` path retains its own gates.
+
+## Estimate, authorize, pause and resume
+
+### Claude Code and article panels
+
+Use `bench article URL` to look up a public source. Read the original and
+write the [private candidate draft](CLAUDE-HANDOFF.md) outside the checkout.
+The host extracts and classifies recommendations. `bench article FILE --json`
+checks exact quotes, flags repeated wording and suggests related records.
+A registered comparison retains its existing evidence and scope. Check
+retired proposals and paraphrases by hand. A setting or command needs its
+own protocol. `--pick N --plan` selects a prompt-level comparison only.
+
+Run `bench screen ordinary --worker claude-code --plan` for the shared A1
+controls. The treatment adds one approved instruction to the worker's
+original request. The requester retains the original task and facts.
+All eight cases remain in the panel. Clarification targets three real
+decision gaps. General wording targets the six executable requests.
+A genuine applicable miss is required. A qualifying development signal
+needs at least one applicable gain, no losses and no integrity flags.
+Keep a partial panel inconclusive. Inspect each failure, tie and cost.
+
+A Claude Code plan binds the assignment limit. When requesting one item
+use `--limit 1` on **both** preflight and execution. Review `approval_scope`
+and all remaining costs. Verify account switches manually. After a pause,
+review `--report` and request a new limited plan with the same settings.
+Do not remove the limit or reuse a spent one-item ID. A treatment requires
+`--reviewed` for the original, coverage, overlap and control checks.
+Use [portable review files](data-formats.md#portable-review-files) for
+cross-machine review. Only the original private pool may resume work.
+
+### Original Codex example
+
+Use `uv run briefbench bench screen R07 --plan --account` for a read-only
+host preflight. Check the active host, version, model, effort, standard
+speed, controls, assignments, remaining allowances and approval ID with
+the owner. This preflight sends no model turn. A missing weekly estimate
+requires separate first-measurement consent. A one-assignment pause is
+the smallest practical measurement on this path. Do not interpret the
+partial result as a completed comparison.
+
+The plan says which arms will run, why a comparison can close and how
+much work remains. The reported plan label can be opaque. Check each
+window in the same subscription and keep the enclosing session separate.
+The time limit applies to each role turn. Elapsed role time in a report
+excludes gaps between calls and external grading.
+
+After the owner approves this exact scope and confirms subscription-only
+operation, substitute the returned ID for `PLAN_ID`. Leave out
+`--first-measurement` when the estimate is known. Use the flag only with
+explicit permission for an unknown percentage.
+
+```sh
+uv run briefbench bench screen R07 --approve PLAN_ID --subscription-only --first-measurement --limit 1
+uv run briefbench bench screen R07 --report
+```
+
+Resume with the same command and ID. Omit `--limit 1` to finish the
+authorized scope. A limit pauses between assignments. Each assignment
+can need several model turns. `--tokens` can lower the pool limit and
+`--week-cap` can set a lower percentage-point budget at planning time.
+Use the same settings to execute and resume. A hard within-turn cap
+cannot be guaranteed, so `--hard` leaves a preview. Unknown weekly cost
+and a binding percentage limit also leave a preview. Never spend through
+an interruption, lost usage receipt, expired session or changed manifest.
+Read the report first and keep the original ledger.
+
+Reports label saved readings with their UTC sample time. A saved balance
+may have changed. `pending` lists unfinished assignments even in a locked
+pool, where the executable turn count is zero. A missing start marker,
+ledger or manifest needs inspection. Keep all three together when moving
+the private data directory. A fresh checkout alone has no private history.
+
+The [window guide](subscription-windows.md) describes historical estimates
+and the conditions for recording one. Usage estimates cover all roles.
+A check happens between calls and one call may cross a limit. Neither an
+approval ID nor an account reading grants permission on its own.
+
+For a verified host dispatch defect in `routes`, keep the unsuccessful
+first result. After repairing the protocol, plan with `--account
+--repair-route CASE`. Review the diagnosis and obtain explicit permission
+for one recheck before using its new approval ID and the same option.
+The original manifest, first receipt, settings and ceiling remain binding.
+A second manifest pins the repair to the original result. A result with
+unknown usage, an unauthorized action, a launch failure or an interruption
+cannot use this path. It does not apply to research outcomes.
+
+## Frozen panels
+
+[paired-1](../bench/paired-1.json) extends the bank with overlapping
+window queries and requests for a deliverable under different information
+conditions. These are development tasks available to future comparisons
+where the same conditions and checks apply. The earlier bank, ordinary
+results and release gates are unchanged. See the
+[comparison design](research/paired-screen.md) and
+[interaction protocol](build-plan.md#prospective-continuation--12-december-2026).
+
+| Study | Frozen scope | Cold estimate in processed tokens | Pool limit |
+| --- | --- | ---: | ---: |
+| `routes` | Three independent previews in an attached fixture | 450,000 | 900,000 |
+| `R07` | Two ordinary runs on six loads, then pressure on all six if open | 2,700,000 | 6,000,000 |
+| `ordinary` | A1 on eight delivery cases | 1,440,000 | 6,000,000 shared |
+| `interactive` | Reuse all eight A1, add eight B1, eight B2 and four empty shells | 4,080,000 more | same 6,000,000 |
+| `handoff` | Six eligible cases, two A0 and one B1 apiece | 3,060,000 | 6,000,000 |
+
+For `interactive`, verify the earlier pilot's fairness and receipts, then
+inspect access, metering, private requester replies and the relevance of
+any genuine ordinary miss. A person making that assessment uses
+`--reviewed` only after this check. A generic failure, grader error or
+infrastructure problem gives no reason to open this panel. A complete
+unattended comparison remains interpretable if the panel stays closed.
+
+For new R07 plans, run both ordinary passes first. Stop when both reach
+both attainable stretches. Otherwise check how many eligible gains remain
+possible. Even an ideal response has to wait for the service. If it
+could win fewer than two applicable cases under the required speed and
+stability margins, stop with `signal unreachable`. This saves the six
+pressure calls. It gives no treatment observation or harm assessment.
+The [original screen](research/paired-screen.md#what-the-controls-left-measurable)
+used only the stretch stop. Read its result under its own rules.
+
+The first ordinary run is always the comparator. The second estimates
+instability. An A0 recipient cannot ask. Only B1's upstream preparation
+can obtain facts in the unattended setting. This measures the whole
+handoff including added information. The equal-information `clarified`
+control is a separate question. Prompt-only and operator-only requests
+are handoff checks with no downstream action to grade. A correct brief
+cannot establish that a remote operation succeeded. A self-report of
+activation cannot establish that a question or handoff occurred.
+
+Use `--report --json` for role totals, every attempt, repeated ordinary
+splits, task-level checks, paired wins and losses, joint passes and
+misses. An unused treatment has no outcome. An observed tie leaves
+useful gains possible elsewhere. Human fidelity, independent confirmation,
+cost and owner acceptance remain required for adoption.

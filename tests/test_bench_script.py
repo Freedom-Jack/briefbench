@@ -242,7 +242,7 @@ def test_the_table_compares_each_trick_with_the_plain_prompts_two_runs(setup):
     assert main(setup, "make")[0] == 0 and main(setup, "plain", "--yes")[0] == 0
     assert main(setup, "run", "tip", "--yes")[0] == 0
     code, text = main(setup, "board", "--write")
-    assert code == 0 and setup["board"].read_text() in text
+    assert code == 0 and setup["board"].read_text(encoding="utf-8") in text
     rows = {line.split(" | ")[0].lstrip("| "): line for line in text.splitlines() if line.startswith("| ")}
     header = next(line for line in text.splitlines() if line.startswith("| Trick | Its kinds"))
     assert text.splitlines()[text.splitlines().index(header) + 1] == "|---" * header.count(" | ") + "|---|"
@@ -321,7 +321,7 @@ def test_article_workflow_through_public_cli(setup, agents, tmp_path, monkeypatc
     board = command("board", "--write")
     assert "1 gains, 1 losses" in board and "No room" in board
     assert "| Total | 6 |" in board and len(agents()) == 6
-    assert (checkout / "bench" / recipe["board"]).read_text() == board.rstrip() + "\n"
+    assert (checkout / "bench" / recipe["board"]).read_text(encoding="utf-8") == board.rstrip() + "\n"
 
 
 def test_completed_screen_creates_only_needed_baselines_and_reruns_nothing(setup, agents):
@@ -452,6 +452,27 @@ def test_material_and_control_reuse_keeps_exact_task_hashes_and_refuses_drift(se
     assert bench.bench_tasks(recipe) == original
 
 
+def test_archive_checks_the_saved_tree_without_enabling_spending(setup, agents):
+    recipe = screen_recipe(setup)
+    spec = recipe["sets"][0]
+    generator = Path(spec["generator"])
+    generator.write_text(GENERATOR.replace('"g" * 64',
+        '__import__("hashlib").sha256(Path(__file__).read_bytes()).hexdigest()') +
+        '\n(a.keys / Path(__file__).name).write_bytes(Path(__file__).read_bytes())\n')
+    assert main(setup, "make")[0] == 0
+    original = bench.bench_tasks(recipe)
+    generator.write_text("# Replacement generator\n")
+    assert bench.bench_tasks(recipe, archive=True) == original
+    with pytest.raises(bench.BriefbenchError, match="changed"):
+        bench.bench_tasks(recipe)
+    assert main(setup, "make")[0] != 0
+    saved = bench.set_home(recipe, spec) / "keys" / generator.name
+    saved.write_text("# Modified copy\n")
+    with pytest.raises(bench.BriefbenchError, match="changed"):
+        bench.bench_tasks(recipe, archive=True)
+    assert not agents()
+
+
 def test_missing_reused_material_is_not_generated(setup):
     recipe = screen_recipe(setup)
     recipe["sets"][0]["reuse_from"] = "missing-bank"
@@ -543,7 +564,7 @@ def test_board_includes_only_matching_shared_controls_and_blocks_unmetered_retry
                  "arms": {"a": {"tokens": 999999, "looked_outside": True}, "b": {"tokens": 999999}}}
     monkeypatch.setattr(bench, "entries", lambda: [control, failed, unrelated,
                                                  unrelated | {"experiment": "report.other"}])
-    monkeypatch.setattr(bench, "bench_tasks", lambda _: [task])
+    monkeypatch.setattr(bench, "bench_tasks", lambda _, **options: [task])
     monkeypatch.setattr(bench, "kinds", lambda _: [kind])
     monkeypatch.setattr(bench, "frozen", lambda name: {"name": name})
     monkeypatch.setattr(bench, "trick_name", lambda *_: "report.tip-none")
@@ -587,7 +608,7 @@ def test_the_recipe_names_four_tasks_of_each_kind_from_generators_with_the_same_
         for k in s["kinds"]:
             assert k["tasks"] == 4 and k["flag"].startswith("--") and k["label"] and k["about"]
             if generator.exists():                              # a generator not merged yet waits
-                assert f'"{k["flag"]}"' in generator.read_text() or f"'{k['flag']}'" in generator.read_text()
+                assert f'"{k["flag"]}"' in generator.read_text(encoding="utf-8") or f"'{k['flag']}'" in generator.read_text(encoding="utf-8")
 
 
 def test_default_recipe_completes_ten_tasks_without_automatic_promotion():
@@ -674,7 +695,7 @@ def test_campaign_covers_the_current_queue_without_calls(agents):
         assert c["control_pool_id"] is None or c["control_pool_id"] in data["control_pools"]
         assert c["usage_id"] is None or c["usage_id"] in data["usage"]
     report = bench.campaign()
-    assert report == (ROOT / "bench/campaign.md").read_text()
+    assert report == (ROOT / "bench/campaign.md").read_text(encoding="utf-8")
     by_id = {m[1]: line for line in report.splitlines() if (m := re.search(r'\*\*([A-Z]\d+)\*\*', line))}
     for id_, excerpts in {
         "R07": ("Baseline ceiling (untested) (development_observation × baseline ceiling)", "six controls", "never ran"),

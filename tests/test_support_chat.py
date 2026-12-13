@@ -7,6 +7,7 @@ import pytest
 
 from briefbench import runner, tasks
 from briefbench.errors import UsageError
+from conftest import assert_private
 
 ROOT = Path(__file__).resolve().parents[1]
 RECIPE = ROOT / "bench/article-support-chat-1-claude.json"
@@ -36,7 +37,7 @@ def test_support_chat_materials_keep_questions_and_review_keys_apart():
         }[task["stratum"]]
         assert set(criteria["tone_and_usefulness"]) == {"clarity", "empathy", "usefulness"}
         assert not rubric.is_relative_to(repo) and not runner.git(repo, "ls-tree", "-r", "HEAD")
-        assert (rubric.stat().st_mode & 0o777) == 0o600
+        assert_private(rubric)
     with pytest.raises(UsageError, match="Human review required"):
         tasks.require_check(found)
     assert bench.main(["--bench", str(RECIPE), "plain", "--plan", "--full"]) == 2

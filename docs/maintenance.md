@@ -15,6 +15,12 @@ cannot bypass it. `score`, `bench.py board` and `bench.py make` report pending
 reviews while permitting reporting or local preparation. `clean` remains available
 without maintenance; help and version output do not create records.
 
+The paired workflow also checks for reviews on `bench preview` and
+`bench screen --plan`. A due ticket stays open while these commands
+return their estimates. `bench preview --history` and `bench screen
+--report` can read existing information without opening tickets.
+An execution request must pass the review check first.
+
 | Cycle | Due when | Coverage |
 | --- | --- | --- |
 | Sources | First use, then 30 elapsed days after completion | Current, deferred, rejected and historical advice; source changes and duplicate intake |

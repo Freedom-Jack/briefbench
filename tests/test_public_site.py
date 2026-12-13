@@ -63,14 +63,14 @@ def variants(data):
 
 @pytest.mark.skipif(NODE is None, reason="Node is not installed; test_site_classifier_mirrors_bench_rules still runs")
 def test_site_labels_match_bench_on_every_entry(tmp_path):
-    data = json.loads(EVIDENCE.read_text())
+    data = json.loads(EVIDENCE.read_bytes())
     cases = [{"name": n, "c": c, "arm": arm} for n, c, arm in variants(data)]
     (tmp_path / "cases.json").write_text(json.dumps(cases))
     module = tmp_path / "app.mjs"                       # .mjs, so any Node version loads it as an ES module
     shutil.copy(SITE / "app.js", module)
     script = f"""
 import {{ readFileSync }} from "node:fs";
-import {{ buildModel, publicLabels, usageText }} from {json.dumps(module.as_uri())};
+import {{ buildModel, publicLabels, usageText, searchText, pairedText }} from {json.dumps(module.as_uri())};
 const data = JSON.parse(readFileSync({json.dumps(str(EVIDENCE))}, "utf8"));
 const cases = JSON.parse(readFileSync({json.dumps(str(tmp_path / "cases.json"))}, "utf8"));
 const model = buildModel(data);
@@ -81,12 +81,14 @@ console.log(JSON.stringify({{
   shared: Object.fromEntries(model.comparisons.map((c) => [c.id, c.sources.map((e) => e.id)])),
   sharedRuns: model.sharedRuns,
   usage: Object.fromEntries(model.entries.map((e) => [e.id, usageText(data, e.c.usage_id)])),
+  rows: Object.fromEntries(model.entries.map((e) =>
+    [e.id, [e.adoption, searchText(e, model.groups[e.group]), pairedText(e.c)]])),
   cohorts: model.cohorts.map((g) => g.name),
   counts: model.counts,
   variants: Object.fromEntries(cases.map((v) => [v.name, publicLabels(v.c, v.arm)])),
 }}));
 """
-    result = subprocess.run([NODE, "--input-type=module", "-e", script], capture_output=True, text=True, timeout=60,
+    result = subprocess.run([NODE, "--input-type=module", "-e", script], capture_output=True, encoding="utf-8", timeout=60,
                             cwd=tmp_path)
     assert result.returncode == 0, result.stderr
     site = json.loads(result.stdout)
@@ -118,12 +120,21 @@ console.log(JSON.stringify({{
     # A missing total is shown as unknown, never as zero; a measured zero stays zero.
     assert site["usage"]["I02"] == site["usage"]["I03"] == site["usage"]["B02"] == site["usage"]["F04"] == "unknown"
     assert site["usage"]["R09"] == "0 tokens" and site["usage"]["F14"] == "290,030 tokens"
+    assert {r[0] for r in site["rows"].values()} == {"Not adopted"}
+    assert all(phrase in site["rows"]["R07"][1] for phrase in ("baseline ceiling", "latency", "operational", "codex"))
+    assert "both passed 5, both failed 5" in site["rows"]["F02"][2]
+    assert "No treatment pairs" in site["rows"]["F08"][2]
+    for article in data["articles"]:
+        for entry in article["entries"]:
+            assert all(entry.get(key) for key in ("condition","intervention","bench_boundary","brief_fit"))
+            assert entry["intervention"].lower() in site["rows"][entry["id"]][1]
+            assert all(url.startswith("https://") for url in article["sources"])
 
 
 def test_site_classifier_mirrors_bench_rules():
     """Without Node: every label, scope and count key public_labels branches on appears in the page's classifier,
     and every outcome label has exactly one filter group."""
-    js = (SITE / "app.js").read_text()
+    js = (SITE / "app.js").read_text(encoding="utf-8")
     body = js[js.index("export function publicLabels"):js.index("\n}\n", js.index("export function publicLabels"))]
     [function] = ast.parse(inspect.getsource(bench.public_labels)).body
     function.body = function.body[1:]                   # the docstring
@@ -136,10 +147,10 @@ def test_site_classifier_mirrors_bench_rules():
                 "component measured", "activation verified", "effect unknown", "incomplete", "limited probe",
                 "baseline ceiling", "uncertain direction"}
     assert outcomes <= literals
-    data = json.loads(EVIDENCE.read_text())
+    data = json.loads(EVIDENCE.read_bytes())
     groups = data["screening_groups"]
     assert sorted(o for g in groups.values() for o in g["outcomes"]) == sorted(outcomes)
-    guide = (ROOT / "docs/METHODOLOGY.md").read_text().split("## 2.")[1].split("## 3.")[0]
+    guide = (ROOT / "docs/METHODOLOGY.md").read_text(encoding="utf-8").split("## 2.")[1].split("## 3.")[0]
     for group in groups.values():
         [row] = [s for s in guide.splitlines() if s.startswith(f'| **{group["label"]}** |')]
         assert all(o in row for o in group["outcomes"])
@@ -147,7 +158,7 @@ def test_site_classifier_mirrors_bench_rules():
     for id_, outcome in EXPECTED.items():
         assert entries[id_] == ["development_observation", outcome], id_
     assert entries["F03"] == entries["I03"] == entries["D02"] == ["source_claim", "effect unknown"]
-    methodology = (ROOT / "docs/METHODOLOGY.md").read_text()
+    methodology = (ROOT / "docs/METHODOLOGY.md").read_text(encoding="utf-8")
     ran = sum(c["treatment_ran"] for c in data["comparisons"].values())
     ceilings = sum(outcome == "baseline ceiling" for _, outcome in comparisons.values())
     claims = sum(stage == "source_claim" for stage, _ in comparisons.values())
@@ -162,7 +173,7 @@ def test_site_classifier_mirrors_bench_rules():
 
 
 def test_comparisons_identify_the_sample_and_actual_grader():
-    data = json.loads(EVIDENCE.read_text())
+    data = json.loads(EVIDENCE.read_bytes())
     rows = {r["id"]: data["comparisons"][r["comparison_id"]] for a in data["articles"] for r in a["entries"]}
     for c in rows.values():
         assert c["grader"] and re.search(r"\b[0-9]+\b", c["task_scope"])
@@ -200,23 +211,39 @@ def test_comparisons_identify_the_sample_and_actual_grader():
 def test_site_is_self_contained_and_private():
     files = site_files()
     assert {p.name for p in files} == {"index.html", "styles.css", "app.js"}
-    html = (SITE / "index.html").read_text()
+    html = (SITE / "index.html").read_text(encoding="utf-8")
     assert "docs/METHODOLOGY.md" in html and "claims/results/questions-first.md#round-1-worse" in html
     assert re.findall(r'<script[^>]*\bsrc="([^"]+)"', html) == ["app.js"]
     assert re.findall(r'<link[^>]*\bhref="([^"]+)"', html) == ["styles.css"]
     for path in files:
-        text = path.read_text()
+        text = path.read_text(encoding="utf-8")
         assert not re.search(r"""\bimport\b[^;\n]*\bfrom\s*["'](?!\./)""", text), f"{path.name} imports a module"
         assert not re.search(r"@import|url\(\s*['\"]?(https?:)?//", text), f"{path.name} loads a remote stylesheet or font"
         assert not re.search(r"""fetch\(\s*["'`](https?:)?//""", text), f"{path.name} fetches from another site"
         assert not re.search(r"/(Users|private|Volumes|home)/", text), f"{path.name} names a local path"
         assert not re.search(r"[\w.+-]+@[\w-]+\.[\w.-]+", text), f"{path.name} contains an email address"
-    js = (SITE / "app.js").read_text()
+    js = (SITE / "app.js").read_text(encoding="utf-8")
     assert '"./public-evidence.json"' in js and '"../bench/public-evidence.json"' in js
+    assert 'id="evidence-link" href="../bench/public-evidence.json"' in html
+    assert 'document.getElementById("evidence-link").href = url' in js
+    assert "/blob/main/" not in html + js
+    assert "The published copy" not in html
+    for page in (html, js):
+        assert "http.server 8000 --bind 127.0.0.1" in page
+        assert "http://127.0.0.1:8000/site/" in page
+    assert re.search(r"const RECORDS = .*?/blob/[0-9a-f]{40}`", js)
+    local_documents = re.findall(r'<a data-document href="([^"]+)"', html)
+    assert len(local_documents) == 3
+    for link in local_documents:
+        path, _, anchor = link.partition("#")
+        doc = (SITE / path).resolve()
+        assert doc.is_relative_to(ROOT) and doc.is_file()
+        if anchor:
+            assert anchor == "round-1-worse" and "## Round 1: worse" in doc.read_text(encoding="utf-8")
 
 
 def test_pages_workflow_publishes_the_site_with_the_single_evidence_file():
-    workflow = WORKFLOW.read_text()
+    workflow = WORKFLOW.read_text(encoding="utf-8")
     for action in ("actions/configure-pages@", "actions/upload-pages-artifact@", "actions/deploy-pages@"):
         assert action in workflow
     assert "workflow_dispatch:" in workflow and "branches: [main]" in workflow
@@ -232,10 +259,12 @@ def test_pages_workflow_publishes_the_site_with_the_single_evidence_file():
 
 def test_code_lines_stay_within_budget():
     files = [p for folder in ("src", "scripts") for p in (ROOT / folder).rglob("*.py") if "__pycache__" not in p.parts]
-    lines = sum(len(p.read_text().splitlines()) for p in files)
+    lines = sum(len(p.read_text(encoding="utf-8").splitlines()) for p in files)
     assert lines <= CODE_LINE_BUDGET, f"src/ and scripts/ hold {lines} Python lines; the budget is {CODE_LINE_BUDGET}"
 
 
-def test_readme_links_the_published_screening_log():
-    readme = (ROOT / "README.md").read_text()
+def test_readme_links_the_local_log_and_names_the_pages_target():
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
     assert "https://freedom-jack.github.io/briefbench/" in readme and "bench/campaign.md" in readme
+    assert "docs/paired-screen.md#browse-the-public-evidence" in readme
+    assert "57 source entries and 3 maintainer proposals" in readme

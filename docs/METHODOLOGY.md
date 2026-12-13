@@ -8,6 +8,12 @@ To stay cheap without lowering its bar for public claims, BriefBench separates f
 
 ## 1. The Two-Tier Funnel
 
+The [paired-screen analysis](research/paired-screen.md) enumerates the
+directional bias of the legacy repeat filter and the sensitivity of a smaller
+development comparison. The historical rule below remains attached to its
+own recipes. New paired work counts split controls as noise and compares
+against the first ordinary execution chosen in advance.
+
 | Dimension | Tier 1 — Lightweight Development Screen | Tier 2 — Pre-registered Confirmation |
 | --- | --- | --- |
 | **Purpose** | Cheap triage: expose 100% control ceilings, obvious regressions/overhead, mechanism activation, and large directional signals | Formal public efficacy/harm evidence and skill-adoption gating |

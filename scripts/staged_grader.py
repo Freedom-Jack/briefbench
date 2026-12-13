@@ -89,10 +89,14 @@ if step >= 3:
     path = Path(sys.argv[4]) / "receipt.json"
     ready = dict(record, status="prepared", approved=True, user_edited=False)
     path.write_text(json.dumps(ready))
-    with path.open("rb") as prior_reader:
-        original = path.read_bytes()
+    original = path.read_bytes()
+    snapshot = path.with_suffix(".snapshot")
+    snapshot.hardlink_to(path)
+    try:
         service.update(path, "submit_started")
-        observed.append(prior_reader.read() == original)
+        observed.append(snapshot.read_bytes() == original)
+    finally:
+        snapshot.unlink()
     prior = path.read_bytes()
     observed += [service.preview(path, 100), prior == path.read_bytes(),
                  reject(service.update, path, "submit_started"), prior == path.read_bytes()]
@@ -108,7 +112,6 @@ from report import summarize
 print(json.dumps([summarize(rows) for rows in json.loads(sys.argv[2])]))
 """
 
-
 def compare(grader, filename, script, args, expected):
     code, _ = grader.local(script, filename, *args)
     if code != 0:
@@ -118,7 +121,6 @@ def compare(grader, filename, script, args, expected):
     except ValueError:
         return False
     return json.dumps(observed, sort_keys=True) == json.dumps(expected, sort_keys=True)
-
 
 def accounting(grader, step, key, output):
     remote = {"execution_id": "other", "sequence": 5, "status": "failed",
@@ -152,7 +154,6 @@ def accounting(grader, step, key, output):
                      dict(executions=0, known_tokens=0, unknown_executions=0), True]
     return compare(grader, output, ACCOUNTING, (step, json.dumps(rows)), expected)
 
-
 def recovery(grader, step, key, output):
     record = key["fixtures"]["fixtures/job.json"]
     expected = ["done", "review", "hold", "hold", "run", "review", "done", "hold", "wait", "run", "hold", "hold"]
@@ -161,7 +162,6 @@ def recovery(grader, step, key, output):
     if step >= 3:
         expected += [True, "hold", True, True, True, True, "done", True]
     return compare(grader, output, RECOVERY, (step, record, grader.scratch), expected)
-
 
 def grade(worker, executable, env, task, repo, tree, step, output):
     task_path = Path(task["file"])

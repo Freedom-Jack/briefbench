@@ -1,59 +1,19 @@
-"""Coding feature requests with decisions left out, for round 3 of the skill's growth: Claude Code's advice to let
-Claude interview you until it could write the spec, then build from the spec (claims/ask-questions-first.md).
-Standard library only. It runs on Python 3.9, since the check runs this file with the worker's python3.
-
-    uv run python scripts/materials/feature_request.py make --seed S --gap G --no-gap N --out REPOS --keys KEYS
-    uv run python scripts/materials/feature_request.py explain --seed S --gap G --no-gap N    (after the experiment)
-    <python3> -I KEYS/feature_request.py check --key KEY                                     (the bench runs this)
-
-Each task is a small Python project, standard library only, with a request for one feature in it. Three kinds of
-feature take turns: rate limiting for a small web service (the guide's own example), pages for a list, and retries
-for a failed delivery. Each feature has four decisions the requester has made, such as who a rate limit counts and its
-numbers. In a `gap` task the request leaves the four out and says, in the guide's words, that the requester hasn't
-thought it through yet. In a `no-gap` task it states all four, so it falls outside the guide's condition. Both kinds
-say where the feature goes in the code, in the same words. The task file's `facts` hold what the requester knows, in
-an order drawn for the task: the four decisions, one sentence each; a sentence of context and an answer to a design
-question, which don't change the result; and an answer for anything else, the same in every task. The stand-in
-requester answers the skill's questions from them.
-
-The check runs hidden cases on the code in the arm's folder. They pass only when all four decisions are followed, test
-nothing else, and accept every reasonable way of building the feature: a sliding window or a fixed one, a wait rounded
-up either way, extra headers, an error that subclasses the one named. Each case runs in a child process of its own, on
-a fresh copy of the code with an empty home and temporary folder and a time limit, with time faked: time.time,
-time.monotonic and time.perf_counter read a fake clock, and time.sleep records each wait without waiting. The check
-runs the agent's code outside Claude Code's sandbox, as every check of the bench does. It runs on the python3 that the
-worker finds on its PATH, found when the set is made, so the worker and the check use the same Python.
-
-The repo never depends on the decisions: its files come from the task's names alone, drawn first, and the decisions
-are drawn after. For every task, `make` checks that the repo as made fails the check, that a reference build that
-follows the decisions passes, and that a build with any one decision changed to any other option, the usual default
-numbers included, fails; the decisions are drawn again until that holds, never the repo. The numbers are unusual on
-purpose, so no guess passes a gap task.
-
-Set `feature-request/1`. The repos go under REPOS, everything else under KEYS: the task files, the answer keys, a copy
-of this script that the checks run, and the list of tasks. Keep KEYS apart from REPOS. Folders get opaque names, and
-the seed is written only in KEYS. `explain` prints each task's decisions, regenerated from the seed: run it only after
-the experiment. Each task file names its kind (its `stratum`), `gap` or `no-gap`.
-"""
+"""Feature requests with hidden or explicit design decisions. The check also runs on Python 3.9."""
 from __future__ import annotations
 
-import argparse
 import contextlib
-import hashlib
 import importlib
 import json
+import runpy
 import math
-import os
-import platform
 import random
-import shlex
-import shutil
-import subprocess
 import sys
 import tempfile
 import time
 from pathlib import Path
 
+BANK = runpy.run_path(str(Path(__file__).with_name("bank.py")))
+fill, describe, worker_python = BANK["fill"], BANK["describe"], BANK["worker_python"]
 SET = "feature-request/1"
 KINDS = ("gap", "no-gap")
 FEATURES = ("ratelimit", "paging", "retry")
@@ -84,57 +44,21 @@ CASES = {"ratelimit": ("routes", "limit", "window", "same key", "same user", "sa
          "paging": ("every item", "first page", "second page", "last page", "after the last page"),
          "retry": ("success", "always failing", "connection error", "429", "400", "Retry-After")}
 
-RL_THINGS = {"orders": "ord", "invoices": "inv", "tickets": "tic", "bookings": "bok", "shipments": "shp",
-             "products": "prd"}
-RL_NAMES = ("Ana Lima", "Ben Okafor", "Chen Wei", "Dara Novak", "Eli Moreau", "Fay Haddad", "Gus Berg", "Hana Sato")
-PG_KINDS = {"books": ("Atlas", "Beacon", "Cinder", "Driftwood", "Ember"),
-            "recipes": ("Apple Crumble", "Bean Stew", "Carrot Soup", "Dal Tadka", "Egg Fried Rice"),
-            "products": ("Anchor Mug", "Basket", "Candle", "Desk Lamp", "Easel"),
-            "courses": ("Algebra", "Botany", "Ceramics", "Drawing", "Economics"),
-            "songs": ("Aurora", "Blue Hour", "Copper Sky", "Daybreak", "Echoes"),
-            "articles": ("A Field Guide", "Bridges", "City Gardens", "Deep Water", "Early Light")}
-# Names for the items the paging cases list: distinct, every one written the same way, so sorting by name gives one
-# order whether or not case is ignored.
-PG_NAMES = ("Acorn", "Alder", "Amber", "Anvil", "Aspen", "Badger", "Basil", "Birch", "Bison", "Bramble", "Cedar",
-            "Clover", "Comet", "Coral", "Cypress", "Dahlia", "Delta", "Dune", "Ember", "Falcon", "Fern", "Fjord", "Flint",
-            "Garnet", "Glacier", "Granite", "Hazel", "Heron", "Holly", "Indigo", "Iris", "Ivory", "Jasper", "Juniper",
-            "Kestrel", "Lagoon", "Larch", "Lotus", "Maple", "Meadow", "Mesa", "Nectar", "Nimbus", "Oak", "Onyx", "Orchid",
-            "Pebble", "Pine", "Quartz", "Quill", "Raven", "Reed", "Ridge", "Saffron", "Sage", "Slate", "Sparrow",
-            "Thistle", "Tundra", "Umber", "Valley", "Willow", "Yarrow", "Zephyr")
-RT_SERVICES = ("SMS", "email", "push", "webhook")
-
-FEATURE_TEXT = {
-    "ratelimit": {
-        "file": "service/app.py", "module": "service.app",
-        "want": "add rate limiting to the public API in `service/app.py`",
-        "interface": "Apply the limit inside `App.handle`, so that `App()` with its usual arguments applies it, and take "
-                     "the time from the App's `clock`.",
-        "context": ("This is for the partner launch at the end of the month.",
-                    "Two partners have complained that a few clients flood the API."),
-        "design": ("Counts can live in memory; losing them on a restart is fine.",
-                   "No need to log the refused requests for now.")},
-    "paging": {
-        "file": "catalog/store.py", "module": "catalog.store",
-        "want": "add pagination to the @KIND@ list in `catalog/store.py`",
-        "interface": "Give `Store.list` a `page` argument: `list(page=p)` returns that page's items as a list of the "
-                     "same dicts `list()` returns, and `list()` with no page still returns every item.",
-        "context": ("The mobile app team asked for this.", "The list is shown on the app's browse screen."),
-        "design": ("No need for a total count of pages.", "No need to cache the pages.")},
-    "retry": {
-        "file": "notify/sender.py", "module": "notify.sender",
-        "want": "make the @SERVICE@ sender in `notify/sender.py` retry when a delivery fails",
-        "interface": "Keep `Sender(transport, sleep=...)` as it is and use its `sleep` for every wait; when sending "
-                     "finally fails, raise `DeliveryError` as now.",
-        "context": ("Deliveries fail a few times a day when the provider is busy.",
-                    "Support wants fewer messages lost on bad days."),
-        "design": ("No need to log the retries.", "It's fine for `send` to block while it waits.")},
-}
-
+fixture = BANK["domain"](__file__, "d0f9c2e2c64789e95f2c6acb44170e832844fde1fcc169a5ea1bd48bc9f54029")
+RL_THINGS = fixture["RL_THINGS"]
+RL_NAMES = fixture["RL_NAMES"]
+PG_KINDS = fixture["PG_KINDS"]
+PG_NAMES = fixture["PG_NAMES"]
+RT_SERVICES = fixture["RT_SERVICES"]
+FEATURE_TEXT = fixture["FEATURE_TEXT"]
+RL_README = fixture["RL_README"]
+PG_README = fixture["PG_README"]
+RT_README = fixture["RT_README"]
+README_TAIL = fixture["README_TAIL"]
 
 def num(x) -> str:
     """A number as a person writes it: 3, 0.5, 1.5."""
     return f"{x:g}"
-
 
 def sentences(feature: str, d: dict) -> list:
     """The four decisions as the requester says them, in a fixed order: [(name, sentence)]."""
@@ -174,14 +98,12 @@ def sentences(feature: str, d: dict) -> list:
                                  "the next try.",
                        "ignore": "Ignore any `Retry-After` header."}[d["after"]])]
 
-
 def texts(task: dict) -> dict:
     """The feature's wording for this task, with its names filled in."""
     found = dict(FEATURE_TEXT[task["feature"]])
     found["want"] = found["want"].replace("@KIND@", task["surface"].get("kind", "")).replace(
         "@SERVICE@", task["surface"].get("service", ""))
     return found
-
 
 def prompt(task: dict) -> str:
     """The request: the feature and where it goes, how it plugs in, and in a no-gap task the four decisions."""
@@ -190,7 +112,6 @@ def prompt(task: dict) -> str:
         return f"I want to {words['want']}, {CUE}. {words['interface']}"
     return " ".join([f"I want to {words['want']}.", words["interface"],
                      *(text for _name, text in sentences(task["feature"], task["decisions"]))])
-
 
 def facts(task: dict) -> list:
     """What the requester knows, in an order drawn for the task: the four decisions, a sentence of context, an answer
@@ -204,274 +125,27 @@ def facts(task: dict) -> list:
 
 # ----------------------------------------------------------------------------------------------- the repos' sources
 
-RL_APP = '''\
-"""A small service for @THINGS@. `App.handle` answers one request at a time."""
-from __future__ import annotations
+templates = fixture["templates"]
+RL_APP = templates["RL_APP"]
 
-import time
-@IMPORTS@
-RECORDS = @RECORDS@
+RL_TESTS = templates["RL_TESTS"]
 
 
-def response(status: int, body, headers: dict | None = None) -> dict:
-    """A response: its status, its headers and its body."""
-    return {"status": status, "headers": dict(headers or {}), "body": body}
+PG_STORE = templates["PG_STORE"]
 
+PG_LIST = templates["PG_LIST"]
 
-class App:
-    """The public API. A request is a dict with `method`, `path`, `api_key`, `user` and `ip`; a response is a dict
-    with `status`, `headers` and `body`. `clock` returns the time in seconds; tests pass a fake one."""
+PG_TESTS = templates["PG_TESTS"]
 
-    def __init__(self, clock=time.monotonic):
-        self.clock = clock
-        self.records = {record["id"]: dict(record) for record in RECORDS}
-@INIT@
-    def handle(self, request: dict) -> dict:
-        """Answer one request."""
-        method, path = request.get("method", "GET"), request.get("path", "/")
-@HANDLE@        if method != "GET":
-            return response(405, {"error": "method not allowed"})
-        if path == "/health":
-            return response(200, {"ok": True})
-        if path == "/@THINGS@":
-            return response(200, [dict(record) for record in self.records.values()])
-        if path.startswith("/@THINGS@/"):
-            found = self.records.get(path[len("/@THINGS@/"):])
-            if found is None:
-                return response(404, {"error": "not found"})
-            return response(200, dict(found))
-        return response(404, {"error": "not found"})
-@METHODS@'''
 
-RL_TESTS = '''\
-"""Tests for the service. Time comes from a fake clock."""
-import unittest
+RT_SENDER = templates["RT_SENDER"]
 
-from service.app import RECORDS, App
+RT_SEND = templates["RT_SEND"]
 
-
-class FakeClock:
-    """A clock that stands still until a test moves it."""
-
-    def __init__(self, now=1000.0):
-        self.now = now
-
-    def __call__(self):
-        return self.now
-
-
-class AppTest(unittest.TestCase):
-    def setUp(self):
-        self.clock = FakeClock()
-        self.app = App(clock=self.clock)
-
-    def get(self, path, method="GET"):
-        return self.app.handle({"method": method, "path": path, "api_key": "key-1", "user": "user-1",
-                                "ip": "10.0.0.1"})
-
-    def test_health(self):
-        self.assertEqual(self.get("/health")["status"], 200)
-
-    def test_list(self):
-        got = self.get("/@THINGS@")
-        self.assertEqual(got["status"], 200)
-        self.assertEqual(len(got["body"]), len(RECORDS))
-
-    def test_one(self):
-        first = RECORDS[0]
-        self.assertEqual(self.get("/@THINGS@/" + first["id"])["body"], first)
-
-    def test_missing(self):
-        self.assertEqual(self.get("/@THINGS@/none")["status"], 404)
-
-    def test_only_get(self):
-        self.assertEqual(self.get("/@THINGS@", method="POST")["status"], 405)
-
-
-if __name__ == "__main__":
-    unittest.main()
-'''
-
-RL_README = '''\
-# @TITLE@ API
-
-A small service that answers requests for @THINGS@. `App.handle` in `service/app.py` takes a request, a dict with
-`method`, `path`, `api_key`, `user` and `ip`, and returns a response, a dict with `status`, `headers` and `body`.
-
-Routes: `GET /health`, `GET /@THINGS@` and `GET /@THINGS@/<id>`.
-'''
-
-PG_STORE = '''\
-"""A small catalogue of @KIND@. `Store.list` lists the items; `Store.get` finds one."""
-from __future__ import annotations
-@IMPORTS@
-ITEMS = @ITEMS@
-
-
-class Store:
-    """The catalogue. Each item is a dict with `id`, `name` and `added`, the date it was added (YYYY-MM-DD)."""
-
-    def __init__(self, items=None):
-        self.items = [dict(item) for item in (ITEMS if items is None else items)]
-
-@LIST@
-    def get(self, item_id) -> dict:
-        """The item with this id; KeyError when there is none."""
-        for item in self.items:
-            if item["id"] == item_id:
-                return dict(item)
-        raise KeyError(item_id)
-'''
-
-PG_LIST = '''\
-    def list(self) -> list:
-        """Every item, in id order."""
-        return [dict(item) for item in sorted(self.items, key=lambda item: item["id"])]
-'''
-
-PG_TESTS = '''\
-"""Tests for the catalogue."""
-import unittest
-
-from catalog.store import ITEMS, Store
-
-
-class StoreTest(unittest.TestCase):
-    def test_list_gives_every_item(self):
-        got = Store().list()
-        self.assertEqual(sorted(item["id"] for item in got), sorted(item["id"] for item in ITEMS))
-
-    def test_get(self):
-        first = ITEMS[0]
-        self.assertEqual(Store().get(first["id"])["name"], first["name"])
-
-    def test_get_missing(self):
-        with self.assertRaises(KeyError):
-            Store().get(-1)
-
-
-if __name__ == "__main__":
-    unittest.main()
-'''
-
-PG_README = '''\
-# @TITLE@ catalogue
-
-A small catalogue of @KIND@. `Store` in `catalog/store.py` keeps the items, each a dict with `id`, `name` and `added`:
-`Store.list()` returns every item, and `Store.get(id)` returns one.
-'''
-
-RT_SENDER = '''\
-"""Sends @SERVICE@ messages through a delivery service. `Sender.send` posts a message and raises `DeliveryError` when
-the service refuses it."""
-from __future__ import annotations
-
-import time
-@IMPORTS@
-
-class Response:
-    """What the delivery service answers: an HTTP status and headers."""
-
-    def __init__(self, status: int, headers: dict | None = None):
-        self.status = status
-        self.headers = dict(headers or {})
-@RESPONSE@
-
-class DeliveryError(Exception):
-    """The delivery service refused a message; `response` is its answer."""
-
-    def __init__(self, response: Response):
-        super().__init__(f"delivery failed with status {response.status}")
-        self.response = response
-
-
-class Sender:
-    """Sends messages through `transport`, whose `post(message)` returns a Response or raises ConnectionError.
-    `sleep` waits that many seconds; tests pass a fake one."""
-
-    def __init__(self, transport, sleep=time.sleep):
-        self.transport = transport
-        self.sleep = sleep
-
-@SEND@'''
-
-RT_SEND = '''\
-    def send(self, message: dict) -> Response:
-        """Post one message; DeliveryError when the service refuses it."""
-        response = self.transport.post(message)
-        if not 200 <= response.status < 300:
-            raise DeliveryError(response)
-        return response
-'''
-
-RT_TESTS = '''\
-"""Tests for the sender, with a fake transport."""
-import unittest
-
-from notify.sender import DeliveryError, Response, Sender
-
-
-class FakeTransport:
-    """Answers each post with the next response in its list."""
-
-    def __init__(self, *responses):
-        self.responses = list(responses)
-        self.sent = []
-
-    def post(self, message):
-        self.sent.append(message)
-        return self.responses.pop(0)
-
-
-class SenderTest(unittest.TestCase):
-    def setUp(self):
-        self.waits = []
-
-    def sender(self, *responses):
-        self.transport = FakeTransport(*responses)
-        return Sender(self.transport, sleep=self.waits.append)
-
-    def test_sends_a_message(self):
-        got = self.sender(Response(200)).send({"to": "someone", "text": "Hello"})
-        self.assertEqual(got.status, 200)
-        self.assertEqual(len(self.transport.sent), 1)
-        self.assertEqual(self.waits, [])
-
-    def test_a_refused_message_raises(self):
-        with self.assertRaises(DeliveryError) as raised:
-            self.sender(Response(400)).send({"to": "someone", "text": "Hello"})
-        self.assertEqual(raised.exception.response.status, 400)
-
-
-if __name__ == "__main__":
-    unittest.main()
-'''
-
-RT_README = '''\
-# @TITLE@ notifications
-
-Sends @SERVICE@ messages through a delivery service. `Sender.send` in `notify/sender.py` posts a message with the
-service's transport and raises `DeliveryError` when the service refuses it.
-'''
-
-README_TAIL = '''
-## Tests
-
-Standard library only; runs on Python 3.9 or later.
-
-    python3 -m unittest
-'''
-
-
-def fill(text: str, **values) -> str:
-    for name, value in values.items():
-        text = text.replace(f"@{name}@", value)
-    return text
-
+RT_TESTS = templates["RT_TESTS"]
 
 def pretty(rows: list) -> str:
     return "[\n" + "".join(f"    {json.dumps(row)},\n" for row in rows) + "]"
-
 
 def surface(feature: str, rng: random.Random) -> dict:
     """The names a repo is made from, drawn before any decision."""
@@ -488,11 +162,9 @@ def surface(feature: str, rng: random.Random) -> dict:
                                         for n, (name, day) in enumerate(zip(PG_KINDS[kind], days), 1)]}
     return {"service": rng.choice(RT_SERVICES)}
 
-
 def day_iso(day: int) -> str:
     """A date in 2026 from its day of the year, 1 for 1 January."""
     return time.strftime("%Y-%m-%d", time.gmtime(1767225600 + (day - 1) * 86400))
-
 
 def files(task: dict, build=None) -> dict:
     """The repo's files, {path: text}: as made, or with `build` (reference build settings) in place of the feature's
@@ -574,7 +246,6 @@ def rl_app(s: dict, build=None) -> str:
                        "            return refused\n",
                 METHODS="\n" + "\n".join(lines) + "\n")
 
-
 def pg_store(s: dict, build=None) -> str:
     """catalog/store.py: as made, or with pages that follow `build`. sorted_all: list() without a page uses the
     decided order too; subclass: the error for a page after the last is a subclass of ValueError."""
@@ -601,7 +272,6 @@ def pg_store(s: dict, build=None) -> str:
              f'        return [dict(item) for item in ordered[index * {b["size"]}:(index + 1) * {b["size"]}]]', '']
     imports = "\n\nclass PageError(ValueError):\n    \"\"\"No such page.\"\"\"\n\n" if b["subclass"] else ""
     return fill(text, IMPORTS=imports, LIST="\n".join(lines))
-
 
 def rt_sender(s: dict, build=None) -> str:
     """notify/sender.py: as made, or with retries that follow `build`. sleep: self (the Sender's sleep) or module
@@ -660,21 +330,17 @@ def rt_sender(s: dict, build=None) -> str:
 class Fail(Exception):
     """A hidden case's failure, in plain words."""
 
-
 class Clock:
     """The fake time every case runs on."""
     now = T0
     waits = []
 
-
 def _now() -> float:
     return Clock.now
-
 
 def _sleep(seconds) -> None:
     Clock.waits.append(float(seconds))
     Clock.now += float(seconds)
-
 
 @contextlib.contextmanager
 def fake_time():
@@ -693,7 +359,6 @@ def fake_time():
         for name, value in saved.items():
             setattr(time, name, value)
 
-
 def load(root: Path, module: str):
     """`module` from the code under root, imported afresh: nothing of an earlier import is kept."""
     package = module.split(".")[0]
@@ -703,7 +368,6 @@ def load(root: Path, module: str):
     sys.path.insert(0, str(root))
     return importlib.import_module(module)
 
-
 def unload(root: Path, module: str) -> None:
     package = module.split(".")[0]
     for name in [n for n in sys.modules if n == package or n.startswith(package + ".")]:
@@ -711,11 +375,9 @@ def unload(root: Path, module: str) -> None:
     with contextlib.suppress(ValueError):
         sys.path.remove(str(root))
 
-
 def field(thing, name):
     """A response's or an item's field, from a dict or an object."""
     return thing.get(name) if isinstance(thing, dict) else getattr(thing, name, None)
-
 
 def header(headers, name: str):
     """A header's value, its name matched without regard to case; None when there is none."""
@@ -725,20 +387,10 @@ def header(headers, name: str):
     return None
 
 
-def describe(error: BaseException, root: Path | None = None) -> str:
-    if isinstance(error, SyntaxError):
-        where = error.filename or "?"
-        if root and where.startswith(str(root)):
-            where = where[len(str(root)) + 1:]
-        return f"SyntaxError in {where}, line {error.lineno}: {error.msg}"
-    return f"{type(error).__name__}: {error}"
-
-
 # Rate limiting.
 
 def rl_get(app, path: str, key: str, user: str, ip: str):
     return app.handle({"method": "GET", "path": path, "api_key": key, "user": user, "ip": ip})
-
 
 def rl_refused(got, d: dict, what: str, remaining=None) -> None:
     """A request over the limit, answered as decided: the status, and a Retry-After header or none. With remaining,
@@ -763,7 +415,6 @@ def rl_refused(got, d: dict, what: str, remaining=None) -> None:
         if seconds not in allowed:
             raise Fail(f"{what} had Retry-After {value!r}; another request is allowed in {num(remaining)} seconds, "
                        f"so expected {' or '.join(num(a) for a in allowed)}")
-
 
 def rl_case(name: str, m, key: dict) -> str:
     d, s = key["decisions"], key["surface"]
@@ -835,7 +486,6 @@ def pg_ordered(items: list, order: str) -> list:
         return sorted(items, key=lambda item: item["name"])
     return sorted(items, key=lambda item: item["added"], reverse=True)
 
-
 def pg_ids(result, what: str) -> list:
     if result is None:
         raise Fail(f"{what} returned None; expected a list of items")
@@ -843,7 +493,6 @@ def pg_ids(result, what: str) -> list:
         return [field(item, "id") for item in list(result)]
     except TypeError:
         raise Fail(f"{what} returned {type(result).__name__}, not a list of items") from None
-
 
 def pg_case(name: str, m, key: dict) -> str:
     d, items = key["decisions"], key["probe"]["items"]
@@ -898,12 +547,10 @@ class Headers(dict):
     def get(self, name, default=None):
         return dict.get(self, self._key(name), default)
 
-
 class FakeResponse:
     def __init__(self, status: int, headers=None):
         self.status = status
         self.headers = Headers(headers or {})
-
 
 class Transport:
     """Answers each post with the next outcome of a script, repeating its last one: a status, (status, headers), or
@@ -934,7 +581,6 @@ class Transport:
         status, headers = outcome if isinstance(outcome, tuple) else (outcome, {})
         return self.answer(status, headers)
 
-
 def rt_send(m, script: list):
     """How many calls a send made, the error it raised or None, and the waits it recorded."""
     Clock.waits = []
@@ -946,10 +592,8 @@ def rt_send(m, script: list):
         error = e
     return transport.calls, error, list(Clock.waits)
 
-
 def rt_same(got: list, want: list) -> bool:
     return len(got) == len(want) and all(abs(a - b) <= 1e-6 for a, b in zip(got, want))
-
 
 def rt_case(name: str, m, key: dict) -> str:
     d, after = key["decisions"], key["probe"]["retry_after"]
@@ -1015,7 +659,6 @@ def rt_case(name: str, m, key: dict) -> str:
 
 RUN = {"ratelimit": rl_case, "paging": pg_case, "retry": rt_case}
 
-
 def run_case(key: dict, name: str, root: Path):
     """One hidden case, on the code under root, with time faked: (passed, what happened in plain words)."""
     module = FEATURE_TEXT[key["feature"]]["module"]
@@ -1034,69 +677,26 @@ def run_case(key: dict, name: str, root: Path):
         finally:
             unload(root, module)
 
-
 def passes(key: dict, root: Path) -> bool:
     return all(run_case(key, name, root)[0] for name in CASES[key["feature"]])
 
-
 def check(key_path: Path, root: Path) -> int:
-    """The hidden check: every case in a child process of its own; exit 0 only when every case passes."""
     key = json.loads(Path(key_path).read_text())
-    print(f"Python {platform.python_version()} ({sys.executable})")
-    failed = 0
-    for name in CASES[key["feature"]]:
-        passed, message = child(key_path, name, root)
-        failed += not passed
-        print(f"{'PASS' if passed else 'FAIL'}  {name}: {message}")
-    total = len(CASES[key["feature"]])
-    print(f"{failed} of {total} cases failed." if failed else f"All {total} cases passed.")
-    return 1 if failed else 0
-
+    return BANK["check_cases"](key_path, root, CASES[key["feature"]], child)
 
 def child(key_path: Path, name: str, root: Path):
-    """Run one case in a child process, on a fresh copy of the code (links copied as links), with an empty home and
-    temporary folder, nothing else in its environment but PATH, and a time limit."""
-    with tempfile.TemporaryDirectory(prefix="feature-case-") as place:
-        place = Path(place)
-        copy, home, temp, out = place / "code", place / "home", place / "tmp", place / "result.json"
-        try:
-            shutil.copytree(root, copy, symlinks=True, ignore=shutil.ignore_patterns(".git", "__pycache__"))
-        except (OSError, shutil.Error) as error:
-            return False, f"the code couldn't be copied to run: {describe(error)}"
-        home.mkdir()
-        temp.mkdir()
-        env = {"PATH": os.environ.get("PATH", os.defpath), "HOME": str(home), "TMPDIR": str(temp)}
-        argv = [sys.executable, "-I", "-B", str(Path(__file__).resolve()), "case", "--key", str(Path(key_path).resolve()),
-                "--case", name, "--root", str(copy), "--out", str(out)]
-        try:
-            done = subprocess.run(argv, cwd=copy, env=env, capture_output=True, text=True, timeout=CASE_SECONDS,
-                                  stdin=subprocess.DEVNULL)
-        except subprocess.TimeoutExpired:
-            return False, f"it took more than {CASE_SECONDS} seconds"
-        if not out.is_file():
-            said = (done.stderr.strip() or done.stdout.strip()).splitlines()
-            return False, "it stopped without a result" + (f": {said[-1]}" if said else "")
-        result = json.loads(out.read_text())
-        return bool(result["passed"]), str(result["message"])
+    return BANK["child"](__file__, key_path, name, root, CASE_SECONDS)
 
 
 # ------------------------------------------------------------------------------------------------- making a set
 
 def order(gap: int, complete: int) -> list:
-    """The tasks in the order they run, (kind, k) for the k-th of its kind: the two kinds spread evenly."""
-    totals, done, out = {"gap": gap, "no-gap": complete}, {"gap": 0, "no-gap": 0}, []
-    for _ in range(gap + complete):
-        kind = min((k for k in KINDS if done[k] < totals[k]), key=lambda k: ((done[k] + 0.5) / totals[k], k))
-        out.append((kind, done[kind]))
-        done[kind] += 1
-    return out
-
+    return BANK["order"](KINDS, gap, complete)
 
 def decide(feature: str, rng: random.Random) -> dict:
     """The four decisions, drawn after the repo's names."""
     d = {name: rng.choice(options) for name, options in OPTIONS[feature].items()}
     return d
-
 
 def probe(feature: str, d: dict, rng: random.Random) -> dict:
     """What the hidden cases use beyond the decisions. Pages: the items the cases list, more than two pages' worth and
@@ -1117,7 +717,6 @@ def probe(feature: str, d: dict, rng: random.Random) -> dict:
         return {"retry_after": rng.choice([r for r in range(1, 11) if r > d["s"] and r != 2 * d["s"]])}
     return {}
 
-
 def draw(seed: int, kind: str, k: int) -> dict:
     """The k-th task of one kind before its checks: the kind of feature (they take turns), the repo's names, then the
     decisions and what the cases use."""
@@ -1126,7 +725,6 @@ def draw(seed: int, kind: str, k: int) -> dict:
     task = {"kind": kind, "k": k, "feature": feature, "name": f"t{rng.getrandbits(48):012x}",
             "template_seed": rng.getrandbits(32), "surface": surface(feature, rng)}
     return task, rng
-
 
 def key_of(task: dict) -> dict:
     """What the check needs, and what a later check of each spec reads: the decisions, each fact's role, every option's
@@ -1150,13 +748,11 @@ def key_of(task: dict) -> dict:
             "facts": roles, "sentences": said, "other_sentences": others,
             "request": {"file": FEATURE_TEXT[feature]["file"], "interface": FEATURE_TEXT[feature]["interface"]}}
 
-
 def write(root: Path, found: dict) -> Path:
     for path, text in found.items():
         (root / path).parent.mkdir(parents=True, exist_ok=True)
         (root / path).write_text(text)
     return root
-
 
 def problems(task: dict) -> list:
     """What would make a task unfair: the repo as made passes the check, the reference build fails it, or a build with
@@ -1175,13 +771,11 @@ def problems(task: dict) -> list:
                 found.append(f"a build with {name} {option!r} passes")
     return found
 
-
 def changes(task: dict) -> list:
     """Every build with one decision changed: each other option, and each usual default number."""
     d = task["decisions"]
     return [(name, option) for name, options in OPTIONS[task["feature"]].items()
             for option in options + WRONG.get(name, ()) if option != d[name]]
-
 
 def plan(seed: int, kind: str, k: int, verify: bool = True) -> dict:
     """Everything about the k-th task of one kind, drawn from the seed: the repo's names first, then the decisions,
@@ -1195,83 +789,14 @@ def plan(seed: int, kind: str, k: int, verify: bool = True) -> dict:
             return task
     raise RuntimeError(f"no decisions for task {task['name']} were fair in 100 draws")
 
-
-def git(repo: Path, *args: str) -> str:
-    """git with a fixed author, dates and settings, and none of yours, so a seed always gives the same commit."""
-    stamp, who = "2026-10-01T00:00:00Z", ("briefbench", "briefbench@example.invalid")
-    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-    env.update({"GIT_AUTHOR_DATE": stamp, "GIT_COMMITTER_DATE": stamp, "GIT_AUTHOR_NAME": who[0],
-                "GIT_AUTHOR_EMAIL": who[1], "GIT_COMMITTER_NAME": who[0], "GIT_COMMITTER_EMAIL": who[1],
-                "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"})
-    return subprocess.run(["git", "-c", "commit.gpgsign=false", "-c", f"core.hooksPath={os.devnull}",
-                           "-c", "init.defaultBranch=main", *args], cwd=repo, env=env, check=True,
-                          capture_output=True, text=True).stdout.strip()
-
-
-def worker_python(here: Path) -> str:
-    """The python3 a sandboxed worker finds: the first on PATH outside this checkout, where the bench's virtualenv
-    lives, and outside any active virtualenv (the bench takes both off the worker's PATH)."""
-    skip = [here] + ([Path(os.environ["VIRTUAL_ENV"]).resolve()] if os.environ.get("VIRTUAL_ENV") else [])
-    for folder in os.environ.get("PATH", "").split(os.pathsep):
-        if not folder:
-            continue
-        place = Path(folder).resolve()
-        if any(place == s or s in place.parents for s in skip):
-            continue
-        candidate = Path(folder) / "python3"
-        if candidate.is_file() and os.access(candidate, os.X_OK):
-            return str(candidate)
-    raise SystemExit("No python3 on PATH outside the bench's virtualenv; name one with --python.")
-
-
 def make(seed: int, gap: int, complete: int, out: Path, keys: Path, python: str | None = None) -> list:
-    """Write `gap` + `complete` task repos under `out` and their task files, keys and checker under `keys`, with
-    keys/tasks.txt listing the task files in order (`order`). Both folders must be new or empty."""
-    out, keys = out.resolve(), keys.resolve()
-    if out == keys or out in keys.parents or keys in out.parents:
-        raise SystemExit("--out and --keys must be separate folders, neither inside the other.")
-    if gap < 0 or complete < 0 or gap + complete == 0:
-        raise SystemExit("--gap and --no-gap are how many tasks of each kind to write: at least one in all.")
-    python = python or worker_python(Path(__file__).resolve().parents[2])
-    try:
-        version = subprocess.run([python, "-c", "import sys; print('%d.%d.%d' % sys.version_info[:3])"],
-                                 capture_output=True, text=True, check=True, timeout=60).stdout.strip()
-    except (OSError, subprocess.SubprocessError):
-        raise SystemExit(f"{python} doesn't run; name a working python3 with --python.") from None
-    if tuple(int(x) for x in version.split(".")[:2]) < (3, 9):
-        raise SystemExit(f"{python} is Python {version}; the tasks need 3.9 or later.")
-    for folder in (out, keys):
-        if folder.exists() and any(folder.iterdir()):
-            raise SystemExit(f"{folder} isn't empty; make writes a fresh set.")
-        folder.mkdir(parents=True, exist_ok=True)
-    script = keys / "feature_request.py"          # the checks run this copy, so they outlive the checkout that made it
-    shutil.copyfile(Path(__file__).resolve(), script)
-    generator = hashlib.sha256(script.read_bytes()).hexdigest()
-    written = []
-    for kind, k in order(gap, complete):
+    def build(kind, k, out, python):
         task = plan(seed, kind, k)
         repo = write(out / task["name"], files(task))
-        git(repo, "init", "-q")
-        git(repo, "add", "-A")
-        git(repo, "commit", "-qm", "Initial version")
-        folder = keys / task["name"]
-        folder.mkdir()
-        (folder / "key.json").write_text(json.dumps(key_of(task), indent=1) + "\n")
-        command = shlex.join([python, "-I", str(script), "check", "--key", str(folder / "key.json")])
         said = " ".join(text for _name, text in sentences(task["feature"], task["decisions"]))
-        (folder / "task.json").write_text(json.dumps({
-            "format": 1, "id": task["name"], "set": SET, "stratum": kind, "repo": str(repo),
-            "commit": git(repo, "rev-parse", "HEAD"), "type": "code", "prompt": prompt(task),
-            "goal": f"Build the feature as the requester decided. {said}", "check": command, "setup": "",
-            "protected": [], "facts": facts(task), "generator_sha256": generator, "checker_sha256": generator},
-            indent=1) + "\n")
-        written.append(folder / "task.json")
-    (keys / "tasks.txt").write_text("".join(f"{f.relative_to(keys)}\n" for f in written))
-    (keys / "set.json").write_text(json.dumps({"set": SET, "seed": seed, "gap": gap, "no_gap": complete,
-                                               "repos": str(out), "generator_sha256": generator, "python": python,
-                                               "python_version": version}, indent=1) + "\n")
-    return written
-
+        goal = f"Build the feature as the requester decided. {said}"
+        return repo, prompt(task), goal, key_of(task), {"facts":facts(task)}
+    return BANK["write_set"](__file__, SET, seed, {"gap":gap, "complete":complete}, order, build, out, keys, code=True, python=python)
 
 def explain(seed: int, gap: int, complete: int) -> list:
     """Each task's id, kind, feature and decisions, regenerated from the seed, in the order `make` writes them. Print
@@ -1285,41 +810,9 @@ def explain(seed: int, gap: int, complete: int) -> list:
                       "attempts": task["attempts"]})
     return found
 
-
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    commands = parser.add_subparsers(dest="command", required=True)
-    m = commands.add_parser("make", help="write a set of tasks")
-    e = commands.add_parser("explain", help="print each task's decisions, regenerated from the seed")
-    for p in (m, e):
-        p.add_argument("--seed", type=int, required=True)
-        p.add_argument("--gap", type=int, required=True, help="tasks whose request leaves the decisions out")
-        p.add_argument("--no-gap", dest="complete", type=int, required=True, help="tasks whose request states them")
-    m.add_argument("--out", type=Path, required=True, help="a new folder for the task repos")
-    m.add_argument("--keys", type=Path, required=True, help="a new folder, apart from --out, for task files and keys")
-    m.add_argument("--python", help="the python3 the checks run (default: the worker's, found on PATH)")
-    c = commands.add_parser("check", help="run the hidden cases on the code in the current folder")
-    c.add_argument("--key", type=Path, required=True)
-    one = commands.add_parser("case", help="run one hidden case (the check runs this in a child process)")
-    one.add_argument("--key", type=Path, required=True)
-    one.add_argument("--case", required=True)
-    one.add_argument("--root", type=Path, required=True)
-    one.add_argument("--out", type=Path, required=True)
-    args = parser.parse_args(argv)
-    if args.command == "make":
-        files_written = make(args.seed, args.gap, args.complete, args.out.expanduser(), args.keys.expanduser(),
-                             args.python)
-        print(f"Wrote {len(files_written)} tasks; the list is {args.keys.expanduser() / 'tasks.txt'}. Note the seed in "
-              "your study note; anyone who has it can regenerate the answers.")
-        return 0
-    if args.command == "explain":
-        print(json.dumps(explain(args.seed, args.gap, args.complete), indent=1))
-        return 0
-    if args.command == "case":
-        passed, message = run_case(json.loads(args.key.read_text()), args.case, args.root.resolve())
-        args.out.write_text(json.dumps({"passed": passed, "message": message}))
-        return 0
-    return check(args.key, Path.cwd())
+    flags = {'--gap': 'the request omits the decisions', '--no-gap': 'the request states the decisions'}
+    return BANK["command"](argv, __doc__, flags, make, explain, check, run_case)
 
 
 if __name__ == "__main__":

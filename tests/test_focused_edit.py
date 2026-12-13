@@ -10,7 +10,7 @@ SCRIPT = Path(__file__).resolve().parents[1] / "scripts/materials/focused_edit.p
 
 def test_generated_edits_accept_alternatives_and_reject_incomplete_or_destructive_changes(tmp_path):
     repos, keys = tmp_path / "repos", tmp_path / "keys"
-    made = subprocess.run([sys.executable, str(SCRIPT), "make", "--seed", "9", "--rename", "1", "--keyword", "1",
+    made = subprocess.run([sys.executable, "-X", "utf8=0", str(SCRIPT), "make", "--seed", "9", "--rename", "1", "--keyword", "1",
                            "--out", str(repos), "--keys", str(keys)], capture_output=True, text=True)
     assert made.returncode == 0, made.stderr
     listed = (keys / "tasks.txt").read_text().splitlines()
@@ -21,6 +21,8 @@ def test_generated_edits_accept_alternatives_and_reject_incomplete_or_destructiv
         key = keys / name.removesuffix("task.json") / "key.json"
         assert not keys.is_relative_to(root)
         assert not list(root.rglob("key.json"))
+        fixture = root / "fixtures/source.json"
+        assert json.loads(fixture.read_bytes())["values"] == [" A ", "", "RÖBÓT", "ß"]
         def grade():
             return subprocess.run([sys.executable, "-I", str(keys / SCRIPT.name), "check", "--key", str(key)],
                                   cwd=root, capture_output=True, text=True)
@@ -38,7 +40,7 @@ def test_generated_edits_accept_alternatives_and_reject_incomplete_or_destructiv
         passed = grade()
         assert passed.returncode == 0, passed.stdout + passed.stderr
         assert all(json.loads(passed.stdout)["checks"].values())
-        (root / "fixtures/source.json").write_text("{}\n")
+        fixture.write_bytes(b"{}\n" if spec["stratum"] == "rename" else b"\xff")
         damaged = grade()
         assert damaged.returncode != 0
         assert json.loads(damaged.stdout)["checks"]["input_integrity"] is False

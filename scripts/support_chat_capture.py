@@ -3,7 +3,6 @@ from contextlib import suppress
 import hashlib
 import json
 from pathlib import Path
-import shutil
 import time
 
 from briefbench import cli, experiment, log, paired_session, presets, runner
@@ -90,8 +89,8 @@ class Capture:
                 conversation.close()
                 redact_file(folder / "host.err", self.secrets)
         finally:
-            shutil.rmtree(workspace)
-            shutil.rmtree(scratch)
+            runner.discard_temp(workspace)
+            runner.discard_temp(scratch)
         transcript = [{"turn": prompt, "reply": reply} for prompt, reply in zip(turns, replies, strict=True)]
         experiment.write_private(folder / "transcript.json", transcript)
         self.add("workflow-chat-capture", scope | {"turns": len(turns),

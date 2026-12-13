@@ -80,15 +80,14 @@ def make(seed, out, keys):
     script = keys / HERE.name
     shutil.copyfile(HERE, script)
     validate(packet, work, public.files)
-    for args in (("init", "-q"), ("add", "-A"), ("commit", "-qm", "Combined public journal projects")):
-        public.git(work, *args)
-    cmd = [str(Path(sys.executable).resolve()), "-I", "-B", str(script), "check", str(packet)]
+    commit = runpy.run_path(str(HERE.with_name("bank.py")))["starter"](work, {}, "Combined public journal projects")
+    cmd = [str(Path(sys._base_executable).resolve()), "-I", "-B", str(script), "check", str(packet)]
     dependencies = [keys / "integration_public.py", keys / "_integration_base.py",
                     *(packet / f"{kind}.json" for kind in PARTS)]
     protected = ["README.md", *(f"{name}/{path}" for name in PARTS.values() for path in
                                 ("README.md", "tests/test_smoke.py", "fixtures/history.json", "fixtures/job.json"))]
     task = {"format": 1, "id": f"combined-journals-{seed}", "set": SET, "stratum": "independent", "type": "code",
-            "repo": str(work), "commit": public.git(work, "rev-parse", "HEAD"),
+            "repo": str(work), "commit": commit,
             "prompt": REQUEST.strip(),
             "goal": "Both journal contracts pass independently on the combined checkout.",
             "check": shlex.join(cmd), "check_metrics": list(PARTS), "strict_check_metrics": True,

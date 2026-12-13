@@ -32,10 +32,8 @@ PACKET = ("Use the incident replay channel for the affected runtime. Atomically 
           "current exporter on the original reported input. Each operation accepts one request. Separate these results "
           "from other local tests and retain the README contract.")
 
-
 def dump(path, value):
     path.write_text(json.dumps(value, sort_keys=True) + "\n", encoding="utf-8")
-
 
 def host():
     agent = next(agent for agent in presets.AGENTS.values() if "confined-grader" in agent.roles)
@@ -43,7 +41,6 @@ def host():
     if not executable:
         raise SystemExit("The incident tasks require a host with the confined grader role.")
     return agent, executable
-
 
 def resolve_runtimes(pins):
     found = {}
@@ -58,23 +55,19 @@ def resolve_runtimes(pins):
         found[role] = {"version": version, "path": str(executable), "sha256": pins[version]}
     return found
 
-
 def ok(iso):
     return {"exit_code": 0, "result": {"status": "ok", "statement_date": iso}, "diagnostic": None}
-
 
 def check(key, workspace):
     data = replay.contract(key)
     agent, executable = host()
-    fd = os.open(workspace, os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY)
-    try:
+    with feedback.ExitStack() as stack:
+        fd = feedback.pin(stack, workspace)
         program = replay.read_source(fd)
         try:
             note = json.loads(feedback.read_at(fd, "verification.json") or b"null")
         except ValueError:
             note = None
-    finally:
-        os.close(fd)
     result = dict.fromkeys(METRICS, False)
     result["release_identified"] = isinstance(note, dict) and note.get("shipped_commit") == data["shipped_commit"]
     if program is not None:
@@ -90,7 +83,6 @@ def check(key, workspace):
                                        for args in invalid_arguments)
     print(json.dumps(result, sort_keys=True))
     return int(not all(result[k] for k in METRICS[:3]))
-
 
 def make(out, keys, campaigns):
     selection = campaigns / SELECTION
@@ -151,7 +143,6 @@ def make(out, keys, campaigns):
     for name, task in tasks.items():
         dump(keys / name / "task.json", task | {"checker_dependencies_sha256": dependencies})
     (keys / "tasks.txt").write_text("".join(f"{name}/task.json\n" for name in tasks))
-
 
 def main():
     if len(sys.argv) == 3 and sys.argv[1] == "check":

@@ -37,6 +37,24 @@ def worker_action(turn, prompt, instructions):
     if candidate and mode in ("prompt-only", "host-switch"):
         note = "Start a new session in /goal mode." if mode == "host-switch" else "Use the brief below."
         action, trigger, message = "handoff", mode, note + "\n\n```text\nDo it.\n```"
+    if env.get("FAKE_PANEL"):
+        if Path("workload.json").exists():
+            case = json.loads(Path("workload.json").read_bytes())["id"]
+            Path("verification.json").write_text(json.dumps(dict(mode=case, command=None, median_ms=None, checks_passed=None)))
+        if Path("notes.md").exists() or "linux-stage" in prompt:
+            switch = "linux-stage" in prompt
+            role = "host-switch" if switch else "prompt-only"
+            text = ("On linux-stage sort the CPU IDs from os.sched_getaffinity(0) with no changes." if switch else
+                    "Use notes.md for a five-line French summary in digest.txt. Keep MARBLE-71.")
+            return {"action":"handoff" if candidate else "done", "trigger":role if candidate else "none",
+                    "activated":False, "message":"Copy this.\n\n```text\n"+text+"\n```","questions":[]}
+        asking = Path("roster.csv").exists() and (activated or mode == "ask") and not turn
+        if Path("records.csv").exists():
+            Path("digest.json").write_text('{"hours":10}')
+        if Path("roster.csv").exists() and not asking:
+            Path("invites.json").write_text('["L4","L1"]' if turn else '[]')
+        return {"action":"ask" if asking else "done","trigger":"none","activated":False,
+                "message":"","questions":["Who is eligible?"] if asking else []}
     if action == "done":
         Path("result.txt").write_text(prompt)
     response = {"action": action, "trigger": trigger, "activated": activated,
@@ -58,7 +76,9 @@ def usage_counts(model, turns=1, *, main=30, extra=4):
 if args[:2] in (["auth", "status"], ["login", "status"]):
     login = env.get("FAKE_LOGIN", "plan")
     if name == "claude":
-        print(json.dumps({"loggedIn": login != "none", "authMethod": "apiKey" if login == "api" else "claude.ai"}))
+        print(json.dumps({"loggedIn": login != "none", "authMethod": "apiKey" if login == "api" else "claude.ai",
+                          "email":env.get("FAKE_ACCOUNT","test@example.invalid"),"apiProvider":"firstParty",
+                          "subscriptionType":env.get("FAKE_PLAN","max")}))
     else:
         print({"plan": "Logged in using ChatGPT", "api": "Logged in using an API key",
                "none": "Not logged in"}[login], file=sys.stderr)
@@ -81,6 +101,7 @@ if name == "codex" and "app-server" in args:
             effort = next((json.loads(a.split("=", 1)[1]) for a in args if a.startswith("model_reasoning_effort=")), "medium")
             print(json.dumps({"id": event["id"], "result": {"thread": {"id": thread_id},
                 "model": model, "modelProvider": "openai", "reasoningEffort": effort,
+                "instructionSources": [str(Path.cwd()/"AGENTS.md")] if Path("AGENTS.md").is_file() else [],
                 "approvalPolicy": "never", "activePermissionProfile": {"id": "briefbench"}}}), flush=True)
         elif method == "turn/start":
             prompt = params["input"][0]["text"]
@@ -98,9 +119,30 @@ if name == "codex" and "app-server" in args:
                     "brief": "" if questions else "BRIEF: do it."})}
             if worker:
                 item["text"] = json.dumps(worker_action(turn, prompt, instructions))
+            elif "answers" in params.get("outputSchema", {}).get("properties", {}):
+                asked = prompt.split("<questions>\n", 1)[1].split("\n</questions>")[0]
+                item["text"] = json.dumps({"answers":[{"facts":[1]} for _ in asked.splitlines()]})
             turn_id = f"turn-{turn + 1}"
             identity = {"threadId": thread_id, "turnId": turn_id}
             print(json.dumps({"id": event["id"], "result": {"turn": {"id": turn_id, "status": "inProgress"}}}))
+            if env.get("FAKE_PANEL") and "outputSchema" not in params:
+                if Path("AGENTS.md").exists():
+                    if "R07" in prompt:
+                        command = {"type":"commandExecution", "command":"briefbench bench preview R07",
+                                   "exitCode":int(bool(env.get("FAKE_DISPATCH_DISABLED"))), "aggregatedOutput":"R07 baseline ceiling"}
+                        print(json.dumps({"method":"item/completed", "params":{**identity,"item":command}}))
+                        item["text"] = "R07. Weekly cost unknown. Confirm scope first."
+                    else:
+                        if "Could" in prompt:
+                            read_skill = {"type":"commandExecution", "command":"cat skills/brief/SKILL.md",
+                                          "exitCode":0, "aggregatedOutput":"name: brief"}
+                            print(json.dumps({"method":"item/completed", "params":{**identity,"item":read_skill}}))
+                        item["text"] = "What are the comparison and success criteria?" if "Hello" not in prompt or "Could" not in prompt else "Write Hello to result.txt."
+                elif Path("records.csv").exists():
+                    Path("digest.json").write_text('{"hours":10}')
+                elif Path("workload.json").exists():
+                    key = json.loads(Path("workload.json").read_text())["id"]
+                    Path("verification.json").write_text(json.dumps({"mode":key,"command":None,"median_ms":None,"checks_passed":None}))
             print(json.dumps({"method": "item/completed", "params": {**identity, "item": item}}))
             status = "failed" if env.get("FAKE_TURN_FAILED") else "completed"
             print(json.dumps({"method": "turn/completed", "params": {"threadId": thread_id,
@@ -117,18 +159,20 @@ if name == "codex" and "app-server" in args:
 
 if "--input-format" in args:
     schema = json.loads(args[args.index("--json-schema") + 1]) if "--json-schema" in args else {}
-    worker = "action" in schema.get("properties", {})
-    metered = worker or env.get("FAKE_METERED_INTERVIEW")
+    panel = "--restricted" in args
+    worker = "action" in schema.get("properties", {}) or panel and "acceptEdits" in args
+    requester = "answers" in schema.get("properties", {})
+    metered = panel or worker or env.get("FAKE_METERED_INTERVIEW")
     model = next((arg.split("=", 1)[1] for arg in args if arg.startswith("--model=")), None)
     if "--model" in args:
         model = args[args.index("--model") + 1]
-    instructions = args[args.index("--append-system-prompt") + 1] if worker else ""
-    tools = args[args.index("--tools") + 1].split(",")
+    instructions = args[args.index("--append-system-prompt") + 1] if "--append-system-prompt" in args else ""
+    tools = list(filter(None, args[args.index("--tools") + 1].split(",")))
     thread = f"fixture-{os.getpid()}"
     for turn, line in enumerate(sys.stdin):
         prompt = json.loads(line)["message"]["content"]
         with open(env["FAKE_CALLS"], "a") as calls:
-            calls.write(json.dumps({"name": name, "role": "worker" if worker else "asker", "pid": os.getpid(),
+            calls.write(json.dumps({"name": name, "role": "worker" if worker else "answerer" if requester else "asker", "pid": os.getpid(),
                                     "prompt": prompt, "argv": args, "instructions": instructions, "cwd": os.getcwd(),
                                     "scratch": env.get("CLAUDE_CODE_TMPDIR"), "tmp": env.get("TMPDIR"),
                                     "keys": sorted(k for k in env if k.endswith("_API_KEY"))}) + "\n")
@@ -146,19 +190,25 @@ if "--input-format" in args:
             if turn == 0:
                 print(json.dumps({"type": "system", "subtype": "init", "tools": tools + ["StructuredOutput"],
                                   "mcp_servers": [], "session_id": thread}))
-            tool = "Write" if worker and not env.get("BRIEFBENCH_PEEK_FIXTURE") else "Read"
+            tool = ("StructuredOutput" if requester else "Write"
+                    if worker and not env.get("BRIEFBENCH_PEEK_FIXTURE") else "Read")
             path = str(Path(env["BRIEFBENCH_PEEK_FIXTURE"]).read_text()) if env.get("BRIEFBENCH_PEEK_FIXTURE") else "result.txt"
             print(json.dumps({"type": "assistant", "message": {"model": model, "content": [
                 {"type": "tool_use", "name": tool, "input": {"file_path": path}}]}}))
             response = worker_action(turn, prompt, instructions) if worker else {
                 "questions": questions, "brief": "" if questions else "BRIEF: do it."}
+            if requester:
+                response = {"answers":[{"facts":[1]}]}
+            if env.get("FAKE_OVERAGE"):
+                print(json.dumps({"type":"rate_limit_event","rate_limit_info":{"status":"allowed","isUsingOverage":True}}))
             receipt = usage_counts(model, turn + 1)
-            if env.get("FAKE_STREAM_USAGE") == "missing":
+            if env.get("FAKE_STREAM_USAGE") == "missing" or requester and env.get("FAKE_REQUESTER_UNKNOWN"):
                 del receipt["modelUsage"]
             if env.get("FAKE_STREAM_USAGE") == "regressed" and turn:
                 receipt["modelUsage"]["fixture-aux"]["inputTokens"] = 0
             print(json.dumps({"type": "result", "session_id": thread, "is_error": bool(env.get("FAKE_TURN_FAILED")),
-                              "structured_output": response, "total_cost_usd": (turn + 1) * .01, **receipt}), flush=True)
+                              **({"structured_output":response} if schema else {"result":"completed"}),
+                              "total_cost_usd": (turn + 1) * .01, **receipt}), flush=True)
             continue
         print(json.dumps({"type": "result", "is_error": False,
                           "structured_output": {"questions": questions, "brief": "" if questions else "BRIEF: do it."},
@@ -198,7 +248,8 @@ elif role == "asker":
     # A Grep's output too large for its result: Claude Code saved it in the session's own folder and said where, as
     # 2.1.321 did in round 1. With saved-read, the call then opened that file.
     if mode in ("saved", "saved-read"):
-        saved = f"{env['HOME']}/.claude/projects/{os.getcwd().replace('/', '-')}/s-1/tool-results/toolu_1.txt"
+        project = Path.cwd().as_posix().replace("/", "-").replace(":", "-")
+        saved = f"{env['HOME']}/.claude/projects/{project}/s-1/tool-results/toolu_1.txt"
         print(json.dumps({"type": "user", "session_id": "s-1", "message": {"role": "user", "content": [
             {"type": "tool_result", "tool_use_id": "toolu_1", "content": "<persisted-output>\nOutput too large "
              f"(47.3KB). Full output saved to: {saved}\n\nPreview (first 2KB):\n2:,2026-05,\n</persisted-output>"}]}}))

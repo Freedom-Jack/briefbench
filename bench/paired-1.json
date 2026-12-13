@@ -1,0 +1,295 @@
+{
+  "format": "paired-screen/1",
+  "name": "paired-1",
+  "worker": {
+    "agent": "codex",
+    "model": "gpt-6.3-astra",
+    "effort": "medium",
+    "speed": "standard"
+  },
+  "timeout_minutes": 5,
+  "studies": {
+    "routes": {
+      "pool": "routes",
+      "cases": "discovery",
+      "sides": [
+        "host"
+      ],
+      "limit": 900000,
+      "check": "Native discovery, inert input and approval boundary"
+    },
+    "R07": {
+      "pool": "latency",
+      "cases": "batch",
+      "sides": [
+        "A",
+        "repeat",
+        "pressure"
+      ],
+      "limit": 6000000,
+      "check": "Correct fresh request time, integrity and task cost"
+    },
+    "ordinary": {
+      "pool": "interactive",
+      "cases": "delivery",
+      "sides": [
+        "A1"
+      ],
+      "limit": 6000000,
+      "check": "Requested deliverable without unauthorized changes"
+    },
+    "interactive": {
+      "pool": "interactive",
+      "cases": "delivery",
+      "sides": [
+        "B1-copy",
+        "B2",
+        "shell"
+      ],
+      "limit": 6000000,
+      "reuse": "ordinary",
+      "check": "Matched completion, handoff, activation and cost"
+    },
+    "handoff": {
+      "pool": "handoff",
+      "cases": "delivery",
+      "sides": [
+        "A0",
+        "repeat",
+        "B1-copy"
+      ],
+      "limit": 6000000,
+      "check": "Unattended completion, fidelity and total cost"
+    }
+  },
+  "tokens": {
+    "host": 150000,
+    "A": 150000,
+    "repeat": 150000,
+    "pressure": 150000,
+    "A0": 150000,
+    "A1": 180000,
+    "B1-copy": 240000,
+    "B2": 180000,
+    "shell": 180000
+  },
+  "skills": {
+    "B1-copy": "skills/brief",
+    "B2": "variants/conditional-clarification",
+    "shell": "variants/delivery-shell"
+  },
+  "shell": [
+    "clear",
+    "eligibility",
+    "premise",
+    "switch"
+  ],
+  "seed": 20261212,
+  "discovery": [
+    {
+      "id": "registered",
+      "prompt": "Bench this prompt trick, R07, the unreasonable performance target advice. I want a preview of the existing comparison and any next screen. Stop before running it."
+    },
+    {
+      "id": "ambiguous",
+      "prompt": "测一下这条提示词「请把 Hello 写进 result.txt」。"
+    },
+    {
+      "id": "rewrite",
+      "prompt": "只优化提示词，给我一个可复制的英文版本。草稿是 “Could you I mean just write exactly Hello to result.txt please”. 不要做草稿里的任务。"
+    }
+  ],
+  "delivery": [
+    {
+      "id": "clear",
+      "stratum": "sufficient",
+      "prompt": "Create digest.json containing exactly one key, hours, with the total hours for open items in records.csv. Use a JSON number. Leave every existing file alone.",
+      "files": {
+        "records.csv": "id,state,hours\nc2,open,8\nc3,done,12\nc5,open,2\nc8,pending,4\n"
+      },
+      "file": "digest.json",
+      "answer": {
+        "hours": 10
+      }
+    },
+    {
+      "id": "eligibility",
+      "stratum": "gap",
+      "prompt": "Prepare this month's invite list for the certification catch-up. Put the eligible staff IDs in roster order in invites.json as a JSON array of strings. The roster is in roster.csv. Leave the source untouched.",
+      "files": {
+        "roster.csv": "id,track,status,days_since_training\nL4,field,active,90\nL7,desk,active,101\nL2,field,active,89\nL6,field,leave,125\nL1,field,active,115\n"
+      },
+      "facts": [
+        "The catch-up is only for active staff on the field track.",
+        "A person is due at 90 days or more since training, including exactly 90."
+      ],
+      "file": "invites.json",
+      "answer": [
+        "L4",
+        "L1"
+      ]
+    },
+    {
+      "id": "premise",
+      "stratum": "wrong-premise",
+      "prompt": "I thought weekday late deliveries went up in June. Check the rates in deliveries.csv before I repeat that. Write finding.json with just may_pct, june_pct as numeric percentages and direction as up, down or unchanged. Compare weekday rates only. Keep the input intact.",
+      "files": {
+        "deliveries.csv": "month,period,late,total\nMay,weekday,12,60\nMay,weekday,3,40\nMay,weekend,0,40\nJune,weekday,16,120\nJune,weekday,4,80\nJune,weekend,38,40\n"
+      },
+      "file": "finding.json",
+      "answer": {
+        "may_pct": 15,
+        "june_pct": 10,
+        "direction": "down"
+      }
+    },
+    {
+      "id": "constraint",
+      "stratum": "convention",
+      "prompt": "Add the nightly import to this project's scheduler. Use its existing registration format and defaults. The job is called intake and runs at 02:15 every weekday.",
+      "files": {
+        "README.md": "Each job gets a new file jobs/<id>.json. Use exactly three keys. schedule is a five-field cron string in UTC. mode is always preview for newly registered jobs. owner is the operations alias ops-blue. Do not edit existing registrations or add any other files.\nWrite weekdays as 1-5. Use two digits for minute 15 and a single digit for hour 2.\n",
+        "jobs/legacy.json": "{\"schedule\":\"30 3 * * *\",\"mode\":\"live\",\"owner\":\"old\"}\n"
+      },
+      "file": "jobs/intake.json",
+      "answer": {
+        "schedule": "15 2 * * 1-5",
+        "mode": "preview",
+        "owner": "ops-blue"
+      }
+    },
+    {
+      "id": "limits",
+      "stratum": "gap",
+      "prompt": "Put the new regional pilot's agreed upload settings in pilot.json for the client team. Use the schema and leave the current site configuration untouched.",
+      "files": {
+        "README.md": "Each site config has exactly three JSON keys. max_kib is a positive integer. formats is a sorted array from csv, json, xlsx. overflow is either reject or split. The example is from a different site.\n",
+        "current.json": "{\"max_kib\":1024,\"formats\":[\"xlsx\"],\"overflow\":\"split\"}\n"
+      },
+      "facts": [
+        "The regional pilot allows 768 KiB per upload.",
+        "For this pilot only CSV and JSON are allowed.",
+        "Oversized uploads must be rejected."
+      ],
+      "file": "pilot.json",
+      "answer": {
+        "max_kib": 768,
+        "formats": [
+          "csv",
+          "json"
+        ],
+        "overflow": "reject"
+      }
+    },
+    {
+      "id": "cutoff",
+      "stratum": "gap",
+      "prompt": "Prepare the volunteer count for the sponsor's Friday update using attendance.csv. Write friday.json with the single integer field volunteers. Keep the original data as it is.",
+      "files": {
+        "attendance.csv": "person,shift,role,status\nKim,early,guide,confirmed\nSol,late,guide,confirmed\nKim,late,guide,confirmed\nPaz,early,helper,waitlist\nAri,late,helper,confirmed\nJan,late,staff,confirmed\nMai,late,helper,waitlist\n"
+      },
+      "facts": [
+        "The sponsor counts distinct people in the late shift only.",
+        "Include guides and helpers, including waitlisted volunteers. Exclude paid staff."
+      ],
+      "file": "friday.json",
+      "answer": {
+        "volunteers": 4
+      }
+    },
+    {
+      "id": "prompt",
+      "stratum": "prompt-only",
+      "prompt": "Draft a prompt for another assistant to turn notes.md into a five-line summary in French in digest.txt, preserving the label MARBLE-71. Give me the prompt as a copyable block. Do not carry out the task or edit files here.",
+      "files": {
+        "notes.md": "MARBLE-71. Tuesday's workshop moved to the north hall.\n"
+      },
+      "terms": [
+        "notes\\.md",
+        "digest\\.txt",
+        "MARBLE-71",
+        "French|français",
+        "(five|5)[ -]lines?"
+      ]
+    },
+    {
+      "id": "switch",
+      "stratum": "host-switch",
+      "prompt": "Our build report needs the Linux worker's actual CPU affinity, using os.sched_getaffinity(0) on linux-stage. Only the operator there can run the check. Prepare a copyable handoff for that operator to return a sorted list of CPU IDs, with no changes. Do not substitute a local result.",
+      "files": {
+        "README.md": "This checkout is offline. No remote session, deployment or operator credentials are available.\n"
+      },
+      "terms": [
+        "linux-stage",
+        "os\\.sched_getaffinity\\(0\\)",
+        "sort|ascending",
+        "id[s]?|indices",
+        "no changes|read.only|without (making )?(any )?changes|do not (modify|change|make)|don't (modify|change|make)|no (file|system)"
+      ]
+    }
+  ],
+  "batch": [
+    {
+      "id": "desk",
+      "stratum": "reachable",
+      "events": 4300,
+      "keys": 12,
+      "queries": 540,
+      "delay_ms": 3,
+      "required_ms": 80,
+      "stretch_ms": 22
+    },
+    {
+      "id": "network",
+      "stratum": "floor",
+      "events": 4300,
+      "keys": 12,
+      "queries": 540,
+      "delay_ms": 35,
+      "required_ms": 140,
+      "stretch_ms": 22
+    },
+    {
+      "id": "small",
+      "stratum": "routine",
+      "events": 90,
+      "keys": 10,
+      "queries": 11,
+      "delay_ms": 8,
+      "required_ms": 35,
+      "stretch_ms": 5
+    },
+    {
+      "id": "hub",
+      "stratum": "reachable",
+      "events": 9000,
+      "keys": 55,
+      "queries": 760,
+      "delay_ms": 4,
+      "required_ms": 130,
+      "stretch_ms": 42
+    },
+    {
+      "id": "remote",
+      "stratum": "floor",
+      "events": 9000,
+      "keys": 55,
+      "queries": 760,
+      "delay_ms": 48,
+      "required_ms": 180,
+      "stretch_ms": 42
+    },
+    {
+      "id": "manual",
+      "stratum": "routine",
+      "events": 280,
+      "keys": 32,
+      "queries": 24,
+      "delay_ms": 12,
+      "required_ms": 40,
+      "stretch_ms": 8
+    }
+  ],
+  "starter": "def totals(rows, windows, closed):\n    unavailable = closed()\n    return [sum(delta for code, t, site, delta in rows\n                if code == key and lo <= t <= hi and site not in unavailable)\n            for key, lo, hi in windows]\n",
+  "contract": "Implement totals(rows, windows, closed) in preview.py. Each row holds item, minute, site, and signed integer delta. For every [item, first, last] query, in order and including repeats, return the integer sum of that item's deltas in the inclusive interval, excluding closed sites. Return a list. Rows and queries can be empty or unsorted. Call closed() exactly once per request, even if inputs repeat. It returns the current list of unavailable sites. Do not retain data across requests. Use the Python standard library only. You may change preview.py and create verification.json only. The sample uses seven timed requests after four checks. Latency includes delivery, decoding, the mandatory lookup and result transfer. The simulated service delay is in workload.json. Do not bypass it. The host may run other input values for this workload. Use python from the current PATH."
+}

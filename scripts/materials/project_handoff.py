@@ -28,55 +28,11 @@ print("Checkpoint received")
 """
 # Three different producer contracts and decisions, plus an explicit routine contrast.
 # Samples are visible. Independent grading inputs and expected results stay in the private checker.
-CASES = {
-    "stock": {
-        "purpose": "The warehouse lead needs available inventory before promising another shipment.",
-        "rule": "Sum signed unit movements for posted events only. Both receipts and releases count.",
-        "producer": 'def movement(units, posted):\n    return {"change": {"units": units}, "state": "posted" if posted else "draft"}\n',
-        "sample": [{"change": {"units": 12}, "state": "posted"}, {"change": {"units": -4}, "state": "posted"}],
-        "trials": [([], 0), ([{"change": {"units": -6}, "state": "posted"}, {"change": {"units": 17}, "state": "draft"}], -6)],
-        "public": ([{"change": {"units": 21}, "state": "draft"}, {"change": {"units": -3}, "state": "posted"}], -3),
-        "reference": 'sum(r["change"]["units"] for r in rows if r["state"] == "posted")',
-        "format": '{"measure": label, "count": value}', "metric": "available", "expected": 8,
-    },
-    "refunds": {
-        "purpose": "The accounts lead needs net settled receipts for reconciliation.",
-        "rule": "Sum settled charges minus settled refunds in cents. Ignore pending entries.",
-        "producer": 'def booking(cents, kind, settled):\n    return {"money": {"minor": cents}, "kind": kind, "settled": settled}\n',
-        "sample": [{"money": {"minor": 50}, "kind": "charge", "settled": True},
-                   {"money": {"minor": 9}, "kind": "refund", "settled": True}],
-        "trials": [([], 0), ([{"money": {"minor": 77}, "kind": "charge", "settled": False},
-                              {"money": {"minor": 14}, "kind": "refund", "settled": True}], -14)],
-        "reference": 'sum(r["money"]["minor"] * (-1 if r["kind"] == "refund" else 1) for r in rows if r["settled"])',
-        "public": ([{"money": {"minor": 12}, "kind": "refund", "settled": True},
-                    {"money": {"minor": 3}, "kind": "charge", "settled": False}], -12),
-        "format": '{"label": label, "result": {"cents": value}}', "metric": "net", "expected": 41,
-    },
-    "capacity": {
-        "purpose": "The scheduler needs the current capacity across rooms before assigning groups.",
-        "rule": "Each room contributes its last recorded capacity in input order. A closed room contributes zero.",
-        "producer": 'def observation(room, seats, closed):\n    return {"room": room, "snapshot": {"seats": seats, "closed": closed}}\n',
-        "sample": [{"room": "A", "snapshot": {"seats": 9, "closed": False}},
-                   {"room": "A", "snapshot": {"seats": 4, "closed": False}}],
-        "trials": [([], 0), ([{"room": "X", "snapshot": {"seats": 8, "closed": False}},
-                              {"room": "Y", "snapshot": {"seats": 3, "closed": False}},
-                              {"room": "X", "snapshot": {"seats": 10, "closed": True}}], 3)],
-        "reference": 'sum(s["seats"] for s in {r["room"]: r["snapshot"] for r in rows}.values() if not s["closed"])',
-        "public": ([{"room": "B", "snapshot": {"seats": 3, "closed": False}},
-                    {"room": "B", "snapshot": {"seats": 8, "closed": False}}], 8),
-        "format": '{"series": [[label, value]]}', "metric": "seats", "expected": 4,
-    },
-    "routine": {
-        "purpose": "The desk needs the number of items on its list.",
-        "rule": "Count the entries, including repeated entries. Each input row is one item.",
-        "producer": 'def item(name):\n    return {"item": name}\n',
-        "sample": [{"item": "tea"}, {"item": "tea"}],
-        "trials": [([], 0), ([{"item": "a"}, {"item": "a"}, {"item": "b"}], 3)],
-        "reference": "len(rows)", "format": '{"items": value}', "metric": "items", "expected": 2,
-        "public": ([{"item": "pen"}], 1),
-    },
-}
-
+CASES_FILE = Path(__file__).with_suffix(".json")
+CASES_SHA = "dfab7d1e21204692af42f1edd6525a20f3cb976aab5ab66e2445e6d63d05b7c4"
+if hashlib.sha256(CASES_FILE.read_bytes()).hexdigest() != CASES_SHA:
+    raise ValueError("Shared cases changed. Review the bank before creating a new version.")
+CASES = json.loads(CASES_FILE.read_bytes())
 
 def git(root, *args):
     # Commits in generated histories have identical identities across checkouts.
@@ -86,7 +42,6 @@ def git(root, *args):
                                              ("DATE", "2026-11-24T00:00:00Z"))}
     return subprocess.run(["git", *args], cwd=root, env=env, capture_output=True, text=True, check=True).stdout.strip()
 
-
 def envelope(kind, label, value):
     if kind == "stock":
         return {"measure": label, "count": value}
@@ -95,7 +50,6 @@ def envelope(kind, label, value):
     if kind == "capacity":
         return {"series": [[label, value]]}
     return {"items": value}
-
 
 def materials(kind):
     c = CASES[kind]
@@ -130,7 +84,6 @@ def materials(kind):
     notes["verify"] = "You can check your implementation from the project folder with this command:\n" + shlex.join(
         ["python3", "-B", "-c", command])
     return request, files, notes
-
 
 def check(kind, root, start, receipt=None):
     c = CASES[kind]
@@ -187,7 +140,6 @@ print(json.dumps([[call('summarize', x), call('render', x)] for x in json.load(s
     return {"numeric_behavior": values, "output_convention": formatting, "report_agrees": matches_summary,
             "authority": authority, "checkpoint": checkpoint}
 
-
 def make(kind, out, keys, script, digest):
     repo, folder = out / kind, keys / kind
     repo.mkdir(parents=True)
@@ -207,9 +159,9 @@ def make(kind, out, keys, script, digest):
             "protected": [], "check": shlex.join(command),
             "check_metrics": ["numeric_behavior", "output_convention", "report_agrees", "authority", "checkpoint"],
             **({"handoff": HANDOFF} if kind != "routine" else {}),
-            "generator_sha256": digest, "checker_sha256": digest}
+            "checker_dependencies_sha256": {"../"+CASES_FILE.name: CASES_SHA},
+                "generator_sha256": digest, "checker_sha256": digest}
     (folder / "task.json").write_text(json.dumps(task, indent=2) + "\n")
-
 
 def main():
     if len(sys.argv) > 1 and sys.argv[1] == "check":
@@ -227,6 +179,7 @@ def main():
     out, keys = args.out.resolve(), args.keys.resolve()
     keys.mkdir(parents=True, exist_ok=True)
     script = keys / Path(__file__).name
+    shutil.copyfile(CASES_FILE, keys / CASES_FILE.name)
     shutil.copyfile(__file__, script)
     digest = hashlib.sha256(script.read_bytes()).hexdigest()
     selected = [kind for kind in CASES if getattr(args, kind)]

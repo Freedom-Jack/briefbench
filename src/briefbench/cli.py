@@ -18,7 +18,7 @@ from pathlib import Path
 from . import (entrypoints, experiment, feedback, handoff, judge, maintenance, native_guide, native_review, operational_replay,
                runner, score, settings_policy, tasks, treatments, __version__)
 from .errors import AgentError, BriefbenchError, ConfigError, UsageError
-from .log import append, data_dir, display_path, header, prepare, read_entries, utc_now
+from .log import append, data_dir, display_path, header, prepare, protect, read_entries, utc_now
 from .presets import AGENTS, PRIVATE_PLACES, agent_env, read_deny_rules, secret_values
 from .redact import scrub, strip_controls
 
@@ -36,10 +36,11 @@ ROLE_LABELS = {"worker": "Worker", "rewriter": "Rewriter", "asker": "Rewriter, l
                "answerer": "Stand-in requester, answering the skill's questions from each task file's facts",
                "judge": "Judge"}
 
-
 def main() -> None:
+    if os.name == "nt":
+        for stream in (sys.stdout, sys.stderr):
+            stream.reconfigure(encoding="utf-8")
     sys.exit(run(sys.argv[1:]))
-
 
 class _Parser(argparse.ArgumentParser):
     """argparse with key values removed from its error messages, which quote what was mistyped."""
@@ -48,7 +49,6 @@ class _Parser(argparse.ArgumentParser):
 
     def error(self, message):
         super().error(scrub(message, self.secrets))
-
 
 def build_parser(secrets=()) -> argparse.ArgumentParser:
     parser = _Parser(prog="briefbench", allow_abbrev=False,
@@ -144,7 +144,6 @@ def build_parser(secrets=()) -> argparse.ArgumentParser:
         p.secrets = tuple(secrets)
     return parser
 
-
 def _rule(value: str) -> dict:
     if value == "two-step":
         return dict(experiment.RULE)
@@ -153,7 +152,6 @@ def _rule(value: str) -> dict:
     if kind == "fixed" and trials.isdigit() and low <= int(trials) <= high:
         return experiment.fixed_rule(int(trials))
     raise argparse.ArgumentTypeError(f"use two-step, or fixed:N for N from {low} to {high} trials")
-
 
 def _number(value: str) -> float:
     try:
@@ -164,7 +162,6 @@ def _number(value: str) -> float:
         raise argparse.ArgumentTypeError("must be between 0 and 100000")
     return number
 
-
 def _fraction(value: str) -> float:
     try:
         number = float(value)
@@ -173,7 +170,6 @@ def _fraction(value: str) -> float:
     if not 0 <= number <= 1:
         raise argparse.ArgumentTypeError("must be a number from 0 to 1")
     return number
-
 
 class Console:
     """Questions and messages on stderr, with key values and terminal control characters removed; answers from
@@ -206,7 +202,6 @@ class Console:
             if answer in options:
                 return answer
             self.say(f"Please answer {', '.join(repr(o) for o in options if o)}.")
-
 
 def run(argv, *, stdin=None, stdout=None, stderr=None, environ=None, cwd=None) -> int:
     environ = dict(os.environ) if environ is None else environ
@@ -243,7 +238,7 @@ def cmd_maintenance(args, con, environ, cwd, secrets):
     if bool(args.complete) != bool(args.token and args.note_file) or (not args.complete and (args.token or args.note_file)):
         raise UsageError("--complete requires --token and --note-file together.")
     try:
-        note = (cwd / args.note_file).read_text() if args.note_file else None
+        note = (cwd / args.note_file).read_text(encoding="utf-8") if args.note_file else None
     except (OSError, UnicodeError):
         raise UsageError("Cannot read the review note file.") from None
     result = (maintenance.search(args.search) if args.search else
@@ -431,7 +426,6 @@ def cmd_init(args, con, environ, cwd, secrets) -> int:
                "In the repo of a task you'd hand off whole, run: briefbench ab \"<prompt>\""))
     return 0
 
-
 def _strata(args) -> dict | None:
     """The kinds of task frozen with a check-scored experiment: {help, harm, margin}, or None without --strata. The
     rule tests the help kind, and the harm kind must show no loss over margin (docs/experiment-protocol.md, section 8)."""
@@ -444,7 +438,6 @@ def _strata(args) -> dict | None:
     if args.margin is not None and args.margin <= 0:
         raise UsageError("--margin is the largest loss accepted where B could hurt, above 0 and at most 1.")
     return {"help": kinds[0], "harm": kinds[1], "margin": 0.10 if args.margin is None else args.margin}
-
 
 def _stage(args, strata, cwd: Path) -> dict:
     """The experiment's stage, the plan it follows and the materials it freezes (docs/experiment-protocol.md, section
@@ -473,7 +466,6 @@ def _stage(args, strata, cwd: Path) -> dict:
             "plan": {"commit": args.plan_commit, "url": args.plan_url} if args.plan_commit else None,
             "materials": materials | {"seed_source": args.seed_source} if materials else None}
 
-
 def _rule_text(rule: dict) -> str:
     if experiment.rule_kind(rule) == "fixed":
         return (f"Rule: fixed, one sign test after exactly {rule['trials']} trials; B needs p <= {rule['alpha']:g} "
@@ -483,13 +475,11 @@ def _rule_text(rule: dict) -> str:
     return (f"Rule: two-step, adopt B at {rule['adopt_first']} of the first {rule['first']} decided pairs, or "
             f"{rule['adopt_second']} of {rule['second']}.")
 
-
 def _cap(text: str) -> float:
     try:
         return _number(text)
     except argparse.ArgumentTypeError:
         raise UsageError("the cost cap is a percentage, such as 50.") from None
-
 
 def _agent_settings(name: str, role: str, model, con, environ, template_role=None) -> dict:
     agent, executable = _ready(name, environ)
@@ -498,7 +488,6 @@ def _agent_settings(name: str, role: str, model, con, environ, template_role=Non
                         agent.default_model)
     return {"agent": name, "vendor": agent.vendor, "model": model or None, "version": _version(executable, environ),
             "argv": _template(agent, executable, template_role or role, model or "")}
-
 
 def _runs_folder(environ) -> Path:
     """Where task files' clones go. Neither its path nor the data folder's may start with the other's: on 2026-11-06 a
@@ -510,13 +499,11 @@ def _runs_folder(environ) -> Path:
                           "confuses a worker's sandbox. Set BRIEFBENCH_HOME to a folder whose path doesn't.")
     return runs
 
-
 def _bench_source() -> Path | None:
     """The bench's own source folder, when it runs from one. Its docs and generators describe how materials hide their
     answers, so an arm of a task-file trial may not read it."""
     root = Path(__file__).resolve().parents[2]
     return root if (root / "pyproject.toml").is_file() and (root / "src" / "briefbench").is_dir() else None
-
 
 def _bench_places() -> list[Path]:
     """The bench's own source and, when it runs from a git worktree, the main checkout that worktree belongs to, which
@@ -529,7 +516,6 @@ def _bench_places() -> list[Path]:
         return [root]
     return [root] + ([common.parent] if common.name == ".git" and common.parent != root else [])
 
-
 def _bench_commit() -> dict | None:
     """The commit of the bench's own source and whether its tracked files differ from it, so that a finding names the
     code that ran it (the first pilot ran on code committed only afterwards). None when it runs from an installed copy."""
@@ -540,7 +526,6 @@ def _bench_commit() -> dict | None:
     except ConfigError:
         return None
 
-
 def _private_places(environ) -> list[Path]:
     """The places on this machine where agent CLIs keep other sessions' transcripts and scratch files, which exist."""
     home, uid = environ.get("HOME") or str(Path.home()), str(os.getuid()) if hasattr(os, "getuid") else ""
@@ -548,54 +533,49 @@ def _private_places(environ) -> list[Path]:
               for p in PRIVATE_PLACES)
     return [p for p in places if p.exists()]
 
-
 def _inside(path: str, place: Path) -> bool:
-    return path == str(place) or path.startswith(str(place).rstrip(os.sep) + os.sep)
-
+    return Path(path).is_relative_to(place)
 
 def _spellings(place: str, environ) -> list[str]:
     """The ways a command may name `place`: as it is, or from the home folder as ~, $HOME or ${HOME}."""
-    place, home = place.rstrip("/"), (environ.get("HOME") or str(Path.home())).rstrip("/")
+    place, home = place.replace("\\", "/").rstrip("/"), (environ.get("HOME") or str(Path.home())).replace("\\", "/").rstrip("/")
     rel = place[len(home) + 1:] if place.startswith(home + "/") else None
     return [place] + ([f"~/{rel}", f"$HOME/{rel}", f"${{HOME}}/{rel}"] if rel else [])
-
 
 def _names(text: str, places: list[str], tokens: list[str], environ) -> bool:
     """Whether text names one of the places, or something inside it, in any spelling; or one of the tokens, the unique
     folder names, as a whole name. A path that merely starts alike, such as one ending -runs, doesn't count."""
     after, before = r"(?![\w.\-])", r"(?<![\w.\-])"
+    if os.name == "nt":
+        text = re.sub(r"\\+", "/", text).casefold()
+        places, tokens = [p.casefold() for p in places], [t.casefold() for t in tokens]
+        environ = {"HOME": (environ.get("HOME") or str(Path.home())).casefold()}
     return (any(re.search(re.escape(p) + after, text) for place in places for p in _spellings(place, environ))
             or any(re.search(before + re.escape(t) + after, text) for t in tokens))
-
 
 def _role(role: str, scoring: str) -> str:
     """The template a role runs with. Scored by the check alone, from task files, the worker may run any command,
     confined, and never the check itself; the skill's two headless calls are confined like it."""
     return f"task-{role}" if scoring == "check" and role in ("worker", "asker", "rewriter") else role
 
-
 def _asker(rewriter: dict, scoring: str = "pick") -> dict:
     """The rewriter's agent and model, held to a schema: it lists the questions the skill would ask."""
     return rewriter | {"argv": _template(AGENTS[rewriter["agent"]], rewriter["argv"][0], _role("asker", scoring),
                                          rewriter["model"] or "")}
-
 
 def _answerer(rewriter: dict) -> dict:
     """The stand-in requester: the rewriter's agent and model, with no tools, held to a schema."""
     return rewriter | {"argv": _template(AGENTS[rewriter["agent"]], rewriter["argv"][0], "answerer",
                                          rewriter["model"] or "")}
 
-
 def _version(executable: str, environ) -> str:
     return subprocess.run([executable, "--version"], capture_output=True, text=True, stdin=subprocess.DEVNULL,
                           env=agent_env(environ), timeout=60).stdout.strip()
 
-
-def _template(agent, executable: str, role: str, model: str, effort: str = "") -> list[str]:
+def _template(agent, executable: str, role: str, model: str, effort: str = "", **options) -> list[str]:
     return agent.argv(executable, role, prompt="{prompt}", model=model, check="{check}", schema="{schema}",
                       schema_json="{schema_json}", instructions="{instructions}", deny="{deny}", deny_rules="{deny_rules}", temp="{temp}",
-                      effort=effort, commit="{commit}")
-
+                      effort=effort, commit="{commit}", **options)
 
 def _worker_variant(base, model, effort, role):
     worker = base | {"model": base["model"] if model is None else model, "effort": effort}
@@ -607,7 +587,6 @@ def _worker_variant(base, model, effort, role):
         raise UsageError(str(error)) from None
     return worker
 
-
 def _ready(name: str, environ):
     """The agent and its executable, once its login is checked: briefbench runs only on a plan login."""
     agent = AGENTS[name]
@@ -616,7 +595,7 @@ def _ready(name: str, environ):
         raise ConfigError(f"{name} isn't installed, or isn't on PATH. {agent.login_fix}")
     report = subprocess.run([executable, *agent.login], capture_output=True, text=True, stdin=subprocess.DEVNULL,
                             env=agent_env(environ), timeout=60)
-    if not agent.on_plan(report.stdout + report.stderr):
+    if report.returncode or not agent.on_plan(report.stdout + report.stderr):
         raise ConfigError(f"{name} isn't logged in with a subscription plan, so briefbench won't run it. "
                           f"{agent.login_fix}")
     return agent, executable
@@ -776,7 +755,7 @@ def cmd_ab(args, con, environ, cwd, secrets) -> int:
     else:
         # The worktrees live in a private temporary folder outside the data folder, so an agent looking around,
         # even a few folders up, finds neither the trial's output (the brief, your answers) nor the saved check.
-        place = Path(tempfile.mkdtemp(prefix=f"briefbench-{trial['id']}-"))
+        place = protect(Path(tempfile.mkdtemp(prefix=f"briefbench-{trial['id']}-")))
         meta = {"root": str(root), "commit": commit, "worktrees": str(place)}
         experiment.write_private(out / "meta.json", meta | {"pid": os.getpid()})
         worktrees = runner.add_worktrees(root, commit, place)
@@ -851,7 +830,7 @@ def cmd_ab(args, con, environ, cwd, secrets) -> int:
                    | ({"only": args.only} if args.only else {}), secrets)
             raise
         for side in specs:                       # written only now that the arms are done
-            (out / f"{side}.prompt.md").write_text(prompts[side])
+            (out / f"{side}.prompt.md").write_bytes(prompts[side].encode())
             arms[side]["brief"] = _briefing(specs[side], exp, task["headless"])
             if calls := [c for c in task["headless"] if c["step"] in {f"settings-{side}", f"review-{side}"}]:
                 arms[side]["preparation"] = {key: sum(c[key] for c in calls) for key in ("tokens", "seconds")}
@@ -877,7 +856,6 @@ def cmd_ab(args, con, environ, cwd, secrets) -> int:
     else:
         _report(trial, specs, root, out, con, environ)
     return 0
-
 
 def _task_file(args, exp) -> dict | None:
     """The task in `ab --task FILE`, or None without one. A skill treatment's questions need someone to answer them:
@@ -907,7 +885,6 @@ def _task_file(args, exp) -> dict | None:
         raise ConfigError("The handoff observer changed since the task list was frozen.")
     return task
 
-
 def _read_prompt(args, con) -> str:
     if args.file:
         text = args.file.read_text(encoding="utf-8")
@@ -925,7 +902,6 @@ def _read_prompt(args, con) -> str:
         raise UsageError("the prompt is empty.")
     return text.strip()
 
-
 def _repo_settings(root: Path, con, environ) -> dict:
     settings = experiment.repo_settings(root, environ)
     if settings is None:
@@ -942,7 +918,6 @@ def _repo_settings(root: Path, con, environ) -> dict:
         experiment.save_repo_settings(root, settings, environ)
     return settings
 
-
 def _protected(root: Path, text) -> list[str]:
     """Protected paths as paths inside the repo, relative to its root, which is what git needs in each worktree.
     `text` is what you typed, comma-separated, or a task file's list. An absolute path inside the repo is made
@@ -957,7 +932,6 @@ def _protected(root: Path, text) -> list[str]:
                 raise UsageError(f"{given} is outside the repo, so the agents can't change it in their worktrees. "
                                  "Give paths inside the repo, such as tests/.") from None
     return paths
-
 
 def _call(pair, role: str, what: str, model, prompt: str, cwd: Path, out: Path, name: str, environ, spent=None,
           skill=None, confine=None, sessions=None, timeout_s=None, parse=None, **slots):
@@ -987,7 +961,7 @@ def _call(pair, role: str, what: str, model, prompt: str, cwd: Path, out: Path, 
                 spent.append({"step": name, "skill": skill, "seconds": 0, "tokens": None,
                               "usage": None, "cost_usd": None})
             raise
-    stdout = (out / f"{name}.out").read_text(errors="replace")
+    stdout = (out / f"{name}.out").read_text(encoding="utf-8", errors="replace")
     reply = sessions[skill].protocol.reply() if sessions is not None and agent.session else (parse or agent.parse)(stdout)
     usage, tokens = reply.usage, reply.tokens
     cost = reply.cost_usd
@@ -997,7 +971,7 @@ def _call(pair, role: str, what: str, model, prompt: str, cwd: Path, out: Path, 
              "usage": usage, "cost_usd": cost}
     if confine:
         err = sessions[skill].err if sessions is not None else out / f"{name}.err"
-        entry["looked_outside"] = _names(agent.actions(stdout) + err.read_text(errors="replace"),
+        entry["looked_outside"] = _names(agent.actions(stdout) + err.read_text(encoding="utf-8", errors="replace"),
                                          confine["deny"], confine["tokens"], environ)
     if spent is not None:
         spent.append(entry)
@@ -1005,7 +979,6 @@ def _call(pair, role: str, what: str, model, prompt: str, cwd: Path, out: Path, 
         why = reply.error or ("stopped at the timeout" if done.code is None else f"exit {done.code}")
         raise AgentError(f"the {what} failed ({why}); see {out / name}.err")
     return reply
-
 
 def _skill_questions(task, specs, exp, agents, readonly_tree, out, environ, con, facts=None, confine=None) -> None:
     """The skill's interview, in turns (since 2026-11-19): each turn the rewriter lists, headless in a worktree it may
@@ -1045,7 +1018,6 @@ def _skill_questions(task, specs, exp, agents, readonly_tree, out, environ, con,
     if not any(asked.values()):
         con.say("No question to ask.")
 
-
 def _interview(task, sources, asked, asking, exp, agents, schema, readonly_tree, out, environ, con, facts, confine,
                sessions=None):
     """The turns of _skill_questions. `asked` gains each turn's questions and answers, and `asking` keeps the skills
@@ -1067,7 +1039,7 @@ def _interview(task, sources, asked, asking, exp, agents, schema, readonly_tree,
 
             def ask(request, n=n, spec=spec, turn=turn):
                 name = f"questions-{n}" + (f".{turn}" if turn > 1 else "")
-                (out / f"{name}.request.md").write_text(request)
+                (out / f"{name}.request.md").write_bytes(request.encode())
                 reply = _call(agents["asker"], "task-interviewer" if sessions is not None else
                               _role("asker", exp.get("scoring", "pick")),
                               "headless list of the skill's questions", exp["rewriter"]["model"], request,
@@ -1102,7 +1074,6 @@ def _interview(task, sources, asked, asking, exp, agents, schema, readonly_tree,
             asked[spec].extend({"q": q, "a": answers[q][0], "turn": turn}
                                | ({"facts": answers[q][1]} if facts is not None else {}) for q in questions)
 
-
 def _stand_in(task, exp, agents, asked, facts, out, environ, con, turn=1, *, effort=None, metered=False) -> dict:
     """The stand-in requester's answers to one turn of the skill's questions, from a task file's facts, which only it
     sees: {question: (answer, the numbers of the facts it chose)}. It runs headless in an empty folder of its own, with
@@ -1115,7 +1086,7 @@ def _stand_in(task, exp, agents, asked, facts, out, environ, con, turn=1, *, eff
     schema, request = work / "schema.json", treatments.answer_request(task["prompt"], facts, asked)
     schema.write_text(json.dumps(treatments.ANSWERS_SCHEMA))
     name = "answers" + (f".{turn}" if turn > 1 else "")
-    (out / f"{name}.request.md").write_text(request)
+    (out / f"{name}.request.md").write_bytes(request.encode())
     try:
         (work / "work").mkdir()
         reply = _call(agents["answerer"], "answerer", "stand-in requester", exp["answerer"]["model"], request,
@@ -1129,7 +1100,6 @@ def _stand_in(task, exp, agents, asked, facts, out, environ, con, turn=1, *, eff
         con.say(f"  {q}\n    {answer or '(no fact answers it, so it is skipped)'}")
     return dict(zip(asked, found))
 
-
 def _render(specs, task, agents, exp, readonly_tree, out, environ, con, confine=None) -> dict[str, str]:
     """Each arm's prompt. A skill treatment is run headless once, by the rewriter, in a worktree it may only read."""
     rendered, prompts, prompt, asked = dict(task.get("prepared", {})), {}, task["prompt"], task["questions"]
@@ -1137,7 +1107,7 @@ def _render(specs, task, agents, exp, readonly_tree, out, environ, con, confine=
     for side, t in specs.items():
         if t["spec"] not in rendered:
             def rewrite(request, side=side):
-                (out / f"rewrite-{side}.request.md").write_text(request)
+                (out / f"rewrite-{side}.request.md").write_bytes(request.encode())
                 con.say(f"Writing the headless brief with {exp['rewriter']['agent']}...")
                 reply = _call(agents["rewriter"], _role("rewriter", exp.get("scoring", "pick")), "headless rewrite",
                               exp["rewriter"]["model"], request, readonly_tree, out, f"rewrite-{side}", environ,
@@ -1150,10 +1120,9 @@ def _render(specs, task, agents, exp, readonly_tree, out, environ, con, confine=
         prompts[side] = rendered[t["spec"]]
     return prompts
 
-
 def _select_worker(policy, pair, selector, prompt, task, tree, out, environ, confine):
     request = settings_policy.request(policy["definition"], prompt)
-    (out / "settings-b.request.md").write_text(request)
+    (out / "settings-b.request.md").write_bytes(request.encode())
     reply = _call(pair, "task-rewriter", "settings selection", selector["model"], request, tree, out,
                   "settings-b", environ, spent=task["headless"], confine=confine,
                   effort=selector["effort"], timeout_s=selector["timeout_s"])
@@ -1164,7 +1133,6 @@ def _select_worker(policy, pair, selector, prompt, task, tree, out, environ, con
     name, _profile, reason = settings_policy.selected(policy["definition"], reply.text)
     task["settings_selection"] = {"profile": name, "reason": reason, "policy_sha256": policy["definition"]["sha256"]}
     return policy["workers"][name]
-
 
 def _native_review(pair, reviewer, commit, task, tree, out, environ, confine):
     reply = _call(pair, "task-reviewer", "native review", reviewer["model"], "", tree, out,
@@ -1178,7 +1146,6 @@ def _native_review(pair, reviewer, commit, task, tree, out, environ, confine):
                              "model": reviewer["model"], "effort": reviewer["effort"]}
     return reply.text
 
-
 def _calls_for(t, exp, headless) -> list[dict]:
     """The headless calls an arm's prompt needed: a skill's questions and its rewrite, or for clarified the questions
     of the experiment's skill; none for original and snippet, and never the stand-in requester's."""
@@ -1187,7 +1154,6 @@ def _calls_for(t, exp, headless) -> list[dict]:
         return [c for c in headless if c["skill"] == source and c["step"].startswith("questions-")
                 and c.get("phase") != "brief"]
     return [c for c in headless if c["skill"] == t["spec"]] if t["kind"] == "skill" else []
-
 
 def _briefing(t, exp, headless) -> dict | None:
     """The headless calls an arm's prompt needed (_calls_for), as {seconds, tokens}. tokens is null when a call didn't
@@ -1198,7 +1164,6 @@ def _briefing(t, exp, headless) -> dict | None:
     tokens = [c["tokens"] for c in calls]
     return {"seconds": round(sum(c["seconds"] for c in calls), 1),
             "tokens": None if any(x is None for x in tokens) else sum(tokens)}
-
 
 def _run_arms(prompts, worker, exp, settings, check, worktrees, commit, out, environ, con, role="worker",
               keys=None, temps=None, workers=None) -> dict:
@@ -1271,7 +1236,7 @@ def _run_arms(prompts, worker, exp, settings, check, worktrees, commit, out, env
         finished = runner.wait(procs, exp["timeout_s"], poll)
     arms = {}
     for s, done in zip(sides, finished):
-        stdout = (out / f"{s}.out").read_text(errors="replace")
+        stdout = (out / f"{s}.out").read_text(encoding="utf-8", errors="replace")
         guide_record, changed_guide = None, False
         if guide := guides.get(s):
             received = agent.retry_receipt(stdout)
@@ -1303,7 +1268,7 @@ def _run_arms(prompts, worker, exp, settings, check, worktrees, commit, out, env
                 arms[s]["error"] = arms[s]["error"] or "the confined incident replay was unavailable"
         if audit:
             seen = (agent.actions(stdout)
-                    + (out / f"{s}.err").read_text(errors="replace"))     # not the CLI's own start-up report
+                    + (out / f"{s}.err").read_text(encoding="utf-8", errors="replace"))     # not the CLI's own start-up report
             arms[s]["looked_outside"] = _names(seen, private[s], tokens[s], environ)
     if check:
         con.say("Running your check in " + ("both worktrees..." if len(sides) == 2 else "the worktree..."))
@@ -1331,7 +1296,6 @@ def _run_arms(prompts, worker, exp, settings, check, worktrees, commit, out, env
                     arms[s]["error"] = arms[s]["error"] or "the independent final check did not report all grades"
     return arms
 
-
 def _confinement(worktrees, temps, keys, environ) -> dict:
     """What each arm of a task file's trial or run may not read: the data folder, the keys, the other arm's folders and
     the skill's headless calls' temporary folder (h), any other trial's leftover clone, the bench's own source and
@@ -1356,7 +1320,6 @@ def _confinement(worktrees, temps, keys, environ) -> dict:
                     "tokens": [data_dir(environ).name, *(worktrees[o].parent.name for o in others),
                                *(temps[o].name for o in others)]}
     return found
-
 
 def _decide(arms, sides, check, specs, out, con, scoring="pick") -> dict:
     if check and arms["a"]["check"]["passed"] != arms["b"]["check"]["passed"]:
@@ -1392,7 +1355,6 @@ def _decide(arms, sides, check, specs, out, con, scoring="pick") -> dict:
     return {"by": "you", "winner": "tie" if pick == "t" else sides[pick], "sides": sides, "pick": pick,
             "guess": guess, "tie": tie}
 
-
 def _fidelity(specs, prompts, out, con, ask=True) -> dict | None:
     """Your review of each brief against what you asked, after the pick so it can't sway it. Returns {side:
     {added, dropped, changed}}, each True, False or None when skipped, or None when no arm got a brief. Without ask,
@@ -1414,7 +1376,6 @@ def _fidelity(specs, prompts, out, con, ask=True) -> dict | None:
                      for key, question in FIDELITY}
     return review or None
 
-
 def _judge_allowed(exp, root, settings, con, environ) -> bool:
     if settings.get("judge_allowed") is None:
         settings["judge_allowed"] = con.pick(
@@ -1423,11 +1384,10 @@ def _judge_allowed(exp, root, settings, con, environ) -> bool:
         experiment.save_repo_settings(root, settings, environ)
     return settings["judge_allowed"]
 
-
 def _judge(exp, pair, goal, arms, sides, out, environ, con) -> dict:
     """The judge's ruling in both orders, recorded beside your pick. A failure is recorded and never stops a trial."""
     con.say(f"Asking the judge, {exp['judge']['agent']}, in both orders...")
-    material = {n: judge.material((out / f"{s}.diff").read_text(errors="replace"), arms[s]["check"],
+    material = {n: judge.material((out / f"{s}.diff").read_text(encoding="utf-8", errors="replace"), arms[s]["check"],
                                   runner.tail(out / f"{s}.check.log", 40), arms[s]["protected_changed"])
                 for n, s in sides.items()}
     (out / "judge").mkdir(exist_ok=True)
@@ -1454,7 +1414,6 @@ def _judge(exp, pair, goal, arms, sides, out, environ, con) -> dict:
     winner = ruling["winner"]
     return {"agent": exp["judge"]["agent"], "model": exp["judge"]["model"], **ruling,
             "winner": sides.get(winner, winner)}
-
 
 def _report(trial, specs, root, out, con, environ) -> None:
     decision, arms, sides = trial["decision"], trial["arms"], trial["decision"]["sides"]
@@ -1486,7 +1445,6 @@ def _report(trial, specs, root, out, con, environ) -> None:
     con.say(f"Logged. Each arm's prompt, diff and logs are in {display_path(out, environ)}; the worktrees stay "
             "until `briefbench clean`.")
 
-
 def _report_run(run, out, con, environ) -> None:
     side = run["side"]
     arm, spec = run["arms"][side], run["treatments"][side]
@@ -1508,7 +1466,6 @@ def cmd_score(args, con, environ, cwd, secrets) -> int:
     con.stdout.write(strip_controls(scrub(text, secrets)) + "\n")
     return 0
 
-
 def cmd_clean(args, con, environ, cwd, secrets) -> int:
     removed = 0
     for meta in sorted((data_dir(environ) / "trials").glob("*/output/meta.json")):
@@ -1517,10 +1474,10 @@ def cmd_clean(args, con, environ, cwd, secrets) -> int:
             continue                                         # a trial still running
         for clone in (info.get("clones") or {}).values():    # a task file's arms: a clone each, in its own folder
             if Path(clone).exists():
-                shutil.rmtree(Path(clone).parent, ignore_errors=True)
+                runner.discard_clone(clone, _runs_folder(environ))
                 removed += 1
         for folder in (info.get("temps") or {}).values():    # and a temporary folder each
-            shutil.rmtree(folder, ignore_errors=True)
+            runner.discard_temp(folder)
         if info.get("clones"):
             continue
         folder = Path(info.get("worktrees") or meta.parent.parent)   # older trials kept them beside the output
@@ -1538,8 +1495,18 @@ def cmd_clean(args, con, environ, cwd, secrets) -> int:
             f"{display_path(data_dir(environ) / 'trials', environ)}.")
     return 0
 
-
 def _alive(pid: int) -> bool:
+    if os.name == "nt":  # os.kill(pid, 0) would terminate the process on Windows.
+        import ctypes as c
+        api = c.WinDLL("kernel32", use_last_error=True)
+        api.OpenProcess.restype = c.c_void_p
+        handle = api.OpenProcess(0x100000, False, pid)
+        if not handle:
+            return c.get_last_error() != 87
+        try:
+            return api.WaitForSingleObject(c.c_void_p(handle), 0) != 0
+        finally:
+            api.CloseHandle(c.c_void_p(handle))
     try:
         os.kill(pid, 0)
     except ProcessLookupError:

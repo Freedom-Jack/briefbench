@@ -1,6 +1,6 @@
 # Candidate queue
 
-Updated 8 Dec 2026. **This is the standing work queue for upcoming bench candidates.** It holds the five practitioner articles the repository names, three maintainer proposals and the other suggestions recorded elsewhere. Bench work resumes from this list; the sources are recorded here once.
+Updated 13 Dec 2026. **This is the standing work queue for upcoming bench candidates.** It holds the five practitioner articles the repository names, three maintainer proposals and the other suggestions recorded elsewhere. Bench work resumes from this list. The sources are recorded here once.
 
 There are **24 suggestions from the five practitioner case studies, three maintainer proposals, and 33 additional source entries** below. These are **60 source-attributed entries, not 60 independent tricks**: repeated advice retains its source, and some existing claim cards combine more than one entry. This inventory does not filter items out because of age, present skill fit or missing evaluation support. Those remain separate decisions under [the design](docs/design.md).
 
@@ -9,6 +9,56 @@ The five-article set comes from [More case studies: famous practitioners](docs/r
 **What is public here.** Entries link public evidence: the [screening log](bench/campaign.md), its [audited evidence](bench/public-evidence.json), claim cards and dated reports. Per-run logs, boards, task-level tables and working records stay on the maintainer's machine. An entry names such a record in plain text, marked "(local only)", and links the matching screening-log entry where there is one. Before 8 December the screening log was called the leaderboard.
 
 ## Resume here
+
+**13 December 2026 · Framework handoff.** The [Claude Code instructions](docs/CLAUDE-HANDOFF.md)
+start with offline regression on 3.11 and 3.14. Return ordinary fixes and
+the test summary. Escalate protocol or evidence changes for independent
+review. The article and receipt commands have been exercised with synthetic
+agents and a local Git transfer. No real host acceptance, new article run,
+automatic approval or public adoption follows. The next research step,
+only on a separate request, is to verify the source, compare the candidate
+against prior records and preview the exact account and control scope.
+Keep H and U locked and I closed. Preserve their original ledgers.
+
+**13 December 2026 · Local product handoff.** Start with the
+[zero-call preview](docs/paired-screen.md#try-it-without-a-model) in
+the project that will run the bench. Use the original reports to check
+for prior work. Keep the two incomplete pools locked and the conditional
+panel closed. No article run, source review sign-off, model switch or
+release is scheduled or approved by this handoff. A later experiment
+needs its own scope, cost and approval in the intended host.
+
+**12 December 2026 · Local development.** Follow the [paired screen](docs/paired-screen.md)
+for the Phase 1 repairs and Phase 3 development comparisons. Native Windows
+startup, temporary installation and the registered preview work. Keep both
+incomplete usage ledgers locked. The clarification route has no final receipt
+and the rewrite route remains unverified. Nine unattended control executions
+finished before a missing terminal receipt. No copy arm ran. Never transfer
+these controls to a replacement run. The adapter now handles the two
+observed idle events. Offline replay confirms that both final receipts
+remain unavailable. Preserve the independent human gates below.
+
+The ordinary interactive panel completed with six passes and two apparent
+transfer misses. Both misses came from the checker. The corrected checker
+accepts the stored outputs in a diagnostic replay. Keep the original scores
+and the December 8 panel ceiling. No candidate comparison is open. Reconsider
+only after a genuine, prospectively covered ordinary failure under verified
+metering and access. No public test, adoption or release follows from this work.
+
+**Source review, 12 December.** The [public ledger](bench/public-evidence.json)
+now separates conditions, what ran, coverage limits and skill fit for all
+60 entries. F08's ordering claim remains a project interpretation. F19 still
+needs an implementation endpoint and F22 a matched continuing reviewer.
+R07's earlier controls cover a different workload. Check the
+[new latency result](claims/unreasonable-goals.md#status) before
+proposing more work. The six pressure pairs gave six joint passes.
+The two-gain rule was out of reach after the ordinary repeats. Keep the
+original operational goals. New plans now
+[check attainable gains](docs/research/paired-screen.md#prospective-timing-rule-2)
+before spending on pressure. No further run is authorized. No entry reached
+adoption. Preserve the seven retired proposals, the comparison-specific
+usage stops and the unscored human work. Updated host defaults and the
+new Windows launcher require fresh versioned controls.
 
 **8 December 2026.** Phase 1A and the static screening log passed review. The Phase 2 harness passed review, and Phase 2B's Claude Code transport ran the frozen four-task pilot. Ordinary interactive Opus 5.5 resolved all four tasks, so the eight-task panel is paused at that control ceiling. Work moves to targeted finalist screening on Opus 5.5 and to closing this queue before `brief` is released. The [phase map and exit gates](docs/build-plan.md#1-phase-map) set the order for further work. Prior article authorizations below apply to their dated batches.
 
@@ -112,7 +162,7 @@ This is a persistent project queue, resumed during bench work; it does not sched
 
 [Original source](https://karpathy.bearblog.dev/sequoia-ascent-2026/) · [Repository record](docs/research/value-of-prompting/report.md#andrej-karpathy-sequoia-ascent-talk-april-2026).
 
-- [x] **F08:** Build an objective pass/fail check first. [Incomplete. Only 1/6 original controls passed the full grade. Test-first remains untested.](bench/campaign.md#f08)
+- [x] **F08:** Use verifiable outcomes and feedback in agent work. The earlier “build an objective pass/fail check first” reading is a project sequence proposal. [Incomplete. Only 1/6 original controls passed the full grade. Test-first remains untested.](bench/campaign.md#f08)
 - [x] **F09:** Have the agent draft a specification; review its top-level decisions. [Scripted owner feedback recovered all twelve missing decisions](bench/campaign.md#f09).
 - [x] **F10:** Keep a small private evaluation set and rerun it when models change. [A frozen suite caught opposite task-level movements after a model switch](bench/campaign.md#f10).
 - [x] **F11:** Retain your understanding of the work when delegating thinking. [Out of scope · Measures people over time](bench/campaign.md#f11).

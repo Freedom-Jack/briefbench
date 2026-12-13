@@ -84,7 +84,7 @@ def guide_trial(repo, tmp_path, monkeypatch):
     monkeypatch.setenv("FIXTURE_GUIDE_CALLS", str(calls))
     (repo / "docs").mkdir()
     guide = "Use the correct publishing label.\n"
-    (repo / "docs/publishing.md").write_text(guide)
+    (repo / "docs/publishing.md").write_bytes(guide.encode())
     runner.git(repo, "add", "docs/publishing.md")
     runner.git(repo, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "Guide")
     path = tmp_path / "task.json"

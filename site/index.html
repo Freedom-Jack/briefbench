@@ -15,26 +15,23 @@
   <header class="masthead">
     <div class="wrap topbar">
       <p class="wordmark"><span class="wordmark-mark" aria-hidden="true"></span>BriefBench</p>
-      <a class="cta" href="https://github.com/Freedom-Jack/briefbench">Clone BriefBench &amp; test your own skill <span aria-hidden="true">→</span></a>
+      <a class="cta" href="https://github.com/Freedom-Jack/briefbench">Test your own advice <span aria-hidden="true">→</span></a>
     </div>
     <div class="wrap hero">
       <h1>Prompt Advice Screening Log</h1>
       <p class="lede">
-        Tier 1 screens use small task sets (typically N = 2–10) to spot baseline ceilings, overhead and large signals
-        in posted prompting advice. Formal confirmation takes a separate Tier 2 test.
-        Baseline overlap shows which advice was already present when <code>brief</code> was written.
+        Most screens cover 2–10 tasks. Adoption needs Tier 2 confirmation. Overlap describes the hand-written skill.
       </p>
       <p class="meta">
-        <a href="https://github.com/Freedom-Jack/briefbench/blob/main/docs/METHODOLOGY.md">How to read a screen</a> ·
-        <a href="https://github.com/Freedom-Jack/briefbench/blob/main/claims/results/questions-first.md#round-1-worse">Tier 2 example · Round 1 report</a>
+        <a data-document href="../docs/METHODOLOGY.md">How to read results</a> ·
+        <a data-document href="../claims/results/questions-first.md#round-1-worse">Round 1 report</a>
       </p>
       <p class="meta">
-        Evidence as of <time id="evidence-date">…</time> ·
-        <code>brief</code> skill <span data-brief-version>…</span> ·
-        <a href="https://github.com/Freedom-Jack/briefbench/blob/main/bench/public-evidence.json">public-evidence.json</a>
+        <time id="evidence-date">…</time> ·
+        <code>brief</code> <span data-brief-version>…</span> ·
+        <a id="evidence-link" href="../bench/public-evidence.json">Evidence JSON</a>
       </p>
     </div>
-    <section class="wrap summary" id="summary" aria-label="Summary of the evidence"></section>
   </header>
 
   <div id="status" class="wrap status" role="status">
@@ -45,8 +42,8 @@
     <div class="toolbar">
       <div class="wrap toolbar-inner">
         <label class="search">
-          <span class="visually-hidden">Search articles, trick IDs, advice and findings</span>
-          <input id="search" type="search" placeholder="Search titles, IDs, advice or findings  ( / )" autocomplete="off" spellcheck="false">
+          <span class="visually-hidden">Search advice, tasks, IDs, outcomes and findings</span>
+          <input id="search" type="search" placeholder="Find advice, tasks or results  ( / )" autocomplete="off" spellcheck="false">
         </label>
         <label class="show">
           <span class="show-label">Show</span>
@@ -56,6 +53,10 @@
       </div>
     </div>
 
+    <details id="coverage" class="wrap" open>
+      <summary>Coverage, result labels and shared runs</summary>
+      <section class="summary" id="summary" aria-label="Summary of the evidence"></section>
+    </details>
     <main id="main" class="wrap" tabindex="-1">
       <section id="view-articles" aria-label="Tricks by article"></section>
     </main>
@@ -64,11 +65,12 @@
   <footer class="wrap footer">
     <p>
       Repeat a screen on your own tasks through your Claude Code or Codex subscription. Each usage figure counts
-      processed tokens for a named group. Shared work can appear in several rows.
+      processed tokens for a named group. Shared work can appear in several rows. Token counts cannot tell
+      you how much of your subscription a new screen will use.
     </p>
     <p>
-      Offline copy: <a href="https://github.com/Freedom-Jack/briefbench/blob/main/bench/campaign.md">bench/campaign.md</a> ·
-      Source: <a href="https://github.com/Freedom-Jack/briefbench">github.com/Freedom-Jack/briefbench</a> · MIT license
+      <a data-document href="../bench/campaign.md">Offline log</a> ·
+      <a href="https://github.com/Freedom-Jack/briefbench">Source on GitHub</a> · MIT license
     </p>
   </footer>
   <script>
@@ -80,10 +82,9 @@
         Object.assign(document.createElement("p"), { className: "status-title",
           textContent: "Open the screening log through a web server to load its evidence." }),
         Object.assign(document.createElement("p"), { textContent:
-          "Browsers block it from reading the evidence that way. From the repository root, run:" }),
-        Object.assign(document.createElement("pre"), { textContent: "python3 -m http.server 8000" }),
-        Object.assign(document.createElement("p"), { textContent: "Then open http://localhost:8000/site/ in your browser. "
-          + "The published copy is at https://freedom-jack.github.io/briefbench/." }));
+          "From the repository root, run this command to serve the files locally." }),
+        Object.assign(document.createElement("pre"), { textContent: "uv run python -m http.server 8000 --bind 127.0.0.1" }),
+        Object.assign(document.createElement("p"), { textContent: "Open http://127.0.0.1:8000/site/ in your browser. Press Ctrl+C in the terminal when finished." }));
     }
   </script>
 </body>

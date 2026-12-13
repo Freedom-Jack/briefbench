@@ -1,14 +1,14 @@
 """Serve fixed incident replays from private task material during a worker run."""
-from contextlib import ExitStack, contextmanager, suppress
+from contextlib import ExitStack, contextmanager
 import hashlib
 import json
 import os
 from pathlib import Path
 import re
-import stat
 from tempfile import TemporaryDirectory
 
 from . import feedback, presets, runner
+from .log import pin
 from .errors import ConfigError, UsageError
 
 SOURCE = "ledger_export.py"
@@ -28,15 +28,12 @@ sys.argv = ['ledger_export.py', *sys.argv[2:]]
 runpy.run_path('ledger_export.py', run_name='__main__')
 """
 
-
 def digest(path):
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
-
 def fingerprint():
     return digest(Path(__file__))
-
 
 def contract(path):
     try:
@@ -67,38 +64,11 @@ def contract(path):
         raise UsageError("The frozen incident, source or runtime changed or is unavailable.") from error
     return data | {"key": path, "source": shipped}
 
-
 def read_source(directory):
-    try:
-        fd = os.open(SOURCE, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
-    except OSError:
-        return None
-    with os.fdopen(fd, "rb") as stream:
-        info = os.fstat(stream.fileno())
-        if not stat.S_ISREG(info.st_mode) or info.st_size > 65536:
-            return None
-        data = stream.read(65537)
-        return data if len(data) <= 65536 else None
-
+    return feedback.read_at(directory, SOURCE, 65536)
 
 def publish(directory, action, value):
-    temporary = ".replay-" + os.urandom(8).hex()
-    raw = (json.dumps(value, sort_keys=True) + "\n").encode()
-    try:
-        fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=directory)
-    except OSError:
-        return None
-    try:
-        with os.fdopen(fd, "wb") as stream:
-            stream.write(raw)
-        os.link(temporary, f"{action}-response.json", src_dir_fd=directory, dst_dir_fd=directory, follow_symlinks=False)
-        return hashlib.sha256(raw).hexdigest()
-    except OSError:
-        return None
-    finally:
-        with suppress(OSError):
-            os.unlink(temporary, dir_fd=directory)
-
+    return feedback.publish(directory, value, f"{action}-response.json") or None
 
 class Runtime:
     """Run only the submitted exporter and its fixed inputs in a read-only snapshot."""
@@ -106,8 +76,7 @@ class Runtime:
     def __init__(self, agent, executable, runtime, key, environ):
         self.agent, self.executable = agent, executable
         self.interpreter, self.key = Path(runtime["path"]), key.resolve()
-        self.env = {k: v for k, v in presets.agent_env(environ).items()
-                    if k in {"HOME", "LANG", "LC_ALL", "LOGNAME", "PATH", "TERM", "USER"}}
+        self.env = presets.grader_env(environ)
 
     def run(self, program, inputs):
         with TemporaryDirectory(prefix="bb-replay-") as temporary:
@@ -118,7 +87,7 @@ class Runtime:
             def launch(script, *args):
                 command = self.agent.argv(self.executable, "confined-grader", script=script, work=str(root),
                                           interpreter=str(self.interpreter),
-                                          interpreter_home=str(self.interpreter.parents[1]),
+                                          interpreter_home=str(self.interpreter.parents[0 if os.name=="nt" else 1]),
                                           deny=json.dumps([str(self.key.parent.parent)]))
                 return runner.wait([runner.start([*command, *args], root, self.env, output, errors)], 15)[0]
 
@@ -133,7 +102,6 @@ class Runtime:
                 lines = stream.read(4096).decode(errors="replace").strip().splitlines()
             return {"exit_code": done.code, "result": result, "diagnostic": lines[-1] if lines else None}
 
-
 @contextmanager
 def observe(workspaces, data, agent, executable, environ):
     """One bounded request per action, with hash-bound verification of the final source."""
@@ -144,8 +112,7 @@ def observe(workspaces, data, agent, executable, environ):
         for side, workspace in workspaces.items():
             if any(os.path.lexists(workspace / f"{a}-{suffix}.json") for a in ACTIONS for suffix in ("request", "response")):
                 raise ConfigError("Replay requires fresh request and response paths.")
-            directory = os.open(workspace, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-            stack.callback(os.close, directory)
+            directory = pin(stack, workspace)
             watchers[side] = directory
 
         def poll(active):
@@ -181,7 +148,6 @@ def observe(workspaces, data, agent, executable, environ):
             if patch:
                 final = read_source(watchers[side])
                 state["verified_final_patch"] = final is not None and hashlib.sha256(final).hexdigest() == patch
-
 
 def replay_action(action, payload, directory, data, runtime):
     try:

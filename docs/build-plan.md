@@ -40,6 +40,79 @@ Freeze the host, model, effort, tools, initial context, requester facts and answ
 
 The requester still owns four [real-use acceptance cases](skill-acceptance.md#interactive-captures-on-26-november). Round 2 ran all 121 planned trials and stays unscored until the maintainer reads the local final-answer table, as the [Round 2 plan](../claims/plans/questions-first-2.md) requires before the verdict. These checks remain open alongside the automated study. Defer the F22 self/fresh review (about 2M tokens with repairs), F14/F24 inline/native campaign, dynamic I01 router, third host, memory/compaction suites and Docker/API-key frameworks.
 
+### Prospective continuation · 12 December 2026
+
+The [paired screen](paired-screen.md) covers the platform repairs,
+subscription checks and the new shared coverage. The eight-task comparison
+below the original ceiling stays closed. The Phase 3 pilot gate concerns
+fair access and complete metering. The recorded review below and its eight
+arm totals establish this for the December pilot. Verify both properties
+again on the new controls before reusing them. A host change needs an
+independent freeze with fresh controls. No control score or allowance estimate
+transfers between hosts.
+
+Freeze eight interactive tasks together, including explicit handoffs,
+consequential missing decisions without an interview cue, sufficient requests,
+an incorrect assumption and an existing project rule. Check ordinary
+resolution before comparing variants. Require a confirmed decision or
+handoff error relevant to clarification or delivery under valid permissions
+and metering. A broken check, infrastructure failure, generic coding error
+or unnecessary question alone cannot reopen the panel. Keep every case
+in the comparison if it opens. The unattended comparison includes only
+cases where the recipient is asked to complete work. Neither unattended
+recipient gets to ask questions. A copy preparation may ask within its
+three-question budget. Interpret this as a whole-product comparison.
+
+### Framework and review · 13 December 2026
+
+Follow the [staged handoff](CLAUDE-HANDOFF.md). Run the full offline
+matrix separately from any article request. A fresh environment needs
+its own login, owner checks and targeted real-host acceptance before
+scaling up. Synthetic round trips cover review and accounting. The
+owner's P0 judgments, approval of each run, and release gates remain open.
+
+### Product handoff · 13 December 2026
+
+Use [the workspace guide](paired-screen.md#connect-a-workspace) for
+local use. The current build preserves incomplete ledgers and checks
+the original budget and identity of every role before more work.
+The local Windows checks cover specific recovery and allowance cases.
+Full offline coverage on both Python versions remains unverified.
+Research, owner review and release decisions stay separate.
+
+### Development record · 12 December 2026
+
+The new Codex configuration ran all eight ordinary interactive assignments.
+Six requested artifacts passed. Two transfer checks failed. Inspection
+found both outputs included the required instructions. The prompt gave
+the correct line count using different wording. The operator handoff
+included restrictions outside its command block. Checking the same outputs
+with transfer check 2 accepted both. Keep the original six passes and
+two misses. The revised measurement is a diagnostic, informed by these
+outputs. No relevant A1 failure was established, so the eight B1, eight B2
+and four shell cases remain unrun.
+
+The separate unattended panel has six first controls and three completed
+repeats. An incomplete usage receipt on repeat four stopped the panel
+before B1. The first controls resolved four of six requests. The two
+remaining cases needed a decision about settings or attendance. A
+different counting rule and an explicit abstention show the importance
+of missing information, without measuring what a rewrite would add.
+Host discovery reached an actual public preview after a metered repair.
+The ambiguous request has no final receipt. The rewrite route remains
+unverified. Keep both pools stopped, including their original usage.
+No comparison, release or adoption gate changes on this evidence.
+
+The separate [R07 timing screen](../claims/unreasonable-goals.md#status)
+ran 12 ordinary assignments and six pressure assignments. All six pairs
+passed on both sides, with no qualifying gain. A repeat missed the timing
+check. Keep the original result and the separate
+[measurement diagnostic](research/paired-screen.md#what-the-controls-left-measurable).
+Preserve the public ledger's earlier control-only record. The local
+diagnostics do not authorize a new public comparison.
+New approvals include a [bound on reachable gains](research/paired-screen.md#prospective-timing-rule-2).
+Older records retain their original stopping rule.
+
 ### Four-task metering pilot frozen 8 December 2026
 
 Approved and run on 8 December 2026; see the [pilot result](#pilot-result-8-december-2026). Run one interactive pair per row in order on the frozen `bench/bench-2.json` bank. A1 goes first in a fresh confined workspace. Give its partner the same starter, host, tools, original request, three-question allowance and scripted requester. The copy arm shares its allowance across preparation and execution. Only the independent task checker sees the key. These four pairs test interaction and metering. Keep each contrast separate.

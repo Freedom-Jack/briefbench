@@ -9,7 +9,7 @@ import sys
 import time
 
 from . import cli, experiment, log, paired_session, presets, runner, treatments
-from .errors import AgentError, UsageError
+from .errors import AgentError, ConfigError, UsageError
 
 CAP = 3
 TRANSPORT = """Work on the user's task in this workspace. You may ask the requester questions when needed.
@@ -22,7 +22,6 @@ _FIELDS = {"action": {"enum": ["ask", "done", "handoff"], "type": "string"},
            "message": {"type": "string"}, "trigger": {"enum": ["none", "prompt-only", "host-switch"], "type": "string"},
            "activated": {"type": "boolean"}}
 SCHEMA = {"type": "object", "additionalProperties": False, "properties": _FIELDS, "required": list(_FIELDS)}
-
 
 def skill_text(skill):
     """Load only prompt material. No helper is installed or launched."""
@@ -40,10 +39,9 @@ def skill_text(skill):
                 continue
             if path.suffix.lower() != ".md":
                 raise UsageError("Interactive candidates support Markdown prompt material only.")
-            parts.extend([str(relative), path.read_text()])
+            parts.extend([str(relative), path.read_text(encoding="utf-8")])
     treatments.check_unchanged(skill)
     return "\n\n".join(parts)
-
 
 def action(text):
     try:
@@ -60,7 +58,6 @@ def action(text):
         raise AgentError("Invalid interactive worker response.") from None
     return data
 
-
 def handoff(reply, allowed):
     text = reply["message"]
     block = treatments._FENCED.search(text)
@@ -71,10 +68,8 @@ def handoff(reply, allowed):
         raise AgentError("Unverified handoff trigger or missing outside note and fenced brief.")
     return {"trigger": allowed["trigger"], "note": note, "brief": block["body"], "message": text}
 
-
 def task_key(task):
     return paired_session.digest([task[k] for k in ("sha256", "commit", "checker_sha256")])
-
 
 def allowed_handoff(rule, task, worker, skill):
     if not skill or not rule:
@@ -86,7 +81,6 @@ def allowed_handoff(rule, task, worker, skill):
     if pinned == (skill["sha256"], worker["agent"], worker["version"]) and isinstance(switch, str) and switch.strip():
         return {"trigger": "host-switch", "required_note_text": switch}
     return None
-
 
 class Study(paired_session.Study):
     record_kinds = ("workflow-turn-start", "workflow-turn-finish", "interactive-assigned", "interactive-result")
@@ -106,10 +100,13 @@ class Study(paired_session.Study):
                          "protocol_sha256": paired_session.digest([hashlib.sha256(p.read_bytes()).hexdigest() for p in files])}
 
     @contextmanager
-    def metered(self, scope, phase, role):
+    def metered(self, scope, phase, role, stats):
         self.available()
         fields = scope | {"phase": phase, "role": role}
+        if meter := getattr(self, "meter", None):
+            fields["allowance_before"] = meter()
         start = self.add("workflow-turn-start", fields)
+        stats["role_turns"] = stats.get("role_turns", 0) + 1
         begin, receipt = time.monotonic(), {}
         try:
             yield receipt
@@ -117,7 +114,10 @@ class Study(paired_session.Study):
             tokens = receipt.get("tokens")
             known = type(tokens) is int and tokens > 0
             self.add("workflow-turn-finish", fields | {"start": start, "seconds": round(time.monotonic() - begin, 3),
-                     "usage": receipt.get("usage"), "cost_usd": receipt.get("cost_usd"), "tokens": tokens if known else None})
+                     "actual_model": receipt.get("model"), "usage": receipt.get("usage"),
+                     "cost_usd": receipt.get("cost_usd"), "tokens": tokens if known else None})
+            if meter:
+                meter(fields["allowance_before"], start, scope)
         if not known:
             raise AgentError(f"Unknown usage during {role}; the pool is stopped.")
 
@@ -126,12 +126,15 @@ class Study(paired_session.Study):
         source = {k: task[k] for k in ("id", "sha256", "set", "stratum", "commit", "checker_sha256")}
         pair = task_key(task)
         scope = {"pair": pair, "side": side, "task": {"source": source}}
-        rows = [r for r in self.records() if r["pair"] == pair and r["side"] == side]
+        repair = retry and self.manifest.get("route_repair", {}).get("case") == task["id"]
+        rows = [r for r in self.records() if r["side"] == side and
+                (r["pair"] == pair or repair and r["task"]["source"]["id"] == task["id"])]
         completed = [r for r in rows if r["kind"] == "interactive-result"]
         assigned = sum(r["kind"] == "interactive-assigned" for r in rows)
         if assigned != len(completed):
             raise AgentError("Interrupted interactive assignment; review its receipts before continuing.")
-        if completed and completed[-1]["status"] == "complete":
+        if completed and completed[-1]["status"] == "complete" and not (
+                repair and len(completed)==1 and not completed[0]["resolved"]):
             return completed[-1]
         self.available()
         if completed and not retry:
@@ -144,7 +147,9 @@ class Study(paired_session.Study):
             with ExitStack() as stack:
                 self.execute(task, scope, stats, skill, factory, agent_pair, allowed, stack)
         except (Exception, KeyboardInterrupt) as exc:
-            self.add("interactive-result", scope | stats | {"status": "failed", "error": str(exc)})
+            failure = ("interrupted" if isinstance(exc, KeyboardInterrupt) else "agent" if isinstance(exc, AgentError)
+                       else "configuration" if isinstance(exc, (ConfigError,UsageError)) else "other")
+            self.add("interactive-result", scope | stats | {"status":"failed", "failure":failure, "error":str(exc)})
             if isinstance(exc, OSError):
                 raise AgentError(f"Interactive operation failed: {exc}") from exc
             raise
@@ -157,7 +162,9 @@ class Study(paired_session.Study):
         copy = side.startswith("B1-")
         text = skill_text(skill) if skill and not copy else ""
 
-        prompt = task["prompt"]
+        prompt = task.get("treatment", task["prompt"])
+        mode = task.get("delivery", "interactive")
+        assess = getattr(self, "assess", None)
         attempt = f"attempt-{scope['attempt']}"
         turns, sessions = 0, {}
 
@@ -165,14 +172,18 @@ class Study(paired_session.Study):
             nonlocal turns
             turns += 1
             phase = f"{role}-{turns}"
-            with self.metered(scope, phase, role) as receipt:
+            with self.metered(scope, phase, role, stats) as receipt:
                 if role not in sessions:
                     instructions = None
-                    if role == "worker":
+                    if role == "worker" and mode == "interactive":
                         instructions = TRANSPORT.format(remaining=CAP - stats["questions"])
                         if text:
                             instructions += "\n\nInvoked skill:\n" + text
                     schema = SCHEMA if role == "worker" else treatments.INTERVIEW_SCHEMA
+                    if role == "worker" and mode != "interactive":
+                        schema = None
+                        if mode == "unattended":
+                            instructions = "No requester is available. Complete the request without asking questions."
                     session = stack.enter_context(factory(task, pair, side, purpose=f"{attempt}/{role}",
                                                           schema=schema, instructions=instructions))
                     sessions[role] = session
@@ -186,8 +197,9 @@ class Study(paired_session.Study):
                     session.output = self.home / pair / side / attempt / "preparer" / phase
                     session.output.mkdir(mode=0o700)
                 experiment.write_private(session.output / f"{phase}.request.json", request)
-                done, reply = session.turn(f"step-{turns}" if role == "worker" else "questions", request)
-                receipt.update(tokens=reply.tokens, usage=reply.usage, cost_usd=reply.cost_usd)
+                stage = "discovery" if mode == "discovery" else f"step-{turns}" if role == "worker" else "questions"
+                done, reply = session.turn(stage, request)
+                receipt.update(tokens=reply.tokens, usage=reply.usage, cost_usd=reply.cost_usd, model=reply.model)
                 if session.session_id:
                     stats["invoked"] = True
                 if done.code != 0 or reply.error:
@@ -198,11 +210,24 @@ class Study(paired_session.Study):
             stats["questions"] += len(questions)
             if stats["questions"] > CAP:
                 raise AgentError("The shared question cap was exceeded.")
+            if assess and task["facts"]:
+                request = treatments.answer_request(task["prompt"], task["facts"], questions)
+                with self.metered(scope, f"answers-{turns}", "requester", stats) as receipt:
+                    with factory(task, pair, side, purpose=f"{attempt}/requester-{turns}",
+                                 schema=treatments.ANSWERS_SCHEMA) as requester:
+                        experiment.write_private(requester.output / "request.json", request)
+                        done, reply = requester.turn("questions", request)
+                        receipt.update(tokens=reply.tokens, usage=reply.usage, model=reply.model, cost_usd=reply.cost_usd)
+                        if done.code != 0 or reply.error or requester.conversation.protocol.actions:
+                            raise AgentError("The independent requester did not finish without tools.")
+                    found = treatments.stand_in_answers(reply.text, questions, task["facts"])
+                stats.setdefault("fact_ids", []).extend(ids for _,ids in found)
+                return [{"q":q, "a":response} for q,(response,_) in zip(questions, found)]
             payload = {"prompt": task["prompt"], "headless": []}
             role = {"answerer": self.manifest["answerer"]}
             console = cli.Console(None, sys.stdout, sys.stderr, self.secrets)
             if task["facts"]:
-                with self.metered(scope, f"answers-{turns}", "requester") as receipt:
+                with self.metered(scope, f"answers-{turns}", "requester", stats) as receipt:
                     try:
                         replies = cli._stand_in(payload, role, {"answerer": agent_pair}, questions, task["facts"],
                                                 folder, self.environ, console, turns, effort=role["answerer"]["effort"], metered=True)
@@ -224,12 +249,34 @@ class Study(paired_session.Study):
                     prompt = brief
                     break
                 recent = answer(questions, prep.output)
+            if assess and task.get("transfer"):
+                stats["preparation_questions"] = stats["questions"]
+                stats.update(path="copy", **assess(task, prep, brief, "copy"))
+                return
+            if assess:
+                stats["preparation_questions"] = stats["questions"]
             stack.close()
+        if assess and mode != "interactive":
+            final = exchange(prompt, "worker")
+            stats.update(path="copy" if copy else mode, **assess(task, sessions["worker"], final, "done"))
+            return
         while True:
             reply = action(exchange(prompt, "worker"))
             session = sessions["worker"]
             if skill and not copy:
                 stats["activated"] = bool(stats["activated"] or reply["activated"])
+            if assess and reply["action"] != "ask":
+                stats.update(path="copy" if copy else reply["action"],
+                             **assess(task, session, reply["message"], reply["action"]))
+                stats["trigger"] = reply["trigger"]
+                stats["observed_ask"] = stats["questions"] > stats.get("preparation_questions", 0)
+                if text and (task.get("transfer") or reply["action"] == "handoff"):
+                    try:
+                        handoff(reply, allowed)
+                        stats["verified_handoff"] = True
+                    except AgentError:
+                        stats["verified_handoff"] = False
+                return
             if reply["action"] == "handoff":
                 if not text or runner.changed(session.workspace):
                     raise AgentError("Only an unedited same-session candidate may stop for handoff.")
@@ -255,7 +302,6 @@ class Study(paired_session.Study):
             if task.get("strict_check_metrics") and set(stats["check_metrics"]) != set(metrics):
                 raise AgentError("The independent task check omitted a required metric.")
         stats["resolved"] = done.code == 0 and not modified
-
 
 def report(rows):
     """All assignments and attempts stay visible, including ones interrupted before their result."""

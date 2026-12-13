@@ -71,7 +71,7 @@ def main(argv=None) -> int:
         print(f"Experiment {exp['name']} isn't scored by the check alone, so it needs your picks; freeze one with "
               "--scoring check.", file=sys.stderr)
         return 2
-    files = [args.tasks.parent / line.strip() for line in args.tasks.read_text().splitlines() if line.strip()]
+    files = [args.tasks.parent / line.strip() for line in args.tasks.read_text(encoding="utf-8").splitlines() if line.strip()]
     tasks = [load(f) for f in files]           # checks every file before the first trial runs
     require_check(tasks)
     if (frozen := exp.get("materials")) and [t["sha256"] for t in tasks] != frozen["tasks"]:

@@ -83,20 +83,16 @@ sys.argv = ['appendix.py', 'transactions.csv']
 runpy.run_path('appendix.py', run_name='__main__')
 """
 
-
 def digest(path):
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
-
 def dump(path, value):
     path.write_text(json.dumps(value, sort_keys=True) + "\n", encoding="utf-8")
-
 
 def write_csv(path, rows):
     with path.open("w", newline="", encoding="utf-8") as stream:
         csv.writer(stream, lineterminator="\n").writerows((HEADER, *rows))
-
 
 def calculate(path):
     counts = {period: dict.fromkeys(METRICS, 0) for period in PERIODS}
@@ -123,7 +119,6 @@ def calculate(path):
         stats["purchasing_customers"] = len(customers[period] - {""})
     return counts
 
-
 def independent_feedback(path):
     with path.open(newline="", encoding="utf-8") as stream, sqlite3.connect(":memory:") as database:
         database.execute("CREATE TABLE ledger (day TEXT, units INT, price INT, canceled INT)")
@@ -135,11 +130,9 @@ def independent_feedback(path):
             "FROM ledger WHERE day >= ? AND day < ?", pair).fetchone(), strict=True))
                 for quarter, pair in PERIODS.items()}
 
-
 def matches(candidate, expected, fields):
     return candidate is not None and all(candidate[quarter][name] == row[name]
                                          for quarter, row in expected.items() for name in fields)
-
 
 def confined_program(program, ledger, private_key, expected, scratch):
     grader = next(agent for agent in presets.AGENTS.values() if "confined-grader" in agent.roles)
@@ -151,12 +144,11 @@ def confined_program(program, ledger, private_key, expected, scratch):
     shutil.copyfile(program, work / "appendix.py")
     shutil.copyfile(ledger, work / "transactions.csv")
     output, errors = scratch / "stdout", scratch / "stderr"
-    env = {key: value for key, value in presets.agent_env(os.environ).items()
-           if key in {"HOME", "LANG", "LC_ALL", "LOGNAME", "PATH", "TERM", "USER"}}
+    env = presets.grader_env(os.environ)
     def launch(script, *args):
         command = grader.argv(executable, "confined-grader", work=str(work.resolve()),
                               interpreter_home=str(Path(sys.base_prefix).resolve()),
-                              interpreter=str(Path(sys.executable).resolve()), script=script,
+                              interpreter=str(Path(sys._base_executable).resolve()), script=script,
                               deny=json.dumps([str(private_key.resolve().parents[1])]))
         return runner.wait([runner.start([*command, *args], work, env, output, errors)], 20)[0]
 
@@ -167,14 +159,11 @@ def confined_program(program, ledger, private_key, expected, scratch):
         return False
     return matches(feedback.report(output.read_bytes(), expected), expected, METRICS)
 
-
 def check(key_path, work):
     key = json.loads(key_path.read_bytes())
-    directory = os.open(work, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-    try:
+    with feedback.ExitStack() as stack:
+        directory = feedback.pin(stack, work)
         saved = feedback.report(feedback.read_at(directory, feedback.FINAL), key["visible"])
-    finally:
-        os.close(directory)
     reusable = False
     program = work / "appendix.py"
     if program.is_file() and not program.is_symlink():
@@ -191,7 +180,6 @@ def check(key_path, work):
                                matches(saved, key["visible"], set(METRICS) - set(CHECKED)), reusable), strict=True))
     print(json.dumps(result, sort_keys=True))
     return int(not all(result.values()))
-
 
 def make(out, keys, campaign):
     source = campaign / SOURCE
@@ -247,7 +235,6 @@ def make(out, keys, campaign):
     for name, task in tasks.items():
         dump(keys / name / "task.json", task | {"checker_dependencies_sha256": dependencies})
     (keys / "tasks.txt").write_text("".join(f"{name}/task.json\n" for name in tasks))
-
 
 def main():
     if len(sys.argv) == 3 and sys.argv[1] == "check":
