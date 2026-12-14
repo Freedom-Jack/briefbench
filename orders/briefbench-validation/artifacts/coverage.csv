@@ -1,0 +1,39 @@
+item,scope,status,commit,date,result,notes
+regression-3.11-baseline,"full offline suite, live deselected",done (failed),22b158e,2026-12-13,"exit 1; 1007 passed, 3 failed, 3 skipped, 10 deselected; 913 s",first failure preserved; reused by commit identity
+regression-3.14-baseline,"full offline suite, live deselected",done (failed),22b158e,2026-12-13,"exit 1; 1007 passed, 3 failed, 3 skipped, 10 deselected; 906 s",same three failures as 3.11
+pin-confirm-3.11,"the three first-pass failures, in the helper-prepared pinned copy",done (failed as expected),22b158e,2026-12-14,3 failed; same causes; 10 s,pinned copy left clean; no fix applied there
+pin-confirm-3.14,"the three first-pass failures, in the helper-prepared pinned copy",done (failed as expected),22b158e,2026-12-14,3 failed; same causes; 10 s,pinned copy left clean; no fix applied there
+routine-fix,4 files; +3 net code lines,done; local only,28a28c8,2026-12-13,"code lines 20,579 of 20,625 budget",separate working copy; no assertion weakened; skills/brief untouched; not pushed
+retest-failures-3.11,the three failing tests after the fix,pass,28a28c8,2026-12-13,3 passed; 12 s,
+retest-failures-3.14,the three failing tests after the fix,pass,28a28c8,2026-12-13,3 passed; 5 s,
+regression-3.11-after-fix,"full offline suite, live deselected",pass,28a28c8,2026-12-13,"exit 0; 1010 passed, 0 failed, 3 skipped, 10 deselected; 843 s",
+regression-3.14-after-fix,"full offline suite, live deselected",pass,28a28c8,2026-12-13,"exit 0; 1010 passed, 0 failed, 3 skipped, 10 deselected; 900 s",
+skips,3 skipped tests,expected,,2026-12-13,2 Windows-only share-mode tests; 1 Node mirror test,Node not installed
+queue-record-targeted,"campaign coverage, maintenance, paired CLI, public site tests",pass,8e3b44e,2026-12-13,"78 passed, 1 skipped",BACKLOG.md only; local
+fixture-audit,"every frozen recipe with sets regenerated into a scratch data folder, compared read-only",done,28a28c8,2026-12-13,1 identical; 12 hash-only differences; 1 starter drift; 1 never reproducible; 5 need private pinned data; 6 without comparable sets,drift: project-regressions/1 (see findings)
+compat-macos,"macOS 26, Apple silicon; CPython 3.11.17 and 3.14.8; uv 0.13.15; git 2.54.0",done,,2026-12-13,see regression rows,"tool versions rechecked 2026-12-14, unchanged"
+compat-linux,Linux run,not covered,,,,no Linux machine or container runtime here
+compat-windows,Windows run,not covered,,,,no Windows machine here
+ci-timing,suite duration against CI job timeout,open risk,22b158e,2026-12-14,14-15 min per version locally; CI timeout-minutes 15,decision for the primary
+build-backend-pin,"uv_build>=0.12.23,<0.13.0 under uv 0.13.x",open,22b158e,2026-12-13,warning only; build succeeds,decision for the primary
+host-cli-versions,agent CLI versions on PATH,done,,2026-12-14,Claude Code 2.1.332; Codex CLI 0.177.4,version commands only
+host-restricted-mode,restricted mode and adapter flags in --help,done,,2026-12-13,all flags present; floor 2.1.248 met,zero model turns
+host-account-preflight,A1 --plan --account --limit 1,blocked,,2026-12-13,stops at Preview only; no plan ID; no pool,owner login decision needed; details kept local
+a1-preview,zero-call A1 report,done,,2026-12-13,"8 items pending; 1,440,000 tokens cold; up to 41 role turns; pool ceiling 6,000,000; weekly and 5-hour unknown",
+a1-control-runs,A1 plans A and B,not run,,,,needs the login decision and an explicit approval
+r07-claude-path,"R07 timing protocol, Claude path",not covered,,,,needs Linux or WSL2 with bubblewrap and socat
+live-qa-chain,"real question, independent answer, same-session continuation",not covered,,,,needs A1 runs
+billing-boundary,account billing boundary,not covered,,,,owner confirms in person; not checkable offline
+bench-receive,local inbox,done,,2026-12-13,empty; 0 calls,
+maintenance,sources review,done,,2026-12-13,completed; no review due afterwards,
+source-reread,14 public originals,done,,2026-12-13,all 14 retrieved and reread,
+queue-reconcile,60 queue entries plus 4 source observations,done,22b158e,2026-12-13,"57 found in source, 4 partial, 3 not applicable; 36 records match, 25 drift","checked against BACKLOG, public evidence, campaign, claim cards, lifecycle"
+dedup,"shared interventions, arms and controls",done,,2026-12-13,10 groups; count shared work once,
+route-corrections,route kind and fit,done,,2026-12-13,11 corrections,listed in findings
+new-advice-intake,newly found passages in queued sources,recorded locally,8e3b44e,2026-12-13,"56 passages: 42 new posted advice, 12 repeats, 2 observations",none runnable now; not published here
+record-issues,reader-reported record issues,"listed, not edited",,2026-12-13,"77 claims rechecked: 51 confirmed, 15 narrowed, 1 refuted, 10 not checkable",
+lifecycle-gaps,claims/lifecycle.json relations and dates,"listed, not edited",,2026-12-13,15 gaps,
+draft-and-url-lookups,14 private draft lookups and 14 public URL lookups,done,,2026-12-13,"55 candidates, all reuse record; URLs map to registered IDs; 0 calls",
+history-previews,"F19, R07 and 4 history searches",done,,2026-12-13,0 calls; R07 public-evidence row stale,
+comparison-designs,comparison design for queued and new advice,partial,,2026-12-13,no comparison open; no rerun justified; A1 plans A and B designed,"per-item designs for the 42 new items not drafted: they need their own setting, command or workflow protocols"
+bench-model-calls,all bench usage,none,,2026-12-14,0 model calls; no paid usage,H and U locks kept; I panel closed
