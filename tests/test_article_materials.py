@@ -111,6 +111,8 @@ def test_order_exports_grade_accepted_quantity_and_available_stock_independently
     for kind, current, shipped, owed in (("amendment", 20, 17, 3), ("routine", 9, 9, 0)):
         task = json.loads((tmp_path / "keys" / kind / "task.json").read_text())
         work = tmp_path / "repo" / kind
+        assert task["commit"] == {"amendment": "d4fdda4bd354247fb46b5cdebb38d31751be3dca",
+                                  "routine": "8fb02b7c55e3b5183e1cc717ffaebaf4e19785ce"}[kind]
 
         def grade(value):
             if value is not None:
@@ -125,3 +127,11 @@ def test_order_exports_grade_accepted_quantity_and_available_stock_independently
                 "requested_quantity": False, "stock_allocation": True}
             assert grade({"requested": current, "ship": 20, "backorder": 0}) == {
                 "requested_quantity": True, "stock_allocation": False}
+
+
+def test_desk_generator_preserves_the_signed_starter(tmp_path):
+    keys = tmp_path / "keys"
+    subprocess.run([sys.executable, str(MATERIALS / "desk_decisions.py"), "make", "--seed", "1",
+                    "--signed", "1", "--keys", str(keys), "--out", str(tmp_path / "repo")], check=True)
+    task = json.loads((keys / "signed/task.json").read_bytes())
+    assert task["commit"] == "c7a81bd34de590c37c8f45b292cf757d9009ca95"

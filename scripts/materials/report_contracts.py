@@ -20,6 +20,13 @@ CASES = fixture["CASES"]
 
 STARTER = templates["STARTER"]
 
+
+def git(repo, *args):
+    """The order and desk generators share the original November fixture identity."""
+    return BANK["git"](repo, "-c", "core.autocrlf=input", *args,
+                       stamp="2026-11-24T00:00:00Z", who=("Fixture", "fixture@example.invalid"))
+
+
 PROBE = """import json
 import sys
 

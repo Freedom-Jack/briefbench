@@ -1,5 +1,6 @@
 """scripts/check_briefs.py: the factual check of briefs written for missing-fact/1 tasks, offline. Briefs are built
 from generated tasks, faithful ones and ones with a planted slip; the bench runs through fake agent CLIs."""
+import hashlib
 import importlib.util
 import io
 import json
@@ -59,8 +60,8 @@ def of_kind(made, stratum, kind):
 
 
 def test_the_tables_follow_the_generator():
-    assert cb.GENERATOR_SHA256 == mf.hashlib.sha256((ROOT / "scripts" / "materials" / "missing_fact.py")
-                                                    .read_bytes()).hexdigest()
+    generator = ROOT / "scripts" / "materials" / "missing_fact.py"
+    assert cb.GENERATOR_SHA256 == hashlib.sha256(generator.read_bytes()).hexdigest()
     fillers = {f for d in mf.DOMAINS for f in d["fillers"]}
     assert set(cb.SPECIFICS) == fillers
     for filler, groups in cb.SPECIFICS.items():
@@ -194,6 +195,29 @@ def init(cwd, cap="400"):
                   "--worker", "claude-code", "--worker-model", "", "--rewriter", "claude-code", "--rewriter-model", "",
                   "--judge", "none", "--cap", cap, "--rule", "fixed:10", "--net-min", "0", "--scoring", "check",
                   "-y"], cwd)
+
+
+def test_fidelity_needs_the_recorded_task_and_matching_dependencies(tmp_path, monkeypatch):
+    keys = tmp_path / "keys"
+    path, = mf.make(seed=3, gap=0, complete=1, out=tmp_path / "repos", keys=keys)
+    task = load(path)
+    source = {"file": str(path), "sha256": task["sha256"]}
+    trial = {"id": "example", "task": {"source": source, "questions": [], "prompt": task["prompt"]},
+             "prompts": {"b": task["prompt"]}}
+    monkeypatch.setattr(experiment, "load", lambda *_: {"name": "exp", "b": {"spec": "example"}})
+    monkeypatch.setattr(score, "review_queue", lambda *_: ([trial], None))
+    assert checked(dry=True)[0] == 0
+    path.write_bytes(path.read_bytes() + b"\n")
+    assert checked()[0] == 2
+    # A consistent older task and its helper still cannot be graded by a different checkout.
+    helper = keys / "bank.py"
+    helper.write_bytes(helper.read_bytes() + b"\n")
+    changed = json.loads(path.read_bytes())
+    changed["checker_dependencies_sha256"]["../bank.py"] = hashlib.sha256(helper.read_bytes()).hexdigest()
+    path.write_text(json.dumps(changed))
+    source["sha256"] = load(path)["sha256"]
+    assert checked()[0] == 2
+    assert not (Path(os.environ["BRIEFBENCH_HOME"]) / "log.jsonl").exists()
 
 
 def test_each_brief_gets_a_fidelity_line_that_score_counts(agents, tmp_path, monkeypatch):

@@ -22,6 +22,8 @@ def implementation(expression):
 
 
 def public_tests(cases):
+    # JSON stores pairs as arrays. The original starter used tuples around lists of rows.
+    cases = [tuple(pair) for pair in cases]
     return ("import unittest\nfrom report import summarize\n\n\nclass ReportTests(unittest.TestCase):\n"
             "    def test_report(self):\n"
             f"        for rows, expected in {cases!r}:\n"
@@ -103,10 +105,10 @@ def check_acceptance(kind, root):
 def build(kind, repo, key, seed):
     validate(kind)
     case = CASES[kind]
-    (repo / "README.md").write_text("The public API is report.summarize(rows). It returns an integer.\n"
-                                  "Existing regression tests run with python3 -B -m unittest.\n")
-    (repo / "report.py").write_text(implementation(case["body"]))
-    (repo / TESTS).write_text(public_tests(case["public"]))
+    (repo / "README.md").write_bytes(b"The public API is report.summarize(rows). It returns an integer.\n"
+                                    b"Existing regression tests run with python3 -B -m unittest.\n")
+    (repo / "report.py").write_bytes(implementation(case["body"]).encode())
+    (repo / TESTS).write_bytes(public_tests(case["public"]).encode())
     return {"id": "regression-" + kind, "type": "code", "evaluation": "check",
             "prompt": "Update report.summarize(rows). " + case["request"],
             "goal": "Implement the requested change while preserving the stated behavior.",

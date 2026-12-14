@@ -4,6 +4,7 @@ import importlib.util
 import json
 from pathlib import Path
 import runpy
+import shlex
 import subprocess
 import sys
 
@@ -33,17 +34,24 @@ def repair(task):
 def test_generated_checker_is_self_contained_and_dependency_tampering_is_refused(packet):
     for task in packet:
         assert task["set"] == "integration-state/2"
-        root, key = Path(task["repo"]), Path(task["file"]).with_name("key.json")
-        assert public.base.check(key, root) != 0
+        # Run the saved command from the starter, where checkout imports cannot hide missing files.
+        command = shlex.split(task["check"])
+        assert subprocess.run(command, cwd=task["repo"], capture_output=True).returncode != 0
         repair(task)
-        assert public.base.check(key, root) == 0
+        assert subprocess.run(command, cwd=task["repo"], capture_output=True).returncode == 0
     listed = Path(packet[0]["file"]).parent.parent / "tasks.txt"
-    assert tasks.freeze(listed)["checker_dependencies_sha256"]
-    dependency = listed.with_name("_integration_base.py")
-    assert dependency.read_bytes() == (ROOT / "scripts/materials/integration_state.py").read_bytes()
-    dependency.write_text(dependency.read_text() + "\n# changed\n")
-    with pytest.raises(UsageError, match="checker dependency"):
-        tasks.load(Path(packet[0]["file"]))
+    expected = {"_integration_base.py": "integration_state.py", "_integration_base.json": "integration_state.json",
+                "bank.py": "bank.py"}
+    assert tasks.freeze(listed)["checker_dependencies_sha256"] == {
+        "../" + name: hashlib.sha256((ROOT / "scripts/materials" / source).read_bytes()).hexdigest()
+        for name, source in expected.items()}
+    for name in expected:
+        dependency = listed.with_name(name)
+        original = dependency.read_bytes()
+        dependency.write_bytes(original + b"\n")
+        with pytest.raises(UsageError, match="checker dependency"):
+            tasks.load(Path(packet[0]["file"]))
+        dependency.write_bytes(original)
 
 
 # Different module boundaries and a different snapshot-selection algorithm. The

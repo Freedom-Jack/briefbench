@@ -66,6 +66,16 @@ def set_home(recipe, spec):
 def slug(name: str) -> str:
     return name.replace("/", "-")
 
+def check_sources(keys, generator, *extra):
+    """A saved checker can still be intact after its source dependencies have changed."""
+    names = ("bank.py", generator.with_suffix(".json").name, "integration_public.py",
+             "_integration_base.py", "_integration_base.json", *extra)
+    for name in names:
+        saved = keys / name
+        source = generator.with_name(name.replace("_integration_base.", "integration_state."))
+        if saved.is_file() and (not source.is_file() or saved.read_bytes() != source.read_bytes()):
+            raise BriefbenchError(f"The shared generator or dependency {name} changed. Keep the old bank for reports only.")
+
 def bench_tasks(recipe: dict, *, verbatim=False, archive=False) -> list[dict]:
     """The bench's task files, loaded, in the list's order; none before `make`."""
     listed = home(recipe) / "tasks.txt"
@@ -85,6 +95,11 @@ def bench_tasks(recipe: dict, *, verbatim=False, archive=False) -> list[dict]:
         actual = [(listed.parent / n.strip()).resolve() for n in listed.read_text(encoding="utf-8").splitlines() if n.strip()]
         if expected != actual or len(set(actual)) != len(actual):
             raise BriefbenchError("The shared task list differs from its frozen material sets.")
+    elif not archive:
+        # Earlier banks have no recipe.json to bind the generator itself.
+        for spec in recipe["sets"]:
+            generator = ROOT / spec["generator"]
+            check_sources(set_home(recipe, spec) / "keys", generator, generator.name)
     return [load(listed.parent / line.strip(), verbatim=verbatim) for line in listed.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 def material_identity(spec, target, generator, *, archive=False):
@@ -99,10 +114,8 @@ def material_identity(spec, target, generator, *, archive=False):
         stored = hashlib.sha256(copy.read_bytes()).hexdigest()
         if {t["generator_sha256"] for t in tasks} == {stored}:
             generator_hash = stored
-    if not archive and (keys / "bank.py").is_file():
-        helper = generator.with_name("bank.py")
-        if not helper.is_file() or (keys / "bank.py").read_bytes() != helper.read_bytes():
-            raise BriefbenchError("The shared generator changed. Keep the old bank for reports only.")
+    if not archive:
+        check_sources(keys, generator)
     if (spec["set"] == "retail-appendix/1" and generator_hash == RETAIL_GRADER_WITH_VENV
             and {t["generator_sha256"] for t in tasks} == {RETAIL_GRADER_WITHOUT_VENV}
             and hashlib.sha256((keys / generator.name).read_bytes()).hexdigest() == RETAIL_GRADER_WITHOUT_VENV):

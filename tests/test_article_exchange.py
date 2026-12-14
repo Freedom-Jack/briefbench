@@ -99,6 +99,49 @@ def original(tmp_path):
     return path
 
 
+def test_private_brief_followup(tmp_path):
+    import hashlib
+    import runpy
+    from types import SimpleNamespace
+    from briefbench.treatments import folder_sha256
+
+    follow = runpy.run_path(str(ROOT/"scripts/screen.py"))["brief_followup"]
+    skill = ROOT/"skills/brief"
+    original_hash = folder_sha256(skill)
+    manifest = {"skills":{"B1-copy":original_hash}}
+    args = SimpleNamespace(condition="the user has omitted the rule", instruction=ADVICE, approve="approved")
+    local = (ROOT,tmp_path,args,manifest)
+    clean = dict(study="article",simulated=False,state="complete",adopted=False,
+                 comparisons={"advice vs A1":{"signal":True}})
+    for changes, action in [({"simulated":True},"simulation"), ({"state":"pending"},"defer"),
+                            ({"state":"locked"},"defer"), ({"state":"control ceiling"},"defer"),
+                            ({"comparisons":{"advice vs A1":{"signal":False}}},"keep")]:
+        result = clean | changes
+        follow(result,local)
+        assert result["brief"] == dict(action=action,adopted=False)
+    imported = clean.copy()
+    follow(imported)
+    assert imported["brief"] == dict(action="confirm",adopted=False)
+    stale = clean.copy()
+    follow(stale,(ROOT,tmp_path,args,{"skills":{"B1-copy":"changed"}}))
+    assert stale["brief"]["action"] != "confirm"
+    draft = tmp_path/"brief-candidate"/"SKILL.md"
+    assert not draft.exists()
+    follow(clean,local)
+    assert draft.is_file() and (tmp_path/clean["brief"]["private_draft"]) == draft
+    assert clean["brief"]["sha256"] == hashlib.sha256(draft.read_bytes()).hexdigest()
+    assert ADVICE in draft.read_text(encoding="utf-8") and args.condition in draft.read_text(encoding="utf-8")
+    assert ADVICE not in json.dumps(clean) and not clean["adopted"]
+    args.approve = None
+    report = clean.copy()
+    follow(report,local)
+    assert clean["brief"] == report["brief"]
+    draft.write_bytes(b"edited")
+    follow(report,local)
+    assert "private_draft" not in report["brief"] and draft.read_bytes()==b"edited"
+    assert folder_sha256(skill)==original_hash
+
+
 def test_article_scope_and_history_are_inert(panel,tmp_path):
     call, agents = panel
     url = json.loads((ROOT/"bench/public-evidence.json").read_bytes())["articles"][0]["sources"][0]
@@ -234,6 +277,7 @@ def test_article_round_trip_with_private_restart_and_fresh_clone(panel,tmp_path,
         resumed = call(*treatment,"--account")
         final = call(*treatment,"--approve",resumed["approval"],"--reviewed",*ALLOW)
     assert final["state"]=="complete" and final["model_calls"]==6 and final["own"]["calls"]==10
+    assert final["brief"] == dict(action="simulation", adopted=False)
     assert all(SECRET not in c["prompt"] for c in agents())
     assert all(c["name"]=="claude" for c in agents())
     assert ADVICE not in agents()[10]["prompt"] and agents()[10]["role"]=="answerer"
@@ -248,6 +292,7 @@ def test_article_round_trip_with_private_restart_and_fresh_clone(panel,tmp_path,
     assert review["disposition"]=="saved"
     latest, = (r for r in review["runs"] if r["study"]=="article")
     assert latest["run"]["simulated"] and latest["comparisons"]==final["comparisons"] and not latest["adopted"]
+    assert latest["brief"] == final["brief"]
     assert latest["own"]==final["own"] and latest["historical_shared"]==control["own"]
     assert len(agents())==review["distinct_usage"]["simulation"]["calls"]==18
     assert binary(clone,inbox,"receive","part.json","--save")["disposition"]=="older"

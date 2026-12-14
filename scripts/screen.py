@@ -203,7 +203,7 @@ def article(args, root, recipe):
     item, c = items[args.pick-1], doc["candidates"][args.pick-1]
     if not item["disposition"].startswith("review "):
         raise UsageError("No new treatment · " + item["disposition"])
-    args.base, args.instruction = recipe, c["instruction"]
+    args.base, args.instruction, args.condition = recipe, c["instruction"], c["condition"]
     descriptor = {"kind":item["kind"], "candidate":item["candidate"], "source":paired_session.digest(origin),
                   "evidence":paired_session.digest([doc["text"],c])}
     return article_recipe(recipe,descriptor)
@@ -218,6 +218,33 @@ def exchange(root):
     module = runpy.run_path(str(root/"scripts/exchange.py"))
     return module["Exchange"](read(root/"bench/paired-1.json"),input_json,jobs,article_recipe,summary)
 
+def brief_followup(result, local=None):
+    """Derive from checked results only. Private wording never enters a transferable receipt."""
+    if result["study"] != "article":
+        return
+    contrast = result["comparisons"].get("advice vs A1", {})
+    status = ("simulation" if result["simulated"] else "defer" if result["state"] != "complete"
+              else "confirm" if contrast.get("signal") is True else "keep")
+    result["brief"] = review = dict(action=status, adopted=False)
+    if status != "confirm" or local is None:
+        return
+    root, home, args, manifest = local
+    folder = root/"skills/brief"
+    original = (folder/"SKILL.md").read_text(encoding="utf-8")
+    anchor = "## Improve the instructions"
+    rule = "Only when this condition holds (" + " ".join(args.condition.split()) + "), apply this advice. "
+    draft = original.replace(anchor, anchor + "\n\n" + rule + " ".join(args.instruction.split())).encode()
+    if original.count(anchor)!=1 or treatments.folder_sha256(folder)!=manifest["skills"]["B1-copy"] or len(draft.splitlines()) > 150:
+        review["action"] = "check baseline or size"
+        return
+    path = home/"brief-candidate"/"SKILL.md"
+    if args.approve:
+        path.parent.mkdir(mode=0o700)
+        with log.file_in(path,"wb") as dst:
+            dst.write(draft)
+    if not log.linked(path.parent) and not log.linked(path) and path.is_file() and path.read_bytes()==draft:
+        review.update(private_draft="brief-candidate/SKILL.md", sha256=hashlib.sha256(draft).hexdigest())
+
 def receive(parser, argv, root):
     parser.add_argument("file", nargs="?", type=Path, help="omit to list the private review inbox")
     parser.add_argument("--save", action="store_true", help="retain verified development receipts for review")
@@ -230,6 +257,8 @@ def receive(parser, argv, root):
         lock = log.data_dir(os.environ)/"screen.lock"
         with log.exclusive(lock,wait=False) if args.save else nullcontext():
             info = exchange(root).receive(args.file,args.save)
+            for item in info["runs"]:
+                brief_followup(item)
     except BlockingIOError:
         raise ConfigError("A screen is writing. Retry intake when it pauses.") from None
     except (ValueError, TypeError, AttributeError, KeyError, IndexError, OSError, RecursionError, OverflowError):
@@ -432,16 +461,12 @@ def summary(recipe, study, rows, repair=None, shared=()):
     observed = budget.movement(starts[0]["allowance_before"],ends[-1]["after"]) if starts and ends and "allowance_before" in starts[0] else {}
     splits = [c["id"] for (name,side),c,n in items if side=="repeat" and (name,control) in complete
               and (name,side) in complete and complete[name,control]["resolved"]!=complete[name,side]["resolved"]]
-    unfinished = [list(k) for k,n in pending]
-    if state == "locked":
-        pending = []
-    planned = {k for k,n in pending}
-    estimate_left = estimate(recipe,[item for item in items if item[0] in planned])
+    planned = set() if state == "locked" else {k for k,n in pending}
     cold = sum(n for k,c,n in items)
     full = cold + (sum(n for k,c,n in jobs(recipe,"ordinary")) if study in ("interactive","article") else 0)
     return {"study":study, "level":"development", "state":state, "decision":conclusion, "adopted":False,
-            "pending":unfinished, **estimate_left,
-            "next_reserve":pending[0][1] if pending else 0,
+            "pending":[list(k) for k,n in pending], "next_reserve":pending[0][1] if planned else 0,
+            **estimate(recipe,[item for item in items if item[0] in planned]),
             "cold_tokens":cold, "with_controls":full, "historical_shared":budget.tally(prior),
             "own":budget.tally(own), "pool":cost, "failed":failed, "interrupted":interrupted, "excluded":0,
             "roles":{role:budget.tally([r for r in own if r.get("role")==role]) for role in ("preparer","requester","worker")},
@@ -501,12 +526,11 @@ def render(result, structured):
             return f"{v[0]:g}–{v[1]:g} pp"
         return f"{v:g} pp" if v is not None else "unknown"
     def usage(cost):
-        seconds = cost["seconds"]
-        duration = f"{seconds:g}s" if seconds is not None else "duration unknown"
-        return (f"{cost['calls']} turns, {cost['known_tokens']:,} confirmed tokens, "
-                f"{cost['unknown']} missing receipts, {duration}")
-    print(f"{result['study']} · {'simulation' if result['simulated'] else 'development'} · "
-          f"{result['state']} · {result['decision']}")
+        duration = "duration unknown" if cost["seconds"] is None else f"{cost['seconds']:g}s"
+        return "{calls} turns, {known_tokens:,} confirmed tokens, {unknown} missing receipts, ".format(**cost) + duration
+    print("{study} · {level} · {state} · {decision}".format(**result))
+    if brief := result.get("brief"):
+        print("Brief ·", brief["action"], brief.get("private_draft", ""))
     for label,c in result["comparisons"].items():
         counts = ", ".join(f"{name} {n}" for name,n in c["counts"].items())
         signal = {True:"follow up", False:"no signal", None:"unassessed"}[c["signal"]]
@@ -644,8 +668,7 @@ def run(args, root, recipe, spec, study, skills, launcher, agent, executable, sn
             change = budget.movement(before,current)
             study.add("screen-window", assignment | {"start":start, "after":current, "change":change})
             return
-        recorded = records(study.log_path)
-        usage = budget.tally(recorded)
+        usage = budget.tally(recorded := records(study.log_path))
         if usage["unknown"] or usage["known_tokens"] + reserve > study.limit:
             raise ConfigError("Insufficient reserved tokens or unknown receipt. The original budget still applies.")
         estimate = budget.forecast(current, result["scope"], past, cap=args.week_cap)
@@ -849,8 +872,6 @@ def session(args, root, recipe, spec, directory):
                   sampled_at=snap.get("at"), turn_timeout_s=recipe["timeout_minutes"]*60,
                   worker={k:worker.get(k) for k in ("agent","version","model","effort","speed")},
                   check=spec["check"], scope=scope, model_calls=0)
-    if result["simulated"]:
-        result["level"] = "simulation"
     if worker["agent"] == presets.ARTICLE_WORKER:
         if result["state"]=="pending" and not args.report:
             selected = result["pending"][:args.limit]
@@ -880,17 +901,15 @@ def session(args, root, recipe, spec, directory):
         return 0
     if result.get("approval"):
         exchange(root).resume_guard(recipe,args.study,rows,result["simulated"])
-    if not args.approve:
-        return render(result, args.json)
-    if args.approve != result.get("approval"):
+    if args.approve and args.approve != result.get("approval"):
         raise ConfigError("Approval does not match this account, scope, settings and budget. Review the plan.")
-    if result["state"] != "pending":
-        return render(result,args.json)
-    if args.study == "interactive" and not args.reviewed:
-        raise ConfigError("Verify pilot fairness, requester exposure, usage and actual ordinary failures first.")
-    run(args, root, recipe, spec, study, skills, launcher, agent, executable, snapshot, snap, result, past)
-    result.update(summary(recipe, args.study, records(ledger), shared=args.shared))
-    result.pop("approval", None)
-    if result["simulated"]:
-        result["level"] = "simulation"
+    if args.approve and result["state"] == "pending":
+        if args.study == "interactive" and not args.reviewed:
+            raise ConfigError("Verify pilot fairness, requester exposure, usage and actual ordinary failures first.")
+        run(args, root, recipe, spec, study, skills, launcher, agent, executable, snapshot, snap, result, past)
+        result.update(summary(recipe, args.study, records(ledger), shared=args.shared))
+        result.pop("approval", None)
+        known = study.manifest
+    result["level"] = "simulation" if result["simulated"] else "development"
+    brief_followup(result, (root, home, args, known))
     return render(result, args.json)

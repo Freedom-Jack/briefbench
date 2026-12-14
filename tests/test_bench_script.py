@@ -2,6 +2,7 @@
 agent CLIs (tests/fake_agent.py) and a stand-in generator. The fake worker writes "brief" into result.txt when its
 prompt holds BRIEF, and "original" otherwise."""
 import contextlib
+import hashlib
 import importlib.util
 import io
 import json
@@ -471,6 +472,44 @@ def test_archive_checks_the_saved_tree_without_enabling_spending(setup, agents):
     with pytest.raises(bench.BriefbenchError, match="changed"):
         bench.bench_tasks(recipe, archive=True)
     assert not agents()
+
+
+def test_frozen_checker_source_drift_allows_reports_only(tmp_path, repo):
+    source = tmp_path / "source"
+    source.mkdir()
+    generator = source / "combined_journals.py"
+    spec = {"set": "combined-journals/1", "generator": str(generator), "reuse_from": "original"}
+    recipe = {"name": "reuse", "screen": {"selection": "declared-kinds"}, "sets": [spec]}
+    target = bench.set_home(recipe, spec)
+    keys = target / "keys"
+    folder = keys / "task"
+    folder.mkdir(parents=True)
+    names = {"bank.py": "bank.py", "integration_public.py": "integration_public.py",
+             "_integration_base.py": "integration_state.py", "_integration_base.json": "integration_state.json"}
+    for saved, current in {**names, generator.name: generator.name}.items():
+        (source / current).write_bytes(current.encode())
+        shutil.copyfile(source / current, keys / saved)
+    digest = hashlib.sha256(generator.read_bytes()).hexdigest()
+    task = {"format": 1, "id": "task", "set": spec["set"], "type": "code", "repo": str(repo),
+            "prompt": "request", "goal": "goal", "check": "unused", "generator_sha256": digest,
+            "checker_sha256": digest, "checker_dependencies_sha256": {
+                "../" + name: hashlib.sha256((keys / name).read_bytes()).hexdigest() for name in names}}
+    (folder / "task.json").write_text(json.dumps(task))
+    (keys / "tasks.txt").write_text("task/task.json\n")
+    (target / "recipe.json").write_text(json.dumps(bench.material_identity(spec, target, generator)))
+    bench.home(recipe).mkdir()
+    (bench.home(recipe) / "tasks.txt").write_text(str(folder / "task.json") + "\n")
+    original = bench.bench_tasks(recipe)
+    for name in names.values():
+        path = source / name
+        path.write_bytes(b"changed")
+        with pytest.raises(bench.BriefbenchError, match="changed"):
+            bench.bench_tasks(recipe)
+        assert bench.bench_tasks(recipe, archive=True) == original
+        path.write_bytes(name.encode())
+    (keys / "bank.py").write_bytes(b"changed")
+    with pytest.raises(bench.BriefbenchError, match="checker dependency"):
+        bench.bench_tasks(recipe, archive=True)
 
 
 def test_missing_reused_material_is_not_generated(setup):

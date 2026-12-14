@@ -65,7 +65,9 @@ def make(seed, out, keys):
     work.mkdir(parents=True)
     packet.mkdir(parents=True)
     source = HERE.with_name("integration_public.py")
-    public = runpy.run_path(str(source))["base"]
+    checker = runpy.run_path(str(source))
+    public = checker["base"]
+    dependencies = [keys / name for name in (source.name, *checker["CHECKER_DEPENDENCIES"])]
     with TemporaryDirectory(prefix="combined-journals-build-") as temp:
         staging = Path(temp)
         inputs = public.make(seed, 1, 1, staging / "repos", staging / "keys")
@@ -74,16 +76,15 @@ def make(seed, out, keys):
             kind = task["stratum"]
             shutil.copytree(task["repo"], work / PARTS[kind], ignore=shutil.ignore_patterns(".git", "__pycache__"))
             shutil.copyfile(file.with_name("key.json"), packet / f"{kind}.json")
-        for name in ("integration_public.py", "_integration_base.py"):
-            shutil.copyfile(staging / "keys" / name, keys / name)
+        for path in dependencies:
+            shutil.copyfile(staging / "keys" / path.name, path)
     (work / "README.md").write_text("# Work journal maintenance\n\n" + REQUEST)
     script = keys / HERE.name
     shutil.copyfile(HERE, script)
     validate(packet, work, public.files)
     commit = runpy.run_path(str(HERE.with_name("bank.py")))["starter"](work, {}, "Combined public journal projects")
     cmd = [str(Path(sys._base_executable).resolve()), "-I", "-B", str(script), "check", str(packet)]
-    dependencies = [keys / "integration_public.py", keys / "_integration_base.py",
-                    *(packet / f"{kind}.json" for kind in PARTS)]
+    dependencies.extend(packet / f"{kind}.json" for kind in PARTS)
     protected = ["README.md", *(f"{name}/{path}" for name in PARTS.values() for path in
                                 ("README.md", "tests/test_smoke.py", "fixtures/history.json", "fixtures/job.json"))]
     task = {"format": 1, "id": f"combined-journals-{seed}", "set": SET, "stratum": "independent", "type": "code",

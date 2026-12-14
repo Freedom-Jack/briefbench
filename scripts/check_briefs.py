@@ -45,6 +45,7 @@ mf = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(mf)
 CHECK_SHA256 = hashlib.sha256(HERE.read_bytes()).hexdigest()
 GENERATOR_SHA256 = hashlib.sha256(Path(_spec.origin).read_bytes()).hexdigest()
+DEPENDENCIES = mf.BANK["dependencies"](Path(_spec.origin))
 
 # What every prompt of the set asks for, besides the data file's path, as the brief must still ask for it.
 NEEDED = (("report.md", r"report\.md"), ("the line Answer: <rate>", r"answer: <[^>\n]{1,40}>"),
@@ -235,10 +236,13 @@ def main(argv=None, stdout=None) -> int:
         return 2
     checked = []
     for trial in queue:
-        task = load(Path(trial["task"]["source"]["file"]))
-        if task["set"] != mf.SET or task["generator_sha256"] != GENERATOR_SHA256:
-            print(f"task {task['id']} isn't from set {mf.SET} made by this generator ({GENERATOR_SHA256[:12]}...), "
-                  "so this check doesn't apply to it.", file=sys.stderr)
+        source = trial["task"]["source"]
+        task = load(Path(source["file"]))
+        if (task["set"] != mf.SET or task["sha256"] != source.get("sha256")
+                or task["generator_sha256"] != GENERATOR_SHA256 or task["checker_sha256"] != GENERATOR_SHA256
+                or task.get("checker_dependencies_sha256") != DEPENDENCIES):
+            print(f"Task {task['id']} does not match the recorded task and current {mf.SET} generator and dependencies. "
+                  "Use the original checkout and frozen task files for this review.", file=sys.stderr)
             return 2
         asked = [q for q in trial["task"]["questions"] if q["skill"] == exp["b"]["spec"]]
         checked.append((trial, findings(task, trial["task"]["prompt"], asked, trial["prompts"]["b"])))
