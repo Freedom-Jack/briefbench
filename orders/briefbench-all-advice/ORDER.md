@@ -10,6 +10,10 @@ artifact artifacts/comparisons.csv
 artifact artifacts/brief.md
 ```
 
+## HOLD — awaiting the verified Bench revision
+
+Do not execute, prepare experiments or finish this order while this notice is present. The source above is superseded. Re-read the current order on the remote work-orders branch at pickup and before launching any comparison. Wait for an updated pin and check it against the development branch before using a fresh checkout.
+
 ## Start from existing work
 
 Use the helper-prepared revision above. Read AGENTS.md, CLAUDE.md, BACKLOG.md (Resume here and Standard continuation procedure), docs/CLAUDE-HANDOFF.md, docs/design.md, docs/METHODOLOGY.md and the relevant build-plan gates there. Read the [completed intake and validation return](https://github.com/Freedom-Jack/briefbench/blob/c696788ded03389b504084ea533e0f3d9a1356f1/orders/briefbench-validation/RESULT.md) and its linked findings and coverage. This is a new research assignment. Keep the previous return intact. Reuse valid receipts and the private checkpoint. Do not repeat full Python suites, historical reviews or comparison runs just to establish activity.
