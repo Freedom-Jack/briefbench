@@ -1,21 +1,24 @@
 # BriefBench validation
 
-Order ID `briefbench-validation`. Claude Code continues the existing validation and research assignment. Codex owns product decisions and final review. Reuse the latest valid checkpoint, including work started from the earlier transfer packet. Check for an active run before starting another.
+Order ID `briefbench-validation`. The worker resumes the existing validation and research assignment. The primary owns product decisions and final review.
 
-## Target and entry
+```text
+source codex/briefbench-local-validation 22b158eac879eee382766aa2a7d0930f7ecd967e
+delivery github
+artifact artifacts/coverage.csv
+artifact artifacts/findings.md
+```
 
-Use [Freedom-Jack/briefbench](https://github.com/Freedom-Jack/briefbench) on `codex/briefbench-local-validation`. The target revision is `22b158eac879eee382766aa2a7d0930f7ecd967e`. Verify the checkout and remote revision. Preserve the user's branch, work in progress and any existing experiment ledger. Use a separate clean copy for the pinned target if necessary.
+## Run
 
-Read [CLAUDE.md](https://github.com/Freedom-Jack/briefbench/blob/22b158eac879eee382766aa2a7d0930f7ecd967e/CLAUDE.md) and follow the [continuous handoff](https://github.com/Freedom-Jack/briefbench/blob/22b158eac879eee382766aa2a7d0930f7ecd967e/docs/CLAUDE-HANDOFF.md) from the last verified checkpoint. The exchange branch contains instructions only.
+Use the prepared, pinned copy of [BriefBench](https://github.com/Freedom-Jack/briefbench). Read `CLAUDE.md`, `AGENTS.md` and `docs/CLAUDE-HANDOFF.md` there. Follow the continuous handoff through all authorized stages. This pin controls the initial revision. Do not advance it to a later branch tip. Reconcile existing checkpoints, valid prior results, in-progress fixes and active runs before starting. Never reset or duplicate an experiment.
 
-## Work and acceptance
+- Complete Python 3.11 and 3.14 offline regression, targeted checks, compatibility, authorized routine fixes and retests. Keep any product fixes in a separate working copy. Distinguish original from post-fix outcomes and preserve the first failure.
+- Continue source inventory, duplicate checks and comparison designs. Keep H and U usage locks and the closed I panel. No live model runs, paid usage, revived quotas, account access, product pushes or publication of experimental data.
+- Continue independent work when one item is blocked. Record actual coverage, missing inputs, human decisions and unverified host behavior. Consolidate any outstanding requests into one list.
 
-- Cover Python 3.11 and 3.14, full offline regression, targeted checks, compatibility, routine fixes and retests. Keep authorized code fixes separate from the exchange.
-- Continue the source inventory, duplicate checks and comparison designs. Consolidate plans and outstanding decisions into one approval request. Preserve the H and U usage locks and the closed I panel. This order grants no new model runs, paid usage or publication rights.
-- Keep going on independent items. Preserve first failures and actual coverage. Identify missing inputs, human decisions, host checks and usage gaps. Distinguish offline results from live evidence.
+## Return automatically
 
-## Return
+As part of `/work-orders pickup`, write `RESULT.md` beside this order. Include the ID, tested commits, status, coverage, concise evidence, failures, remaining decisions and blockers. Include a sanitized coverage table and findings if useful. Link included files using relative paths.
 
-Write `RESULT.md` beside this order with the ID, tested commits, status, findings, evidence for each item, failures and gaps. Put approved tables and exports in `artifacts/` and link them with relative paths. Preserve earlier evidence. Keep raw logs, prompts, accounts and private ledgers outside the return. Leave the order and original plans unchanged. Do not delegate again.
-
-Return the report and approved artifacts privately under `orders/briefbench-validation/`. Only publish reviewed material when the owner separately approves the destination and exact files. The primary can review the return with `$offload review`.
+The owner authorizes the installed helper's `finish` action to push the reviewed public summary and only the listed safe attachments to `orders/briefbench-validation/` on this repository's `work-orders` branch. Verify the remote commit. No other upload is authorized. Keep raw logs, prompts, personal details, account information, credentials, private ledgers, checkpoints and restricted research material local. Do not delegate again.
