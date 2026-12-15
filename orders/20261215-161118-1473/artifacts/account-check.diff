@@ -1,0 +1,77 @@
+Review only. Not applied to the product.
+Source: local commit d66b72746fcd67db799334c7bd3d54ede5dba373, sole parent f16c5666678f121b26d9b674d3d5656b8c8bc5ce.
+Scope: the account adapter (src/briefbench/presets.py) and its two test files. The same commit also edits
+docs/CLAUDE-HANDOFF.md and docs/subscription-windows.md (omitted here; wording only).
+Effect: the Claude Code and Codex plan checks accept any named subscription plan except "free" and "unknown",
+instead of an allow-list of personal plans. Identity, first-party provider, ordinary-usage, credit and routing
+refusals are unchanged. Applies to 9b9bfd9 with a one-line offset; offline result on a private copy of 9b9bfd9,
+Python 3.11: the two test files pass 33/33 without it and 35/35 with it.
+
+diff --git a/src/briefbench/presets.py b/src/briefbench/presets.py
+index d5a24af..5d31107 100644
+--- a/src/briefbench/presets.py
++++ b/src/briefbench/presets.py
+@@ -914,8 +914,8 @@ def _claude_allowance(executable, environ, model, effort, salt):
+         raise ValueError("unverified subscription")
+     report = json.loads(status.stdout)
+     plan, identity = report.get("subscriptionType"), report.get("email") or report.get("accountUuid")
+-    if plan not in ("pro","max","ultra") or not identity or report.get("apiProvider") != "firstParty":
+-        raise ValueError("unverified personal subscription")
++    if not plan or plan in ("free","unknown") or not identity or report.get("apiProvider") != "firstParty":
++        raise ValueError("unverified subscription plan")
+     owner = hashlib.sha256((salt + identity + str(report.get("orgId"))).encode()).hexdigest()
+     return {"source":"subscription login", "account":owner, "plan":plan, "at":time(), "windows":{},
+             "ordinary":True, "paid":None, "attestation_required":True}
+@@ -1034,9 +1034,9 @@ def _codex_allowance(executable, environ, model, effort, salt):
+     account = data["account/read"]["account"]
+     rates = data["account/rateLimits/read"]
+     plan = account["planType"]
+-    if (account["type"] != "chatgpt" or not rates.get("accountId") or plan not in ("plus", "pro", "prolite", "promax")
++    if (account["type"] != "chatgpt" or not rates.get("accountId") or not plan or plan in ("free", "unknown")
+             or rates.get("ordinaryUsageAllowed") is not True):
+-        raise ValueError("ordinary personal subscription access is unverified")
++        raise ValueError("ordinary subscription access is unverified")
+     eligible = [m for m in data["model/list"]["data"] if m["model"] == model and not m.get("hidden")
+                 and m.get("defaultServiceTier") in (None, "default")
+                 and any(r["reasoningEffort"] == effort for r in m["supportedReasoningEfforts"])]
+diff --git a/tests/test_article_exchange.py b/tests/test_article_exchange.py
+index 1e11e5f..dc4736d 100644
+--- a/tests/test_article_exchange.py
++++ b/tests/test_article_exchange.py
+@@ -78,6 +78,15 @@ def test_preflight_refuses_fallback_or_unsupported_version(panel,monkeypatch):
+         with monkeypatch.context() as m:
+             m.setenv(k,v)
+             assert expected in call(*BASE,"--account",fail=True)
++    for plan in ("team","enterprise"):  # any subscription plan; key, token and API logins still fail
++        with monkeypatch.context() as m:
++            m.setenv("FAKE_PLAN",plan)
++            assert call(*BASE,"--account","--limit",1).get("approval")
++            m.setenv("CLAUDE_CODE_OAUTH_TOKEN","fake")
++            assert "payment" in call(*BASE,"--account",fail=True)
++            m.delenv("CLAUDE_CODE_OAUTH_TOKEN")
++            m.setenv("FAKE_LOGIN","api")
++            assert "subscription" in call(*BASE,"--account",fail=True)
+     assert "protocol" in call("screen","routes",*HOST,"--account",fail=True)
+     monkeypatch.setattr(sys,"platform","win32")
+     assert "Linux" in call("screen","R07",*HOST,"--account",fail=True)
+diff --git a/tests/test_budget.py b/tests/test_budget.py
+index e9125a2..67559b9 100644
+--- a/tests/test_budget.py
++++ b/tests/test_budget.py
+@@ -99,7 +99,7 @@ def fake_service(tier):
+                "secondary": {"windowDurationMins": 10080, "usedPercent": 40, "resetsAt": 102}}}}}
+ 
+ 
+-@pytest.mark.parametrize("tier", ["plus", "prolite", "pro", "promax"])
++@pytest.mark.parametrize("tier", ["plus", "prolite", "pro", "promax", "team", "enterprise"])
+ def test_account_windows_by_duration_and_no_identity_or_paid_fallback(monkeypatch, tier):
+     data = fake_service(tier)
+     monkeypatch.setattr(presets, "_codex_info", lambda *a: data)
+@@ -113,6 +113,7 @@ def test_account_windows_by_duration_and_no_identity_or_paid_fallback(monkeypatc
+     assert result["windows"] == read()["windows"] and result["plan"] == tier
+     for target, update in ((limits["rateLimits"]["credits"], {"hasCredits": True}), (limits, {"ordinaryUsageAllowed": False}),
+                            (limits["rateLimits"], {"planType": "unknown"}), (data["account/read"]["account"], {"type":"apiKey"}),
++                           (data["account/read"]["account"], {"planType":"free"}),
+                            (data["config/read"]["config"], {"openai_base_url":"elsewhere"}),
+                            (data["config/read"]["config"], {"service_tier":"priority"}),
+                            (data["mcpServerStatus/list"], {"data":[{"name":"other"}]})):
