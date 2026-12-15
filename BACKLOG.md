@@ -10,6 +10,22 @@ The five-article set comes from [More case studies: famous practitioners](docs/r
 
 ## Resume here
 
+**15 December 2026 · Product review.** The development return on the
+[exchange branch](https://github.com/Freedom-Jack/briefbench/tree/e6827b3a07c66887a8ca1ff2b98eb4893964fbd6/orders/briefbench-all-advice)
+covers the original 60 slots and N01–N42. Use its coverage table for the
+additional sources. Keep the audited public snapshot separate. The fresh
+checks are development observations. No adoption, release, new run or
+account change is authorized. Keep H/U locked and I closed.
+
+Next, review the offline product check and the cost reconciliation on the
+new development revision. The worker's local account change is absent here.
+Retain the original comparison identities and unresolved human judgments.
+B04 needs a resource study with a quality guard, N24 needs a user-relevant
+cost measure, and N27 needs a context-matched command comparison. Do not
+replay the A1 ceiling or treat shorter diffs as better task outcomes.
+Use the [private candidate path](docs/paired-screen.md#review-a-brief-candidate)
+only when the original reviewed wording or clarification screen qualifies.
+
 **13 December 2026 · Continuous handoff.** [Claude Code starts here](docs/CLAUDE-HANDOFF.md).
 Resume the latest verified checkpoint. Claude Code owns all tests, routine fixes,
 retests, host checks, source and queue preparation, approved research and

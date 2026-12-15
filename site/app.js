@@ -586,6 +586,7 @@ function route({ initial = false } = {}) {
   const cmp = hash.startsWith("cmp-") ? comparisonsById.get(hash.slice(4)) : null;
   const entry = cmp ? cmp.sources[0] : model.entries.find((e) => e.id.toLowerCase() === hash);
   if (!entry) return;
+  showBoard(false);
   if (!entryMatches(entry)) clearFilters();
   collapsed.delete(entry.articleIndex);
   renderArticles();
@@ -654,9 +655,299 @@ function fail(error) {
       h("a", { href: `${RECORDS}/bench/campaign.md` }, "bench/campaign.md"), " on GitHub."));
 }
 
-async function boot() {
+
+// A return is a separate, local development snapshot. Never merge its rows into public evidence.
+function csvRecords(input, fields) {
+  const rows = [];
+  let row = [], value = "", quoted = false, closed = false;
+  const text = input.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n") + "\n";
+  const invalid = () => { throw new Error("Check CSV headers, quotes and row lengths."); };
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (quoted) {
+      if (ch !== '"') value += ch;
+      else if (text[i + 1] === '"') { value += ch; i++; }
+      else { quoted = false; closed = true; }
+    } else if (ch === "," || ch === "\n") {
+      row.push(value);
+      value = "";
+      closed = false;
+      if (ch === "\n") {
+        if (row.length > 1 || row[0]) rows.push(row);
+        row = [];
+      }
+    } else if (closed || (ch === '"' && value)) invalid();
+    else if (ch === '"') quoted = true;
+    else value += ch;
+    if (rows.length > 5000 || row.length > 100) invalid();
+  }
+  const [keys, ...records] = rows;
+  if (quoted || !records.length || new Set(keys).size !== keys.length ||
+      fields.some((key) => !keys.includes(key))) invalid();
+  return records.map((items) => {
+    if (items.length !== keys.length) invalid();
+    return Object.fromEntries(keys.map((k, i) => [k, items[i]]));
+  });
+}
+
+function parseCounts(raw) {
+  if (raw === "0 run") return {};
   try {
-    model = buildModel(await load());
+    const v = JSON.parse(raw);
+    if (v && typeof v === "object" && !Array.isArray(v)) return v;
+  } catch { /* Keep the source row visible with an explicit warning. */ }
+  return null;
+}
+
+const categories = ["Repeated signal", "Screen gain", "Did not repeat", "Mixed", "Loss",
+  "Inconclusive", "Ceiling", "Blocked", "Outside scope", "Duplicate", "Other"];
+function groupFor(disposition) {
+  if (/^gain\b/i.test(disposition)) return "Screen gain";
+  return categories.find((label) => disposition.toLowerCase().startsWith(label.toLowerCase())) || "Other";
+}
+
+export function reviewSnapshot(coverage, comparisons) {
+  const source = csvRecords(coverage, ["id", "slot", "advice_brief", "source_group", "kind", "disposition", "canonical_comparison"]);
+  const records = csvRecords(comparisons, ["comparison", "slots", "protocol", "revision", "counts",
+    "cost_tokens", "outcome", "evidence_level", "limits", "fingerprint"]);
+  const slots = source.filter((e) => /^\d+$/.test(e.slot));
+  const ids = new Set(slots.map((e) => e.id));
+  if (!slots.length || ids.size !== slots.length || new Set(slots.map((e) => Number(e.slot))).size !== slots.length ||
+      slots.some((e) => !/^[A-Z]\d+$/.test(e.id) || !e.advice_brief || !e.disposition)) {
+    throw new Error("Expected distinct numbered slots and advice IDs.");
+  }
+  const byID = new Map();
+  for (const r of records) {
+    r.values = parseCounts(r.counts);
+    for (const id of new Set(r.slots.split(/\s+/))) {
+      if (!byID.has(id)) byID.set(id, []);
+      byID.get(id).push(r);
+    }
+  }
+  const entries = slots.map((e) => {
+    const runs = byID.get(e.id) || [];
+    const checks = runs.filter((r) => /^development \(confirmation\b/i.test(r.evidence_level));
+    const repeated = checks.filter((r) => /^confirmed\b/i.test(r.outcome));
+    const contrary = checks.some((r) => /^not confirmed\b/i.test(r.outcome));
+    const screen = runs.filter((r) => e.canonical_comparison.split("; ").includes(r.comparison)).at(-1)
+      || runs.at(-1);
+    let label = groupFor(e.disposition);
+    if (label === "Screen gain" && contrary) label = "Did not repeat";
+    else if (label === "Screen gain" && repeated.length && repeated.length === checks.length &&
+             repeated.every(({ values: v }) => v && [v.wins, v.losses, v.ties].every((n) => Number.isInteger(n) && n >= 0)
+               && v.wins + v.losses + v.ties > 1)) label = "Repeated signal";
+    if (!runs.length && !["Outside scope", "Duplicate", "Blocked"].includes(label)) {
+      throw new Error("Missing comparison rows. Select both files from the same return.");
+    }
+    const primary = checks.at(-1) || screen;
+    return { id: e.id, advice: e.advice_brief, kind: e.kind, source: e.source_group, label, runs,
+      key: e.canonical_comparison, primary, note: e.blocker, action: e.next_action, disposition: e.disposition,
+      reference: e.source_ref, evidence: e.evidence, cost: primary?.cost_tokens || "Unknown" };
+  });
+  return { entries, records: records.length, other: source.length - entries.length,
+    invalid: records.filter((r) => !r.values).map((r) => r.slots) };
+}
+
+export function publicSnapshot(model) {
+  const entries = model.entries.map((e) => {
+    const c = e.c;
+    const run = { comparison: e.comparison_id, protocol: c.task_scope, evidence_level: e.stage,
+      outcome: e.outcome, values: c.counts, cost_tokens: usageText(model.data, c.usage_id),
+      limits: e.bench_boundary, reuse: c.control_pool_id, revision: [c.host, c.host_version,
+        typeof c.model === "object" ? JSON.stringify(c.model) : c.model, c.run_date].filter(Boolean).join(" · ") };
+    const label = e.outcome === "observed gain" ? "Screen gain" : e.outcome === "observed loss" ? "Loss"
+      : e.outcome.includes("ceiling") ? "Ceiling" : e.outcome.includes("mixed") ? "Mixed" : model.groups[e.group].label;
+    return { id: e.id, advice: e.advice, kind: c.research_scope, source: e.article.title,
+      label, key: e.comparison_id, primary: run, runs: [run], note: e.finding, action: e.brief_fit,
+      evidence: e.condition, metric: c.primary_metric, cost: run.cost_tokens,
+      arm: e.arm, failures: [c.failed, c.excluded], public: true };
+  });
+  return { entries, records: model.counts.comparisons, invalid: [] };
+}
+
+function outcomeText(run) {
+  if (!run) return "No comparison";
+  const v = run.values;
+  if (!v) return "Counts unreadable";
+  const parts = [];
+  const pair = (key) => Array.isArray(v[key]) && v[key].length === 2 && v[key][1] > 0
+    ? v[key].join("/") : null;
+  const a = pair("control_pass"), b = pair("treatment_pass");
+  if (a || b) parts.push("Pass · " + (a || "—") + " → " + (b || "—"));
+  if ([v.wins, v.losses, v.ties].every(Number.isInteger) && v.wins + v.losses + v.ties > 0)
+    parts.push("W / L / T · " + [v.wins, v.losses, v.ties].join(" / "));
+  if (Number.isFinite(v.routine_median_token_change_pct)) parts.push("Routine tokens " + v.routine_median_token_change_pct + "%");
+  if (Number.isFinite(v.routine_median_time_change_pct)) parts.push("Time " + v.routine_median_time_change_pct + "%");
+  return parts.join("   ·   ") || run.outcome;
+}
+
+function showBoard(show) {
+  closeDetail();
+  document.getElementById("leaderboard").hidden = !show;
+  document.getElementById("source-log").hidden = show;
+  document.getElementById("compare-tab").setAttribute("aria-pressed", String(show));
+  document.getElementById("log-tab").setAttribute("aria-pressed", String(!show));
+  measureToolbar();
+}
+
+function reviewDetail(e) {
+  const line = (key, text) => text && text !== "-" && h("div", {}, h("dt", {}, key), h("dd", {}, text));
+  return h("div", { class: "record" },
+    h("dl", {}, line("Source", e.source), line("Reference", e.reference), line("Scope", e.evidence),
+      line("Metric", e.metric), line("Reading", e.disposition || e.note),
+      line("Limits", !e.public && e.note), line(e.public ? "Brief fit" : "Worker follow-up", e.action),
+      line("Shared comparison", e.key), line("Advice arm", e.arm),
+      line("Failed / excluded", e.failures?.map((n) => n ?? "unknown").join(" / "))),
+    e.public && h("a", { href: "#" + e.id.toLowerCase() }, "Inspect the public record →"),
+    e.runs.map((run) => h("details", { open: run === e.primary },
+      h("summary", {}, run.comparison, " · ", run.outcome),
+      h("dl", {}, line("Level", run.evidence_level), line("Compared", run.protocol),
+        line("Counts", run.values ? Object.entries(run.values).map(([key, val]) =>
+          key.replaceAll("_", " ") + " " + JSON.stringify(val)).join(" · ") || "No scored pairs"
+          : "Unreadable source field. Check the original record."),
+        line("Usage", run.cost_tokens), line("Reuse", run.reuse), line("Limits", run.limits),
+        line("Build", run.revision), line("Identity", run.fingerprint)))) );
+}
+
+function buildLeaderboard(initial) {
+  const root = document.getElementById("leaderboard");
+  const published = publicSnapshot(model);
+  let local = initial ? reviewSnapshot(initial.coverage, initial.comparisons) : null;
+  let active = local || published;
+  let notes = initial?.notes || {};
+  const selected = new Set();
+  const option = (label, value = label) => h("option", { value }, label);
+  const button = (text, action) => h("button", { type: "button", class: "text-button", onclick: action }, text);
+  const query = h("input", { id: "board-search", type: "search", placeholder: "Search advice, settings or ID",
+    "aria-label": "Search the leaderboard", autocomplete: "off" });
+  const filter = h("select", { "aria-label": "Result" });
+  const kind = h("select", { "aria-label": "Method" });
+  const snapshot = h("select", { "aria-label": "Evidence snapshot" });
+  const lists = h("div", { class: "board-list" });
+  const info = h("div", { class: "board-meta" });
+  const feedback = h("p", { role: "status", class: "board-feedback" });
+  const pins = h("div", { class: "pinned" });
+  const upload = h("input", { type: "file", multiple: true, accept: ".csv", "aria-label": "Choose both CSV files" });
+  const order = (e) => categories.includes(e.label) ? categories.indexOf(e.label) : categories.length;
+  const compare = (a, b) => order(a) - order(b) || a.id.localeCompare(b.id);
+  const cost = (e) => {
+    const n = /^(\d+)(?:\s|$)/.exec(e.cost);
+    return n ? Number(n[1]).toLocaleString("en-US") + " tokens" : e.cost;
+  };
+  const reading = (e) => e.public ? e.note : notes[e.id] ||
+    [e.primary?.limits, e.note, e.disposition].find((v) => v && v !== "-");
+  const badge = (e) => h("span", { class: "board-label", "data-outcome": e.label }, e.label);
+  const count = (name) => active.entries.filter((e) => e.label === name).length;
+  function draw() {
+    const terms = query.value.toLowerCase().trim().split(/\s+/);
+    const hits = active.entries.filter((e) =>
+      (!filter.value || e.label === filter.value) && (!kind.value || e.kind === kind.value) &&
+      terms.every((term) => !term || [e.id, e.advice, e.kind, e.source, e.label, e.key,
+        e.metric, e.evidence, reading(e), e.primary?.revision].join(" ").toLowerCase().includes(term))).sort(compare);
+    const pinned = [...selected].map((id) => active.entries.find((e) => e.id === id));
+    pins.replaceChildren();
+    if (pinned.length) {
+      const keys = pinned.map((e) => new Set(e.runs.map((r) => r.comparison)));
+      const shared = keys.some((set, i) => [...set].some((key) => keys.slice(i + 1).some((other) => other.has(key))));
+      pins.append(h("div", { class: "compare-head" },
+        h("strong", {}, "Compare " + pinned.length + " of 3"),
+        button("Clear selection", () => { selected.clear(); draw(); })),
+      h("p", { class: "view-note" }, shared ? "These rows share a comparison. Count the underlying work once."
+        : "Each result uses its own task population and metric. Compare within each pair of arms."),
+      h("div", { class: "compare-grid" }, pinned.map((e) =>
+        h("article", {}, h("strong", {}, e.id + " · " + e.advice), badge(e),
+          h("div", { class: "board-numbers" }, outcomeText(e.primary)),
+          h("p", {}, reading(e)), h("strong", {}, cost(e)), h("p", { class: "view-note" }, e.metric || e.kind),
+          h("details", {}, h("summary", {}, "Conditions and evidence"), reviewDetail(e)),
+          button("Remove " + e.id, () => { selected.delete(e.id); draw(); })))));
+    }
+    lists.replaceChildren(h("p", { role: "status", class: "view-count" },
+      hits.length + " of " + active.entries.length + " entries · select up to three to compare"),
+      ...(!hits.length ? [h("p", {}, "No matches. Try a different term or reset the filters.")] : []),
+      ...hits.map((e) => {
+        const pick = h("input", { type: "checkbox", "aria-label": "Compare " + e.id, checked: selected.has(e.id),
+          disabled: !selected.has(e.id) && selected.size >= 3, onchange: () => {
+            if (pick.checked) selected.add(e.id); else selected.delete(e.id);
+            draw();
+            lists.querySelector('[aria-label="Compare ' + e.id + '"]')?.focus({ preventScroll: true });
+          } });
+        const row = h("details", {}, h("summary", {},
+          h("span", { class: "board-title" }, h("strong", {}, e.id), "  ", e.advice,
+            h("small", {}, e.metric || e.kind, e.arm === "control" ? " · advice is the control" : ""),
+            !e.public && notes[e.id] && h("small", { class: "review-note" }, notes[e.id])),
+          h("span", { class: "board-result" }, badge(e), h("small", {}, outcomeText(e.primary))),
+          h("span", { class: "board-cost" }, cost(e), h("small", {}, e.public ? "usage group" :
+            e.primary?.evidence_level.includes("confirmation") ? "fresh check" : "source row")),
+          h("span", { class: "board-arrow", "aria-hidden": "true" }, "+")),
+          !e.public && notes[e.id] ? "" : h("p", { class: "board-reading" }, reading(e)));
+        row.addEventListener("toggle", () => {
+          if (row.open && !row.querySelector(".record")) row.append(reviewDetail(e));
+        });
+        return h("div", { class: "board-row" }, pick, row);
+      }));
+  }
+  function reset() {
+    query.value = filter.value = kind.value = "";
+    draw();
+  }
+  function switchSnapshot() {
+    const here = active === local;
+    selected.clear();
+    snapshot.replaceChildren(option("Public evidence", "public"));
+    if (local) snapshot.append(option("Local return", "local"));
+    snapshot.value = here ? "local" : "public";
+    filter.replaceChildren(option("All results", ""), ...[...new Set(active.entries.slice().sort(compare).map((e) => e.label))]
+      .map((label) => option(label + " (" + count(label) + ")", label)));
+    kind.replaceChildren(option("All methods", ""), ...[...new Set(active.entries.map((e) => e.kind))].sort().map((value) => option(value)));
+    const stats = [[active.entries.length, "entries"], [active.records, here ? "record rows" : "comparisons"],
+      ...(here ? [[count("Repeated signal"), "repeated signals"], [count("Did not repeat"), "did not repeat"]]
+        : [[count("Screen gain"), "screen gains"], [count("Ceiling"), "ceilings"]])];
+    info.replaceChildren(h("div", { class: "board-stats" }, stats.map(([n, label]) =>
+      h("span", {}, h("b", {}, String(n)), " ", label))),
+      h("p", { class: "view-note" }, here
+        ? "Local development evidence only. Repeats use the worker’s fresh checks. No Tier 2 decision or Brief adoption follows from this file."
+        : "Public evidence · ordered by result group, then ID. A gain can concern quality, time or cost."),
+      h("details", {}, h("summary", {}, "How to compare these results"),
+        h("p", { class: "view-note" }, "Pass counts run from control to treatment. W / L / T means wins, losses and ties on the recorded metric. Costs can overlap and do not measure subscription share."),
+        here && h("p", { class: "view-note" }, String(active.other) + " unnumbered references excluded from entry totals.")),
+      here && active.invalid.length > 0 && h("p", { class: "board-warning" },
+        "Unreadable count fields on " + active.invalid.join(", ") + ". Inspect the source records before reuse."));
+    reset();
+  }
+  snapshot.onchange = () => { active = snapshot.value === "local" ? local : published; switchSnapshot(); };
+  query.oninput = filter.onchange = kind.onchange = draw;
+  upload.onchange = async () => {
+    const files = [...upload.files];
+    upload.value = "";
+    if (!files.length) return;
+    try {
+      if (files.length !== 2 || files.some((f) => f.size > 4 * 1024 * 1024) ||
+          !["coverage.csv", "comparisons.csv"].every((name) => files.some((f) => f.name === name))) {
+        throw new Error("Select coverage.csv and comparisons.csv together, up to 4 MiB each.");
+      }
+      const [a, b] = await Promise.all(["coverage.csv", "comparisons.csv"].map((name) =>
+        files.find((f) => f.name === name).text()));
+      local = reviewSnapshot(a, b);
+      notes = {};
+      active = local;
+      switchSnapshot();
+      feedback.textContent = "Showing local records. File contents remain in this tab.";
+    } catch (error) {
+      feedback.textContent = "Could not load this return. " + error.message;
+    }
+  };
+  root.replaceChildren(h("div", { class: "board-head" }, snapshot, h("details", { class: "local-input" },
+    h("summary", {}, "Open local return"), h("p", {}, "Select coverage.csv and comparisons.csv from the same return. Files stay in memory."), upload, feedback)),
+    info, h("div", { class: "board-controls" }, query, filter, kind, button("Reset", reset)), pins, lists);
+  switchSnapshot();
+}
+
+async function boot() {
+  let bundle;
+  try {
+    const embedded = document.getElementById("offline-snapshot");
+    bundle = embedded && JSON.parse(embedded.textContent);
+    model = buildModel(bundle?.public || await load());
   } catch (error) {
     fail(error);
     return;
@@ -665,6 +956,9 @@ async function boot() {
   document.getElementById("status").hidden = true;
   document.getElementById("app").hidden = false;
   renderSummary();
+  buildLeaderboard(bundle?.local);
+  document.getElementById("compare-tab").onclick = () => showBoard(true);
+  document.getElementById("log-tab").onclick = () => showBoard(false);
   const narrow = matchMedia("(max-width: 760px)");
   const showCoverage = () => { document.getElementById("coverage").open = !narrow.matches; };
   showCoverage();
@@ -682,7 +976,7 @@ async function boot() {
     const typing = event.target instanceof Element && event.target.closest("input, select, textarea");
     if (event.key === "/" && !typing && !event.metaKey && !event.ctrlKey) {
       event.preventDefault();
-      search.focus();
+      (document.getElementById("source-log").hidden ? document.getElementById("board-search") : search).focus();
     }
   });
   // In-page links (#f14, #cmp-<id>) go through the router, so a second click on the same link still reveals it.

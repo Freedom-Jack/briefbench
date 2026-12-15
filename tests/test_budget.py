@@ -257,3 +257,22 @@ def test_duration_union_and_conflicts_across_subscription_readings(monkeypatch):
     current["secondary"]["windowDurationMins"] = 10080.5
     with pytest.raises(ValueError):
         read()
+
+def test_dormant_builtin_servers_still_require_closed_tools_and_no_credit(monkeypatch):
+    data = fake_service("pro")
+    monkeypatch.setattr(presets, "_codex_info", lambda *a: data)
+    servers = data["mcpServerStatus/list"]["data"]
+    servers.extend(dict(name=name, tools=[], resources=[]) for name in ("node_repl", "cua_repl"))
+    def read():
+        return presets.AGENTS["codex"].allowance("fake", {}, "fixture", "medium", "salt")
+    assert read()["plan"] == "pro"
+    for field in ("tools", "resources", "resourceTemplates"):
+        servers[-1][field] = ["active"]
+        with pytest.raises(ValueError):
+            read()
+        servers[-1][field] = []
+    servers[0]["tools"] = {}
+    assert read()["plan"] == "pro"
+    data["account/rateLimits/read"]["rateLimitsByLimitId"]["codex"]["credits"]["hasCredits"] = True
+    with pytest.raises(ValueError):
+        read()

@@ -132,6 +132,14 @@ def test_private_brief_followup(tmp_path):
     assert clean["brief"]["sha256"] == hashlib.sha256(draft.read_bytes()).hexdigest()
     assert ADVICE in draft.read_text(encoding="utf-8") and args.condition in draft.read_text(encoding="utf-8")
     assert ADVICE not in json.dumps(clean) and not clean["adopted"]
+    growth = tmp_path/"growth"
+    text = (growth/"SKILL.md").read_text(encoding="utf-8")
+    assert ADVICE in text and args.condition in text and "## Improve the instructions" not in text
+    assert clean["brief"]["growth"] == {"a":"original", "b":"skill:growth", "sha256":folder_sha256(growth)}
+    assert clean["brief"]["folder_sha256"] == folder_sha256(draft.parent)
+    assert "-study." in draft.read_text(encoding="utf-8")
+    follow(clean, local)
+    assert clean["brief"]["growth"]["sha256"] == folder_sha256(growth)
     args.approve = None
     report = clean.copy()
     follow(report,local)
@@ -347,3 +355,15 @@ def test_latency_only_calls_selected_host_and_independent_grader(panel,monkeypat
     call(*study,"--export",tmp_path/"batch.json")
     review, = call("receive",tmp_path/"batch.json")["runs"]
     assert review["results"][0]["samples_ms"]==[35]*7 and review["simulated"]
+
+def test_returned_coverage_lookup_is_explicit_and_never_execution(panel, tmp_path):
+    call, agents = panel
+    path = tmp_path / "coverage.csv"
+    row = 'N24,setting,"one, two",example,gain'
+    path.write_text("id,kind,advice_brief,canonical_comparison,disposition\n" + row)
+    result = call("preview", "n24", "--history", "--coverage", path)
+    assert result["local_return"]["advice_brief"] == "one, two"
+    assert result["model_calls"] == 0 and not result["approved"] and not agents()
+    assert "read-only" in call("preview", "N24", "--coverage", path, fail=True)
+    path.write_text(path.read_text() + "\n" + row)
+    assert "exactly one" in call("preview", "N24", "--history", "--coverage", path, fail=True)

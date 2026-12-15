@@ -1029,7 +1029,8 @@ def _codex_allowance(executable, environ, model, effort, salt):
             or any(config.get(k) for k in ("notify", "developer_instructions", "model_instructions_file", "profile"))
             or any(config["features"].get(k) is not False for k in ("apps", "hooks", "memories", "plugins", "computer_use"))
             or any(s.get("enabled") is not False for s in config["mcp_servers"].values()) or servers.get("nextCursor")
-            or any(s["name"] != "node_repl" or s["tools"] or s["resources"] for s in servers["data"])):
+            or any(s["name"] not in ("node_repl", "cua_repl") or s["tools"] not in ([], {}) or s["resources"] != []
+                   or s.get("resourceTemplates", []) != [] for s in servers["data"])):
         raise ValueError("unexpected host routing, permissions or tools")
     account = data["account/read"]["account"]
     rates = data["account/rateLimits/read"]

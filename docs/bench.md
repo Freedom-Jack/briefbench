@@ -162,7 +162,22 @@ This is the entire default comparison, including when the result is promising. I
 
 Only missing baselines are run: two plain runs per selected task, shared by every trick on that task with the same configuration. A trick then needs one worker run per selected task. Repeating a completed command calls no models. Editing a treatment starts a new experiment by its content hash while preserving compatible baselines. `--limit N` limits the number of tasks attempted in that invocation, across controls and treatment; it does not declare the comparison complete.
 
-`plain --full` explicitly warms every baseline in the bank. Ordinary use needs no separate `plain` command. Text-only tricks skip tasks marked as requiring private answers; they cannot obtain those answers. For a quality claim, check the attainable net wins against the three-win threshold before buying new work. One- and two-task recipes are mechanism probes. Cost and time claims can proceed at a quality ceiling with their correctness guard. `--anyway` explicitly requests an exploratory or harm check.
+`plain --full` explicitly warms every baseline in the bank. Ordinary use needs no separate `plain` command.
+
+When a quality gain becomes unreachable, the estimate and the run still
+cover outstanding shared controls within the approved scope. The treatment
+stops. Unknown usage and reviewed stops still block further work. If local
+campaign estimates encounter a stale bank, review the named bank separately.
+A partial subtotal excludes unavailable banks and cannot authorize a run.
+
+Focused edits, feed reconciliation, project handoffs and support chat have
+fixed scenarios. A changed seed or task ID cannot certify a fresh population.
+Use the bank update procedure for new cases. Incident replay can select the
+installed confined grader independently of the inference worker. Its local
+sandbox and runtime probes still have to pass. A second inference login is
+not used for grading.
+
+Text-only tricks skip tasks marked as requiring private answers; they cannot obtain those answers. For a quality claim, check the attainable net wins against the three-win threshold before buying new work. One- and two-task recipes are mechanism probes. Cost and time claims can proceed at a quality ceiling with their correctness guard. `--anyway` explicitly requests an exploratory or harm check.
 
 ## Execution and reuse
 

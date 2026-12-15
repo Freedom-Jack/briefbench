@@ -30,7 +30,7 @@ FIELDS = {"screen-approved":APPROVAL | {"timing_rule"}, "screen-resume":APPROVAL
 
 def revision(root):
     """Ignore unrelated result commits. The measured code and recipe hashes are authoritative."""
-    paths = ["src","scripts","bench/paired-1.json","skills/brief","variants","AGENTS.md"]
+    paths = ["src","scripts","bench/paired-1.json","bench/brief-growth.md","skills/brief","variants","AGENTS.md"]
     def git(*args):
         return subprocess.run(["git","-C",str(root),*args,"--",*paths],capture_output=True,
                               env=presets.grader_env(os.environ),timeout=15,check=True).stdout.strip()

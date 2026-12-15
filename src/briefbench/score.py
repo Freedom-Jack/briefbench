@@ -295,7 +295,7 @@ def summary(exp: dict, entries: list[dict]) -> dict:
     aa = [e for e in mine if e.get("kind") == "aa"]
     worker_versions = sorted({v for t in trials if (v := (t.get("versions") or {}).get("worker"))}
                              | {v for v in [(exp.get("worker") or {}).get("version")] if v})
-    return {
+    result = {
         "experiment": exp["name"], "a": exp["a"]["spec"], "b": exp["b"]["spec"], "rule": rule,
         "scoring": exp.get("scoring", "pick"),
         "worker": {k: (exp.get("worker") or {}).get(k) for k in ("agent", "model", "version")},
@@ -315,6 +315,10 @@ def summary(exp: dict, entries: list[dict]) -> dict:
                     "stopped": stopped},
         "fidelity": fidelity, "fidelity_review": review, "interviews": _interviews(exp, used),
         "extra_cost_median_percent": {"time": time, "tokens": tokens}, "cap_percent": exp["cap_percent"],
+        "resource_pairs": {key: dict(lower=sum(x < 0 for x in values), higher=sum(x > 0 for x in values),
+                                     equal=values.count(0), unavailable=len(used)-len(values))
+                           for key, values in changes.items()},
+        "subscription_share": None,
         "extra_cost_interval_percent": None if interim else {
             name: list(band) if (band := median_interval(values)) else None for name, values in changes.items()},
         "judge": {"judged": len(judged), "agreed": agree,
@@ -351,6 +355,25 @@ def summary(exp: dict, entries: list[dict]) -> dict:
         "looked_outside": sum(any(t["arms"][s].get("looked_outside") for s in "ab") for t in used),
         "briefbench_version": __version__,
     }
+    if exp["b"].get("kind") == "skill":
+        missing = list(blocked)
+        if exp["a"].get("kind") not in ("skill", "original") or not exp["b"].get("sha256"):
+            missing.append("frozen incumbent and candidate required")
+        if exp.get("stage") not in ("test", "replication") or not (exp.get("plan") or {}).get("commit"):
+            missing.append("published test or replication required")
+        if not result["verdict"]["adopted"] or interim:
+            missing.append("frozen decision rule has not cleared")
+        if any(len(values) != len(used) for values in changes.values()):
+            missing.append("incomplete paired usage")
+        if result["looked_outside"] or result["beyond_plan"] or len(worker_versions) > 1:
+            missing.append("review isolation, extra trials or version drift")
+        if any(not r.get("id") for r in used) or len(set(result["trial_ids"])) != len(used):
+            missing.append("missing or duplicate trial identity")
+        if not review and fidelity["b"]["reviewed"] != len(used):
+            missing.append("incomplete fidelity review")
+        result["brief"] = dict(action="hold" if missing else "review", blocked_by=missing, adopted=False,
+                               candidate=exp["b"].get("sha256"), baseline=exp["a"].get("sha256") or exp["a"]["spec"])
+    return result
 
 
 def _materials(trials) -> dict:
@@ -482,6 +505,9 @@ def report(exp: dict, entries: list[dict]) -> str:
     stage = stage_text(exp)
     lines = [f"Experiment {s['experiment']}{f' ({stage})' if stage else ''}: A is {s['a']}, B is {s['b']}; worker "
              f"{worker['agent']}, model {worker['model'] or 'the CLI default'}."]
+    if route := s.get("brief"):
+        lines.append("Brief · " + (", ".join(route["blocked_by"]) or "ready for private review with --stage-brief")
+                     + ". Product adoption requires separate approval.")
     kinds, check_only = s["ties_by_kind"], s["scoring"] == "check"
     if check_only:
         lines.append("Scored by the check alone: an arm wins only when it passes and the other fails.")
@@ -522,7 +548,10 @@ def report(exp: dict, entries: list[dict]) -> str:
     else:
         lines += _effect_lines(overall, check_only)
         lines += ["By kind of task, for description only:"] + blocks if blocks else []
-    lines.append("Verdict: " + _verdict(s, exp))
+    verdict = _verdict(s, exp)
+    if s.get("brief") and verdict.startswith("adopt B."):
+        verdict = "B reached the win threshold." + verdict.removeprefix("adopt B.")
+    lines.append("Verdict: " + verdict)
     for side in "ab":
         if f := s["fidelity"][side]:
             lines.append(f"Fidelity reviews of {side.upper()}'s briefs: "
@@ -540,6 +569,10 @@ def report(exp: dict, entries: list[dict]) -> str:
                                           if (band := bands.get(name)) else ""))
         if cost[name] is not None else f"{name} not reported" for name in ("time", "tokens"))
         + f". Your cap: {s['cap_percent']:g}%.")
+    if exp.get("workers") or exp.get("worker_policy") or exp.get("native_review") or s.get("brief"):
+        for key, counts in s["resource_pairs"].items():
+            lines.append(f"B {key} · {counts['lower']} lower, {counts['equal']} equal, {counts['higher']} higher, "
+                         f"{counts['unavailable']} unavailable. Subscription share unknown.")
     if judge := s["judge"]:
         shown = (f"; 95% interval {judge['interval'][0]:.0%} to {judge['interval'][1]:.0%}" if judge["judged"] else "")
         lines.append(f"Judge, which never decides a trial: agreed with your pick in "

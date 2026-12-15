@@ -111,9 +111,9 @@ print(json.dumps({'type': 'turn.completed', 'usage': {'input_tokens': 8, 'output
 """
 
 
-@pytest.mark.parametrize("changed", [False, True])
+@pytest.mark.parametrize("changed, worker", [(False, "codex"), (True, "codex"), (False, "claude-code")])
 def test_normal_bench_delivers_only_to_matching_packet_and_pins_patch(
-        changed, tmp_path, repo, agents, incident, monkeypatch):
+        changed, worker, tmp_path, repo, agents, incident, monkeypatch):
     key, runs = incident
     original, packet = "Repair the export.", "Use replay."
     combined = f"{original}\n\n{packet}\n"
@@ -129,10 +129,15 @@ def test_normal_bench_delivers_only_to_matching_packet_and_pins_patch(
 
     def start(command, cwd, env, out, err=None):
         if isinstance(command, list) and out.name in ("a.out", "b.out"):
-            mode = "treatment" if command[-1] == combined else "control"
+            mode = "treatment" if combined in command else "control"
             assert env["PATH"].split(os.pathsep)[0] == str(tmp_path / "developer" / "bin")
             assert any(str(tmp_path / "affected") in arg.replace(chr(92) * 2, chr(92)) for arg in command)
-            command = [sys.executable, "-c", WORKER, mode, "change" if changed else "same"]
+            program = WORKER
+            if worker == "claude-code":
+                program = WORKER[:WORKER.rindex("print(json.dumps")] + """print(json.dumps({
+                    "type": "result", "subtype": "success", "result": "done", "is_error": False,
+                    "usage": {"input_tokens": 8, "output_tokens": 2}, "num_turns": 1}))"""
+            command = [sys.executable, "-c", program, mode, "change" if changed else "same"]
         return launch(command, cwd, env, out, err)
 
     monkeypatch.setattr(runner, "start", start)
@@ -140,7 +145,7 @@ def test_normal_bench_delivers_only_to_matching_packet_and_pins_patch(
     def run(*args):
         return cli.run(list(args), stdin=io.StringIO(""), cwd=repo)
 
-    assert run("init", "replay-fixture", "--a", "original", "--b", f"packet:{treatment}", "--worker", "codex",
+    assert run("init", "replay-fixture", "--a", "original", "--b", f"packet:{treatment}", "--worker", worker,
                "--worker-model", "fixture", "--judge", "none", "--cap", "100", "--scoring", "check", "--rule",
                "fixed:10", "--net-min", "0", "-y") == 0
     assert run("ab", "--task", str(spec), "--experiment", "replay-fixture", "--aa") == 0

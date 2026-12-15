@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <title>Prompt Advice Screening Log · BriefBench</title>
+  <title>Prompt Advice Leaderboard · BriefBench</title>
   <meta name="description" content="Quick screens of posted prompting advice. See what ran, what the baseline already handled and which questions remain open.">
   <link rel="stylesheet" href="styles.css">
   <script type="module" src="app.js"></script>
@@ -18,16 +18,16 @@
       <a class="cta" href="https://github.com/Freedom-Jack/briefbench">Test your own advice <span aria-hidden="true">→</span></a>
     </div>
     <div class="wrap hero">
-      <h1>Prompt Advice Screening Log</h1>
+      <h1>Prompt Advice Leaderboard</h1>
       <p class="lede">
-        Most screens cover 2–10 tasks. Adoption needs Tier 2 confirmation. Overlap describes the hand-written skill.
+        Compare results under their original conditions. Most screens cover 2–10 tasks. Adoption needs Tier 2 confirmation.
       </p>
       <p class="meta">
         <a data-document href="../docs/METHODOLOGY.md">How to read results</a> ·
         <a data-document href="../claims/results/questions-first.md#round-1-worse">Round 1 report</a>
       </p>
       <p class="meta">
-        <time id="evidence-date">…</time> ·
+        Public snapshot · <time id="evidence-date">…</time> ·
         <code>brief</code> <span data-brief-version>…</span> ·
         <a id="evidence-link" href="../bench/public-evidence.json">Evidence JSON</a>
       </p>
@@ -39,6 +39,13 @@
   </div>
 
   <div id="app" hidden>
+    <nav class="wrap switcher" aria-label="Evidence views">
+      <button type="button" id="compare-tab" aria-pressed="true">Compare</button>
+      <button type="button" id="log-tab" aria-pressed="false">Public screening log</button>
+    </nav>
+    <main id="main" tabindex="-1">
+    <section id="leaderboard" class="wrap" aria-label="Compare advice"></section>
+    <div id="source-log" hidden>
     <div class="toolbar">
       <div class="wrap toolbar-inner">
         <label class="search">
@@ -57,8 +64,8 @@
       <summary>Coverage, result labels and shared runs</summary>
       <section class="summary" id="summary" aria-label="Summary of the evidence"></section>
     </details>
-    <main id="main" class="wrap" tabindex="-1">
-      <section id="view-articles" aria-label="Tricks by article"></section>
+      <section id="view-articles" class="wrap" aria-label="Tricks by article"></section>
+    </div>
     </main>
   </div>
 

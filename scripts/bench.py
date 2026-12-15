@@ -1,14 +1,4 @@
-"""Completed development screens of posted prompting advice, with shared baselines (docs/bench.md).
-
-    uv run briefbench bench make
-    uv run briefbench bench run TRICK [--yes] [--limit N]
-    uv run briefbench bench board [--write]
-
-The default bench-2 screen covers a trick's source family and two fixed regression sentinels. Missing controls run
-on demand, twice per task, and are reused across tricks. A screen ends there; --full explicitly extends it to the
-whole eligible bank. --max-tokens is a persistent guardrail checked between tasks, never the normal stopping rule.
-Historical bench-1 is available with --bench bench/bench-1.json; its board and records remain separate.
-"""
+"""Completed development screens of posted prompting advice, with shared baselines (docs/bench.md)."""
 from __future__ import annotations
 
 import argparse
@@ -309,6 +299,8 @@ def make(recipe: dict) -> int:
     listed, waiting = [], []
     for s in recipe["sets"]:
         target, generator = set_home(recipe, s), ROOT / s["generator"]
+        if generator.stem in {"focused_edit", "feed_reconciliation", "project_handoff", "support_chat"}:
+            print(f"{s['set']}: fixed scenarios. A new seed alone cannot establish a fresh population.")
         manifest = target / "recipe.json"
         if s.get("reuse_from") and not (target / "keys" / "tasks.txt").is_file():
             raise BriefbenchError("The explicitly reused material set is missing; it will not be generated or replaced.")
@@ -626,6 +618,20 @@ def plain(recipe: dict, args) -> int:
                                args.allow_unknown_usage)) if recipe.get("screen") else None
     return go(exp, left, ["--aa"], "aa", args.limit, check)
 
+def treatment_stop(trick, own, plains, found, recipe, anyway, pending=False):
+    focus = focus_controls(trick, own, plains) if trick.get("focus") else []
+    if not pending and None in focus:
+        return 4, "Comparison incomplete: missing task-specific checks on the plain runs. Review the grader."
+    if quality_primary(trick) and not anyway:
+        if focus and all(focus):
+            return 0, "No room on the claim-specific checks. Treatment skipped."
+        if not focus and full_check_ceiling(own, plains):
+            return 0, "No room: existing controls passed every source task twice. Treatment skipped."
+        if len(own) >= WORTH:
+            maximum = max_net_wins(trick, own, plains, trick_lines(recipe, trick, found)[1])
+            if maximum < WORTH:
+                return 0, probe_note(maximum) + " Treatment skipped."
+
 def run(recipe: dict, tricks: dict, args) -> int:
     maintenance.runnable(args.trick)
     trick = next((t for t in tricks["tricks"] if t["id"] == args.trick), None)
@@ -675,7 +681,6 @@ def run(recipe: dict, tricks: dict, args) -> int:
         return 2
     todo = scope_tasks
     own = [t for t in todo if kind_of(t) in trick["kinds"]]
-    quality = quality_primary(trick)
     if len(own) < WORTH:
         print(probe_note(len(own)))
     name = trick_name(recipe, trick, treatment)
@@ -717,24 +722,11 @@ def run(recipe: dict, tricks: dict, args) -> int:
             return 0
         if issue := archived_grader_issue(missing + left):
             raise BriefbenchError(issue)
-        if not missing and not args.anyway:
-            if trick.get("focus"):
-                known = focus_controls(trick, own, plains)
-                if None in known:
-                    print("Comparison incomplete: missing task-specific checks on the plain runs. Review the grader.")
-                    return 4
-                if quality and known and all(known):
-                    print("No room on the claim-specific checks. Existing controls cover the source tasks. No model calls.")
-                    return 0
-            elif quality and full_check_ceiling(own, plains):
-                print("No room: existing controls passed every source task twice. No model calls.")
-                return 0
-        if quality and len(own) >= WORTH and not args.anyway:
-            _, finished, _ = trick_lines(recipe, trick, found)
-            maximum = max_net_wins(trick, own, plains, finished)
-            if maximum < WORTH:
-                print(probe_note(maximum) + " Use --anyway for an exploratory or harm check.")
-                return 0
+        if stopped := treatment_stop(trick, own, plains, found, recipe, args.anyway, bool(missing)):
+            print(stopped[1])
+            if not missing:
+                return stopped[0]
+            left = []
         if not agreed(args, f"{trick['id']}: {scope}, {len(todo)} tasks. Missing shared baselines: "
                            f"{estimate(recipe, missing, 2, False)}. Treatment: "
                            f"{estimate(recipe, left, 1, can_ask(treatment), preparation=any(set(v) & {'policy', 'review'} for v in trick.get('settings', {}).values()))}. No automatic wider run."):
@@ -755,24 +747,9 @@ def run(recipe: dict, tricks: dict, args) -> int:
             if args.limit:
                 args.limit -= len(missing)
         plains = baseline(recipe, entries())
-    if trick.get("focus"):
-        relevant = focus_controls(trick, own, plains)
-        if None in relevant:
-            print("Comparison incomplete: missing task-specific checks on the plain runs. Review the grader.")
-            return 4
-        if quality and relevant and all(relevant) and not args.anyway:
-            print("No room on the claim-specific checks. All relevant plain runs passed them. Treatment skipped.")
-            return 0
-    elif not args.anyway and quality and full_check_ceiling(own, plains):
-        print(f"No room: the plain prompt passed every task of the kinds {trick['id']} is about, both times, so it "
-              "can't do better on this bench. --anyway runs it to look for harm only.")
-        return 0
-    if quality and len(own) >= WORTH and not args.anyway:
-        _, finished, _ = trick_lines(recipe, trick, entries())
-        maximum = max_net_wins(trick, own, plains, finished)
-        if maximum < WORTH:
-            print(probe_note(maximum) + " Treatment skipped.")
-            return 0
+    if stopped := treatment_stop(trick, own, plains, entries(), recipe, args.anyway):
+        print(stopped[1])
+        return stopped[0]
     # A task whose plain runs failed twice has no usable baseline; report its exclusion, never a ceiling effect.
     todo = [t for t in todo if (can_ask(treatment) or not on[kind_of(t)]["needs_answers"]) and t["sha256"] in plains]
     left = [t for t in todo if not done(exp, t, "run", entries())]
@@ -1223,9 +1200,9 @@ def read_card(card_id: str) -> dict:
 
 # ----------------------------------------------------------------------------- main
 
-def campaign_bank(recipe, found):
+def campaign_bank(recipe, found, tasks=None):
     """Inspect one prepared bank without opening experiments or calling models."""
-    tasks = bench_tasks(recipe)
+    tasks = bench_tasks(recipe) if tasks is None else tasks
     if not tasks:
         return None
     pool = plain_name(recipe)
@@ -1243,7 +1220,6 @@ def campaign_bank(recipe, found):
         require_check(scope)
         exp, runs, failures = trick_lines(recipe, trick, found)
         own = [t for t in scope if kind_of(t) in trick["kinds"]]
-        focus = focus_controls(trick, own, plains) if trick.get("focus") else []
         name = trick_name(recipe, trick, treatment)
         plan = home(recipe) / f"{name}.screen.json"
         hashes = {t["sha256"] for t in scope}
@@ -1254,7 +1230,6 @@ def campaign_bank(recipe, found):
         treatment_todo = [t for t in scope if t["sha256"] in eligible and not done(exp, t, "run", found)]
         invalid_focus = trick.get("focus") and any(
             arm is None for arm in focus_controls(trick, [t for t in own if t not in plain_todo], plains))
-        ceiling = quality_primary(trick) and (all(focus) if focus else full_check_ceiling(own, plains))
         stop = reviewed_stop(recipe, trick, treatment, scope, found)
         state = f"{len(runs)}/{len(scope)} treatment runs completed."
         if (not same_worker(control, recipe) or not matching_environment(exp, recipe)
@@ -1276,16 +1251,13 @@ def campaign_bank(recipe, found):
             state = f"{len(runs)}/{len(scope)} completed. Inspect failed attempts and exclusions."
         elif invalid_focus:
             state = "Missing task-specific checks on the plain runs."
-        elif quality_primary(trick) and not ceiling and len(own) >= WORTH and max_net_wins(trick, own, plains, runs) < WORTH:
-            state = probe_note(max_net_wins(trick, own, plains, runs))
-        elif can_ask(treatment) or any(set(v) & {"policy", "review"} for v in trick.get("settings", {}).values()):
-            state = "Requires a separate estimate for preparation calls."
         else:
             for task in plain_todo:
                 missing[pool, task["sha256"]] = 2 * rates.get(kind_of(task), GUESS)["tokens"]
-            if ceiling:
-                if treatment_todo:
-                    state = "No room on the source-specific checks. Treatment skipped."
+            if treatment_todo and (stopped := treatment_stop(trick, own, plains, found, recipe, False, bool(plain_todo))):
+                state = stopped[1]
+            elif can_ask(treatment) or any(set(v) & {"policy", "review"} for v in trick.get("settings", {}).values()):
+                state = "Requires a separate estimate for preparation calls."
             else:
                 for task in treatment_todo:
                     remaining[name, task["sha256"]] = rates.get(kind_of(task), GUESS)["tokens"]
@@ -1297,58 +1269,49 @@ def campaign_batch(recipes, found):
     missing, remaining, unavailable, states, workers = {}, {}, [], {}, {}
     human_plain = human_treatment = human_tokens = 0
     for recipe in recipes:
-        if recipe.get("support_chat"):
-            if not (tasks := bench_tasks(recipe)):
-                unavailable.append(recipe["name"])
-                continue
-            screen = runpy.run_path(str(ROOT / "scripts/support_chat_screen.py"))
-            study = screen["Study"](recipe, tasks, os.environ)
-            contrasts = recipe.get("chat_contrasts", screen["PRIOR_CONTRASTS"])
-            stage, plain, treatments, tokens = study.counts(contrasts, GUESS["tokens"])
-            states.update({(recipe["name"], key): stage[key] for key in contrasts})
-        elif recipe.get("worktree_review"):
-            screen = runpy.run_path(str(ROOT / "scripts/worktree_screen.py"))
-            try:
-                study = screen["Study"](data_dir(os.environ))
-            except (BriefbenchError, OSError):
-                unavailable.append(recipe["name"])
-                continue
-            plain, treatments, tokens = study.remaining(GUESS["tokens"])
-            states[recipe["name"], "F12"] = study.state()["stage"]
-        elif recipe.get("retail_signal"):
-            screen = runpy.run_path(str(ROOT / "scripts/retail_signal.py"))
-            try:
-                evaluation = screen["Evaluation"](data_dir(os.environ))
-            except BriefbenchError:
-                unavailable.append(recipe["name"])
-                continue
-            plain, treatments, tokens = screen["remaining"](evaluation, GUESS["tokens"])
-            states[recipe["name"], "R09"] = evaluation.status()["stage"]
-        elif recipe.get("human_review") in RETAIL_REVIEWS:
-            if not (tasks := bench_tasks(recipe)):
-                unavailable.append(recipe["name"])
-                continue
-            screen = runpy.run_path(str(ROOT / "scripts/retail_review_screen.py"))
-            depth = bool(recipe.get("depth_only"))
-            state, plain, treatments, tokens = screen["counts"](recipe, tasks, os.environ, GUESS["tokens"], depth=depth)
-            states[recipe["name"], screen["label"](recipe, depth=depth)] = state
-        else:
-            pool = plain_name(recipe)
-            worker = recipe["worker"], recipe["timeout_minutes"]
+        name, price = recipe["name"], GUESS["tokens"]
+        chat, retail = recipe.get("support_chat"), recipe.get("human_review") in RETAIL_REVIEWS
+        external = recipe.get("worktree_review") or recipe.get("retail_signal")
+        if not (chat or retail or external):
+            pool, worker = plain_name(recipe), (recipe["worker"], recipe["timeout_minutes"])
             if workers.setdefault(pool, worker) != worker:
                 raise BriefbenchError(f"Campaign control pool {pool} names incompatible worker settings.")
-            result = campaign_bank(recipe, found)
-            if result is None:
-                unavailable.append(recipe["name"])
+        try:
+            if not external and not (tasks := bench_tasks(recipe)):
+                unavailable.append(name)
                 continue
-            bank_states, bank_missing, bank_remaining = result
-            states.update({(recipe["name"], name): state for name, state in bank_states.items()})
-            missing.update(bank_missing)
-            remaining.update(bank_remaining)
-            continue
-        human_plain += plain
-        human_treatment += treatments
-        human_tokens += tokens
+            if chat:
+                screen = runpy.run_path(str(ROOT / "scripts/support_chat_screen.py"))
+                study = screen["Study"](recipe, tasks, os.environ)
+                contrasts = recipe.get("chat_contrasts", screen["PRIOR_CONTRASTS"])
+                stage, plain, treatments, tokens = study.counts(contrasts, price)
+                states.update({(name, key): stage[key] for key in contrasts})
+            elif recipe.get("worktree_review"):
+                study = runpy.run_path(str(ROOT / "scripts/worktree_screen.py"))["Study"](data_dir(os.environ))
+                plain, treatments, tokens = study.remaining(price)
+                states[name, "F12"] = study.state()["stage"]
+            elif recipe.get("retail_signal"):
+                screen = runpy.run_path(str(ROOT / "scripts/retail_signal.py"))
+                evaluation = screen["Evaluation"](data_dir(os.environ))
+                plain, treatments, tokens = screen["remaining"](evaluation, price)
+                states[name, "R09"] = evaluation.status()["stage"]
+            elif retail:
+                screen = runpy.run_path(str(ROOT / "scripts/retail_review_screen.py"))
+                depth = bool(recipe.get("depth_only"))
+                state, plain, treatments, tokens = screen["counts"](recipe, tasks, os.environ, price, depth=depth)
+                states[name, screen["label"](recipe, depth=depth)] = state
+            else:
+                bank_states, bank_missing, bank_remaining = campaign_bank(recipe, found, tasks)
+                states.update({(name, key): value for key, value in bank_states.items()})
+                missing.update(bank_missing)
+                remaining.update(bank_remaining)
+                continue
+            human_plain += plain
+            human_treatment += treatments
+            human_tokens += tokens
+        except (BriefbenchError, OSError, ValueError):
+            states[name, "materials"] = "Cannot verify this bank. Check the frozen recipe, packet, keys and dependencies."
+            unavailable.append(name)
     tokens = sum(missing.values()) + sum(remaining.values()) + human_tokens
     return states, 2 * len(missing) + human_plain, len(remaining) + human_treatment, tokens, unavailable
 
@@ -1469,11 +1432,14 @@ def campaign(*, view="sources", include_estimates=False):
     for label, recipes in groups:
         states, plain, treatment, tokens, unavailable = campaign_batch(recipes, found)
         if unavailable:
-            out.append(f"| {label} | — | — | — |")
+            if plain or treatment:
+                out.append(f"| {label} (partial only) | {plain} | {treatment} | {tokens:,.0f} |")
+            else:
+                out.append(f"| {label} | — | — | — |")
             remedies = {"article-r09-codex": "Restore the pinned R09 discovery artifacts and dataset manifests before estimating the forecast batch.",
                         "article-f12-codex": "Restore the pinned F12 matched worktree materials before estimating this batch."}
             remedy = remedies.get(unavailable[0]) if len(unavailable) == 1 else None
-            notes.append("- " + (remedy or f"Make the local article bank(s) for {label} using {', '.join(unavailable)}."))
+            notes.append("- " + (remedy or f"Check unavailable local bank(s) for {label} using {', '.join(unavailable)}."))
         else:
             out.append(f"| {label} | {plain} | {treatment} | {tokens:,.0f} |")
         notes.extend(f"- `{bank}/{id_}`. {state}" for (bank, id_), state in states.items())

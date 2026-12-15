@@ -963,3 +963,32 @@ def test_packet_binds_literal_text_to_exact_task_bytes(tmp_path):
     path.write_text(encoded.replace("b" * 64, "a" * 64))
     with pytest.raises(bench.BriefbenchError, match="Invalid prompt packet"):
         bench.treatments.parse(f"packet:{path}", {}, tmp_path)
+
+def test_futility_keeps_missing_controls_in_plan_and_run(setup, agents):
+    recipe = screen_recipe(setup)
+    recipe["sets"] = [recipe["sets"][0] | {"kinds": [kind("down", 3)]}]
+    recipe["tricks"] = str(setup["tricks"])
+    setup["recipe"].write_text(json.dumps(recipe))
+    setup["tricks"].write_text(json.dumps({"tricks": [json.loads(setup["tricks"].read_text())["tricks"][1]]}))
+    assert main(setup, "make")[0] == 0
+    assert main(setup, "run", "tip-down", "--yes", "--limit", "1")[0] == 0
+    states, missing, remaining = bench.campaign_bank(recipe, entries())
+    assert len(missing) == 2 and not remaining and "mechanism probe" in states["tip-down"]
+    code, preview = main(setup, "run", "tip-down", "--plan")
+    assert code == 0 and "Missing shared baselines: 4 runs" in preview and "Treatment: 0 runs" in preview
+    assert len(agents()) == 2
+    assert main(setup, "run", "tip-down", "--yes")[0] == 0
+    assert len(agents()) == 6 and len([r for r in entries() if r["kind"] == "aa"]) == 3
+
+
+def test_invalid_bank_does_not_hide_healthy_estimates(monkeypatch):
+    def load(recipe):
+        if recipe["name"] == "stale":
+            raise bench.BriefbenchError("old keys")
+        return ["good"]
+    monkeypatch.setattr(bench, "bench_tasks", load)
+    monkeypatch.setattr(bench, "campaign_bank", lambda r, f, t: ({"ok": t[0]}, {"task": 200}, {}))
+    banks = [dict(name=n, worker={}, timeout_minutes=5) for n in ("stale", "current")]
+    states, controls, treated, tokens, unavailable = bench.campaign_batch(banks, [])
+    assert (controls, treated, tokens, unavailable) == (2, 0, 200, ["stale"])
+    assert states["current", "ok"] == "good" and "verify" in states["stale", "materials"]

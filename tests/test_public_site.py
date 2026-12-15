@@ -268,3 +268,49 @@ def test_readme_links_the_local_log_and_names_the_pages_target():
     assert "https://freedom-jack.github.io/briefbench/" in readme and "bench/campaign.md" in readme
     assert "docs/paired-screen.md#browse-the-public-evidence" in readme
     assert "57 source entries and 3 maintainer proposals" in readme
+
+
+@pytest.mark.skipif(NODE is None, reason="Node is optional")
+def test_leaderboard_separates_returned_observations_from_public_evidence(tmp_path):
+    import csv
+    from io import StringIO
+
+    def rows(*data):
+        out = StringIO()
+        csv.writer(out).writerows(data)
+        return out.getvalue()
+
+    coverage = rows(["id", "slot", "advice_brief", "source_group", "kind", "disposition", "canonical_comparison"],
+                    ["N01", 1, 'A "quoted", multiline\nclaim', "group", "setting", "gain", "first"],
+                    ["N02", 2, "<b>text</b>", "group", "command", "gain", "first"],
+                    ["N03", 3, "three", "group", "other", "outside scope", "-"],
+                    ["RP01", "-", "same", "group", "other", "duplicate", "first"])
+    counts = json.dumps({"wins": 0, "losses": 0, "ties": 4})
+    comparisons = rows(["comparison", "slots", "protocol", "revision", "counts", "cost_tokens", "outcome",
+                        "evidence_level", "limits", "fingerprint"],
+                       ["first", "N01 N02", "p", "old", '{"wins":', "unknown", "gain", "development", "", ""],
+                       ["one", "N01", "p", "new", counts, "500", "confirmed", "development (confirmation)", "", ""],
+                       ["two", "N02", "p", "new", counts, "700", "not confirmed", "development (confirmation)", "", ""])
+    shutil.copy(SITE / "app.js", tmp_path / "app.mjs")
+    (tmp_path / "cases.json").write_text(json.dumps([coverage, comparisons, json.loads(EVIDENCE.read_bytes())]))
+    script = """
+import { readFileSync } from "node:fs";
+import assert from "node:assert/strict";
+import { reviewSnapshot, publicSnapshot, buildModel } from "./app.mjs";
+const [a, b, data] = JSON.parse(readFileSync("cases.json"));
+const model = buildModel(data);
+const snapshot = reviewSnapshot(a, b);
+assert.equal(snapshot.entries.length, 3);
+assert.equal(snapshot.other, 1);
+assert.deepEqual(snapshot.invalid, ["N01 N02"]);
+const [one, two] = snapshot.entries;
+assert.deepEqual([one.label, two.label], ["Repeated signal", "Did not repeat"]);
+assert.equal(one.runs[0], two.runs[0]);
+assert.equal(one.primary.values.ties, 4);
+assert.equal(two.advice, "<b>text</b>");
+assert.equal(publicSnapshot(model).entries.length, 60);
+assert.throws(() => reviewSnapshot(a.replace("N02", "N01"), b));
+assert.throws(() => reviewSnapshot(a, b.replaceAll("N01", "X05")));
+assert.throws(() => reviewSnapshot(a, b + '"bad'));
+"""
+    subprocess.run([NODE, "--input-type=module", "-e", script], cwd=tmp_path, check=True)

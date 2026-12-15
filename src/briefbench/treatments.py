@@ -19,41 +19,30 @@ _FENCED = re.compile(r"^[ \t]*(?P<fence>`{3,}|~{3,})[^\n]*\n(?P<body>.*?)^[ \t]*
 # turns is a safety stop, never a limit on questions. Until then it asked once and kept at most three.
 MAX_TURNS = 10
 
+_SKILL = "\n\n<skill>\n{skill}\n</skill>"
+_PROMPT = "\n\n<prompt>\n{prompt}\n</prompt>"
+_ANSWERS = "\n\n<answers>\n{answers}\n</answers>"
+_QUESTIONS = "\n\n<questions>\n{questions}\n</questions>"
+_FACTS_TEXT = "\n\n<facts>\n{facts}\n</facts>"
+
 # The first headless call, once a turn: the questions the skill would ask next. Its reply is held to QUESTIONS_SCHEMA.
-QUESTIONS_REQUEST = """\
-Follow the skill below for the requester's prompt, up to the point where it decides what to ask the requester next. \
-This run is headless, so ask nothing and don't write the brief. The questions the skill has already asked, with the \
-requester's answers, are below. Return the next questions the skill would ask, worded as you would put them to the \
-requester, as JSON: {{"questions": ["...", "..."]}}, or {{"questions": []}} when it would ask nothing more.
-
-<skill>
-{skill}
-</skill>
-
-<prompt>
-{prompt}
-</prompt>
-
-<answers>
-{answers}
-</answers>"""
+QUESTIONS_REQUEST = (
+    "Follow the skill below for the requester's prompt, up to the point where it decides what to ask the "
+    "requester next. This run is headless, so ask nothing and don't write the brief. The questions the skill has "
+    "already asked, with the requester's answers, are below. Return the next questions the skill would ask, "
+    'worded as you would put them to the requester, as JSON: {{"questions": ["...", "..."]}}, or {{"questions": '
+    '[]}} when it would ask nothing more.'
+    + _SKILL + _PROMPT + _ANSWERS)
 NOTHING_ASKED = "No questions have been asked yet."
 QUESTIONS_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["questions"],
                     "properties": {"questions": {"type": "array", "items": {"type": "string"}}}}
 
-INTERVIEW_REQUEST = """\
-Follow the skill below for the requester's prompt. This is a headless interview. Return JSON with questions and brief:
-when the skill would ask the requester more questions, return those questions and an empty brief. Otherwise return
-an empty questions list and the finished brief's text (without a code fence). Answers arrive in subsequent messages;
-use only the answers given, and treat a skipped question as unanswered. Follow the skill's own conditions for asking.
-
-<skill>
-{skill}
-</skill>
-
-<prompt>
-{prompt}
-</prompt>"""
+INTERVIEW_REQUEST = (
+    "Follow the skill below for the requester's prompt. This is a headless interview. Return JSON with questions and brief:\n"
+    "when the skill would ask the requester more questions, return those questions and an empty brief. Otherwise return\n"
+    "an empty questions list and the finished brief's text (without a code fence). Answers arrive in subsequent messages;\n"
+    "use only the answers given, and treat a skipped question as unanswered. Follow the skill's own conditions for asking."
+    + _SKILL + _PROMPT)
 INTERVIEW_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["questions", "brief"],
                     "properties": QUESTIONS_SCHEMA["properties"] | {"brief": {"type": "string"}}}
 
@@ -72,43 +61,23 @@ def interview(t: dict, prompt: str, asked: list[dict], ask: Callable[[str], str]
     return questions, brief.rstrip() + "\n" if brief.strip() else ""
 
 # The second headless call: the brief, from the requester's answers to those questions.
-REWRITE_REQUEST = """\
-Follow the skill below to write a brief for the requester's prompt. This run is headless: ask nothing. The \
-skill's questions have already been put to the requester, and their answers are below. Use only those answers; \
-a question marked as skipped got no answer. Return the brief in one fenced code block, as the skill says.
-
-<skill>
-{skill}
-</skill>
-
-<prompt>
-{prompt}
-</prompt>
-
-<answers>
-{answers}
-</answers>"""
+REWRITE_REQUEST = (
+    "Follow the skill below to write a brief for the requester's prompt. This run is headless: ask nothing. The "
+    "skill's questions have already been put to the requester, and their answers are below. Use only those "
+    'answers; a question marked as skipped got no answer. Return the brief in one fenced code block, as the skill '
+    'says.'
+    + _SKILL + _PROMPT + _ANSWERS)
 
 # The stand-in requester, for task files (added 2026-11-10): it answers the skill's questions from the task's facts,
 # which only it sees. It answers by choosing facts by number, so its reply can carry nothing but their own words; a
 # question no fact answers is skipped, as when you skip it. Its reply is held to ANSWERS_SCHEMA.
-ANSWER_REQUEST = """\
-You stand in for the person who wrote the prompt below. An assistant that will rewrite the prompt for another AI has \
-asked them the questions below. You know only the numbered facts. For each question, give the numbers of the facts \
-that answer it, as that person would answer it: only the facts that answer that question, and none when no fact does. \
-Return JSON with one entry for each question, in order: {{"answers": [{{"facts": [2]}}, {{"facts": []}}]}}.
-
-<prompt>
-{prompt}
-</prompt>
-
-<facts>
-{facts}
-</facts>
-
-<questions>
-{questions}
-</questions>"""
+ANSWER_REQUEST = (
+    'You stand in for the person who wrote the prompt below. An assistant that will rewrite the prompt for '
+    'another AI has asked them the questions below. You know only the numbered facts. For each question, give the '
+    'numbers of the facts that answer it, as that person would answer it: only the facts that answer that '
+    'question, and none when no fact does. Return JSON with one entry for each question, in order: {{"answers": '
+    '[{{"facts": [2]}}, {{"facts": []}}]}}.'
+    + _PROMPT + _FACTS_TEXT + _QUESTIONS)
 _FACTS = {"type": "object", "additionalProperties": False, "required": ["facts"],
           "properties": {"facts": {"type": "array", "items": {"type": "integer"}}}}
 ANSWERS_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["answers"],

@@ -16,10 +16,74 @@ that supplied the rows. Select a row to inspect the task, grading method,
 observed outcomes, costs and adoption decision. The [Markdown log](../bench/campaign.md)
 also works offline.
 
+The **Compare** view groups results by outcome and then ID. Search a task,
+select a result or method, and check up to three rows. Selections survive
+filtering. Open each row for scope, metric, tie kinds, limitations and costs.
+Wins use that study's endpoint, which may be resource use. A shared control
+pool or a repeated source can make a sum of row costs misleading.
+
+**Open local return** accepts `coverage.csv` and `comparisons.csv` together
+from one reviewed work-order return. Use the numbered intake IDs. Repeats
+and observations with no slot stay out of the denominator. Earlier runs and
+fresh checks remain separate. A repeated signal means the worker reported a
+positive development check on another sample. It cannot establish independent
+replication. The importer checks structure and displays malformed counts as
+unavailable. It cannot validate private receipts or authenticate provenance.
+It reads files in memory and never authorizes a run. Reload to discard them.
+
 The repository view uses local documents. The Pages layout uses the
 documents and runtime paths at the evidence revision pinned in
 [app.js](../site/app.js). Check that revision and the links when updating
 the evidence. A local preview does not establish publication.
+
+For a single ID, use
+`uv run briefbench bench preview ID --history --coverage PATH_TO_COVERAGE_CSV`.
+The CLI lists the local disposition separately from any public finding. It
+requires one matching row and never imports controls or opens a run.
+
+## Review a Brief candidate
+
+On a real completed article screen, a qualifying wording or clarification
+signal triggers two private study variants. Under the original pool,
+`brief-candidate/SKILL.md` tests interaction with the hand-written reference.
+`growth/SKILL.md` tests the source condition and one proposal with minimal
+delivery rules. The first growth comparator is `original`. Once a grown
+incumbent exists, require a matched incumbent-plus-one comparison. The empty
+baseline comparison alone cannot justify a further addition.
+
+The treatment screened in an article was appended to a request. A rewrite
+through the generated variant is a different intervention. Review its
+source, condition and boundaries before any new study. Freeze the exact
+`skill:<folder>` and folder hash, including the study version. Use fresh
+materials, equal information and applicable and out-of-condition tasks.
+Keep the original study, the private variant and the new log together on
+the worker. Missing or changed variants need review. Reports never repair
+them. Shared receipts contain no private wording.
+
+Run `uv run briefbench score NAME --json` on the fresh study. Compare the
+paired time and token directions in `resource_pairs` with the cost medians.
+The unavailable count includes missing values and zero denominators.
+`subscription_share` is unknown here. Only measured allowance windows
+can establish a percentage. Resource direction alone cannot change a
+quality verdict. An efficiency claim needs a prespecified resource endpoint
+and quality guard before formal testing.
+
+For a skill B, `verdict.adopted` retains the experiment rule's historical
+meaning. The separate `brief.action` holds development runs, incomplete
+usage and other blockers. A formal qualifying comparison opens **review**.
+Use `uv run briefbench score NAME --stage-brief --json` to recheck the arms
+and copy the tested single-file variant to the reported directory under
+the private data root. The candidate hash identifies its contents. Retain
+the baseline and plan for rollback and audit. This operation never edits
+the checkout, installs a skill or approves publication.
+
+Check the published plan and calibration, independent replication, host
+acceptance, fidelity, harm and cost, interactions and fit with the source
+before a maintainer decision. Settings and commands need separate proof of
+activation and conditional benefit before testing an optional note. A
+workflow, domain method or newly added deliverable cannot enter a brief
+through this route. [Adoption rules](design.md#the-skill-grows-from-empty)
+and [release gates](build-plan.md#7-p4-first-public-release) still apply.
 
 ## Connect a workspace
 

@@ -15,7 +15,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from . import (entrypoints, experiment, feedback, handoff, judge, maintenance, native_guide, native_review, operational_replay,
+from . import (entrypoints, experiment, feedback, handoff, judge, log, maintenance, native_guide, native_review, operational_replay,
                runner, score, settings_policy, tasks, treatments, __version__)
 from .errors import AgentError, BriefbenchError, ConfigError, UsageError
 from .log import append, data_dir, display_path, header, prepare, protect, read_entries, utc_now
@@ -131,6 +131,7 @@ def build_parser(secrets=()) -> argparse.ArgumentParser:
     s = commands.add_parser("score", allow_abbrev=False, help="the report on an experiment")
     s.add_argument("name", nargs="?", help="default: the newest experiment")
     s.add_argument("--json", action="store_true", help="every number in the report, as JSON")
+    s.add_argument("--stage-brief", action="store_true", help="stage an eligible single-file skill privately for review")
     commands.add_parser("clean", allow_abbrev=False, help="remove finished trials' worktrees; diffs and logs stay")
     m = commands.add_parser("maintenance", allow_abbrev=False, help="check due reviews, find overlaps, or record review completion")
     action = m.add_mutually_exclusive_group()
@@ -1196,7 +1197,8 @@ def _run_arms(prompts, worker, exp, settings, check, worktrees, commit, out, env
                                                                   if agent.temp_env else {})
     runtime_root = ""
     if runtimes := settings.get("runtimes"):
-        if not audit or role != "task-worker" or "confined-grader" not in agent.roles:
+        grader = next(((a, path) for a in AGENTS.values() if "confined-grader" in a.roles and (path := a.find())), None)
+        if not audit or role != "task-worker" or not agent.confines_reads or not grader:
             raise ConfigError("Runtime replay requires the confined task worker and grader.")
         ordinary = Path(runtimes["developer"])
         runtime_root = str(ordinary.parents[1])
@@ -1220,7 +1222,7 @@ def _run_arms(prompts, worker, exp, settings, check, worktrees, commit, out, env
         mode, receipt, selected = settings["observer"]
         watched = {s: worktrees[s] for s in selected}
         observer = (feedback.observe(watched, receipt) if mode == "feedback"
-                    else operational_replay.observe(watched, receipt, agent, executable, environ))
+                    else operational_replay.observe(watched, receipt, *grader, environ))
     else:
         observer = handoff.observe(worktrees, settings.get("handoff"))
     with observer as (observe, receipts):
@@ -1461,8 +1463,35 @@ def cmd_score(args, con, environ, cwd, secrets) -> int:
     exp = experiment.load(args.name, environ)
     path = data_dir(environ) / "log.jsonl"
     entries = read_entries(path) if path.exists() else []
-    text = (json.dumps(score.summary(exp, entries), indent=2, ensure_ascii=False) if args.json
-            else score.report(exp, entries))
+    result = score.summary(exp, entries) if args.json or args.stage_brief else {}
+    if args.stage_brief:
+        route = result.get("brief", {})
+        if route.get("action") != "review":
+            raise UsageError("No eligible Brief comparison. Check the stage, baseline and score blockers.")
+        for side in "ab":
+            treatments.check_unchanged(exp[side])
+        folder = Path(exp["b"]["path"])
+        target = path.parent / ("brief-review-" + route["candidate"])
+        if any(os.path.lexists(p/".git") for p in target.resolve().parents):
+            raise UsageError("Keep private review copies outside version control.")
+        try:
+            draft = (folder/"SKILL.md").read_bytes()
+            if (hashlib.sha256(b"SKILL.md\0" + draft + b"\0").hexdigest() != route["candidate"]
+                    or len(draft.splitlines()) > 150 or not exp["b"].get("version")):
+                raise UsageError("Expected one versioned SKILL.md of at most 150 lines matching the frozen folder.")
+            prepare(environ)
+            if not target.exists():
+                target.mkdir(mode=0o700)
+                with log.file_in(target/"SKILL.md", "wb") as stream:
+                    stream.write(draft)
+            if log.linked(target) or log.linked(target/"SKILL.md") or treatments.folder_sha256(target)!=route["candidate"]:
+                raise ConfigError("Private review copy differs. Preserve it and review the conflict.")
+        except OSError as error:
+            raise ConfigError("Cannot stage the frozen candidate in private storage.") from error
+        route["private_review"] = target.name
+    text = json.dumps(result, indent=2, ensure_ascii=False) if args.json else score.report(exp, entries)
+    if args.stage_brief and not args.json:
+        text += f"\nPrivate review copy · {target.name} · compare against {route['baseline']}. Nothing installed."
     con.stdout.write(strip_controls(scrub(text, secrets)) + "\n")
     return 0
 

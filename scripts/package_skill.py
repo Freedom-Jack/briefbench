@@ -1,20 +1,5 @@
-"""Package the brief skill as a reproducible zip, tied to the bench's identity of the skill.
-
-    uv run python scripts/package_skill.py [--out DIR]
-
-First it checks the skill. SKILL.md's front matter must follow the Agent Skills rules: a lower-case name that
-matches the folder, and a description of at most 1024 characters. It must have a metadata.version, and be at
-most 150 lines long. The folder must hold no symlinks or hidden files, which could ship something by accident.
-
-Then it writes <out>/<name>-<version>.zip (default out: dist/ in the repo). The zip holds one top-level <name>/
-folder with every file of the skill folder except .git, __pycache__ and .DS_Store: the files the bench hashes.
-Members are in sorted order and stored uncompressed, with a fixed time (1980-01-01 00:00:00) and mode (0644), so
-the same source gives the same bytes. The source files' own modes are not kept. Before the zip replaces an
-earlier one of the same name, it is read back and checked against the source, and unzipped to check its hash.
-
-It prints the version, the files, the zip, the zip's sha256 and the bench's hash of the skill folder. That hash
-is the sha256 an experiment records for skill:<folder>, and for `brief` when the installed copy holds the same
-files. Nothing is installed, and nothing goes over the network.
+"""Validate and package the skill reproducibly, then verify the archive against its bench hash.
+Run uv run python scripts/package_skill.py [--out DIR]. Nothing is installed or uploaded.
 """
 from __future__ import annotations
 

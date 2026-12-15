@@ -99,7 +99,7 @@ def test_modified_source_invalidates_review_token(records):
 
 
 @pytest.mark.parametrize('path', ['skills/brief/SKILL.md', 'src/briefbench/presets.py',
-                                  'bench/tasks.json', 'scripts/materials/checker.py', 'scripts/bench.py'])
+                                  'bench/tasks.json', 'bench/brief-growth.md', 'scripts/materials/checker.py', 'scripts/bench.py'])
 def test_relevant_local_change_triggers_instruction_review(records, path):
     adopt(records)
     for item in check():

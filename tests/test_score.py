@@ -611,3 +611,54 @@ def test_the_summary_is_plain_json():
     assert json.loads(json.dumps(s)) == s
     assert (s["wins_b"], s["wins_a"], s["ties"], s["trials"], s["beyond_plan"]) == (16, 4, 0, 20, 3)
     assert s["judge"] == {"judged": 10, "agreed": 8, "interval": list(interval(8, 10))}
+
+def test_formal_brief_review_requires_verified_costs_fidelity_and_frozen_bytes(tmp_path):
+    import io
+    import os
+    from briefbench import cli, experiment, log, treatments
+
+    home = log.prepare(os.environ).parent
+    source = tmp_path / "growth"
+    source.mkdir()
+    skill = source / "SKILL.md"
+    skill.write_bytes(b'---\nname: brief\nmetadata:\n  version: "0.0.0-study"\n---\nPreserve the request.')
+    exp = EXPERIMENT | dict(format=1, a=treatments.parse("original", {}, tmp_path),
+                            b=treatments.parse("skill:growth", {}, tmp_path), stage="test",
+                            plan={"commit": "f"*40, "url": None})
+    rows = [trial("b") | {"id": str(i), "fidelity":{"b":dict(added=False, changed=False, dropped=False)}}
+            for i in range(20)]
+    for stage in ("development", "calibration"):
+        result = score.summary(exp | {"stage": stage}, rows)
+        assert result["verdict"]["adopted"] and result["brief"]["action"] == "hold"
+        assert "adopt B." not in score.report(exp | {"stage": stage}, rows)
+    for altered in [rows[:-1], rows + [rows[0]], [trial("b")] + rows[1:],
+                    [trial("b", tokens=(100, None)) | {"fidelity": rows[0]["fidelity"]}] + rows[1:]]:
+        assert score.summary(exp, altered)["brief"]["action"] == "hold"
+    assert score.summary(exp, rows)["brief"]["action"] == "review"
+    experiment.save(exp, os.environ)
+    for row in rows:
+        log.append(home / log.LOG_NAME, row, [])
+    def stage():
+        out = io.StringIO()
+        status = cli.run(["score", "fx", "--json", "--stage-brief"], stdout=out, stderr=io.StringIO())
+        return status, out.getvalue()
+    status, report = stage()
+    assert status == 0, report
+    route = json.loads(report)["brief"]
+    target = home / route["private_review"]
+    assert route["baseline"] == "original" and not route["adopted"]
+    assert treatments.folder_sha256(target) == exp["b"]["sha256"]
+    assert stage()[0] == 0
+    (target / "SKILL.md").write_bytes(b"local edit")
+    assert stage()[0] != 0 and (target / "SKILL.md").read_bytes() == b"local edit"
+    skill.write_bytes(b"changed")
+    assert stage()[0] != 0
+
+
+def test_resource_direction_has_its_own_denominators_and_no_quota_conversion():
+    rows = [trial("tie", tokens=x) for x in [(40, 20), (40, 40), (40, 80), (40, None), (0, 20)]]
+    rows[0]["arms"]["b"]["brief"] = {"tokens": 15, "seconds": 1}
+    s = score.summary(EXPERIMENT, rows)
+    assert s["resource_pairs"]["tokens"] == dict(lower=1, equal=1, higher=1, unavailable=2)
+    assert s["resource_pairs"]["time"]["higher"] == 5 and s["subscription_share"] is None
+    assert s["ties"] == 5 and not s["verdict"]["adopted"]

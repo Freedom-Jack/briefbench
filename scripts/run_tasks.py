@@ -1,23 +1,7 @@
 """Run task files through `briefbench ab --task`, one trial after another, unattended.
 
-    uv run briefbench tasks --experiment NAME [--limit N] [--aa] TASKS.txt
-
-TASKS.txt lists task files, one per line, relative to its own folder, in the order the experiment runs them. The
-experiment must be scored by the check alone (`init --scoring check`). The runner skips a task that already has a
-line of the same kind in this experiment's log: a trial, or with --aa a noise check. So a stopped run picks up where
-it left off, and noise checks and trials never use up each other's tasks.
-
-With an experiment frozen with its task list (`init --tasks`), TASKS.txt must list the same files in the same order,
-and under a fixed rule the runner stops once all N trials are in, so reserve tasks run only in place of a task that
-failed twice.
-
-It stops, so that you can look before more plan usage is spent:
-- after --limit trials;
-- when a trial step fails, including an arm stopped by a usage limit or an outage. `ab` logs the trial as failed,
-  and the next run retries that task once, as the protocol asks; a task that failed twice is a missing outcome;
-- when an arm's output names a folder it must not read: the data folder, the answer keys or the other arm;
-- at any other error, or when you cancel.
-After each trial it runs `briefbench clean`. Standard library and briefbench only.
+Resume the frozen order, tracking trials and noise checks separately. Stop at the limit,
+a failure or a confinement issue. Only one retry per failed task. See docs/experiment-protocol.md.
 """
 from __future__ import annotations
 

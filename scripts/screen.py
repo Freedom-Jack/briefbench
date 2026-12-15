@@ -1,5 +1,6 @@
 """Zero-call discovery and frozen comparisons for the shared bench."""
 import argparse
+import csv
 from collections import Counter
 from contextlib import nullcontext
 import hashlib
@@ -41,7 +42,7 @@ def lookup(args, root, labels):
     key = "R07" if query.lower() == "unreasonable-goals" else query.upper()
     item = next(((a, e) for a in data["articles"] for e in a["entries"] if key == e["id"]), None)
     if item is None:
-        hits = maintenance.search(query, 6) if query else []
+        hits = maintenance.search(query, 6) if query and not args.coverage else []
         return {"target": "public advice" if query else None, "related": [{"id": r["id"], "path": r["path"]} for r in hits],
                 "control": args.against, "measure": args.measure, "tasks": "not selected", "reuse": "unverified",
                 "decision": "Verify the original advice and select an exact record. Similar wording is not equivalence."}
@@ -60,6 +61,19 @@ def lookup(args, root, labels):
 
 def preview(args, root, labels):
     result = lookup(args, root, labels)
+    if path := args.coverage:
+        if not args.history or not args.subject or args.measure or args.against:
+            raise UsageError("Use preview ID --history --coverage FILE for read-only lookup.")
+        try:
+            if log.linked(path) or not path.is_file() or path.stat().st_size > 4*1024**2:
+                raise ValueError
+            with path.open(encoding="utf-8-sig", newline="") as src:
+                row, = (r for r in csv.DictReader(src, strict=True) if r["id"] == args.subject.strip().upper())
+            result["local_return"] = {k:row[k] for k in ("id","kind","advice_brief","canonical_comparison","disposition")}
+            if not all(result["local_return"].values()):
+                raise ValueError
+        except (KeyError, OSError, ValueError, csv.Error):
+            raise UsageError("Supply a valid local coverage CSV with exactly one matching ID.") from None
     missing = [] if args.history else [field for field in ("target", "control", "measure") if not result[field]]
     result.update(mode="history" if args.history else "preview", missing=missing, model_calls=0, approved=False,
                   new_calls=0 if args.history else None, weekly="unknown", five_hour="unknown",
@@ -97,6 +111,11 @@ def preview(args, root, labels):
     if isinstance(target,dict):
         target = f"{target['kind']} · SHA-256 {target['sha256']}"
     print(f"{result['mode'].title()} · {target} · 0 model calls")
+    if local := result.get("local_return"):
+        print("Local development record ·", local["id"], local["advice_brief"], "·", local["disposition"])
+        print("Compare in Leaderboard ·", local["canonical_comparison"], "· no adoption or reuse authority")
+        if not result.get("finding"):
+            return 0
     if result.get("related"):
         print("Related records · " + ", ".join(r["id"] for r in result["related"]))
     if result.get("finding"):
@@ -230,20 +249,41 @@ def brief_followup(result, local=None):
         return
     root, home, args, manifest = local
     folder = root/"skills/brief"
-    original = (folder/"SKILL.md").read_text(encoding="utf-8")
-    anchor = "## Improve the instructions"
-    rule = "Only when this condition holds (" + " ".join(args.condition.split()) + "), apply this advice. "
-    draft = original.replace(anchor, anchor + "\n\n" + rule + " ".join(args.instruction.split())).encode()
-    if original.count(anchor)!=1 or treatments.folder_sha256(folder)!=manifest["skills"]["B1-copy"] or len(draft.splitlines()) > 150:
-        review["action"] = "check baseline or size"
+    if treatments.folder_sha256(folder) != manifest["skills"]["B1-copy"] or manifest.get("article") != result.get("article"):
+        review["action"] = "check baseline or source"
         return
-    path = home/"brief-candidate"/"SKILL.md"
-    if args.approve:
-        path.parent.mkdir(mode=0o700)
-        with log.file_in(path,"wb") as dst:
-            dst.write(draft)
-    if not log.linked(path.parent) and not log.linked(path) and path.is_file() and path.read_bytes()==draft:
-        review.update(private_draft="brief-candidate/SKILL.md", sha256=hashlib.sha256(draft).hexdigest())
+    rule = f"Only when this condition holds ({args.condition}), apply this advice. {args.instruction}"
+    for kind, base, anchor in (("brief-candidate", folder/"SKILL.md", "## Improve the instructions"),
+                               ("growth", root/"bench/brief-growth.md", "<!-- candidate -->")):
+        original = base.read_text(encoding="utf-8")
+        version = paired_session.digest([original, rule, manifest.get("article")])[:16]
+        if kind=="brief-candidate":
+            before = treatments.parse("skill:"+str(folder), os.environ, root)["version"]
+            original = original.replace(f'version: "{before}"', f'version: "{before}-study.{version}"', 1)
+        replacement = anchor + "\n\n" + rule if kind=="brief-candidate" else rule
+        draft = original.replace("{candidate-version}", version).replace(anchor, replacement).encode()
+        path = home/kind/"SKILL.md"
+        if original.count(anchor)!=1 or len(draft.splitlines()) > 150:
+            review["action"] = "check baseline or size"
+            return
+        if args.approve and any(os.path.lexists(p/".git") for p in home.resolve().parents):
+            review["action"] = "keep private candidates outside Git"
+            return
+        if args.approve and not path.parent.exists():
+            path.parent.mkdir(mode=0o700)
+            with log.file_in(path,"wb") as dst:
+                dst.write(draft)
+        if (not log.linked(path.parent) and not log.linked(path) and path.is_file() and path.read_bytes()==draft
+                and list(path.parent.iterdir()) == [path]):
+            fingerprint = treatments.folder_sha256(path.parent)
+            if kind=="brief-candidate":
+                review.update(private_draft="brief-candidate/SKILL.md", sha256=hashlib.sha256(draft).hexdigest(),
+                              folder_sha256=fingerprint)
+            else:
+                review.update(growth=dict(a="original", b="skill:growth", sha256=fingerprint))
+        else:
+            review["action"] = "check private candidate"
+            return
 
 def receive(parser, argv, root):
     parser.add_argument("file", nargs="?", type=Path, help="omit to list the private review inbox")
@@ -290,6 +330,7 @@ def main(argv, root, labels):
         material = parser.add_mutually_exclusive_group()
         material.add_argument("--skill", type=Path)
         material.add_argument("--prompt-file", type=Path)
+        material.add_argument("--coverage", type=Path, help="look up an exact ID in a local coverage CSV with --history")
         parser.add_argument("--against", type=str.strip)
         parser.add_argument("--measure", type=str.strip)
         return preview(parser.parse_args(argv[1:]), root, labels)
@@ -531,6 +572,8 @@ def render(result, structured):
     print("{study} · {level} · {state} · {decision}".format(**result))
     if brief := result.get("brief"):
         print("Brief ·", brief["action"], brief.get("private_draft", ""))
+        if growth := brief.get("growth"):
+            print("Fresh study candidate · original vs skill:growth ·", growth["sha256"], "· approval required")
     for label,c in result["comparisons"].items():
         counts = ", ".join(f"{name} {n}" for name,n in c["counts"].items())
         signal = {True:"follow up", False:"no signal", None:"unassessed"}[c["signal"]]
@@ -824,7 +867,7 @@ def session(args, root, recipe, spec, directory):
                                                            worker["model"],worker["effort"],**options)
         study.log_path = ledger
         assets = [__file__, budget.__file__, log.__file__, root/"scripts/materials/bank.py", root/"scripts/materials/inventory_latency.py",
-                  root/"scripts/materials/window_queries.py", root/"AGENTS.md"]
+                  root/"scripts/materials/window_queries.py", root/"AGENTS.md", root/"bench/brief-growth.md"]
         skills = {side:treatments.parse("skill:"+str(root/path),os.environ,root) for side,path in recipe["skills"].items()}
         study.manifest.update(limit=ceiling, weekly_cap=args.week_cap, recipe=paired_session.digest(recipe),
             host=budget.history_key(snap,None), code=[hashlib.sha256(Path(p).read_bytes()).hexdigest() for p in assets],
