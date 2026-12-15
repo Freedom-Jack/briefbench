@@ -23,13 +23,21 @@ Wins use that study's endpoint, which may be resource use. A shared control
 pool or a repeated source can make a sum of row costs misleading.
 
 **Open local return** accepts `coverage.csv` and `comparisons.csv` together
-from one reviewed work-order return. Use the numbered intake IDs. Repeats
-and observations with no slot stay out of the denominator. Earlier runs and
-fresh checks remain separate. A repeated signal means the worker reported a
-positive development check on another sample. It cannot establish independent
-replication. The importer checks structure and displays malformed counts as
-unavailable. It cannot validate private receipts or authenticate provenance.
-It reads files in memory and never authorizes a run. Reload to discard them.
+from one return. Use the numbered intake IDs. Repeats and observations with
+no slot stay out of the denominator. A repeated signal means the worker
+reported a positive development follow-up. The tasks may overlap. Inspect
+the measured endpoint and both rounds before using the result. For example,
+a list-price reduction can accompany an increase in processed tokens.
+Reviewers should use pass or pair denominators. Some historical `tasks`
+fields store the length of a label, so the site leaves them in the raw view.
+
+A damaged count field stays visible. The site can show separate counts from
+the public comparison with the same ID and matching recorded 16-digit SHA-256
+prefix over compact, sorted, ASCII-escaped JSON. If the fingerprint cannot be
+verified the counts remain unavailable. This lookup never changes a result
+label. The site cannot authenticate authors or validate private receipts.
+Files stay in memory. Reload a hosted page to discard them. An offline
+copy with embedded records contains those records and should stay private.
 
 The repository view uses local documents. The Pages layout uses the
 documents and runtime paths at the evidence revision pinned in
@@ -41,15 +49,39 @@ For a single ID, use
 The CLI lists the local disposition separately from any public finding. It
 requires one matching row and never imports controls or opens a run.
 
+### Local review file
+
+Optionally select `review.json` in the same file picker as the two CSVs.
+Use UTF-8 files up to 4 MiB each. The local review has these fields.
+
+| Field | Meaning |
+| --- | --- |
+| `format`, `source` | Integer 1 and a short review provenance note |
+| `coverage_sha256`, `comparisons_sha256` | Lowercase SHA-256 of each UTF-8 CSV after removing the leading BOM and normalizing CRLF or CR to LF. Preserve all other bytes including final LF. |
+| `notes` | Object keyed by numbered advice ID. Each entry has `title`, `metric`, `reading` and optionally `effect`, all plain text. The summary shows reviewed text. Expand for original wording and raw figures. |
+| `shared` | Optional lists of IDs sharing some work. Use separate lists for overlaps that apply to different runs. |
+| `groups` | Up to twelve optional comparison shortcuts, each with `title` and two or three distinct `ids`. |
+| `usage` | Optional `scope` and nonnegative integer token counts. Require `gross - duplicated + off_row = measured + estimated` and `upper >= measured + estimated`. Include failures and probes within the declared scope. |
+
+The totals check is arithmetic only. Independently inspect the receipts and
+state the limits of the estimates. Notes do not change classifications or
+grant run permission. A mismatched import leaves the current view intact.
+Loading a new pair without a review clears the previous annotations.
+
 ## Review a Brief candidate
 
 On a real completed article screen, a qualifying wording or clarification
-signal triggers two private study variants. Under the original pool,
-`brief-candidate/SKILL.md` tests interaction with the hand-written reference.
-`growth/SKILL.md` tests the source condition and one proposal with minimal
-delivery rules. The first growth comparator is `original`. Once a grown
-incumbent exists, require a matched incumbent-plus-one comparison. The empty
-baseline comparison alone cannot justify a further addition.
+signal can create a private `growth/SKILL.md` and `growth.json` under the
+original pool. With an empty adoption registry the comparator is `original`.
+The candidate contains one conditional suggestion and the delivery rules.
+The separate `brief-candidate/SKILL.md` tests interaction with the hand-written
+reference. It is outside the growth pair.
+
+After an adoption, the latest registry decision must identify a unique active
+incumbent and match the checked-in skill's version and folder hash. Preserve
+that exact skill in `incumbent/` and add one condition to a private copy.
+A suspension, conflicting date, changed registry or missing insertion point
+requires maintainer review. Do not fall back to the empty baseline.
 
 The treatment screened in an article was appended to a request. A rewrite
 through the generated variant is a different intervention. Review its
@@ -59,6 +91,23 @@ materials, equal information and applicable and out-of-condition tasks.
 Keep the original study, the private variant and the new log together on
 the worker. Missing or changed variants need review. Reports never repair
 them. Shared receipts contain no private wording.
+
+On the original machine in the source checkout, use the reported
+`brief.pool` with `uv run briefbench init NAME --from-screen POOL` when
+authorized to freeze a study. Omit `--a` and `--b`. The command validates
+the article and shared ordinary ledgers with the existing receipt checker,
+recomputes the signal, and checks the record, registry and both treatments.
+It cannot promote an imported receipt or simulated run. Original pools
+without a frozen registry digest remain historical. An updated protocol
+may invalidate reuse. Preserve the original checkout and records in that case.
+
+The default stage remains development. A formal follow-up needs matched
+workers, check scoring, a fixed rule, explicit minimum, applicable and
+out-of-condition strata, a published plan and ordered frozen materials.
+Follow the [protocol](experiment-protocol.md) for calibration and approval.
+Give the replication its own experiment name and fresh tasks and specify
+`--stage replication --replicates FIRST_NAME`. A manual study without
+verifiable frozen materials needs separate human review.
 
 Run `uv run briefbench score NAME --json` on the fresh study. Compare the
 paired time and token directions in `resource_pairs` with the cost medians.
@@ -74,8 +123,21 @@ usage and other blockers. A formal qualifying comparison opens **review**.
 Use `uv run briefbench score NAME --stage-brief --json` to recheck the arms
 and copy the tested single-file variant to the reported directory under
 the private data root. The candidate hash identifies its contents. Retain
-the baseline and plan for rollback and audit. This operation never edits
-the checkout, installs a skill or approves publication.
+the baseline and plan for rollback and audit. The separate content-addressed
+`brief-evidence-*.json` records the plans, experiment and ledger digests,
+candidate and rollback reference. Changed copies are never overwritten.
+This operation never edits the checkout, installs a skill or approves publication.
+
+`brief.next` distinguishes resolving blockers, independent replication and
+maintainer review. The latter requires two separate positive scores. The
+checks compare treatment hashes, protocol and agent settings, material
+identities, seed-source descriptions, trial IDs and exact case fingerprints.
+Each case fingerprint includes the starter tree, prompt and sorted requester
+facts, ignoring file location and task name. These checks detect exact reuse.
+They cannot establish independent authorship, notice every reordered or
+paraphrased task, or verify the time of a public random draw. Inspect those
+conditions separately. Do not pool the rounds or infer a subscription
+percentage from tokens.
 
 Check the published plan and calibration, independent replication, host
 acceptance, fidelity, harm and cost, interactions and fit with the source

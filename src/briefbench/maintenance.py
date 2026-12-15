@@ -47,6 +47,17 @@ def inventory(root):
     entries = dict(re.findall(r'\*\*([A-Z]\d+):\*\* (.+)', backlog))
     return cards, entries
 
+def incumbent(root, manifest):
+    """An empty registry starts from original. Never guess after a suspension or conflicting adoption."""
+    rows = registry(root)[0]["instructions"]
+    if manifest.get("lineage") == digest(rows):
+        if not rows:
+            return {}
+        latest = max(rows, key=lambda row: row["adopted"])
+        if (latest["state"] == "active" and latest["treatment_sha256"] == manifest["skills"]["B1-copy"]
+                and sum(row["adopted"] == latest["adopted"] for row in rows) == 1):
+            return latest
+
 def registry(root):
     """Validate references without promoting related advice to equivalence or efficacy."""
     try:

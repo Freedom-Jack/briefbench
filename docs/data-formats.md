@@ -428,3 +428,26 @@ the approval, raw events and private source on the execution machine.
   sequence from a pending state. A conflicting receipt requires review.
   `distinct_usage` counts shared starts once and separates simulations.
   No imported event can create a budget, unlock a pool or resume a run.
+
+## Private growth records, 15 December 2026
+
+- New article manifests freeze `lineage`, the digest of the instruction
+  registry at approval. Under that original pool, `growth.json` stores
+  `pool`, the hashed `article` descriptor, `incumbent` (folder hash or
+  `original`), `candidate` (folder hash), and digests `manifest` and `ledger`.
+  The manifest binds the shared control receipts. `init --from-screen`
+  freezes this object as `growth`. Keep it and all wording on the original
+  worker. The portable receipt schema has no new fields.
+- Formal skill comparisons on task files add `task.source.case_sha256`.
+  It hashes the JSON array of the Git tree ID, request and sorted facts
+  using `maintenance.digest`. Keep the existing task file digest as well.
+  An old log without this field can be scored but cannot establish a fresh
+  population through the automatic replication check.
+- The separate `brief` object in a skill score contains the review action,
+  blockers, next step, baseline, candidate, version and `adopted: false`.
+  Existing experiment verdicts retain their old meaning. A successful
+  explicit staging request adds `private_review` and `evidence` filenames.
+  The private evidence JSON has format 1, the review fields, rollback
+  reference, optional growth record and an ordered list of studies. Each
+  study binds its name, stage, plan commit and digests of the frozen
+  experiment and its matching records. Preserve both logs for audit.

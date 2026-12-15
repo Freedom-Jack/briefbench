@@ -46,7 +46,6 @@ INTERVIEW_REQUEST = (
 INTERVIEW_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["questions", "brief"],
                     "properties": QUESTIONS_SCHEMA["properties"] | {"brief": {"type": "string"}}}
 
-
 def interview(t: dict, prompt: str, asked: list[dict], ask: Callable[[str], str]) -> tuple[list[str], str]:
     request = ("The requester's answers:\n" + _answers(asked) if asked else
                INTERVIEW_REQUEST.format(skill=_skill_text(t), prompt=prompt))
@@ -88,10 +87,8 @@ ANSWERS_SCHEMA = {"type": "object", "additionalProperties": False, "required": [
 CLARIFIED = "Clarifying questions about this request, with my answers:\n{answers}\n"
 NOT_ANSWERED = "(not answered)"
 
-
 def parse(spec: str, environ: Mapping[str, str], base: Path) -> dict:
-    """Freeze a treatment: original, clarified, brief, skill:<folder> or snippet:<file>. Paths are relative to
-    base."""
+    """Freeze a treatment and resolve paths against base."""
     if spec in ("original", "clarified"):
         return {"spec": spec, "kind": spec, "path": None, "sha256": None, "version": None}
     if spec == "brief":
@@ -122,7 +119,6 @@ def parse(spec: str, environ: Mapping[str, str], base: Path) -> dict:
     raise UsageError(f"unknown treatment {spec!r}: use original, clarified, brief, skill:<folder> or "
                      "snippet:<file>, system:<file> or packet:<file>.")
 
-
 def system_text(data: bytes) -> str:
     try:
         text = data.decode("utf-8")
@@ -133,11 +129,9 @@ def system_text(data: bytes) -> str:
         raise UsageError("Supply one nonempty system instruction on a single line.")
     return text
 
-
 def packet_entries(data: bytes) -> dict[str, str]:
     """Only literal user-facing text keyed by the exact task. A packet cannot reference any file."""
     return _packet(data)["tasks"]
-
 
 def _packet(data):
     def unique(pairs):
@@ -158,7 +152,6 @@ def _packet(data):
         raise UsageError("Invalid prompt packet. Supply a map of task hashes to literal text.") from exc
     return record
 
-
 def packet_text(treatment, task, *, render=False):
     try:
         data = Path(treatment["path"]).read_bytes()
@@ -177,7 +170,6 @@ def packet_text(treatment, task, *, render=False):
         return text.strip() + "\n"
     return task["prompt"] + "\n\n" + text.rstrip() + "\n"
 
-
 def check_pair(a: dict, b: dict) -> None:
     """`clarified` gets its questions from a skill treatment, so the other arm must be one."""
     for mine, other in ((a, b), (b, a)):
@@ -185,28 +177,22 @@ def check_pair(a: dict, b: dict) -> None:
             raise UsageError("clarified adds the questions a skill asks, with your answers, to your prompt, so the "
                              "other arm must be brief or skill:<folder>.")
 
-
 def _skill(spec: str, folder: Path) -> dict:
     folder = folder.resolve()
     found = _VERSION.search((folder / "SKILL.md").read_text(encoding="utf-8"))
     return {"spec": spec, "kind": "skill", "path": str(folder), "sha256": folder_sha256(folder),
             "version": found.group(1).strip() if found else None}
 
-
 def folder_sha256(folder: Path) -> str:
-    """Every file's relative path and bytes, in a fixed order; caches and git data are left out. Only the parts
-    inside the folder are checked against the skipped names, and paths are hashed with "/" in their order by part,
-    so the hash doesn't depend on where the folder sits or on the operating system."""
+    """Hash sorted relative paths and bytes, excluding version control and cache files."""
     digest = hashlib.sha256()
     found = [(p.relative_to(folder).parts, p) for p in folder.rglob("*") if p.is_file()]
     for parts, path in sorted((f for f in found if not _SKIPPED & set(f[0])), key=lambda f: f[0]):
         digest.update("/".join(parts).encode() + b"\0" + path.read_bytes() + b"\0")
     return digest.hexdigest()
 
-
 def _sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
-
 
 def check_unchanged(t: dict) -> None:
     if t["kind"] in ("original", "clarified"):
@@ -221,28 +207,20 @@ def check_unchanged(t: dict) -> None:
         raise ConfigError(f"{t['spec']} has changed or gone since `briefbench init`, so trials would no longer "
                           "compare the same treatments. Start a new experiment with `briefbench init`.")
 
-
 def templates_sha256() -> str:
-    """Everything here that shapes what a treatment's arm receives: the two headless request templates, the
-    questions schema, the interview's safety stop, and how answers are written for the skill and for clarified, shown
-    on a sample with a skipped question. `init` freezes this hash, so an update of briefbench that changes any of them
-    can't change a running experiment."""
+    """Freeze the interview, rewrite and clarification templates, including skipped answers and turn limits."""
     sample = [{"q": "Q1?", "a": "A1"}, {"q": "Q2?", "a": ""}]
     parts = (QUESTIONS_REQUEST, REWRITE_REQUEST, json.dumps(QUESTIONS_SCHEMA, sort_keys=True), str(MAX_TURNS),
              INTERVIEW_REQUEST, json.dumps(INTERVIEW_SCHEMA, sort_keys=True),
              NOTHING_ASKED, _answers(sample), _answers([]), render({"kind": "clarified"}, "P", sample, None))
     return _sha256("\0".join(parts).encode())
 
-
 def answer_request(prompt: str, facts: list[str], asked: list[str]) -> str:
     return ANSWER_REQUEST.format(prompt=prompt, facts="\n".join(f"{n}. {f}" for n, f in enumerate(facts, 1)),
                                  questions="\n".join(f"{n}. {q}" for n, q in enumerate(asked, 1)))
 
-
 def stand_in_answers(reply: str, asked: list[str], facts: list[str]) -> list[tuple[str, list[int]]]:
-    """Each question's answer from the stand-in's reply, in order, with the numbers of the facts it chose: those facts
-    word for word, in their own order, joined by spaces, or an empty answer, as when you skip a question, when it
-    chose none. Numbers outside the list are left out. The reply must be the JSON asked for, an entry per question."""
+    """Return answers with the fact numbers cited for each question, in question order."""
     try:
         chosen = [sorted({n for n in item["facts"] if type(n) is int and 1 <= n <= len(facts)})
                   for item in json.loads(reply)["answers"]]
@@ -253,24 +231,18 @@ def stand_in_answers(reply: str, asked: list[str], facts: list[str]) -> list[tup
                          "in the trial's output folder.")
     return [(" ".join(facts[n - 1] for n in numbers), numbers) for numbers in chosen]
 
-
 def answers_sha256() -> str:
-    """Everything that shapes the stand-in's answers: its request template and schema, and how its reply becomes
-    answers, shown on a sample. `init` freezes this hash for an experiment that uses the stand-in."""
+    """Freeze the stand-in request, schema and answer mapping on a sample."""
     facts, asked = ["F1.", "F2."], ["Q1?", "Q2?"]
     parts = (ANSWER_REQUEST, json.dumps(ANSWERS_SCHEMA, sort_keys=True), answer_request("P", facts, asked),
              json.dumps(stand_in_answers('{"answers": [{"facts": [2, 1]}, {"facts": [3]}]}', asked, facts)))
     return _sha256("\0".join(parts).encode())
 
-
 def _skill_text(t: dict) -> str:
     return Path(t["path"], "SKILL.md").read_text(encoding="utf-8").strip()
 
-
 def questions(t: dict, prompt: str, ask: Callable[[str], str], asked: list[dict] = ()) -> list[str]:
-    """The questions a skill treatment would ask next about this prompt, given those it asked before, each {q, a}
-    with an empty answer when skipped; none when it would ask nothing more. ask(request) runs the rewriter with
-    QUESTIONS_SCHEMA and returns its reply."""
+    """Ask for the skill's next questions given the prompt and earlier answers."""
     reply = ask(QUESTIONS_REQUEST.format(skill=_skill_text(t), prompt=prompt,
                                          answers=_answers(list(asked)) if asked else NOTHING_ASKED))
     try:
@@ -282,14 +254,11 @@ def questions(t: dict, prompt: str, ask: Callable[[str], str], asked: list[dict]
                          "in the trial's output folder.")
     return [q.strip() for q in found if q.strip()]
 
-
 def _answers(qa: list[dict]) -> str:
     return "\n".join(f"- {x['q']}\n  Answer: {x['a'] or '(skipped)'}" for x in qa) or "The skill asked no questions."
 
-
 def render(t: dict, prompt: str, qa: list[dict], rewrite: Callable[[str], str]) -> str:
-    """The prompt the worker receives. qa holds the questions the skill asked, each {q, a}, with an empty answer
-    when you skipped it. rewrite(request) runs the rewriter agent and returns its reply."""
+    """Build the worker prompt from the frozen treatment and the interview, retaining skipped questions."""
     if t["kind"] in ("original", "system"):
         return prompt
     if t["kind"] == "packet":

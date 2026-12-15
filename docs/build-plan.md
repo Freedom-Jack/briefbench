@@ -43,10 +43,12 @@ The requester still owns four [real-use acceptance cases](skill-acceptance.md#in
 ### Candidate review and comparison · 15 December 2026
 
 The [local view](paired-screen.md#browse-the-public-evidence) accepts a
-development return separately from the audited snapshot. The [review
-path](paired-screen.md#review-a-brief-candidate) now separates interaction
-with 0.2.1 from the first single-change growth comparison. Verify the
-frozen bytes on the source machine. The shared A1 ceiling still leaves the
+development return and hash-matched annotations separately from the audited
+snapshot. The [review path](paired-screen.md#review-a-brief-candidate)
+rechecks the article and control ledgers, selects the registered incumbent
+or original, and checks linked tests without pooling. Verify the frozen
+bytes on the source machine. The [coding panel](bench.md#one-implicit-feature-decision)
+is opt-in and unrun. The shared A1 ceiling still leaves the
 wording treatment untested. Current private screens cannot establish
 formal eligibility. Keep the four P0 judgments, Round 2 scoring, host
 acceptance, calibration, pre-registration and replication open.

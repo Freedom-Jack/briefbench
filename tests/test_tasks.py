@@ -331,6 +331,20 @@ def stand_in(repo, a="original", b=None, *extra):
                   *CHECK, *extra], cwd=repo)
 
 
+def test_formal_skill_case_ignores_task_name_and_path(agents, repo, tmp_path):
+    from briefbench import maintenance, runner
+    task_list = listed(tmp_path, repo, facts=FACTS)
+    status, err = stand_in(repo, "original", None, *TEST, "--tasks", str(task_list))
+    assert status == 0, err
+    path = task_list.parent / "t0.json"
+    status, err = bench(["ab", "--task", str(path)], "", cwd=tmp_path)
+    assert status == 0, err
+    saved = entries()[0]["task"]["source"]
+    tree = runner.git(repo,"rev-parse","HEAD^{tree}").strip()
+    assert saved["case_sha256"] == maintenance.digest([tree, json.loads(path.read_bytes())["prompt"],sorted(FACTS)])
+    assert saved["case_sha256"] != saved["sha256"]
+
+
 def test_a_skill_scored_by_the_check_freezes_the_stand_in_and_confined_headless_calls(agents, repo):
     from briefbench import experiment, treatments
     code, err = stand_in(repo)

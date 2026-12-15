@@ -59,6 +59,38 @@ After approval, `--yes` runs missing arms under the bank lock. A1 is keyed by fr
 
 For a record-only handoff, preregister eligibility in the recipe's `interactive_handoffs` map keyed by full task SHA-256. Use `prompt_only_quote` for an explicit passage of the user's request. For a verified switch record the candidate's `skill_sha256`, `host`, exact CLI `version` and the required setting or command text in `verified_switch`. A valid handoff retains the entire response, outside note and fenced brief. It receives no downstream resolution credit. The [frozen pilot](build-plan.md#four-task-metering-pilot-frozen-8-december-2026) authorizes planning only.
 
+### One implicit feature decision
+
+The [opt-in recipe](../bench/feature-decisions-1.json) covers rate limiting,
+pagination and retries. Each family contributes one request with three
+decisions stated and one request with all four. Neither advertises a gap.
+The [comparison design](../claims/ask-questions-first.md#coverage-follow-up-15-december-2026)
+preserves the earlier condition and results. This is a shared development
+bank. Keep it separate from the existing delivery panel and any formal test.
+
+From a checkout with private storage outside Git, prepare the materials
+and preview the six ordinary interactive arms. The second command checks
+for the configured host. Neither command requests an inference.
+
+```sh
+uv run briefbench bench --bench bench/feature-decisions-1.json make
+uv run briefbench bench --bench bench/feature-decisions-1.json interactive --case '@panel' --plan
+```
+
+Use that same preview with `--variant skill:FOLDER` to estimate an eligible
+variant. With no reusable work the estimates are 1,080,000 processed tokens
+for six ordinary arms and another 1,080,000 for six candidate arms. These
+are planning estimates. Actual requester turns, time and allowance usage
+are unknown. Check the frozen profile, question limits, missing arms, host,
+subscription and budget before any separate approval. Inspect ordinary
+misses first. No uncovered relevant miss means no candidate run.
+
+The generator retains the original starter, decision facts and hidden check.
+The new set and prompt bytes have distinct identities. The saved wrapper,
+base generator, data and checker dependencies must still match on reuse.
+Use the whole panel for the stated comparison. A single selection is useful
+for diagnosis only. This bank has no headless plain-versus-rewrite route.
+
 ## Design a screen and update the bank
 
 1. Draft the [comparison on the claim card](../claims/README.md#planning-a-new-screen)

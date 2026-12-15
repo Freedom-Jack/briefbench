@@ -1,5 +1,4 @@
-"""Task files: one task for `ab --task`, read from JSON, so materials with an answer key run without questions.
-Vendor-neutral."""
+"""Validate and freeze task files for ab --task."""
 from __future__ import annotations
 
 import hashlib
@@ -15,10 +14,8 @@ FORMAT = 1
 _TEXT = ("id", "repo", "prompt", "type", "goal", "check")      # required, non-empty
 _OPTIONAL = ("set", "commit", "setup", "stratum", "generator_sha256", "checker_sha256")    # text, may be empty
 
-
 def load(path: Path, *, verbatim=False) -> dict:
-    """The task a task file holds, checked, with the file's resolved path and sha256. A relative `repo` is read
-    from the task file's folder. Raises UsageError for a file that can't be used."""
+    """Resolve the repo relative to its task file and retain the exact file hash."""
     path = Path(path)
     try:
         data = path.read_bytes()
@@ -78,8 +75,7 @@ def load(path: Path, *, verbatim=False) -> dict:
         if receipt is None:
             continue
         private = (path.parent / receipt).resolve() if isinstance(receipt, str) else None
-        if (handoff or not private or private.parent != path.resolve().parent
-                or observed
+        if (handoff or observed or not private or private.parent != path.resolve().parent
                 or not any((path.parent / name).resolve() == private for name in dependencies)
                 or task.get(f"{kind}_observer_sha256") != observer.fingerprint()):
             raise UsageError(f"the task file {path} has unpinned or conflicting {kind} materials.")
@@ -97,20 +93,13 @@ def load(path: Path, *, verbatim=False) -> dict:
             **observed,
             **({"checker_dependencies_sha256": dependencies} if dependencies else {})}
 
-
 def require_check(found):
     """Reject human-evaluated materials before CLI discovery or any check-only execution."""
     if any(t.get("evaluation", "check") != "check" for t in found):
-        raise UsageError("Human review required: this selection includes evidence-synthesis or other human-evaluated "
-                         "tasks. The automatic check-only runner cannot score them; use a separately planned blind "
-                         "human review. No automatic quality verdict is available.")
-
+        raise UsageError("Human review required. Plan a separate blind human review for human-evaluated tasks.")
 
 def freeze(list_path: Path, kinds=None) -> dict:
-    """The materials an experiment freezes from an ordered list of task files, one per line relative to the list's
-    folder, as scripts/run_tasks.py reads it: their set, the generator's and the checker's hashes as the files give
-    them, each file's sha256 in order (tasks), and the sha256 of that order (tasks_sha256). Every file must come from
-    one set and one generator, appear once and, with kinds, be of one of them."""
+    """Freeze unique files in order with one generator, checker and dependency set, reserves included."""
     path = Path(list_path)
     try:
         names = [line.strip() for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
@@ -120,8 +109,7 @@ def freeze(list_path: Path, kinds=None) -> dict:
     require_check(found)
     sets, makers, checkers = ({t[key] for t in found} for key in ("set", "generator_sha256", "checker_sha256"))
     if not found or None in sets | makers or len(sets) != 1 or len(makers) != 1 or len(checkers) != 1:
-        raise UsageError(f"the task list {path} must name task files of one set, made by one generator: each file "
-                         "gives the same set, generator_sha256 and checker_sha256.")
+        raise UsageError(f"Task list {path} must use one set, one generator and one checker.")
     hashes = [t["sha256"] for t in found]
     if len(set(hashes)) != len(hashes):
         raise UsageError(f"the task list {path} names a task file twice.")

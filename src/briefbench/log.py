@@ -79,6 +79,24 @@ def file_in(path, mode):
         directory = pin(stack, path.parent)
         return os.fdopen(open_at(directory, path.name, create=mode.startswith("w")), mode)
 
+def keep(path, content, create):
+    """Preserve immutable private study files. A report only verifies existing bytes."""
+    if linked(path.parent) or linked(path) or any(os.path.lexists(p/".git") for p in path.resolve().parents):
+        return False
+    if create and not path.exists():
+        with file_in(path, "wb") as stream:
+            stream.write(content)
+    return path.is_file() and path.read_bytes() == content
+
+def keep_skill(folder, content, create):
+    if len(content.splitlines()) > 150 or any(os.path.lexists(p/".git") for p in folder.resolve().parents):
+        return False
+    new = create and not os.path.lexists(folder)
+    if new:
+        folder.mkdir(mode=0o700)
+    path = folder/"SKILL.md"
+    return keep(path, content, new) and list(folder.iterdir()) == [path]
+
 @contextmanager
 def exclusive(path, *, wait=True):
     """A process-owned lock. Close releases it even on failure or abrupt exit."""
@@ -179,9 +197,7 @@ def header(kind: str) -> dict:
     return {"schema": SCHEMA, "kind": kind, "id": new_id(), "ts": utc_now(), "briefbench_version": __version__}
 
 def append(path: Path, entry: dict, secrets) -> None:
-    """One line per entry, written with a single O_APPEND write; never rewrites or truncates, and never
-    follows a symbolic link. After a line cut short (a crash or a full disk), the entry starts on a new
-    line, so it stays readable."""
+    """Append once without following links. Start a new line after an interrupted write."""
     line = scrub(json.dumps(entry, ensure_ascii=True, separators=(",", ":")), secrets) + "\n"
     data = line.encode("ascii")
     fd = private_fd(path, os.O_RDWR | os.O_CREAT | os.O_APPEND)

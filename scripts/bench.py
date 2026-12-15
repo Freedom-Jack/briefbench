@@ -58,7 +58,7 @@ def slug(name: str) -> str:
 
 def check_sources(keys, generator, *extra):
     """A saved checker can still be intact after its source dependencies have changed."""
-    names = ("bank.py", generator.with_suffix(".json").name, "integration_public.py",
+    names = ("bank.py", generator.with_suffix(".json").name, "integration_public.py", "feature_request.py", "feature_request.json",
              "_integration_base.py", "_integration_base.json", *extra)
     for name in names:
         saved = keys / name
@@ -299,7 +299,8 @@ def make(recipe: dict) -> int:
     listed, waiting = [], []
     for s in recipe["sets"]:
         target, generator = set_home(recipe, s), ROOT / s["generator"]
-        if generator.stem in {"focused_edit", "feed_reconciliation", "project_handoff", "support_chat"}:
+        if generator.stem in {"focused_edit", "feed_reconciliation", "project_handoff", "support_chat", "desk_decisions",
+                              "order_exports", "project_regressions", "report_contracts", "task_record", "cohort_followup"}:
             print(f"{s['set']}: fixed scenarios. A new seed alone cannot establish a fresh population.")
         manifest = target / "recipe.json"
         if s.get("reuse_from") and not (target / "keys" / "tasks.txt").is_file():
@@ -1481,12 +1482,11 @@ def replay_study(args, parser):
 
 def interactive_screen(recipe, tasks, args):
     """Share each ordinary interactive control with every candidate on that frozen task."""
-    cases = []
-    for selector in args.case:
-        matches = [t for t in tasks if selector in (kind_of(t), t["id"])]
-        if not matches:
+    cases = list(tasks) if recipe.get("interactive_only") and args.case == ["@panel"] else []
+    for selector in ([] if cases else args.case):
+        case = next((t for t in tasks if selector in (kind_of(t), t["id"])), None)
+        if case is None:
             raise BriefbenchError(f"No frozen task matches {selector!r}. Make the shared bank first.")
-        case = matches[0]  # first in the frozen bank order for a family selector
         if case not in cases:
             cases.append(case)
     require_check(cases)
@@ -1669,6 +1669,8 @@ def main(argv=None) -> int:
     if getattr(args, "limit", 0) < 0:
         parser.error("--limit must be nonnegative")
     recipe = read(args.bench)
+    if recipe.get("interactive_only") and args.command not in ("make","interactive"):
+        parser.error("This bank needs matched interactive controls. Use interactive --case @panel --plan.")
     tricks = read(ROOT / recipe["tricks"]) if recipe.get("tricks") else read(TRICKS)
     try:
         if (args.command in {"plain", "run", "review-packet"} or forecast_capture or worktree_capture or chat_capture) and not args.plan:

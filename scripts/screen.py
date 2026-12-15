@@ -72,6 +72,8 @@ def preview(args, root, labels):
             result["local_return"] = {k:row[k] for k in ("id","kind","advice_brief","canonical_comparison","disposition")}
             if not all(result["local_return"].values()):
                 raise ValueError
+            if not result.get("finding"):
+                result.update(target=row["id"], decision="Local development record only. Verify the original and its limits.")
         except (KeyError, OSError, ValueError, csv.Error):
             raise UsageError("Supply a valid local coverage CSV with exactly one matching ID.") from None
     missing = [] if args.history else [field for field in ("target", "control", "measure") if not result[field]]
@@ -248,42 +250,46 @@ def brief_followup(result, local=None):
     if status != "confirm" or local is None:
         return
     root, home, args, manifest = local
-    folder = root/"skills/brief"
-    if treatments.folder_sha256(folder) != manifest["skills"]["B1-copy"] or manifest.get("article") != result.get("article"):
+    folder, source = root/"skills/brief", manifest.get("article")
+    last = maintenance.incumbent(root, manifest)
+    if (not source or source != result.get("article") or source.get("kind") not in ("wording","clarification")
+            or last is None or treatments.folder_sha256(folder) != manifest["skills"]["B1-copy"]):
         review["action"] = "check baseline or source"
         return
     rule = f"Only when this condition holds ({args.condition}), apply this advice. {args.instruction}"
-    for kind, base, anchor in (("brief-candidate", folder/"SKILL.md", "## Improve the instructions"),
-                               ("growth", root/"bench/brief-growth.md", "<!-- candidate -->")):
-        original = base.read_text(encoding="utf-8")
-        version = paired_session.digest([original, rule, manifest.get("article")])[:16]
-        if kind=="brief-candidate":
-            before = treatments.parse("skill:"+str(folder), os.environ, root)["version"]
-            original = original.replace(f'version: "{before}"', f'version: "{before}-study.{version}"', 1)
-        replacement = anchor + "\n\n" + rule if kind=="brief-candidate" else rule
-        draft = original.replace("{candidate-version}", version).replace(anchor, replacement).encode()
-        path = home/kind/"SKILL.md"
-        if original.count(anchor)!=1 or len(draft.splitlines()) > 150:
-            review["action"] = "check baseline or size"
+    reference = (folder/"SKILL.md").read_bytes()
+    incumbent = "original"
+    current = treatments.parse("skill:"+str(folder),os.environ,root)["version"]
+    if last:
+        incumbent = last["treatment_sha256"]
+        if (last["version"] != current
+                or not log.keep_skill(home/"incumbent",reference,args.approve)
+                or treatments.folder_sha256(home/"incumbent") != incumbent):
+            review["action"] = "verify adopted incumbent and rollback"
             return
-        if args.approve and any(os.path.lexists(p/".git") for p in home.resolve().parents):
-            review["action"] = "keep private candidates outside Git"
+    bases = {"growth":reference} if last else {"brief-candidate":reference, "growth":(root/"bench/brief-growth.md").read_bytes()}
+    for kind, base in bases.items():
+        version = paired_session.digest([hashlib.sha256(base).hexdigest(), rule, source])[:16]
+        text = base.decode()
+        before = current if base == reference else "0.0.0-study.{candidate-version}"
+        anchor = "## Return the brief"
+        original = f'version: "{before}"'
+        if text.count(anchor) != 1 or text.count(original) != 1 or rule in text:
+            review["action"] = "verify insertion point and duplicate advice"
             return
-        if args.approve and not path.parent.exists():
-            path.parent.mkdir(mode=0o700)
-            with log.file_in(path,"wb") as dst:
-                dst.write(draft)
-        if (not log.linked(path.parent) and not log.linked(path) and path.is_file() and path.read_bytes()==draft
-                and list(path.parent.iterdir()) == [path]):
-            fingerprint = treatments.folder_sha256(path.parent)
-            if kind=="brief-candidate":
-                review.update(private_draft="brief-candidate/SKILL.md", sha256=hashlib.sha256(draft).hexdigest(),
-                              folder_sha256=fingerprint)
-            else:
-                review.update(growth=dict(a="original", b="skill:growth", sha256=fingerprint))
-        else:
+        draft = text.replace(original, f'version: "{before.split("-")[0]}-study.{version}"').replace(anchor,rule+"\n\n"+anchor).encode()
+        if not log.keep_skill(home/kind, draft, args.approve):
             review["action"] = "check private candidate"
             return
+        fingerprint = treatments.folder_sha256(home/kind)
+        if kind=="brief-candidate":
+            review.update(private_draft="brief-candidate/SKILL.md", sha256=hashlib.sha256(draft).hexdigest(), folder_sha256=fingerprint)
+    record = dict(pool=home.name, article=source, incumbent=incumbent, candidate=fingerprint, manifest=maintenance.digest(manifest),
+                  ledger=maintenance.digest(records(home/"log.jsonl")))
+    if not log.keep(home/"growth.json", json.dumps(record,sort_keys=True).encode(), args.approve):
+        review["action"] = "check private study record"
+        return
+    review.update(pool=home.name,growth=dict(a="skill:incumbent" if last else "original", b="skill:growth", sha256=fingerprint))
 
 def receive(parser, argv, root):
     parser.add_argument("file", nargs="?", type=Path, help="omit to list the private review inbox")
@@ -537,6 +543,31 @@ def saved_pool(home, recipe):
         raise ConfigError("Frozen pool lost its manifest, start marker or ledger. Preserve its artifacts and inspect.")
     return known, rows
 
+def article_controls(home, base, known):
+    control, prior = saved_pool(home.parent/(base["name"]+"."+base["studies"]["ordinary"]["pool"]), base)
+    if prior and summary(base,"ordinary",prior)["state"]=="locked":
+        raise ConfigError("Original control ledger locked. Review its receipts before any comparison.")
+    shared = [r for r in prior if r.get("side")=="A1" or r.get("study")=="ordinary"]
+    if known and known["controls"] != paired_session.digest(shared):
+        raise ConfigError("Control receipts changed since the comparison was frozen.")
+    return control, shared
+
+def replay_article(root, home, article):
+    """Recheck both original ledgers with the exchange validator without writing or running an arm."""
+    validator = exchange(root)
+    base = validator.base
+    base["worker"].update(agent=presets.ARTICLE_WORKER, model=presets.AGENTS[presets.ARTICLE_WORKER].default_model)
+    recipe = article_recipe(base, article)
+    known, rows = saved_pool(home, recipe)
+    control, shared = article_controls(home, base, known)
+    if any(known[k]!=control[k] for k in ("host","code","control_identity","answerer","skills")):
+        raise ValueError
+    result = summary(recipe,"article",rows,shared=shared)
+    if result["state"]!="complete" or not result["comparisons"]["advice vs A1"]["signal"]:
+        raise ValueError
+    validator.packet(known, result | {"simulated":False}, rows, shared)
+    return known, rows
+
 def history(source, scope):
     try:
         for row in source:
@@ -573,7 +604,8 @@ def render(result, structured):
     if brief := result.get("brief"):
         print("Brief ·", brief["action"], brief.get("private_draft", ""))
         if growth := brief.get("growth"):
-            print("Fresh study candidate · original vs skill:growth ·", growth["sha256"], "· approval required")
+            print("Fresh study ·", growth["a"], "vs skill:growth ·", growth["sha256"], "· approval required")
+            print("Use init NAME --from-screen", brief["pool"], "with the reviewed study settings.")
     for label,c in result["comparisons"].items():
         counts = ", ".join(f"{name} {n}" for name,n in c["counts"].items())
         signal = {True:"follow up", False:"no signal", None:"unassessed"}[c["signal"]]
@@ -619,6 +651,10 @@ def render(result, structured):
                   f"· {selected['new_tokens']:,} estimated tokens, up to {selected['max_new_calls']} role turns")
     if result.get("approval"):
         print("Plan ID ·", result["approval"], "· requires explicit subscription-only approval")
+    if brief := result.get("brief"):
+        print("Brief ·", brief["action"], "· not adopted")
+        if "growth" in brief:
+            print("After review and separate approval · briefbench init NAME --from-screen", brief["pool"])
     return 0
 
 def screen(parser, argv, root, from_article=False):
@@ -770,13 +806,7 @@ def session(args, root, recipe, spec, directory):
         args.repair_route = (args.repair_route, "host")
     args.shared = []
     if args.study=="article":
-        base = home.parent/(recipe["name"]+"."+recipe["studies"]["ordinary"]["pool"])
-        control, prior = saved_pool(base,args.base)
-        if prior and summary(args.base,"ordinary",prior)["state"]=="locked":
-            raise ConfigError("Original control ledger locked. Review its receipts before any comparison.")
-        args.shared = [r for r in prior if r.get("side")=="A1" or r.get("study")=="ordinary"]
-        if known and known["controls"] != paired_session.digest(args.shared):
-            raise ConfigError("Control receipts changed since the comparison was frozen.")
+        control, args.shared = article_controls(home, args.base, known)
     result = summary(recipe, args.study, rows, args.repair_route, args.shared)
     if args.study=="article":
         result["article"] = recipe["article"]
@@ -889,7 +919,8 @@ def session(args, root, recipe, spec, directory):
         if args.study=="article":
             if any(control[k]!=study.manifest[k] for k in ("host","code","control_identity","answerer","skills")):
                 raise ConfigError("Controls belong to another host, version or protocol. No automatic rerun.")
-            study.manifest.update(article=recipe["article"],controls=paired_session.digest(args.shared))
+            study.manifest.update(article=recipe["article"],controls=paired_session.digest(args.shared),
+                                  lineage=maintenance.digest(maintenance.registry(root)[0]["instructions"]))
         if result["state"] == "pending" or args.approve:
             study.freeze(create=False)
             plan = [args.study,study.manifest]

@@ -635,6 +635,11 @@ def test_formal_brief_review_requires_verified_costs_fidelity_and_frozen_bytes(t
                     [trial("b", tokens=(100, None)) | {"fidelity": rows[0]["fidelity"]}] + rows[1:]]:
         assert score.summary(exp, altered)["brief"]["action"] == "hold"
     assert score.summary(exp, rows)["brief"]["action"] == "review"
+    unmatched = dict(a={"model":"m1"},b={"model":"m2"})
+    assert score.summary(exp | {"workers":unmatched}, rows)["brief"]["action"] == "hold"
+    partial = rows[0] | {"fidelity":{"b":{"added":False}}}
+    assert score.summary(exp,[partial,*rows[1:]])["brief"]["action"] == "hold"
+    assert score.review_queue(exp | {"render":experiment.RENDER_STAND_IN},[partial])[0] == [partial]
     experiment.save(exp, os.environ)
     for row in rows:
         log.append(home / log.LOG_NAME, row, [])
@@ -647,12 +652,68 @@ def test_formal_brief_review_requires_verified_costs_fidelity_and_frozen_bytes(t
     route = json.loads(report)["brief"]
     target = home / route["private_review"]
     assert route["baseline"] == "original" and not route["adopted"]
+    proof = json.loads((home / route["evidence"]).read_bytes())
+    assert proof["next"] == "independent replication" and proof["rollback"] == "original"
+    assert [study["name"] for study in proof["studies"]] == ["fx"]
     assert treatments.folder_sha256(target) == exp["b"]["sha256"]
     assert stage()[0] == 0
     (target / "SKILL.md").write_bytes(b"local edit")
     assert stage()[0] != 0 and (target / "SKILL.md").read_bytes() == b"local edit"
     skill.write_bytes(b"changed")
     assert stage()[0] != 0
+
+
+def test_replication_links_two_positive_studies_without_pooling_or_adopting(tmp_path):
+    import io
+    import os
+    from copy import deepcopy
+    from briefbench import cli, experiment, log, maintenance, treatments
+
+    home = log.prepare(os.environ).parent
+    folder = tmp_path / "variant"
+    folder.mkdir()
+    (folder / "SKILL.md").write_bytes(b'---\nname: brief\nmetadata:\n  version: "0.1-study"\n---\nKeep every request.')
+    base = EXPERIMENT | dict(format=1, a=treatments.parse("original", {}, tmp_path),
+                             b=treatments.parse("skill:variant", {}, tmp_path), scoring="check", rule=fixed_rule(20,net_min=0))
+    rows, studies = [], []
+    for name in ("fx", "fresh"):
+        ids = [name + str(i) for i in range(20)]
+        materials = dict(set="test/1", generator_sha256="1"*64, checker_sha256="2"*64,
+                         seed_source="draw " + name, tasks=[maintenance.digest(i) for i in ids])
+        studies.append(base | dict(name=name, stage="test" if name == "fx" else "replication",
+                                   plan={"commit": ("a" if name == "fx" else "b")*40}, replicates=None if name == "fx" else "fx",
+                                   materials=materials))
+        for tid, sha in zip(ids, materials["tasks"]):
+            source = dict(id=tid, sha256=sha, case_sha256=maintenance.digest(["tree",tid]))
+            rows.append(trial("b", "check", experiment=name) | dict(id=tid,task=dict(source=source),
+                        fidelity={"b":dict(added=False,changed=False,dropped=False)}))
+    first, replica = studies
+    def route(original=first, data=rows):
+        return score.summary(replica, data, first=original)["brief"]
+    assert route()["next"] == "maintainer review" and not route()["adopted"]
+    for original in (None, first | {"timeout_s":1}, first | {"b":first["b"] | {"sha256":"a"*64}},
+                     first | {"materials":replica["materials"]}, first | {"materials":None}):
+        assert route(original)["action"] == "hold"
+    for path, value in [(("task","source","case_sha256"),rows[30]["task"]["source"]["case_sha256"]),
+                        (("task","source","sha256"),"e"*64), (("id",),rows[30]["id"]),
+                        (("fidelity","b","added"),None)]:
+        changed = deepcopy(rows)
+        field = changed[0]
+        for part in path[:-1]:
+            field = field[part]
+        field[path[-1]] = value
+        assert route(data=changed)["action"] == "hold"
+    assert route(data=rows[1:])["action"] == "hold"
+    for study in studies:
+        experiment.save(study, os.environ)
+    for row in rows:
+        log.append(home/log.LOG_NAME, row, [])
+    out = io.StringIO()
+    assert cli.run(["score","fresh","--json","--stage-brief"],stdout=out,stderr=io.StringIO()) == 0
+    result = json.loads(out.getvalue())
+    proof = json.loads((home/result["brief"]["evidence"]).read_bytes())
+    assert result["trials"] == 20 and [s["name"] for s in proof["studies"]] == ["fx","fresh"]
+    assert proof["next"] == "maintainer review" and not proof["adopted"]
 
 
 def test_resource_direction_has_its_own_denominators_and_no_quota_conversion():

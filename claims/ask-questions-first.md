@@ -41,6 +41,33 @@ Materials: coding feature requests, the kind of work the guide is about ([design
 
 A result must report how often the interview started on each kind of task, and must state how the test differs from the guide: the tasks are small generated ones, not features of a real project; every `gap` request announces its gap in the guide's words, while real requests often don't; the decisions' numbers are unusual on purpose, so the plain prompt fails almost every `gap` task, and there the result measures how often the interview got all four decisions into the spec; the interview runs headless, through the skill; the stand-in answers from decisions already made, while the guide's interview also helps a person who hasn't decided yet; the hidden tests check only the four decisions; the spec reaches the fresh session as its prompt, not as a `SPEC.md` file; and one kind of feature is the guide's own example, which the worker may know.
 
+### Coverage follow-up, 15 December 2026
+
+The published example explicitly signals uncertainty. Keep that comparison
+intact. A related coding question is whether a worker notices one unstated
+product decision when the requester has already decided it. This tests the
+missing-context part of the related advice, outside the guide's original
+condition. The ordinary delivery panel covers missing facts but does not ask
+for an implementation. The first feature bank announces every gap and omits
+four decisions at once.
+
+Compare ordinary interactive work with one reviewed conditional clarification
+variant in the same session protocol. Both arms may ask the same requester
+up to three questions, see the same project and receive the same facts for
+equivalent questions. Freeze three coding families, one missing-decision
+and one fully specified request per family. The latter are regression cases.
+Judge completion with the existing hidden feature checks. Separately report
+whether each arm asked, recovered the missing decision, asked redundantly
+on complete requests, changed supplied decisions, failed or was excluded.
+Include all turns, elapsed time, tokens and any measured allowance movement.
+
+First inspect ordinary misses. Hold the candidate if none involves the
+unstated decision. Flag a development lead only for at least two relevant
+gains, zero losses and no fidelity or authority failure. A checker pass
+alone cannot establish that a question was appropriate. No headless
+no-question control, post-hoc substitutions or pooling with the announced
+gaps. This design authorizes no runs and supplies no adoption evidence.
+
 ## Status
 
 tested: two development screens of the interview are complete, on bench-1 with Claude Code (21 to 22 Nov 2026) and on Codex (23 Nov 2026), both below; they are development data, not evidence. The skill-form test, round 3 of the skill's growth, is still deferred: it is being prepared ([build-plan.md](../docs/build-plan.md), P3, step 5). Its coding tasks were designed, approved and built on 19 Nov 2026. The bench's interview in turns and the variant, `variants/interview`, were built the same day. Its pilot ran on 20 Nov 2026 (development, not evidence; Claude Code with `claude-opus-5-5`, 10 trials): where the request left the decisions out, the variant passed 5 of 5 and the plain prompt 0 of 5; where the request stated them, both passed 5 of 5. That did not stop the trick. The interview also started on 3 of the 5 complete requests, outside the guide's condition, and there the specs added choices the requester never made, which the hidden tests can't see. On 20 Nov 2026 the maintainer chose to pilot the other tricks first, so this trick's factual check of each spec, calibration and public test wait until then. Rounds 1 and 2, from 11 to 15 Nov 2026, were filed under this card at first, but they tested the skill's own question section on short data requests, not this advice; their results are in [results/questions-first.md](results/questions-first.md).

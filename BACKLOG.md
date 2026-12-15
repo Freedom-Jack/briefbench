@@ -10,16 +10,29 @@ The five-article set comes from [More case studies: famous practitioners](docs/r
 
 ## Resume here
 
-**15 December 2026 · Product review.** The development return on the
+**15 December 2026 · Candidate flow and local evidence review.** The development return on the
 [exchange branch](https://github.com/Freedom-Jack/briefbench/tree/e6827b3a07c66887a8ca1ff2b98eb4893964fbd6/orders/briefbench-all-advice)
 covers the original 60 slots and N01–N42. Use its coverage table for the
-additional sources. Keep the audited public snapshot separate. The fresh
-checks are development observations. No adoption, release, new run or
+additional sources. Keep the audited public snapshot separate. The
+follow-ups are development observations. No adoption, release, new run or
 account change is authorized. Keep H/U locked and I closed.
 
-Next, review the offline product check and the cost reconciliation on the
-new development revision. The worker's local account change is absent here.
-Retain the original comparison identities and unresolved human judgments.
+Reviewed the [offline return](https://github.com/Freedom-Jack/briefbench/blob/8138b3c9915ab47834f205b66ff27b45509cf924/orders/20261215-161118-1473/RESULT.md)
+for `9b9bfd9` and the [corrections](https://github.com/Freedom-Jack/briefbench/blob/8138b3c9915ab47834f205b66ff27b45509cf924/orders/20261215-161118-1473/artifacts/reconciliation.md).
+Ten of twelve reported directions repeated, with task overlap, changed
+rules or graders and worker-authored checks in the set. No signal earns
+adoption. N24 reduced estimated list cost while median tokens rose.
+N32's screen depends on a later grader change. Count development usage
+once, including failed work. The return reconciles 43,849,604 metered
+and 610,452 estimated tokens. Subscription share remains unknown.
+
+Next, inspect the new offline handoff on its pinned revision. Verify that
+the two original ledgers reproduce the signal, both formal rounds pass
+separately, and the private review copy matches the tested bytes. Keep
+the live host and independent human judgments open. The worker's local
+account change is absent here. The [implicit decision panel](docs/bench.md#one-implicit-feature-decision)
+is available for separate review, with no model trials. Before any live
+work, obtain the exact scope, conditions, settings and budget approval.
 B04 needs a resource study with a quality guard, N24 needs a user-relevant
 cost measure, and N27 needs a context-matched command comparison. Do not
 replay the A1 ceiling or treat shorter diffs as better task outcomes.

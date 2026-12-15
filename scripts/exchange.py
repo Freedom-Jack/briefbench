@@ -164,7 +164,7 @@ class Exchange:
             result["level"] = "simulation"
         return result, rows+shared
 
-    def export(self, path, known, result, rows, shared):
+    def packet(self, known, result, rows, shared):
         if not known or not rows:
             raise UsageError("No saved receipts to export. Keep previews local.")
         w = known["worker"]
@@ -177,6 +177,10 @@ class Exchange:
         packet = dict(run=meta,events=events,controls=controls,sha256=digest([meta,events,controls]))
         checked, _ = self.check(packet)
         require(all(result[k]==checked[k] for k in ("state","comparisons","own","pool","historical_shared","pending")))
+        return packet
+
+    def export(self, path, known, result, rows, shared):
+        packet = self.packet(known, result, rows, shared)
         data = (json.dumps(packet,sort_keys=True,indent=2,allow_nan=False)+"\n").encode()
         require(len(data)<=1048576)
         with log.file_in(path,"wb") as dst:

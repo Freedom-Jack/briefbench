@@ -293,10 +293,12 @@ def test_leaderboard_separates_returned_observations_from_public_evidence(tmp_pa
                        ["two", "N02", "p", "new", counts, "700", "not confirmed", "development (confirmation)", "", ""])
     shutil.copy(SITE / "app.js", tmp_path / "app.mjs")
     (tmp_path / "cases.json").write_text(json.dumps([coverage, comparisons, json.loads(EVIDENCE.read_bytes())]))
-    script = """
+    script = r"""
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
-import { reviewSnapshot, publicSnapshot, buildModel } from "./app.mjs";
+import { createHash, webcrypto } from "node:crypto";
+import { reviewSnapshot, publicSnapshot, checkedSnapshot, sharesRuns, buildModel } from "./app.mjs";
+globalThis.crypto ??= webcrypto;
 const [a, b, data] = JSON.parse(readFileSync("cases.json"));
 const model = buildModel(data);
 const snapshot = reviewSnapshot(a, b);
@@ -312,5 +314,36 @@ assert.equal(publicSnapshot(model).entries.length, 60);
 assert.throws(() => reviewSnapshot(a.replace("N02", "N01"), b));
 assert.throws(() => reviewSnapshot(a, b.replaceAll("N01", "X05")));
 assert.throws(() => reviewSnapshot(a, b + '"bad'));
+const digest = text => createHash("sha256").update(text.replace(/^\uFEFF/, "").replace(/\r\n?/g,"\n")).digest("hex");
+const review = {format:1, source:"independent note", coverage_sha256:digest(a), comparisons_sha256:digest(b),
+  notes:{N01:{title:"example", reading:"<em>text</em>",metric:"time",label:"adopted"}},
+  groups:[{title:"Check",ids:["N01","N03"]}],shared:[["N01","N03"]],
+  usage:{gross:120,duplicated:40,off_row:5,measured:80,estimated:5,upper:90,scope:"this order"}};
+const annotated = await checkedSnapshot("\uFEFF" + a.replaceAll("\r\n","\n"), b, review, data);
+assert.equal(annotated.entries[0].label,"Repeated signal");
+assert.equal(annotated.entries[0].review.reading,"<em>text</em>");
+assert.equal(annotated.entries[0].review.label,undefined);
+assert.ok(sharesRuns(annotated.entries.slice(0,2)));
+assert.ok(sharesRuns([annotated.entries[0],annotated.entries[2]]));
+assert.ok(!sharesRuns([one,snapshot.entries[2]]));
+const fromPool = key => ({public:true, primary:{reuse:"pool"}, runs:[{comparison:key}]});
+assert.ok(sharesRuns([fromPool("a"),fromPool("b")]));
+assert.deepEqual(annotated.unreadable,["N01 N02"]);
+await assert.rejects(checkedSnapshot(a.replace("three","four"), b, review, data));
+await assert.rejects(checkedSnapshot(a, b.replace("700","701"), review, data));
+for (const bad of [{groups:[{title:"Bad",ids:["N01","N99"]}]}, {shared:[["N01","N01"]]},
+    {usage:{...review.usage,estimated:4}}, {notes:{N01:{title:"missing reading"}}}, {format:2}])
+  await assert.rejects(checkedSnapshot(a,b,{...review,...bad},data));
+const fingerprint = "public record sha256:" + digest('{"counts":{"ties":5}}').slice(0,16);
+const restored = b.replace('development,,', 'development,,'+fingerprint);
+const records = {comparisons:{first:{counts:{ties:5}}}};
+const checked = await checkedSnapshot(a,restored,undefined,records);
+assert.deepEqual(checked.recovered,["N01 N02"]);
+assert.equal(checked.entries[0].runs[0].values,null);
+assert.equal(checked.entries[0].runs[0].recovered.ties,5);
+records.comparisons.first.counts.ties = 6;
+assert.deepEqual((await checkedSnapshot(a,restored,undefined,records)).recovered,[]);
+assert.equal((await checkedSnapshot(a,b)).entries[0].review, undefined);
+assert.equal(publicSnapshot(model).entries.some(e => e.review), false);
 """
     subprocess.run([NODE, "--input-type=module", "-e", script], cwd=tmp_path, check=True)

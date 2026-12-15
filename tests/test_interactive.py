@@ -16,6 +16,43 @@ spec.loader.exec_module(bench)
 SHELL = "skill:" + str(ROOT / "variants/delivery-shell")
 TRICK = "skill:" + str(ROOT / "variants/conditional-clarification")
 
+def test_implicit_decision_panel_is_balanced_frozen_and_interactive_only(agents, capsys, tmp_path):
+    import runpy
+    path = ROOT / "bench/feature-decisions-1.json"
+    recipe = bench.read(path)
+    prefix = ["--bench", str(path)]
+    assert bench.main([*prefix, "make"]) == 0
+    tasks = bench.bench_tasks(recipe)
+    keys = bench.set_home(recipe,recipe["sets"][0]) / "keys"
+    families = set()
+    for task in tasks:
+        key = bench.read(Path(task["file"]).with_name("key.json"))
+        assert task["set"] == "feature-request/2"
+        assert task["generator_sha256"] == hashlib.sha256((keys/"implicit_feature.py").read_bytes()).hexdigest()
+        assert task["checker_sha256"] == hashlib.sha256((keys/"feature_request.py").read_bytes()).hexdigest()
+        assert "thought it through" not in task["prompt"]
+        families.add((key["feature"],task["stratum"]))
+        for role, sentence in key["sentences"].items():
+            assert sentence in task["facts"]
+            hidden = role in ("limit","tries","size") and task["stratum"]=="gap"
+            assert (sentence in task["prompt"]) != hidden
+    assert len(tasks) == len(families) == 6
+    example = next(t for t in tasks if t["stratum"] == "gap")
+    key = bench.read(Path(example["file"]).with_name("key.json"))
+    feature = runpy.run_path(str(keys/"feature_request.py"))
+    correct = feature["write"](tmp_path/"reference",feature["files"](key, key["decisions"]))
+    for folder, status in [(Path(example["repo"]),1),(correct,0)]:
+        result, = runner.wait([runner.start(example["check"], folder, os.environ, tmp_path/f"{status}.txt")],30)
+        assert result.code == status, (tmp_path/f"{status}.txt").read_text()
+    assert bench.main([*prefix,"make"]) == 0 and bench.bench_tasks(recipe) == tasks
+    for variant, missing in [([],6), (["--variant", TRICK],12)]:
+        assert bench.main([*prefix,"interactive","--case","@panel","--plan",*variant]) == 0
+        assert f"{missing} missing arms" in capsys.readouterr().out
+    with pytest.raises(SystemExit):
+        bench.main([*prefix,"plain","--plan"])
+    assert "matched interactive controls" in capsys.readouterr().err
+    assert not agents()
+
 
 @pytest.fixture(params=["bench-2-codex", "bench-2"])
 def screen(request, tmp_path, monkeypatch, repo, agents):

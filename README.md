@@ -34,13 +34,16 @@ The bench studies publicly documented prompt wording, settings, native command r
 Start with `brief` for a usable prompt. To investigate an idea, preview the
 comparison in Bench. Open the [Leaderboard](docs/paired-screen.md#browse-the-public-evidence)
 to compare up to three entries by task, metric, cost and limitations. The
-public log and a locally selected development return stay separate. Both
-views use the existing site. Nothing is uploaded.
+public log and a locally selected development return stay separate. Open
+the two CSVs with an optional [local review](docs/paired-screen.md#local-review-file)
+to see shared runs, the measured and estimated costs, and comparisons
+grouped by the question they answer. Nothing is uploaded.
 
-After a qualifying article screen, Bench prepares private variants for
-fresh comparisons. [Reviewing a candidate](docs/paired-screen.md#review-a-brief-candidate)
-explains why a promising screen or a win under a personal rule still leaves
-the installed skill unchanged.
+After a qualifying article screen, Bench prepares a private candidate.
+On the source machine, `init NAME --from-screen POOL` rechecks both ledgers
+and freezes the matching baseline and candidate. A replication is scored
+separately from its named first test. [Reviewing a candidate](docs/paired-screen.md#review-a-brief-candidate)
+explains the remaining checks before any change to the installed skill.
 
 The bench compares the advice with ordinary practice and records the outcome, including a tie or a stop when every relevant control already passes. A change to the daily skill must also preserve the requester’s intent, pass the published evidence and fidelity checks, and fit the skill’s job. A qualifying setting or command recommendation can appear as an optional note after the brief. The downstream agent chooses methods and executes the task. [Methodology](docs/METHODOLOGY.md) · [Adoption method](docs/design.md#a-method-for-public-results)
 

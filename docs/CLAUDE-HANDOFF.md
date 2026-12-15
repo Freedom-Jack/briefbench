@@ -158,13 +158,13 @@ uv run briefbench bench article ../article.json --pick 1 --report --json
 | defer | 查看中断、对照上限、缺失条件或待完成项。继续其余可执行工作。 |
 | keep | 当前比较没有合格信号。保留原版和证据。 |
 | confirm | 对照本轮真实执行后生成的私有候选和摘要指纹，继续下述复核。 |
-| check baseline or size | 查明基线变化、模版不匹配或长度限制，不能直接套用。 |
+| check… 或 verify… | 核对来源、已采纳版本、重复条件、长度及文件指纹，保留冲突文件。 |
 
-对已复核且符合条件的措辞或澄清建议，原执行机自动在该实验目录生成 `brief-candidate/SKILL.md`，保留适用条件。用相同草稿、编号和 `--report --json` 可再次查看 `brief.private_draft` 和 `brief.sha256`。报告和接收回执均不改写草稿。接收端只能从脱敏证据还原判断。缺失、改过或没有指纹的文件不能当作原候选。记录每条候选的来源、条件、证据版本和检查结果。不要把私有草稿或提示上传。
+只在原执行机处理通过筛选的措辞或澄清建议。没有已采纳技巧时，`growth/SKILL.md` 只包含交付规则、适用条件和一条建议，A 为原始请求。另存的 `brief-candidate/SKILL.md` 用于研究与 0.2.1 的相互影响。已有正式采纳记录时，只有最新记录有效、唯一且与当前 Skill 的版本和指纹都一致，才允许使用 `incumbent/` 和在此基础上增加一条建议的 `growth/`。不得自动退回空白基线。
 
-同一个目录下的 `growth/SKILL.md` 只保留基本交付规则、适用条件和一条建议，供第一轮与 `original` 比较。核对 `brief.growth.sha256` 与 `brief.folder_sha256`，分别对应两个候选文件夹。新增候选不能替代已采纳的基线。若提示检查来源、基线、长度、目录或私有文件，保留现状并回报。运行过的文章指令不等于已验证的改写技能。
+用同一草稿、编号和 `--report --json` 检查 `brief.pool` 和 `brief.growth`。报告和接收回执都不能修复或生成私有文件。获得具体实验授权后，才能在原执行机用 `uv run briefbench init NAME --from-screen POOL` 冻结两组。Bench 会重新检查原文章和共享对照的两份账本。禁止上传草稿、提示、私有候选、原始账本或复核文件。
 
-正式对比完成后用 `uv run briefbench score NAME --json` 读取 `brief.action`。即使 `verdict.adopted` 为真，`hold` 也不能进入产品复核。只有 `review` 且授权允许时才使用 `--stage-brief` 暂存原样的单文件候选。保留基线、计划、文件夹指纹及不适用场景结果。详见[候选复核](paired-screen.md#review-a-brief-candidate)。
+正式比较要分别衡量适用任务和可能受损的任务。复验须用 `--stage replication --replicates FIRST_NAME` 指向首测，两轮分别评分。用 `uv run briefbench score NAME --json` 读取 `brief.action`、`brief.blocked_by` 和 `brief.next`。即使实验规则通过，`hold` 也不能进入产品复核。只有 `review` 且授权允许时才用 `--stage-brief` 暂存单文件候选与证据索引。核对样本独立性、人工验收、校准和回滚方案。任何结果都不能自动安装、合并或发布。详见[候选复核](paired-screen.md#review-a-brief-candidate)。
 
 在原授权内连续推进。先核对来源条件、范围、用户意图和限制。用原版对照和新材料验证候选，同时检查不适用场景、伤害、忠实度和成本。多个合格候选还要检查组合效果。设置、原生命令和工作流需要各自的真实验证路径，执行方法不得直接写进 Brief。只把有依据的条件式建议送审。必要审批或人审缺失时集中列出阻塞。保留原版直到通过正式确认、复验和最终采纳审查。禁止自动安装或发布。
 

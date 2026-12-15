@@ -8,7 +8,7 @@ import sys
 
 import pytest
 
-from briefbench import cli, log, presets
+from briefbench import cli, log, maintenance, presets
 
 HOST = ("--worker", "claude-code")
 BASE = ("screen", "ordinary", *HOST)
@@ -108,10 +108,11 @@ def test_private_brief_followup(tmp_path):
     follow = runpy.run_path(str(ROOT/"scripts/screen.py"))["brief_followup"]
     skill = ROOT/"skills/brief"
     original_hash = folder_sha256(skill)
-    manifest = {"skills":{"B1-copy":original_hash}}
+    source = {"kind":"wording", "candidate":"a"*64, "source":"b"*64, "evidence":"c"*64}
+    manifest = {"skills":{"B1-copy":original_hash}, "article":source, "lineage":maintenance.digest([])}
     args = SimpleNamespace(condition="the user has omitted the rule", instruction=ADVICE, approve="approved")
     local = (ROOT,tmp_path,args,manifest)
-    clean = dict(study="article",simulated=False,state="complete",adopted=False,
+    clean = dict(study="article",simulated=False,state="complete",adopted=False,article=source,
                  comparisons={"advice vs A1":{"signal":True}})
     for changes, action in [({"simulated":True},"simulation"), ({"state":"pending"},"defer"),
                             ({"state":"locked"},"defer"), ({"state":"control ceiling"},"defer"),
@@ -148,6 +149,102 @@ def test_private_brief_followup(tmp_path):
     follow(report,local)
     assert "private_draft" not in report["brief"] and draft.read_bytes()==b"edited"
     assert folder_sha256(skill)==original_hash
+
+
+def _growth_fixture(screen, home, source, sha, registry):
+    """Synthetic control and candidate receipts. No process, account or real prompt."""
+    from briefbench import paired_session
+
+    worker = presets.ARTICLE_WORKER
+    base = screen["read"](ROOT/"bench/paired-1.json")
+    base["worker"].update(agent=worker, model=presets.AGENTS[worker].default_model)
+    recipe = screen["article_recipe"](base, source)
+    common = dict(host={"source":"fixture"},worker=base["worker"] | {"version":"fixture-1.0"},
+                  control_identity="control",answerer={},code=["fixture"],protocol_sha256="0"*64,
+                  skills={key:sha for key in base["skills"]}, limit=10000,weekly_cap=None)
+    control = home.parent/(base["name"]+"."+base["studies"]["ordinary"]["pool"])
+    def save(group, path, active, **extra):
+        path.mkdir(exist_ok=True)
+        rows = [dict(kind="screen-approved", id=group, study=group, reviewed=True, first_measurement=False,
+                     subscription_only=True, briefbench_version="0.1.0")]
+        for (case,side), case_spec,_ in screen["jobs"](active,group):
+            key = group+case
+            matched = dict(side=side,pair=paired_session.digest(key),attempt=1,
+                           task={"source":{"id":case,"stratum":case_spec["stratum"]}})
+            role = dict(phase="worker-1",role="worker")
+            passed = group == "article" or case_spec["stratum"] != "gap"
+            rows.extend([matched | dict(kind="interactive-assigned",id=key+"a"),
+                         matched | role | dict(kind="workflow-turn-start",id=key),
+                         matched | role | dict(kind="workflow-turn-finish",id=key+"f",start=key,seconds=1,tokens=3),
+                         matched | dict(kind="screen-window",id=key+"w",start=key),
+                         matched | dict(kind="interactive-result",id=key+"r",status="complete",role_turns=1,
+                                        correct=passed, resolved=passed, unauthorized=False, path="done")])
+        manifest = common | dict(name=path.name,recipe=paired_session.digest(active),**extra)
+        (path/"experiment.json").write_bytes(json.dumps(manifest).encode())
+        (path/"started").touch()
+        (path/"log.jsonl").write_bytes("".join(json.dumps(r)+"\n" for r in rows).encode())
+        return manifest, rows
+    _, prior = save("ordinary", control, base)
+    manifest, _ = save("article", home, recipe, article=source, controls=paired_session.digest(prior),
+                       lineage=maintenance.digest(registry))
+    return manifest, control
+
+
+def test_growth_uses_only_the_approved_incumbent_and_matching_local_pool(monkeypatch, tmp_path, agents):
+    import runpy
+    from types import SimpleNamespace
+    from briefbench import treatments
+    from briefbench.errors import UsageError
+
+    screen = runpy.run_path(str(ROOT/"scripts/screen.py"))
+    follow = screen["brief_followup"]
+    pool = "paired-1.article-" + "a"*32
+    home = log.data_dir(os.environ)/"bench"/"interactive"/pool
+    home.mkdir(parents=True)
+    root = tmp_path/"fixture"
+    baseline = root/"skills/brief"
+    baseline.mkdir(parents=True)
+    template = (ROOT/"bench/brief-growth.md").read_text(encoding="utf-8")
+    approved = template.replace("{candidate-version}", "prev").replace("## Return", "Prior approved rule.\n\n## Return")
+    (baseline/"SKILL.md").write_bytes(approved.encode())
+    sha = treatments.folder_sha256(baseline)
+    registered = [dict(id="earlier",state="active",adopted="2026-01-01",treatment_sha256=sha,version="0.0.0-study.prev")]
+    monkeypatch.setattr(maintenance, "registry", lambda root: ({"instructions":registered},{},{}))
+    source = dict(kind="clarification",candidate="a"*64,source="b"*64,evidence="c"*64)
+    manifest, control = _growth_fixture(screen, home, source, sha, registered)
+    args = SimpleNamespace(condition="the choice is open", instruction="New reviewed rule.", approve="fixture")
+    result = dict(study="article",simulated=False,state="complete",article=source,
+                  comparisons={"advice vs A1":{"signal":True}})
+    ledger = home/"log.jsonl"
+    follow(result, (root,home,args,manifest))
+    proof = result["brief"]
+    assert proof["growth"]["a"]=="skill:incumbent" and not proof["adopted"]
+    assert screen["replay_article"](ROOT,home,source)[0] == manifest
+    a,b,receipt = cli._screen_pair(pool,os.environ)
+    assert receipt["incumbent"] == sha == treatments.parse(a,os.environ,root)["sha256"]
+    assert receipt["candidate"] == treatments.parse(b,os.environ,root)["sha256"]
+    text = (home/"growth/SKILL.md").read_text(encoding="utf-8")
+    assert text.count("Prior approved rule.") == text.count(args.instruction) == 1
+    assert "New reviewed rule" not in json.dumps(receipt)
+    init = ["init","new-pair","--from-screen",pool,"--worker","codex","--worker-model","",
+            "--rewriter","codex","--rewriter-model","","--judge","none","--cap","40","-y"]
+    err = io.StringIO()
+    assert cli.run(init + ["--a","original"],stderr=err) != 0
+    assert cli.run(init,stderr=err) == 0, err.getvalue()
+    frozen = json.loads((log.data_dir(os.environ)/"experiments/new-pair.json").read_bytes())
+    assert frozen["growth"] == receipt and frozen["a"]["sha256"] == sha
+    assert frozen["b"]["sha256"] == receipt["candidate"] and frozen["stage"]=="development"
+    for target in (home/"growth/SKILL.md",home/"incumbent/SKILL.md",ledger,home/"experiment.json",control/"log.jsonl"):
+        saved = target.read_bytes()
+        target.write_bytes(saved+b"broken")
+        with pytest.raises(UsageError):
+            cli._screen_pair(pool,os.environ)
+        target.write_bytes(saved)
+    registered[0]["state"]="suspended"
+    with pytest.raises(UsageError):
+        cli._screen_pair(pool,os.environ)
+    follow(result, (root,home,args,manifest))
+    assert "growth" not in result["brief"]
 
 
 def test_article_scope_and_history_are_inert(panel,tmp_path):
@@ -362,6 +459,7 @@ def test_returned_coverage_lookup_is_explicit_and_never_execution(panel, tmp_pat
     row = 'N24,setting,"one, two",example,gain'
     path.write_text("id,kind,advice_brief,canonical_comparison,disposition\n" + row)
     result = call("preview", "n24", "--history", "--coverage", path)
+    assert result["target"] == "N24" and "Local development" in result["decision"]
     assert result["local_return"]["advice_brief"] == "one, two"
     assert result["model_calls"] == 0 and not result["approved"] and not agents()
     assert "read-only" in call("preview", "N24", "--coverage", path, fail=True)
