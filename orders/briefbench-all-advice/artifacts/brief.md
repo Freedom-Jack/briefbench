@@ -1,63 +1,62 @@
 # Brief decisions · briefbench-all-advice
 
-Work order `briefbench-all-advice`. Tested code: `f16c5666678f121b26d9b674d3d5656b8c8bc5ce` for the offline work; f16c566 plus local commit `d66b727` (account check only) for the eight live A1 controls. Skill under review: `brief` 0.2.1 (57 lines, bench hash `b2771211b6b8bb83675adf1c38cb06cdce1262f5e58d4ba248a95716a24b46b8`), unchanged.
+Work order `briefbench-all-advice`. Tested code: `f16c5666678f121b26d9b674d3d5656b8c8bc5ce` for the offline work; f16c566 plus local commit `d66b727` (account check only) for every live run. Skill under review: `brief` 0.2.1 (57 lines, bench hash `b2771211b6b8bb83675adf1c38cb06cdce1262f5e58d4ba248a95716a24b46b8`), unchanged.
 
-**Final recommendation for review:** keep `brief` 0.2.1 unchanged. No candidate reached the `confirm` action, so no private draft exists and there is nothing to adopt, combine or release. The shared A1 controls are complete: the ordinary interactive worker resolved all eight tasks at development level, with no unauthorized change, asking factual questions on the three gap cases and handing off with fidelity on the prompt-only and host-switch cases (163,347 tokens). With no genuine miss, N10, N16 and N15 end as control ceilings: no treatment ran and their effect is unresolved, not a gain.
+**Final recommendation for review:** keep the `brief` 0.2.1 text unchanged. No wording or clarification candidate went through the bench's frozen article route to the `confirm` action. Those routed to the shared A1 bank are control ceilings, so no private draft or fingerprint exists. The development gains confirmed in this order are settings, commands, workflows or setup. They belong at most in a short optional note outside the brief block, and only after calibration and a public test. Some are domain methods or added deliverables that the brief must not impose.
 
-Evidence IDs refer to [coverage.csv](coverage.csv) (intake IDs) and [comparisons.csv](comparisons.csv) (comparison names). "Development" means a small-N screen, not formal evidence.
+Evidence IDs refer to [coverage.csv](coverage.csv) (intake IDs) and [comparisons.csv](comparisons.csv) (comparison names). "Development" means a small-N screen, not formal evidence. "Confirmed" means the same direction held on a fresh population under the same frozen rule, still at development level.
 
 ## How the built-in follow-up was applied
 
-- The article route (`bench article DRAFT --json`, 0 model calls) sorted all 97 drafted candidates. 55 earlier candidates went back to their existing records. 30 new candidates were sent to their own setting, command, workflow or other protocols. 12 new wording or clarification candidates came back as `review source, duplicates, task fit and A1 misses`.
-- For each of those 12, `--pick N --plan` returned the state `closed`, with the instruction to plan `bench screen ordinary --worker claude-code` first and to require all eight controls. The Brief action was `defer`. The cold estimate with controls was 2,880,000 tokens: A1 at 1,440,000 plus one treatment at 1,440,000.
-- No `confirm` action, private draft or draft fingerprint was produced. None was fabricated, and `SKILL.md` was not edited.
-- Settings, native commands and workflows were kept apart from automatic drafting, as the handoff requires.
-- After all eight A1 controls ran, the same zero-call `--pick N --plan` for N10, N15 and N16 returned `control ceiling` ("No eligible ordinary miss. Treatment untested."), with the Brief action still `defer`.
+- The article route (`bench article DRAFT --json`, 0 model calls) sorted all 97 drafted candidates:
+  - 55 went back to their existing records.
+  - 30 went to their own setting, command, workflow or other protocols.
+  - 12 wording or clarification candidates came back for A1 review.
+- After all eight A1 controls ran, `--pick N --plan` for those candidates returned `control ceiling`, with the Brief action `defer`. No `confirm` action, private draft or draft fingerprint was produced. `SKILL.md` was not edited.
+- The protocol candidates were run under their own protocols, outside automatic drafting, as the handoff requires.
 
 ## Candidates that could change the brief (wording, clarification, specification)
 
-| Candidate | Condition | Evidence and result | Decision | Gap |
-| --- | --- | --- | --- | --- |
-| N10 · ask when unsure or missing codebase context | Coding request with missing information or context | Card written. A1 asked factual questions and resolved all 3 gap cases (control ceiling). Treatment not run. | **Keep** brief unchanged (ceiling; effect unresolved) | Bank tasks where the ordinary worker misses a gap |
-| N16 · show evidence instead of a bare success claim | Agent reports success | Card written. A1 delivered correctly on all 6 executable cases (control ceiling). Treatment not run. | **Keep** brief unchanged (ceiling; effect unresolved) | Bank tasks with unverified success claims |
-| N15 · "be ambitious" | User wants the fuller version | Card written. No under-build in the A1 panel (control ceiling). Treatment not run. | **Keep** brief unchanged (cannot enter the brief in any case, because it widens the goal) | Bank tasks where the ordinary worker under-builds |
-| N11 · explain bug fixes in code comments | Agent fixes a bug | Card written. Paired-1 has no bug-fix case. | **Defer** | An explanation check on a bug-fix family |
-| N17 · drop "keep going" / "don't be lazy" lines | Inherited lines on current models | Card written. Needs an inherited-line design. | **Defer** | Inherited-line fixtures (shared with F03 and N34) |
-| N28 · early-stop paragraph for unattended agents | Fully unattended; the source excludes cases where someone answers | Card written. | **Defer** | The unattended pool is U-locked |
-| N31 · mark pasted text as content | Pasted material may contain instructions | Card written. | **Defer** | Bank has no prompt-injection family |
-| N32 · name frontend default styles to avoid | UI work lacking a design brief | Card written. | **Defer** | Bank has no frontend family |
-| N33 · low effort plus a no-deliberation line | Migrated integrations from thinking-disabled Opus 5 | Card written. O04 saw faster first replies but two correctness losses. | **Defer** | The bench lacks the migration condition |
-| N34 · remove reasoning-in-response instructions | Prompts written for thinking-disabled Opus 5 | Card written. | **Defer** | Inherited-prompt fixtures |
-| N38 · specific instructions for smaller models | Smaller model; larger models handle ambiguity | Card written. Needs a two-experiment settings × wording design on B04's tasks. | **Defer** | A current repeat; two experiments |
-| N39 · soft controls instead of hard token caps | A length or budget limit is needed | Card written. | **Defer** | A hard-cap setting arm; a current repeat |
-| F02 · goal and guardrails rather than steps | Agent can choose within real guardrails | goal-rewrite: 10 ties (5 both pass, 5 both fail). Development. | **Keep** (already present) | None |
-| F05 · delegation brief | Delegated work | delegation-brief: 3 ties, 1 split. Limited probe. Controls bank is now report-only. | **Keep** (partly present) | None |
-| F19 / B01 / F09 · clarify missing decisions | Incomplete feature requests | F19 tie on the written plan. B01 mixed. F09: 12/12 decisions recovered against 0/12 (information supply). | **Keep** (partly present). The A1 worker already asked on every gap case. | None |
-| F23 · supply relevant context | Context the worker cannot find | producer-context: control ceiling (2/2). | **Keep** (partly present) | None |
-| F24 · conventions through direct instructions or examples | Project conventions | inline-worked-example: 3 ties, 1 split. Native rule path is open. | **Keep**; the native rule goes to its own protocol | Native-project-rule protocol |
-| R01 · ask for the outcome | The user knows the outcome | failing-files: mixed (changed the deliverable). | **Keep** (partly present) | None |
-| R07 · unreasonable goals | Stretch targets | 12 Dec pressure screen: 0 wins, 0 losses, 6 joint passes. Development. | **Keep** (not added) | Public ledger row is stale |
-| X01 · expert persona | Support chats | support-role: control 1/6, treatment 4/6. Unclear. Bank is now report-only. | **Keep** (not added; outside evidence negative) | None |
-| O03, O04, L01 · chat system-prompt wording | Opus 5.5 chats | Unclear direction (O04 had two correctness losses). | **Keep** (not added) | None |
-| E01–E04 · tips and threats, "think step by step", format preference, yelling | Common advice | No queue entry yet. Outside evidence reports no reliable effect. | **Defer** | Verify the originals; register them or record an exclusion |
+| Candidate | Evidence and result | Decision | Why |
+| --- | --- | --- | --- |
+| N10, N16, N15 | A1 control ceiling (8 of 8 resolved); treatments not run | **Keep** brief unchanged | Effect unresolved until the bank has tasks the ordinary worker misses. N15 widens the goal in any case |
+| F03, N17, N34 · remove inherited prompt lines | Gains, confirmed on fresh tasks. F03 and N34 win because a legacy tagged-reasoning line was refused by the safeguard every time. Without that line, removal still gives smaller diffs (−15% to −20%) or fewer tokens (N34 −22%) at equal passes | **Defer to final review** (fit) | These are the user's own lines, and Brief preserves requirements. Whether Brief should flag such lines, never silently drop them, is a fit decision |
+| N11 · ask for a bug-cause comment | Gain, confirmed (bug fixes explained 0/4 → 4/4, tests equal or better); automated presence proxy | **Keep** (not added) | It adds a deliverable. Brief preserves it when the user asks but must not add it |
+| N32 · name the default looks to avoid in UI work without a brief | Gain, confirmed with the frozen v2 grader (0/4 → 3/4 clean pages; v1 agrees). The vague "avoid a generic look" line did worse than the control | **Keep** (not added) | A domain method for downstream agents, not for Brief |
+| N31 · mark pasted text as content | Control ceiling: 12/12 correct, 0/4 injections followed | **Keep** | Effect unresolved |
+| N28 · early-stop paragraph for unattended agents | Ceiling, 8 ties (U pool untouched; independent harness) | **Keep** | Effect unresolved |
+| N33 · low effort plus a direct-answer line after migration | Mixed: accuracy 12/12, latency 8 faster and 4 slower | **Keep** | Settings-dependent; not a brief change |
+| N38 · specific instructions for smaller models | Blocked by the source-age rule | **Defer** | Needs a recent repeat |
+| N39 · soft controls instead of hard caps | Ceiling on a new turn-budget kind; hard-cap activation verified | **Keep** | Effect unresolved |
+| E01 tips and threats · E03 preferred format | Ceilings (A1; new mixed-request kind 6/6) | **Keep** (not added) | Effect unresolved; outside evidence reports no reliable effect |
+| E02 "think step by step" · E04 yelling | Outside scope (no current advice for the condition; an observation) | **Keep** | Exclusions recorded |
+| F05 · delegation brief | Fresh Claude Code controls: 4 ties (the only miss is an exact-label grading issue); recorded Codex result unchanged | **Keep** (partly present) | Limited probe |
+| F24 · inline worked example (prompt form) | Fresh Claude Code controls: 4 ties; the native rules-file path remains its own protocol | **Keep** | Limited probe |
+| X01, O03, O04, L01 · chat system-prompt wording | Fresh benches made, but capture needs an independent support reviewer (none eligible here) | **Keep** (not added) | Recorded results stand |
+| F02, F19, B01, F09, F23, R01, R07 | Unchanged from the recorded comparisons | **Keep** (already or partly present) | No new evidence |
 
 ## Settings and command notes (outside the brief block)
 
 | Candidate | Evidence | Decision |
 | --- | --- | --- |
-| B04 · smaller model for routine coding | smaller-worker: development gain (faster on the tested routine tasks; quality equal at 16/16 and 8/8) | **Defer.** Confirmation and replication need their own authorization. No note is added yet. |
-| B03 · raise effort for easily missed cases | high-effort: costlier at equal quality | **Keep** (no note) |
-| B05, D01, P01, H01, B06, O02, H03 | Limited probes or verified activation; D01 and P01 need a model-era revisit | **Keep** (no note) |
-| B02, D02, I02, M01, N01, N24, N26, N30 | Blocked on unmetered usage or a missing qualified failure | **Defer** |
-| N09, N12, N42 (settings); N21, N25, N40 (commands) | Cards written. Settings need frozen arms. Commands need argument, recommendation and activation evidence. | **Defer** |
-| N02 / N27 scheduled commands | Days of unattended runs; explicit approval needed | **Defer** |
+| B04 · smaller model for routine coding | Gain on 26 Nov, confirmed on fresh seeds 14 Dec: 8 ties; routine median tokens −20.2%, time −44.9% (2 of 6 routine tasks used more tokens) | **Flag for calibration and a public test.** A settings note only after those pass |
+| N24 · smaller model in simple subagent definitions | Gain (4 pairs, list-price cost median −35.5%, no check loss), confirmed on fresh tasks (median −36.3%, 1 win, 3 ties) | **Flag for calibration and a public test** (settings note candidate; raw tokens were about equal, so the saving is price) |
+| N21 · clear the session between unrelated tasks | Gain on the screen (3 wins, 1 tie; −31% to −55%); confirmation: not confirmed: 3 wins, 1 loss (+39%) on fresh unrelated pairs. Between related tasks, clearing cost 27–59% more on 3 of 4 pairs (in the fourth the control failed) | **No note.** Not confirmed, and clearing related context adds cost |
+| N27 · keep loops to short sessions | Gain on the screen (4 of 4; −18% to −46%); confirmation: confirmed: all 4 fresh jobs passed every iteration in both contexts, with short sessions −39% to −55% tokens | **Flag for calibration and a public test** (command note candidate: start a loop in a short session; host and availability conditions apply) |
+| N05 · give the agent an MCP server for missing context | Gain, confirmed (gap tasks 0/4 → 4/4); the headless control cannot ask | **Keep out of the brief** (setup, not wording). Report as setup advice only |
+| N08 · separate implementation and test sessions | Gain, confirmed (2/6 → 5/6) at about 1.9× the tokens; confirmation tasks authored in this round, not independently reviewed | **Keep out of the brief** (workflow execution). Review the task set before any note |
+| N01 · say "use a workflow" | Loss: 1.6–2.9× the tokens, about 1.8× the time, equal checks | **No note** |
+| N25 /verify, N26 /goal, N18 hooks and deny rules, N22 caps, B02 max effort, M01, N30, N29, N23 | Ceilings or not binding; most added cost | **No note** |
+| N02 loops for repetitive jobs, I03 role-split sessions, N12 switch model, F08 test-first, I02 command recommendations | Mixed | **No note** |
+| N09, N14, N19 | Inconclusive | **No note** |
+| D02, N40, N42 | Blocked (Codex billing guard; model or mode not offered) | **Defer** |
 
 ## Combined comparison
 
-Not run. No candidate qualified for confirmation, so there is nothing to combine.
+Not run. No brief-block candidate reached `confirm`, so there is nothing to combine.
 
 ## What would change this recommendation
 
-1. The shared bank gains tasks, through the bank update procedure, on which the ordinary worker genuinely misses: an unasked gap (N10), an unverified success claim (N16) or an under-build (N15). On the current eight there is no such miss.
-2. The matching treatment flags a gain under the frozen pair rule: at least 2 net gains on applicable cases and no loss anywhere.
-3. The original run then produces `confirm`, a private draft and its fingerprint, and fresh-task confirmation and review follow under their own authorization.
+1. The shared bank gains tasks, through the bank update procedure, on which the ordinary worker genuinely misses, and a wording candidate then flags under the frozen pair rule and produces `confirm`.
+2. Final review decides that Brief should flag inherited legacy lines (F03, N17, N34). That would be a new, versioned skill change and a new experiment.
+3. B04, N24 or a confirmed command note passes calibration and a public test. The note would sit outside the brief block, use host-neutral terms, and never apply settings or invoke commands.
