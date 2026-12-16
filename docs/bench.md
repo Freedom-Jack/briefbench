@@ -124,6 +124,34 @@ damaged, and shows the cold estimate for the requested arms. A new
 `--pool NAME` starts a separate study that needs its own approval; it
 never resumes a pool stopped by its ceiling or by unknown usage.
 
+#### Review a saved interactive comparison
+
+On the machine with the original task bank and private log, run
+
+```sh
+uv run briefbench bench --bench bench/feature-decisions-1.json interactive --case '@panel' --report
+```
+
+Add `--pool NAME` if the run used a named pool. This reads all recorded
+arms for the selected task, starter and checker hashes. It needs no agent
+installation or current worker configuration. A report cannot authorize
+execution, resume a stopped pool or make older controls compatible.
+Retain the original data. A shared summary alone cannot supply this view.
+
+On the implicit decision panel, use the line for each completed gap task
+to see who received the missing fact. Bench finds the decision absent
+from that request, looks up its position in that task's fact list and
+checks the recorded answer references in order. The output omits those
+references and all task and answer text.
+
+| Report | What to inspect |
+| --- | --- |
+| Brief | Check that the copy carried the right decision and that the worker used it. |
+| worker | The worker obtained the decision. A pass alone cannot give Brief credit. |
+| Brief and worker | Both sessions obtained it. Check whether the copy lost information or prompted a repeated question. |
+| same session | The candidate and worker shared one session. Their separate contributions are unresolved. |
+| no citation or unknown | The decision was never cited or the records are insufficient. Leave credit unassigned. |
+
 For B1, a line such as `questions 2 (Brief 1, worker 1)` means the two
 sessions used two of their three shared questions. A failed arm adds
 `attempted, answered N, skipped S`. Count every attempted question,

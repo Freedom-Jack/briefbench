@@ -96,6 +96,10 @@ privately in that order. Record who obtained the missing decision.
 | The copy lacked the decision. The worker asked and used the answer. | Receiving worker |
 | A correct guess, ambiguous references, conflicting answers or an incomplete record | Unverified |
 
+Use the [private question report](../docs/bench.md#review-a-saved-interactive-comparison)
+to locate the relevant attempt and the recipient of a cited decision.
+It does not grade the copied brief or certify the cause of a win.
+
 Report all wins, losses, ties, failed and excluded cases alongside those
 attributions. Apply the two-gain and zero-loss rule above to the product.
 Only count gains credited to Brief when describing its clarification

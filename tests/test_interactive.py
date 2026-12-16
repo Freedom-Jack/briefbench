@@ -38,6 +38,77 @@ def test_gap_panel_requires_distinct_relevant_misses_before_candidate():
     complete[keys[5][0], "B2"] = dict(resolved=False)
     assert "ordinary panel first" in bench.gap_hold(cases, complete, reviewed, 2)
 
+def test_saved_decision_recipients_are_attached_to_the_exact_arm(monkeypatch, capsys, tmp_path):
+    path = ROOT/"bench/feature-decisions-1.json"
+    private = "synthetic decision text"
+    facts = ["visible", private, "context"]
+    task = dict(set="feature-request/2", stratum="gap", prompt="visible", id="gap-task", commit="starter",
+                sha256="task", checker_sha256="check", file=str(tmp_path/"task.json"), facts=facts, check="true")
+    (tmp_path/"key.json").write_text(json.dumps(dict(sentences={"hidden":private, "stated":facts[0]})))
+    monkeypatch.setattr(bench, "bench_tasks", lambda *args,**kw:[task])
+    monkeypatch.setattr(bench, "load_script", lambda *_: pytest.fail("Report cannot require a CLI"))
+    rows = []
+    def observe(side, answers, prep=None, passed=True):
+        base = dict(experiment="saved", pair=interactive.task_key(task), attempt=1, task={"source":task},side=side)
+        rows.append(base | dict(kind="interactive-assigned"))
+        rows.append(base | dict(kind="interactive-result", path="copy", status="complete", questions=len(answers),
+                               invoked=True, activated=None, preparation_questions=prep, fact_ids=answers, resolved=passed))
+    observe("A1", [[2]], passed=False)
+    observe("B1-one", [[2],[3]], 1)
+    observe("B1-two", [[1],[2]], 1)
+    observe("B1-both", [[2],[2]], 1)
+    observe("B1-old", [[2]])
+    observe("B1-guess", [], 0)
+    observe("B2-combined", [[2]])
+    observe("B1-invalid", [[True]], 1)
+    observe("B1-other", [[2]], 1)
+    for row in rows[-2:]:
+        row.update(pair="other")
+    monkeypatch.setattr(bench,"entries",lambda:rows)
+    args = ["--bench",str(path),"interactive","--case","@panel","--pool","saved","--report"]
+    assert bench.main(args) == 0
+    shown = capsys.readouterr().out
+    assert private not in shown and "B1-other" not in shown
+    for side, role in {"A1":"worker", "B1-one":"Brief", "B1-two":"worker", "B1-both":"Brief and worker",
+                       "B1-old":"unknown", "B1-guess":"no citation", "B2-combined":"same session", "B1-invalid":"unknown"}.items():
+        assert f"{side} attempt 1 · missing decision · {role} · resolved {side!='A1'}" in shown
+    assert bench.main([*args,"--copy-brief"]) != 0
+    with pytest.raises(SystemExit):
+        bench.main([*args,"--yes"])
+    rows[0]["task"] = {"source":task | {"checker_sha256":"unrelated"}}
+    assert bench.main(args) != 0
+    assert "Saved task identity differs" in capsys.readouterr().err
+    rows.clear()
+    assert bench.main(args) != 0
+
+
+def test_frozen_panel_report_uses_each_familys_own_answer_order(agents, monkeypatch, capsys):
+    path = ROOT/"bench/feature-decisions-1.json"
+    prefix = ["--bench",str(path)]
+    assert bench.main([*prefix,"make"]) == 0
+    recipe = bench.read(path)
+    tasks = bench.bench_tasks(recipe,verbatim=True)
+    ledger = log.data_dir(os.environ)/log.LOG_NAME
+    for task in tasks:
+        key = bench.read(Path(task["file"]).with_name("key.json"))
+        hidden = [i for i,entry in enumerate(key["facts"],1) if entry["decision"] in ("limit","size","tries")]
+        assert len(hidden) == 1
+        for kind in ("interactive-assigned","interactive-result"):
+            event = log.header(kind) | dict(experiment="feature-decisions-1.interactive", pair=interactive.task_key(task),
+                task={"source":{k:task[k] for k in ("id","sha256","set","stratum","commit","checker_sha256")}},
+                attempt=1, side="A1", path="A", status="complete", resolved=True, questions=1, fact_ids=[hidden],
+                invoked=False, activated=None, protected_changed=False)
+            log.append(ledger,event,[])
+    before = ledger.read_bytes()
+    monkeypatch.setattr(bench.maintenance, "check", lambda *_: pytest.fail("A historical report must stay read-only"))
+    monkeypatch.setattr(bench, "load_script", lambda *_: pytest.fail("No live worker for a historical report"))
+    assert bench.main([*prefix,"interactive","--case","@panel","--report"]) == 0
+    output = capsys.readouterr().out
+    assert output.count("missing decision · worker · resolved True") == 3
+    assert "6 assigned tasks" in output and all(f not in output for task in tasks for f in task["facts"])
+    assert before == ledger.read_bytes() and not agents()
+
+
 def test_implicit_decision_panel_is_balanced_frozen_and_interactive_only(agents, capsys, tmp_path):
     import runpy
     path = ROOT / "bench/feature-decisions-1.json"

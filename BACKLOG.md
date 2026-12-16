@@ -10,6 +10,26 @@ The five-article set comes from [More case studies: famous practitioners](docs/r
 
 ## Resume here
 
+**16 December 2026 · Identify the recipient of a missing decision.**
+The [read-only report](docs/bench.md#review-a-saved-interactive-comparison)
+matches saved attempts to their task, starter and checker. On the
+implicit coding panel it separates facts supplied to Brief, the worker,
+both, or a combined session. Missing citations and incomplete records
+stay distinct. Receipt alone gives no credit for the copy or task outcome.
+The real six-task stop is unchanged. No new model evidence was collected.
+
+The check used constructed receipts on the existing six generated tasks.
+All three omitted decisions were located without exposing text or changing
+the ledger. Earlier attempts can be read without installing a matching
+worker. This path cannot grant reuse, make a review decision or launch
+an arm.
+
+**Next.** Check the first responses against the frozen rubric and compare
+the separately assigned question audit with the real aggregate receipts.
+Review the consent patch against the combined interactive parser and pool
+checks before integrating it. Both orders remain on their own source pins.
+Keep the extra-usage discrepancy open and the six-case stop in force.
+
 **16 December 2026 · Daily selection and review.** Accepted the
 [repair return for 3e79e87](https://github.com/Freedom-Jack/briefbench/blob/4f8765cf1b5b56968e37efaba0710e669313daba/orders/20261216-183747-1566/RESULT.md)
 at `011dd02`. Both returned suites had 1,052 passes and two failures
