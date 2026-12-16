@@ -160,6 +160,7 @@ def test_ordinary_worker_asks_and_finishes_in_the_same_session(screen, monkeypat
     worker, answerer = turn_tokens(screen)
     assert [(r["role"], r["tokens"]) for r in charged] == [("worker", worker), ("requester", answerer), ("worker", worker)]
     if first["name"] == "claude":
+        assert charged[1]["actual_model"] == "claude-opus-5-5"
         assert [r["cost_usd"] for r in charged if r["role"] == "worker"] == pytest.approx([.01, .01])
 
 

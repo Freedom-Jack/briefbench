@@ -13,6 +13,11 @@ class UsageError(BriefbenchError):
     exit_code = 2
 
 
+def require(condition, message):
+    if not condition:
+        raise UsageError(message)
+
+
 class ConfigError(BriefbenchError):
     """Fix the setup: an unusable data folder, an agent CLI that is missing or not on a plan login, or a
     treatment that changed since `init`."""

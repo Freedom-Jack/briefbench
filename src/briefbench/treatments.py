@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Callable, Mapping
 
 from . import log
-from .errors import AgentError, ConfigError, UsageError
+from .errors import AgentError, ConfigError, UsageError, require
 from .presets import BRIEF_INTERFACE, BRIEF_INTERFACE_SHA256, SKILL_DIRS
 
 _SKIPPED = {".git", "__pycache__", ".DS_Store"}
@@ -48,7 +48,7 @@ def _installed(environ):
     paths = (Path(d.replace("~", home, 1)) for d in SKILL_DIRS)
     return next((p.resolve() for p in paths if (p/"SKILL.md").is_file()), None)
 
-def parse(spec: str, environ: Mapping[str, str], base: Path) -> dict:
+def parse(spec: str, environ: Mapping[str, str], base: Path, *, drafts=None) -> dict:
     """Freeze a treatment and resolve paths against base."""
     if spec in ("original", "clarified"):
         return {"spec": spec, "kind": spec, "path": None, "sha256": None, "version": None}
@@ -61,12 +61,12 @@ def parse(spec: str, environ: Mapping[str, str], base: Path) -> dict:
     kind, _, where = spec.partition(":")
     path = Path(base, os.path.expanduser(where)) if where else None
     if kind == "skill" and path:
-        if not (path / "SKILL.md").is_file():
-            raise UsageError(f"{spec}: there is no SKILL.md in {where}.")
+        if drafts and path in drafts:
+            return _skill(spec, path, drafts[path])
+        require((path/"SKILL.md").is_file(), f"{spec}: there is no SKILL.md in {where}.")
         return _skill(spec, path)
     if kind in ("snippet", "packet", "system") and path:
-        if not path.is_file():
-            raise UsageError(f"{spec}: there is no file {where}.")
+        require(path.is_file(), f"{spec}: there is no file {where}.")
         data = path.read_bytes()
         if kind != "snippet":
             (packet_entries if kind == "packet" else system_text)(data)
@@ -115,8 +115,7 @@ def packet_text(treatment, task, *, render=False):
         raise ConfigError("The frozen prompt packet changed. Start a new experiment.")
     packet = _packet(data)
     entries = packet["tasks"]
-    if not task or task["sha256"] not in entries:
-        raise UsageError("The frozen prompt packet has no entry for this exact task.")
+    require(task and task["sha256"] in entries, "The frozen prompt packet has no entry for this exact task.")
     text = entries[task["sha256"]]
     if not render:
         return text
@@ -291,8 +290,7 @@ def render(t: dict, prompt: str, qa: list[dict], rewrite: Callable[[str], str]) 
     """Build the worker prompt from the frozen treatment and the interview, retaining skipped questions."""
     if t["kind"] in ("original", "system"):
         return prompt
-    if t["kind"] == "packet":
-        raise UsageError("A prompt packet requires a matching task file.")
+    require(t["kind"] != "packet", "A prompt packet requires a matching task file.")
     if t["kind"] == "snippet":
         return prompt + "\n\n" + Path(t["path"]).read_text(encoding="utf-8").strip() + "\n"
     if t["kind"] == "clarified":

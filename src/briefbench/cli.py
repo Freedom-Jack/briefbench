@@ -18,7 +18,7 @@ from pathlib import Path
 
 from . import (entrypoints, experiment, feedback, handoff, judge, log, maintenance, native_guide, native_review, operational_replay,
                runner, score, settings_policy, tasks, treatments, __version__)
-from .errors import AgentError, BriefbenchError, ConfigError, UsageError
+from .errors import AgentError, BriefbenchError, ConfigError, UsageError, require
 from .log import append, data_dir, display_path, header, prepare, protect, read_entries, utc_now
 from .presets import AGENTS, PRIVATE_PLACES, agent_env, read_deny_rules, secret_values
 from .redact import scrub, strip_controls
@@ -159,8 +159,7 @@ class Console:
     def ask(self, question: str, default: str = "") -> str:
         self.write(f"{question}{f' [{default}]' if default else ''}: ")
         line = self.stdin.readline()
-        if not line:
-            raise UsageError("input ended before every question was answered.")
+        require(line, "input ended before every question was answered.")
         return line.strip() or default
 
     def pick(self, question: str, options, default: str = "") -> str:
@@ -217,33 +216,45 @@ def cmd_maintenance(args, con, environ, cwd, secrets):
         con.say(maintenance.notice(result) or "No maintenance review is due. This does not establish efficacy.")
     return 0
 
-def _screen_pair(pool, environ, daily=False, *, current=True):
+def _screen_pair(pool, environ, daily=False, *, saved=None, pending=None):
     home = data_dir(environ)/"bench"/"interactive"/experiment.check_name(pool)
     try:
         if any(map(log.linked, (home/"growth.json", home, *home.parents[:3]))):
             raise ValueError
         record = json.loads((home/"growth.json").read_bytes())
-        replay = runpy.run_path(str(entrypoints.ROOT/"scripts/screen.py"))["replay_article"]
-        frozen, ledger = replay(entrypoints.ROOT, home, record["article"])
+        screen = runpy.run_path(str(entrypoints.ROOT/"scripts/screen.py"))
+        frozen, ledger = screen["replay_article"](entrypoints.ROOT, home, record["article"])
         last = maintenance.incumbent(maintenance.ROOT, frozen)
         if (last is None or record["pool"] != pool or record["incumbent"] != last.get("treatment_sha256","original")
                 or (last or daily) and treatments.files_sha256(treatments.brief_files(maintenance.ROOT/"skills/brief")) != frozen["skills"]["B1-copy"]
                 or frozen.get("growth_sha256") != record["candidate"] or record["manifest"] != maintenance.digest(frozen)
                 or record["ledger"] != maintenance.digest(ledger)):
             raise ValueError
+        left, right = (home/"daily-base", home/"brief-candidate") if daily else (home/"incumbent", home/"growth")
         if daily:
             if not frozen.get("control_manifest_sha256") or not frozen.get("daily"):
                 raise UsageError("This approval did not freeze a daily Brief comparison with its original controls.")
             record = record | dict(daily=True, incumbent=frozen["daily"]["incumbent"], candidate=frozen["daily"]["candidate"])
-            if current:
-                treatments.require_daily(maintenance.ROOT, environ, record["incumbent"])
-        left, right = ("daily-base","brief-candidate") if daily else ("incumbent","growth")
-        for kind,key in ((left,"incumbent"), (right,"candidate")):
-            if record[key] != "original" and (not (files := treatments.brief_files(home/kind))
-                    or treatments.files_sha256(files) != record[key]):
+        original, candidate = treatments.brief_files(left), treatments.brief_files(right)
+        for package,key in ((original,"incumbent"), (candidate,"candidate")):
+            if (daily or record[key] != "original") and (not package or treatments.files_sha256(package) != record[key]):
                 raise ValueError
-        a = "original" if record["incumbent"] == "original" else "skill:"+str(home/left)
-        return a, "skill:"+str(home/right), record
+        if daily:
+            base = None if saved else treatments.daily_base(maintenance.ROOT, environ)
+            key = saved["incumbent"] if saved else treatments.files_sha256(base)
+            if key != record["incumbent"]:
+                require(re.fullmatch("[0-9a-f]{64}", key), "Expected a frozen daily baseline.")
+                left, right = home/f"daily-base-{key}", home/f"brief-candidate-{key}"
+                base = treatments.brief_files(left) if saved else base
+                updated = screen["reapply"](original, candidate, base, record["article"])
+                if pending is not None:
+                    pending.update({left:base, right:updated})
+                elif treatments.brief_files(left) != base or treatments.brief_files(right) != updated:
+                    raise ValueError
+                record.update(rebased_from=frozen["daily"], incumbent=treatments.files_sha256(base),
+                              candidate=treatments.files_sha256(updated))
+        a = "original" if record["incumbent"] == "original" else "skill:"+str(left)
+        return a, "skill:"+str(right), record
     except (OSError, KeyError, ValueError, AttributeError, TypeError, ConfigError):
         raise UsageError("Expected an unchanged, completed local article pool and its private study pair.") from None
 
@@ -263,36 +274,31 @@ def _previous(name, environ):
 def cmd_init(args, con, environ, cwd, secrets) -> int:
     experiment.check_name(args.name)
     worker_environment = runner.worker_environment(args.worker_environment)
-    if worker_environment and args.scoring != "check":
-        raise UsageError("A worker environment profile requires --scoring check.")
-    if args.daily and not args.from_screen:
-        raise UsageError("--daily requires --from-screen POOL.")
+    check = args.scoring == "check"
+    require(not worker_environment or check, "A worker environment profile requires --scoring check.")
+    pending = {}
+    require(not args.daily or args.from_screen, "--daily requires --from-screen POOL.")
     if args.from_screen is not None:
-        if args.a is not None or args.b is not None:
-            raise UsageError("--from-screen supplies both arms. Omit --a and --b.")
-        args.a, args.b, growth = _screen_pair(args.from_screen, environ, args.daily)
+        require(args.a is None and args.b is None, "--from-screen supplies both arms. Omit --a and --b.")
+        args.a, args.b, growth = _screen_pair(args.from_screen, environ, args.daily, pending=pending)
     else:
         args.a, args.b = ("original" if args.a is None else args.a), ("brief" if args.b is None else args.b)
-    sides = {s: treatments.parse(spec, environ, cwd) for s, spec in (("a", args.a), ("b", args.b))}
+    sides = {s:treatments.parse(spec, environ, cwd, drafts=pending) for s,spec in (("a",args.a),("b",args.b))}
     treatments.check_pair(sides["a"], sides["b"])
     rule = args.rule if isinstance(args.rule, dict) else _rule(args.rule)
     if args.net_min is not None or args.alpha is not None:
-        if experiment.rule_kind(rule) != "fixed":
-            raise UsageError("--net-min and --alpha set a fixed rule's test, so use them with --rule fixed:N.")
-        if args.alpha is not None and not 0 < args.alpha <= 0.5:
-            raise UsageError("--alpha is the two-sided level of the sign test, above 0 and at most 0.5.")
+        require(experiment.rule_kind(rule) == "fixed", "--net-min and --alpha require --rule fixed:N.")
+        require(args.alpha is None or 0 < args.alpha <= 0.5, "--alpha must be above 0 and at most 0.5.")
         rule = experiment.fixed_rule(rule["trials"], alpha=rule["alpha"] if args.alpha is None else args.alpha,
                                      net_min=rule["net_min"] if args.net_min is None else args.net_min)
     if args.futility_at is not None:
         if experiment.rule_kind(rule) != "fixed" or not 1 <= args.futility_at < rule["trials"]:
             raise UsageError("--futility-at K sets a fixed rule's halfway look: K from 1 to fewer than its N trials.")
         rule = rule | {"futility_at": args.futility_at}
-    if args.scoring == "check" and args.net_min is None:
-        raise UsageError("With --scoring check, declare --net-min. A public test declares 0 (see docs/design.md).")
-    if args.scoring == "check" and experiment.rule_kind(rule) != "fixed":
-        raise UsageError("Check scoring has many ties. Use --rule fixed:N with --net-min.")
+    require(not check or args.net_min is not None, "With --scoring check, declare --net-min. A public test declares 0.")
     review = None
-    if args.scoring == "check" and any(t["kind"] == "skill" for t in sides.values()):
+    has_skill = any(t["kind"] == "skill" for t in sides.values())
+    if check and has_skill:
         review = {"sample": args.review_sample, "max_unfaithful": args.unfaithful_max or 0}
         if (args.review_sample is not None and args.review_sample < 1) or review["max_unfaithful"] < 0:
             raise UsageError("--review-sample is at least 1 brief, and --unfaithful-max at least 0.")
@@ -301,8 +307,7 @@ def cmd_init(args, con, environ, cwd, secrets) -> int:
     strata, inventory = _strata(args), []
     stage = _stage(args, strata, cwd, inventory)
     formal = args.from_screen and args.stage in ("test", "replication")
-    if formal and not strata:
-        raise UsageError("Formal screen follow-up needs --strata for applicable and out-of-condition tasks.")
+    require(not formal or strata, "Formal screen follow-up needs --strata for applicable and out-of-condition tasks.")
     if args.from_screen:
         stage["growth"] = growth
     study = dict(name=args.name, rule=rule, strata=strata, scoring=args.scoring, interview=args.interview,
@@ -320,30 +325,29 @@ def cmd_init(args, con, environ, cwd, secrets) -> int:
             study["cap_percent"] = args.cap
         first, entries = _previous(args.replicates, environ) if args.replicates else (None, [])
         plan = score.brief_plan(study, inventory, first, entries)
+        if pending:
+            plan["rebased_from"] = growth["rebased_from"]
+            plan["warnings"].append("Same screened rule on a new daily Brief. Repeat the comparison and replication.")
         if args.preview:
             con.stdout.write(strip_controls(scrub(json.dumps(plan, indent=2), secrets)) + "\n")
             return 0
-        if plan["blocked_by"]:
-            raise UsageError(" ".join(plan["blocked_by"]))
+        require(not plan["blocked_by"], " ".join(plan["blocked_by"]))
         for warning in plan["warnings"]:
             con.say(warning)
     names = sorted(AGENTS)
-    roles = {"worker": _agent_settings(args.worker or con.pick("Worker: the agent CLI that does the task", names,
-                                                               names[0]), "worker", args.worker_model, con, environ,
-                                       template_role=_role("worker", args.scoring))}
+    name = args.worker or con.pick("Worker: the agent CLI that does the task", names, names[0])
+    role = _role("worker", args.scoring)
+    roles = {"worker": _agent_settings(name, "worker", args.worker_model, con, environ, role)}
     workers = None
     if any(getattr(args, field, None) is not None for field in
            ("worker_effort", "a_worker_model", "b_worker_model", "a_worker_effort", "b_worker_effort", "b_worker_policy")) or args.b_worker_review:
-        role = _role("worker", args.scoring)
-        # Do not inherit an ambient effort for a newly selected model or arm.
         effort = args.worker_effort
-        if not effort:
-            raise UsageError("settings arms require --worker-effort as their explicit shared starting effort.")
+        require(effort, "settings arms require --worker-effort as their explicit shared starting effort.")
         roles["worker"] = _worker_variant(roles["worker"], None, effort, role)
         workers = {s: _worker_variant(roles["worker"], getattr(args, f"{s}_worker_model"),
                                       getattr(args, f"{s}_worker_effort") or effort, role) for s in "ab"}
-    if args.scoring == "check" and not AGENTS[roles["worker"]["agent"]].confines_reads:
-        raise UsageError(f"{roles['worker']['agent']} can't yet be kept from reading other folders. Choose another worker.")
+    if check and not AGENTS[name].confines_reads:
+        raise UsageError(f"{name} can't yet be kept from reading other folders. Choose another worker.")
     policy = roles["selector"] = roles["reviewer"] = None
     if args.b_worker_review:
         if (args.scoring != "check" or any(s["kind"] != "original" for s in sides.values())
@@ -364,29 +368,26 @@ def cmd_init(args, con, environ, cwd, secrets) -> int:
         roles["selector"] = _worker_variant(roles["worker"], None, args.worker_effort, "task-rewriter")
         roles["selector"]["timeout_s"] = TIMEOUT_S["rewriter"]
     roles["asker"] = roles["rewriter"] = roles["answerer"] = None
-    if any(side["kind"] == "skill" for side in sides.values()):
+    if has_skill:
         name = args.rewriter or con.pick("Rewriter: the agent CLI that runs the skill headless", names, roles["worker"]["agent"])
-        if args.scoring == "check" and not AGENTS[name].confines_reads:
+        if check and not AGENTS[name].confines_reads:
             raise UsageError(f"{name} can't yet be kept from reading other folders. Choose another rewriter.")
         writer = roles["rewriter"] = _agent_settings(name, "rewriter", args.rewriter_model, con, environ, _role("rewriter", args.scoring))
-        for role in ("asker", "answerer") if args.scoring == "check" else ("asker",):
+        for role in ("asker", "answerer") if check else ("asker",):
             argv = _template(AGENTS[name], writer["argv"][0], _role(role, args.scoring), writer["model"] or "")
             roles[role] = writer | {"argv": argv}
     if args.interview == "session":
-        if not roles["asker"] or args.scoring != "check":
-            raise UsageError("a session interview requires a skill treatment and --scoring check.")
+        require(roles["asker"] and check, "a session interview requires a skill treatment and --scoring check.")
         agent = AGENTS[roles["asker"]["agent"]]
         if "task-interviewer" not in agent.roles or not agent.message or not (agent.session or agent.turn_done):
             raise UsageError("this rewriter has no confined interview session preset.")
-        roles["asker"]["argv"] = _template(agent, roles["asker"]["argv"][0], "task-interviewer",
-                                           roles["asker"]["model"] or "")
-        roles["asker"]["session_version"] = agent.session_version
+        argv = _template(agent, writer["argv"][0], "task-interviewer", writer["model"] or "")
+        roles["asker"].update(argv=argv, session_version=agent.session_version)
     judge_name = args.judge or con.pick("Judge: an agent CLI from a third vendor, or none", names + ["none"], "none")
     roles["judge"] = None
     if judge_name != "none":
         taken = {r["vendor"] for r in (roles["worker"], roles["rewriter"]) if r}
-        if AGENTS[judge_name].vendor in taken:
-            raise UsageError(f"The judge must come from neither the worker's vendor nor the rewriter's. Pick another or none.")
+        require(AGENTS[judge_name].vendor not in taken, "The judge must come from neither the worker's vendor nor the rewriter's.")
         roles["judge"] = _agent_settings(judge_name, "judge", args.judge_model, con, environ)
     cap = args.cap if args.cap is not None else _number(con.ask(
         "Cost cap: the most extra time and tokens B may use, as a median % of A's (for example 50)"), cap_prompt=True)
@@ -397,8 +398,7 @@ def cmd_init(args, con, environ, cwd, secrets) -> int:
               "templates": {"render": treatments.templates_sha256() if roles["rewriter"] else None,
                             "judge": judge.prompt_sha256() if roles["judge"] else None,
                             "answerer": treatments.answers_sha256() if roles["answerer"] else None}}
-    if workers and args.from_screen and workers["a"] != workers["b"]:
-        raise UsageError("Keep worker settings matched for both arms of a screen follow-up.")
+    require(not (workers and args.from_screen) or workers["a"] == workers["b"], "Keep worker settings matched for both arms of a screen follow-up.")
     if any(s["kind"] == "system" for s in sides.values()):
         flag = AGENTS[roles["worker"]["agent"]].system_append_flag
         if (not flag or args.scoring != "check" or args.stage != "development" or not workers or not args.worker_model
@@ -438,6 +438,10 @@ def cmd_init(args, con, environ, cwd, secrets) -> int:
         con.say("Nothing was saved.")
         return 0
     prepare(environ)                                         # the data folder, private, before anything goes in it
+    if pending:
+        treatments.require_daily(maintenance.ROOT, environ, growth["incumbent"])
+        if not all(treatments.keep_skill(folder, files, True) for folder,files in pending.items()):
+            raise ConfigError("Preserve the existing daily comparison. Check for local edits.")
     path = experiment.save(frozen, environ)
     next_step = "briefbench ab --task <file> or briefbench tasks" if args.scoring == "check" else "briefbench ab"
     con.say(f"Frozen in {display_path(path, environ)}. Next, use {next_step} in the task repository.")
@@ -450,23 +454,20 @@ def _strata(args) -> dict | None:
     kinds = [kind.strip() for kind in (args.strata or "").split(",")]
     if args.scoring != "check" or len(kinds) != 2 or not all(kinds) or kinds[0] == kinds[1]:
         raise UsageError("--strata takes two kinds of task, HELP,HARM, with --scoring check.")
-    if args.margin is not None and args.margin <= 0:
-        raise UsageError("--margin is the largest loss accepted where B could hurt, above 0 and at most 1.")
+    require(args.margin is None or args.margin > 0, "--margin must be above 0 and at most 1.")
     return {"help": kinds[0], "harm": kinds[1], "margin": 0.10 if args.margin is None else args.margin}
 
 def _stage(args, strata, cwd: Path, inventory) -> dict:
     """Public stages need a published plan. Check-scored ones also freeze materials and seed provenance."""
     public = args.stage in ("test", "replication")
-    if (args.stage == "replication") != bool(args.replicates):
-        raise UsageError("--replicates NAME is required exclusively for --stage replication.")
-    if public and not args.plan_commit:
-        raise UsageError(f"A {args.stage} needs --plan-commit from the plan published before task creation.")
-    if args.plan_commit and not re.fullmatch(r"[0-9a-f]{7,40}", args.plan_commit):
-        raise UsageError("--plan-commit is a git commit: 7 to 40 hexadecimal characters.")
-    if args.plan_url and not (args.plan_commit and args.plan_url.startswith("https://")):
-        raise UsageError("--plan-url goes with --plan-commit, and starts with https://.")
-    if (args.tasks or args.seed_source) and not (args.tasks and args.scoring == "check"):
-        raise UsageError("Use --tasks with --scoring check. Only a frozen list can take --seed-source.")
+    require((args.stage == "replication") == bool(args.replicates), "--replicates NAME is required exclusively for --stage replication.")
+    require(not public or args.plan_commit, f"A {args.stage} needs --plan-commit from the plan published before task creation.")
+    if args.plan_commit:
+        require(re.fullmatch("[0-9a-f]{7,40}", args.plan_commit), "--plan-commit needs 7 to 40 hexadecimal characters.")
+    if args.plan_url:
+        require(args.plan_commit and args.plan_url.startswith("https://"), "--plan-url goes with --plan-commit and needs HTTPS.")
+    if args.tasks or args.seed_source:
+        require(args.tasks and args.scoring == "check", "Use --tasks with --scoring check. Only a frozen list can take --seed-source.")
     if public and args.scoring == "check" and not (args.tasks and (args.seed_source or "").strip()):
         raise UsageError(f"A check-scored {args.stage} needs --tasks and --seed-source.")
     materials = (tasks.freeze(Path(cwd, os.path.expanduser(args.tasks)), strata and (strata["help"], strata["harm"]), inventory=inventory)
@@ -559,8 +560,7 @@ def _template(agent, executable: str, role: str, model: str, effort: str = "", *
 
 def _worker_variant(base, model, effort, role):
     worker = base | {"model": base["model"] if model is None else model, "effort": effort}
-    if not worker["model"]:
-        raise UsageError("settings arms require explicit model IDs, including --worker-model.")
+    require(worker["model"], "settings arms require explicit model IDs, including --worker-model.")
     try:
         worker["argv"] = _template(AGENTS[worker["agent"]], worker["argv"][0], role, worker["model"], effort)
     except ValueError as error:
@@ -646,8 +646,7 @@ def _frozen_agents(exp, environ):
     return agents, versions
 
 def cmd_ab(args, con, environ, cwd, secrets) -> int:
-    if args.only and (args.aa or not args.task):
-        raise UsageError("--only runs one arm. Use it with --task and without --aa.")
+    require(not args.only or (args.task and not args.aa), "--only runs one arm. Use it with --task and without --aa.")
     exp = experiment.load(args.experiment, environ)
     runner.worker_environment_variables(exp)
     for side in ("a", "b"):
@@ -656,8 +655,7 @@ def cmd_ab(args, con, environ, cwd, secrets) -> int:
     expected = None
     if score.linked_study(exp) and not (args.aa or args.only):
         expected, stop = next_task(exp, score._lines(exp, _previous(None, environ)[1]))
-        if stop:
-            raise UsageError(stop)
+        require(not stop, stop)
     task_file = _task_file(args, exp)
     if expected and (not task_file or expected != task_file["sha256"]):
         raise UsageError("Use the next frozen task in order. A matching reserve requires two failed attempts.")
@@ -866,10 +864,8 @@ def _task_file(args, exp) -> dict | None:
     """Load a frozen task. A skill needs a stand-in requester to answer from its facts."""
     if not args.task:
         return None
-    if args.prompt or args.file:
-        raise UsageError("give the task's prompt, or a task file with --task, not both.")
-    if exp.get("scoring", "pick") != "check":
-        raise UsageError(f"{exp['name']} is scored by your pick. Task files require --scoring check.")
+    require(not (args.prompt or args.file), "give the task's prompt, or a task file with --task, not both.")
+    require(exp.get("scoring") == "check", f"{exp['name']} is scored by your pick. Task files require --scoring check.")
     if (any(exp[side]["kind"] in ("skill", "clarified") for side in "ab")
             and exp.get("render") != experiment.RENDER_STAND_IN):
         raise UsageError(f"{exp['name']} has no stand-in requester. Freeze a new experiment with --scoring check.")
@@ -900,8 +896,7 @@ def _read_prompt(args, con) -> str:
         text = args.prompt
     else:
         raise UsageError('give the task\'s prompt: briefbench ab "<prompt>", --file PATH, or - to paste it.')
-    if not text.strip():
-        raise UsageError("the prompt is empty.")
+    require(text.strip(), "the prompt is empty.")
     return text.strip()
 
 def _repo_settings(root: Path, con, environ) -> dict:
@@ -964,7 +959,7 @@ def _call(pair, role: str, what: str, model, prompt: str, cwd: Path, out: Path, 
     if sessions is not None and cost is not None:
         cost, sessions[skill].cost = max(0, cost - sessions[skill].cost), cost
     entry = {"step": name, "skill": skill, "seconds": done.seconds, "tokens": tokens,
-             "usage": usage, "cost_usd": cost}
+             "usage": usage, "cost_usd": cost, "model": reply.model}
     if confine:
         err = sessions[skill].err if sessions is not None else out / f"{name}.err"
         entry["looked_outside"] = _names(agent.actions(stdout) + err.read_text(encoding="utf-8", errors="replace"),
@@ -1013,14 +1008,11 @@ def _interview(task, sources, asked, asking, exp, agents, schema, readonly_tree,
     while asking and turn < treatments.MAX_TURNS:
         turn += 1
         found = {}
-        if len(sources) > 1:
-            con.say(("Asking the skills what" if turn == 1 else "Asking the skills what else") + " they would ask you"
-                    + (f", turn {turn}" if turn > 1 else "") + f", headless with {exp['rewriter']['agent']}...")
+        noun, pronoun = ("skills", "they") if len(sources) > 1 else ("skill", "it")
+        extra, suffix = (" else", f", turn {turn}") if turn > 1 else ("", "")
+        con.say(f"Asking the {noun} what{extra} {pronoun} would ask you{suffix}, headless with {exp['rewriter']['agent']}...")
         for spec in asking:
             n = list(sources).index(spec) + 1
-            if len(sources) == 1:
-                con.say(("Asking the skill what" if turn == 1 else "Asking the skill what else") + " it would ask you"
-                        + (f", turn {turn}" if turn > 1 else "") + f", headless with {exp['rewriter']['agent']}...")
 
             def ask(request, n=n, spec=spec, turn=turn):
                 name = f"questions-{n}" + (f".{turn}" if turn > 1 else "")
@@ -1429,15 +1421,14 @@ def cmd_score(args, con, environ, cwd, secrets) -> int:
     first, entries = _previous(exp.get("replicates") if exp["b"].get("kind") == "skill" else None, environ)
     result = score.summary(exp, entries, first=first)
     if args.brief_report or args.stage_brief or args.adopt_brief:
-        if (growth := exp.get("growth")) and _screen_pair(growth["pool"], environ, growth.get("daily"), current=False)[2] != growth:
+        if (growth := exp.get("growth")) and _screen_pair(growth["pool"], environ, growth.get("daily"), saved=growth)[2] != growth:
             raise ConfigError("The original private article records changed.")
         for study in (first, exp):
             if study and score._policy(study):
                 queue, why = score.review_queue(study, entries)
                 if why or queue:
                     raise UsageError(why or f"Complete briefbench review --experiment {study['name']} before exporting outcomes.")
-        if not result.get("brief"):
-            raise UsageError("A Brief report needs a candidate skill in arm B.")
+        require(result.get("brief"), "A Brief report needs a candidate skill in arm B.")
         report = score.brief_report(result, first, entries)
         for r in report["rounds"]:
             b = r["brief"]
@@ -1445,8 +1436,7 @@ def cmd_score(args, con, environ, cwd, secrets) -> int:
                 raise UsageError("Brief reports require a frozen skill candidate and an original or hashed baseline.")
     if args.stage_brief or args.adopt_brief:
         route = result["brief"]
-        if route.get("action") != "review":
-            raise UsageError("No eligible Brief comparison. Check the stage, baseline and score blockers.")
+        require(route.get("action") == "review", "No eligible Brief comparison. Check the stage, baseline and score blockers.")
         for side in "ab":
             treatments.check_unchanged(exp[side])
         target = path.parent / ("brief-review-" + route["candidate"])

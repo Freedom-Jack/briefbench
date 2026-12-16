@@ -235,7 +235,7 @@ def _growth_fixture(screen, home, source, sha, registry):
     return manifest, control
 
 
-def test_two_reviewed_daily_rounds_activate_only_the_tested_increment(monkeypatch, tmp_path):
+def test_two_reviewed_daily_rounds_activate_only_the_tested_increment(monkeypatch, tmp_path, agents):
     import runpy
     from types import SimpleNamespace
     from briefbench import experiment, treatments
@@ -266,7 +266,7 @@ def test_two_reviewed_daily_rounds_activate_only_the_tested_increment(monkeypatc
         assert (code == 0) == ok, (code, err.getvalue())
         return json.loads(out.getvalue()) if ok else err.getvalue()
 
-    def exercise(letter, instruction):
+    def screen_one(letter, instruction):
         pool = home/"bench/interactive"/("paired-1.article-" + letter*32)
         pool.mkdir(parents=True)
         base = treatments.daily_base(ROOT, os.environ)
@@ -301,7 +301,43 @@ def test_two_reviewed_daily_rounds_activate_only_the_tested_increment(monkeypatc
         plan = command(*daily["preview"].split()[1:])
         assert (plan["baseline"], plan["candidate"], plan["model_calls"]) == (sha, daily["candidate"], 0)
         assert cli._screen_pair(pool.name, os.environ)[0] == "original"
+        return letter, pool, args, manifest, daily, drafts
+
+    def exercise(letter, pool, args, manifest, daily, drafts):
+        base = treatments.daily_base(ROOT, os.environ)
+        target = screen["brief_drafts"](ROOT, args, manifest, base)["brief-candidate"]
+        if base != custom:
+            preview = daily["preview"].split()[1:]
+            before = {p.relative_to(pool):p.read_bytes() for p in pool.rglob("*") if p.is_file()}
+            plan = command(*preview)
+            assert plan["rebased_from"] == manifest["daily"]
+            assert plan["baseline"] == treatments.files_sha256(base)
+            assert plan["candidate"] == treatments.files_sha256(target) != daily["candidate"]
+            assert not plan["model_calls"] and not plan["frozen"]
+            assert all(text not in json.dumps(plan) for text in (ADVICE, args.instruction, "Local instruction"))
+            assert before == {p.relative_to(pool):p.read_bytes() for p in pool.rglob("*") if p.is_file()}
+            assert not list(pool.glob("daily-base-*"))
+            init = ["init","refreshed","--from-screen",pool.name,"--daily","--worker","codex","--worker-model","",
+                    "--rewriter","codex","--rewriter-model","","--judge","none","--cap","40"]
+            err = io.StringIO()
+            assert cli.run(init,stdin=io.StringIO("n\n"),stderr=err) == 0 and "Nothing was saved" in err.getvalue()
+            assert not list(pool.glob("daily-base-*"))
+            assert cli.run(init+["-y"],stderr=err) == 0, err.getvalue()
+            frozen = experiment.load("refreshed", os.environ)
+            assert frozen["growth"]["rebased_from"] == manifest["daily"]
+            assert frozen["stage"] == "development" and frozen["b"]["sha256"] == plan["candidate"]
+            assert treatments.daily_base(ROOT, os.environ) == base
+            assert all((pool/path).read_bytes() == data for path,data in before.items())
         a,b,link = cli._screen_pair(pool.name, os.environ, True)
+        if base != custom:
+            assert link == frozen["growth"]
+            for folder in (pool/"brief-candidate", Path(frozen["b"]["path"])):
+                path = folder/"SKILL.md"
+                saved = path.read_bytes()
+                path.write_bytes(saved + b"extra")
+                with pytest.raises(cli.UsageError):
+                    cli._screen_pair(pool.name, os.environ, True, saved=link)
+                path.write_bytes(saved)
         for name in (letter+"first",letter+"second"):
             study, rows = linked_example()
             study.update(name=name, format=experiment.FORMAT, growth=link, a=treatments.parse(a,{},ROOT),
@@ -335,18 +371,20 @@ def test_two_reviewed_daily_rounds_activate_only_the_tested_increment(monkeypatc
             (installed/"SKILL.md").write_bytes(custom["SKILL.md"])
         approved = command(*activate,answer="adopt\n")["brief"]
         assert approved["daily"]=="brief" and not approved["adopted"]
-        assert treatments.brief_files(active) == drafts["brief-candidate"] == treatments.daily_base(ROOT,os.environ)
-        assert treatments.parse("brief",os.environ,ROOT)["sha256"] == daily["candidate"]
-        assert treatments.brief_files(pool/"daily-base") == base
+        assert treatments.brief_files(active) == target == treatments.daily_base(ROOT,os.environ)
+        assert treatments.parse("brief",os.environ,ROOT)["sha256"] == link["candidate"]
+        assert treatments.brief_files(pool/"daily-base") == custom
+        assert treatments.brief_files(pool/"brief-candidate") == drafts["brief-candidate"]
+        assert treatments.brief_files(Path(a.removeprefix("skill:"))) == base
         command(*activate,answer="adopt\n")
         command(*daily["preview"].split()[1:],ok=False)
         duplicate = screen["brief_drafts"](ROOT,args,manifest,treatments.daily_base(ROOT,os.environ))
         assert "growth" in duplicate and not screen["daily_pair"](duplicate)
         return activate
 
-    first = exercise("a", ADVICE)
     second_advice = "A second fixture rule."
-    second = exercise("d", second_advice)
+    queue = screen_one("a", ADVICE), screen_one("d", second_advice)
+    first, second = (exercise(*item) for item in queue)
     current = treatments.daily_base(ROOT, os.environ)
     assert all(current["SKILL.md"].count(text.encode()) == 1 for text in (ADVICE,second_advice,"Local instruction"))
     assert treatments.brief_files(installed) == custom

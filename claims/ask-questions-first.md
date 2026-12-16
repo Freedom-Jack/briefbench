@@ -104,6 +104,27 @@ three complete requests. Include preparation, requester and worker
 costs, plus the total questions asked and the number of interruptions.
 Keep unknown allowance changes unknown. No run or adoption is authorized.
 
+#### Ordinary controls, 16 December 2026
+
+The [six synthetic coding controls](https://github.com/Freedom-Jack/briefbench/blob/0db8cfd8a4f1b89da0e9d530f2dfd978eea9d401/orders/20261216-170418-30/artifacts/ordinary.csv)
+on `47b7ca0` passed on the first attempt with no protected changes.
+The three incomplete requests prompted one, two and three questions,
+each in a single interruption. Each reply referenced the missing fact.
+The three complete requests prompted no questions. Zero qualifying
+misses leaves no way to reach the required two gains. Stop here.
+Neither Brief nor the posted tactic ran. There are no paired outcomes
+and no estimate of Brief's effect on cost or quality.
+
+The [worker report](https://github.com/Freedom-Jack/briefbench/blob/0db8cfd8a4f1b89da0e9d530f2dfd978eea9d401/orders/20261216-170418-30/RESULT.md)
+records 439,182 processed tokens across 12 role turns. Turn time was about
+198 seconds. It reports the configured model on nine worker receipts
+and no observed model on three requester receipts. Concurrent activity
+prevents attributing allowance changes. The extra-usage switch was
+reported enabled at its monthly cap. The reported local exception and
+unchanged charge reading do not independently establish the required
+subscription-only conditions. Retain this as a development stop with
+the discrepancy open. Do not repeat the controls.
+
 ## Status
 
 tested: two development screens of the interview are complete, on bench-1 with Claude Code (21 to 22 Nov 2026) and on Codex (23 Nov 2026), both below; they are development data, not evidence. The skill-form test, round 3 of the skill's growth, is still deferred: it is being prepared ([build-plan.md](../docs/build-plan.md), P3, step 5). Its coding tasks were designed, approved and built on 19 Nov 2026. The bench's interview in turns and the variant, `variants/interview`, were built the same day. Its pilot ran on 20 Nov 2026 (development, not evidence; Claude Code with `claude-opus-5-5`, 10 trials): where the request left the decisions out, the variant passed 5 of 5 and the plain prompt 0 of 5; where the request stated them, both passed 5 of 5. That did not stop the trick. The interview also started on 3 of the 5 complete requests, outside the guide's condition, and there the specs added choices the requester never made, which the hidden tests can't see. On 20 Nov 2026 the maintainer chose to pilot the other tricks first, so this trick's factual check of each spec, calibration and public test wait until then. Rounds 1 and 2, from 11 to 15 Nov 2026, were filed under this card at first, but they tested the skill's own question section on short data requests, not this advice; their results are in [results/questions-first.md](results/questions-first.md).

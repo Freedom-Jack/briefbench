@@ -159,6 +159,10 @@ run `briefbench init daily-study --from-screen POOL --daily --preview` to
 see what would change without calling a model. Bench builds the next
 conditional rule on the version selected by `brief`, including compatible
 local edits. Without a local copy it starts from the shipped Brief.
+If two rules were screened together, preview the second pool again after
+approving the first. Bench rebuilds just the second rule on the new base.
+The combination needs its own test and replication. The original screen
+and its controls stay available without rerunning them.
 After a formal test, independent replication and your review, one
 [explicit approval](docs/paired-screen.md#activate-a-reviewed-daily-brief)
 selects the exact tested folder for `briefbench`. You can link your host

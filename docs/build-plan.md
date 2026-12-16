@@ -86,7 +86,9 @@ snapshot. The [review path](paired-screen.md#review-a-brief-candidate)
 rechecks the article and control ledgers, selects the registered incumbent
 or original, and checks linked tests without pooling. Verify the frozen
 bytes on the source machine. The [coding panel](bench.md#one-implicit-feature-decision)
-is opt-in and unrun. The shared A1 ceiling still leaves the
+was opt-in and unrun at this checkpoint. Its [16 December ordinary
+controls](../claims/ask-questions-first.md#ordinary-controls-16-december-2026)
+subsequently left no qualifying misses. The shared A1 ceiling still leaves the
 wording treatment untested. Current private screens cannot establish
 formal eligibility. Keep the four P0 judgments, Round 2 scoring, host
 acceptance, calibration, pre-registration and replication open.

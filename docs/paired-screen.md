@@ -281,7 +281,8 @@ never edits the checkout, installs a skill or approves publication.
    experiments and can contain private labels. Keep it on the study machine.
 2. Choose the reported `brief-review-…` folder and, for a skill baseline,
    its frozen folder. A linked study keeps that copy in `incumbent/` or
-   `daily-base/` for a daily comparison under the original pool. Select the folder containing `SKILL.md` itself. Use
+   `daily-base/` for the initial daily comparison, or `daily-base-<hash>/`
+   after a baseline change under the original pool. Select the folder containing `SKILL.md` itself. Use
    a browser with folder selection and Web Crypto. The viewer accepts up
    to 1 MiB per file. It reads selected files locally and checks the exact
    names and bytes, including the interface when present.
@@ -346,10 +347,21 @@ and the research growth pair continue to use their original baselines.
    and backups separate. An independent copy needs refreshing after updates.
    Subsequent approvals replace only the reviewed `SKILL.md` there.
 
-If the base moved, test the change on the new base. Preserve conflicting
-edits and evidence. To stop using the private version, detach any host link
+**Two rules screened on the same version.** After approving one, run
+`uv run briefbench init next-daily --from-screen POOL --daily --preview`
+with the other pool. Bench verifies the original controls, article and
+both local packages. It recovers the single conditional rule and checks
+that it reproduces the old candidate exactly before applying it to your
+current Brief in memory. The preview shows the old hashes under
+`rebased_from` and the new pair under `baseline` and `candidate`. A
+duplicate rule, incompatible layout or size limit stops the change.
+Choose a fresh experiment name and keep the new pair through a fresh
+test and independent replication. Scores from the earlier pair cannot
+qualify the combination. The old study remains available for review.
+
+To stop using the private version, detach any host link
 and move the private folder aside. To restore an earlier approved version,
-copy the exact earlier folder from the later study's `daily-base/` back to
+copy the exact earlier folder from arm A of the later daily study back to
 the empty destination with its corresponding approval and evidence still
 in the data root. For the initial version, return to the original
 installation. Keep its backup if the host link has changed.

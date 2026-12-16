@@ -23,16 +23,17 @@ The [combined repair and regression order](https://github.com/Freedom-Jack/brief
 pins `3e79e87`. Review its limited fixes for R1, R3, M1, M3 and M5 and
 the independent installed-baseline checks together when returned.
 
-**Next.** Review each experiment within its own scope.
-The [six ordinary controls](https://github.com/Freedom-Jack/briefbench/blob/82981f9b0757d6cd69550e77c2b3a22e7c36a38c/orders/20261216-170418-30/ORDER.md)
-remain a separate assignment on `47b7ca0`. The offline prerequisite for
-that specific scope is satisfied. Ordinary A1 loads neither a daily
-package nor a candidate, and refusal of a mismatched pool is correct.
-Stop on any actual conflict, incompatible pool, missing usage or failed
-subscription check. No replacement pool, retries, new calls outside the
-existing A1 order or candidate approval in this pool. Review the six
-outcomes for two distinct correctable misses. Keep the original locks
-and release gates.
+**16 December 2026 · Stop the six-case comparison.** All
+[six ordinary controls](https://github.com/Freedom-Jack/briefbench/blob/0db8cfd8a4f1b89da0e9d530f2dfd978eea9d401/orders/20261216-170418-30/RESULT.md)
+on `47b7ca0` passed. The [claim decision](claims/ask-questions-first.md#ordinary-controls-16-december-2026)
+leaves zero of the two required gains possible. Do not retry, replace
+the pool or run B1 or B2. Retain the reported extra-usage discrepancy,
+missing requester model observations and rounded times for offline
+review. No attributable allowance percentage or paired effect is known.
+
+**Next.** Check the first responses independently of task completion.
+Preserve the subscription-only stop, including disabled overage. The
+reported A1 exception grants no authority for this or any other study.
 
 After handling A1, Computer B has a separate
 [first-response assignment](https://github.com/Freedom-Jack/briefbench/blob/037fae5bff3e3cfca60444de2b99bb54c91b9cca/orders/20261216-184902-270/ORDER.md)
@@ -45,14 +46,15 @@ limits or authorization. Review the returned safeguards before deciding
 whether to continue. No posted trick, installation or release follows
 from this diagnostic. The daily version remains 0.2.1.
 
-**Later change for the next integrated check.** A synthetic local Brief
-used a single-quoted version and a double-quoted version example in the
-body. The earlier renderer changed the example and could split a third-level
-heading. The fix edits the metadata value and inserts the rule before a
-unique output heading. Reversing those two edits restored the original
-text after each of two synthetic increments. The combined repair order
-predates this change. Include it when checking the integrated patch,
-without repeating either live comparison.
+**Automatic updates after a baseline change.** Two synthetic rules
+screened against one personalized Brief now survive a change of base.
+The second preview reproduced the original candidate, applied its rule
+to the newly approved version and required fresh scoring. The original
+packages remained untouched. Verify this together with header and
+heading preservation on the integrated code. The earlier repair order
+predates both changes. Use existing evidence and fake agents only.
+Actual adoption still requires the formal test, an independent
+replication, human acceptance and approval of the exact package.
 
 **16 December 2026 · From a verified increment to daily Brief.**
 Accepted the [combined return](https://github.com/Freedom-Jack/briefbench/blob/8fd7b4f4d417fdbb65d6c631387958c2c0232d69/orders/20261216-150743-1660/RESULT.md)

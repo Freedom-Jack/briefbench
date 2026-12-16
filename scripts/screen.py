@@ -15,7 +15,7 @@ from urllib.parse import urlsplit
 from datetime import datetime, timezone
 
 from briefbench import budget, cli, experiment, interactive, log, maintenance, paired_session, presets, treatments
-from briefbench.errors import ConfigError, UsageError
+from briefbench.errors import ConfigError, UsageError, require
 
 def read(path):
     return json.loads(path.read_bytes())
@@ -24,8 +24,7 @@ def lookup(args, root, labels):
     data = read(root / "bench/public-evidence.json")
     query = (args.subject or "").strip()
     if args.skill or args.prompt_file:
-        if query or args.history:
-            raise UsageError("Keep private materials separate from public searches.")
+        require(not (query or args.history), "Keep private materials separate from public searches.")
         if args.skill:
             if log.linked(args.skill) or any(log.linked(p) for p in args.skill.rglob("*")):
                 raise UsageError("Use a self-contained skill directory without links.")
@@ -48,8 +47,7 @@ def lookup(args, root, labels):
                 "control": args.against, "measure": args.measure, "tasks": "not selected", "reuse": "unverified",
                 "decision": "Verify the original advice and select an exact record. Similar wording is not equivalence."}
     article, entry = item
-    if args.against or args.measure:
-        raise UsageError("A registered comparison has a fixed control and measure. Inspect it with --history first.")
+    require(not (args.against or args.measure), "A registered comparison has a fixed control and measure. Use --history.")
     c = data["comparisons"][entry["comparison_id"]]
     stage, outcome = labels(c, entry.get("advice_arm", "treatment"))
     return {"target": entry["id"] + " " + entry["advice"], "sources": article["sources"],
@@ -164,8 +162,7 @@ def article(args, root, recipe):
         doc = {"url":args.original, "text":"", "candidates":[]}
     else:
         path = Path(args.original)
-        if path.resolve().is_relative_to(root):
-            raise UsageError("Keep source drafts outside this checkout.")
+        require(not path.resolve().is_relative_to(root), "Keep source drafts outside this checkout.")
         doc = input_json(path)
         if (set(doc)!={"url","text","candidates"} or not isinstance(doc["text"],str)
                 or not isinstance(doc["candidates"],list) or not 1 <= len(doc["candidates"]) <= 32):
@@ -185,8 +182,7 @@ def article(args, root, recipe):
         wording = normalized(c["instruction"])
         identity = paired_session.digest(wording)
         match = c.get("match") or matches.get(wording)
-        if match and match not in {e["id"] for e in entries}:
-            raise UsageError("Unknown registered match. Check the original and history first.")
+        require(not match or match in {e["id"] for e in entries}, "Unknown registered match. Check the original and history first.")
         disposition = (f"duplicate of {seen[identity]}" if identity in seen else f"reuse record {match}" if match
                        else "needs a separate protocol" if c["kind"] not in ("wording","clarification")
                        else "review source, duplicates, task fit and A1 misses")
@@ -213,11 +209,9 @@ def article(args, root, recipe):
             for item in items:
                 print(item["pick"],item["kind"],"·",item["disposition"],"· related",", ".join(item["related"]) or "none")
         return None
-    if not 1 <= args.pick <= len(items):
-        raise UsageError("Pick a candidate number from the reviewed private draft.")
+    require(1 <= args.pick <= len(items), "Pick a candidate number from the reviewed private draft.")
     item, c = items[args.pick-1], doc["candidates"][args.pick-1]
-    if not item["disposition"].startswith("review "):
-        raise UsageError("No new treatment · " + item["disposition"])
+    require(item["disposition"].startswith("review "), "No new treatment · " + item["disposition"])
     args.base, args.instruction, args.condition = recipe, c["instruction"], c["condition"]
     descriptor = {"kind":item["kind"], "candidate":item["candidate"], "source":paired_session.digest(origin),
                   "evidence":paired_session.digest([doc["text"],c])}
@@ -233,6 +227,37 @@ def exchange(root):
     module = runpy.run_path(str(root/"scripts/exchange.py"))
     return module["Exchange"](read(root/"bench/paired-1.json"),input_json,jobs,article_recipe,summary)
 
+RETURN_HEADING = re.compile(r"(?m)^#{1,6} Return the brief[ \t]*\r?$")
+
+def increment(package, rule, source):
+    base = package["SKILL.md"]
+    version = paired_session.digest([hashlib.sha256(base).hexdigest(), rule, source])[:16]
+    text = base.decode()
+    head, end, body = text.partition("\n---")
+    match = treatments._VERSION.search(head)
+    sections = list(RETURN_HEADING.finditer(body))
+    if (not match or not re.fullmatch(r"[\w.+{}-]+", before := match[1].rstrip()) or len(sections) != 1
+            or len(re.findall(r"(?m)^[ \t]+version:", head)) != 1 or not body.startswith(("\n","\r\n"))
+            or len(re.findall(r"(?m)^ {0,3}(?:`{3,}|~{3,})", body[:sections[0].start()])) % 2
+            or rule in text or RETURN_HEADING.search(rule) or "## Return the brief" in rule
+            or len(text.splitlines()) + len((rule+"\n\n").splitlines()) > 150):
+        return {}
+    start, at = match.start(1), sections[0].start()
+    head = head[:start] + f'{before.split("-")[0]}-study.{version}' + head[start+len(before):]
+    draft = head + end + body[:at] + rule + "\n\n" + body[at:]
+    return package | {"SKILL.md":draft.encode()}
+
+def reapply(original, candidate, base, source):
+    """Recover only the insertion. Require byte-for-byte reconstruction on the old baseline first."""
+    old, new = (p["SKILL.md"].decode().partition("\n---")[2] for p in (original, candidate))
+    at = RETURN_HEADING.search(old).start()
+    rule = new[at:at+len(new)-len(old)-2]
+    if not rule.startswith("Only when this condition holds (") or increment(original, rule, source) != candidate:
+        raise ValueError
+    updated = base and increment(base, rule, source)
+    require(updated, "Cannot add this rule to the current Brief. Check for a duplicate, layout mismatch or line limit.")
+    return updated
+
 def brief_drafts(root, args, manifest, daily=None):
     """Render in memory before approval and again for a qualifying screen. No private text in the manifest."""
     folder, source = root/"skills/brief", manifest.get("article")
@@ -243,31 +268,14 @@ def brief_drafts(root, args, manifest, daily=None):
             or last and treatments.parse("skill:"+str(folder),os.environ,root)["version"] != last["version"]):
         return {}
     rule = f"Only when this condition holds ({args.condition}), apply this advice. {args.instruction}"
-    heading = re.compile(r"(?m)^#{1,6} Return the brief[ \t]*\r?$")
+    base = files if last else files | {"SKILL.md": (root/"bench/brief-growth.md").read_bytes()}
     drafts = {"incumbent":files} if last else {}
-    bases = {"growth": files if last else files | {"SKILL.md": (root/"bench/brief-growth.md").read_bytes()}}
-    if daily or not last and daily is None:
-        bases["brief-candidate"] = daily or files
-    for kind, package in bases.items():
-        base = package["SKILL.md"]
-        version = paired_session.digest([hashlib.sha256(base).hexdigest(), rule, source])[:16]
-        text = base.decode()
-        head, end, body = text.partition("\n---")
-        match = treatments._VERSION.search(head)
-        sections = list(heading.finditer(body))
-        if (not match or not re.fullmatch(r"[\w.+{}-]+", before := match[1].rstrip()) or len(sections) != 1
-                or len(re.findall(r"(?m)^[ \t]+version:", head)) != 1 or not body.startswith(("\n","\r\n"))
-                or len(re.findall(r"(?m)^ {0,3}(?:`{3,}|~{3,})", body[:sections[0].start()])) % 2
-                or rule in text or heading.search(rule) or "## Return the brief" in rule
-                or len(text.splitlines()) + len((rule+"\n\n").splitlines()) > 150):
-            return drafts if daily and kind == "brief-candidate" else {}
-        start, at = match.start(1), sections[0].start()
-        head = head[:start] + f'{before.split("-")[0]}-study.{version}' + head[start+len(before):]
-        draft = head + end + body[:at] + rule + "\n\n" + body[at:]
-        if daily and kind == "brief-candidate":
-            drafts["daily-base"] = daily
-        drafts[kind] = package | {"SKILL.md":draft.encode()}
-    return drafts
+    drafts["growth"] = increment(base, rule, source)
+    if daily is None and not last:
+        drafts["brief-candidate"] = increment(files, rule, source)
+    elif daily and (candidate := increment(daily, rule, source)):
+        drafts.update({"daily-base":daily, "brief-candidate":candidate})
+    return drafts if all(drafts.values()) else {}
 
 def daily_pair(drafts):
     return {key:treatments.files_sha256(drafts[folder]) for key,folder in
@@ -321,8 +329,7 @@ def receive(parser, argv, root):
     parser.add_argument("file", nargs="?", type=Path, help="omit to list the private review inbox")
     parser.add_argument("--save", action="store_true", help="retain verified development receipts for review")
     args = parser.parse_args(argv)
-    if args.save and not args.file:
-        raise UsageError("--save requires a receipt file.")
+    require(not args.save or args.file, "--save requires a receipt file.")
     try:
         if args.save:
             log.prepare(os.environ)
@@ -735,8 +742,7 @@ def screen(parser, argv, root, from_article=False):
         if not recipe:
             return 0
     if args.export:
-        if args.account or args.reading:
-            raise UsageError("Export uses saved receipts only.")
+        require(not (args.account or args.reading), "Export uses saved receipts only.")
         args.report = True
     spec = recipe["studies"][args.study]
     if (args.week_cap is not None and not 0 < args.week_cap <= 100 or args.limit is not None and args.limit < 1
@@ -744,8 +750,7 @@ def screen(parser, argv, root, from_article=False):
         raise UsageError("Invalid weekly cap, assignment limit or token ceiling.")
     if args.approve is not None and (not args.approve or args.reading or args.hard or not args.subscription_only):
         raise UsageError("Execution requires a matching plan, a live allowance check and verified subscription only.")
-    if args.record_quiet and (args.reading or args.account):
-        raise UsageError("A quiet attestation uses only this pool's saved receipts.")
+    require(not (args.record_quiet and (args.reading or args.account)), "A quiet attestation uses only saved receipts.")
     directory = log.data_dir(os.environ)
     if args.approve:
         maintenance.require_review(os.environ)

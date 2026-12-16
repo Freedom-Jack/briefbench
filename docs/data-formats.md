@@ -379,7 +379,10 @@ private `screen.lock` serializes writers. Keep these directories intact.
   convention separately. Review meaning before acting on the results.
 - Each `workflow-turn-start` reserves one role. Its unique
   `workflow-turn-finish` names that start and stores elapsed seconds, model
-  and usage. A second finish, missing receipt or nonpositive token count
+  and usage. For a headless requester, `actual_model` now comes from the
+  parsed response model in the private headless receipt. Missing values
+  stay unknown even with a pinned model in the plan.
+  A second finish, missing receipt or nonpositive token count
   leaves usage unknown. A `screen-window` links a post-turn snapshot and
   observed change to the start. Budget totals count a shared turn once.
   An orphan receipt or a completed attempt without metering contributes
@@ -472,6 +475,13 @@ the approval, raw events and private source on the execution machine.
   New article manifests use `daily: null` when no eligible daily pair
   could be frozen. Preserve an absent field on older records. An inactive
   daily comparison cannot be reconstructed from the shipped reference.
+- If the active baseline changed, `growth.rebased_from` keeps the
+  original daily pair of hashes. The experiment's incumbent and candidate
+  hashes identify the new pair in `daily-base-<incumbent hash>/` and
+  `brief-candidate-<incumbent hash>/` under the same pool. Preview only
+  renders in memory. Freezing keeps both new folders separate from the
+  originals. Reporting checks the recorded baseline even after another
+  approval. New trials and adoption also check the active version.
 - Private approval creates `brief-approved-<candidate hash>` containing
   the exact staged evidence filename. The filename binds the evidence
   bytes. The active `brief/` folder must match the approved candidate.
