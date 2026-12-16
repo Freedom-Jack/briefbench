@@ -30,11 +30,13 @@ that specific scope is satisfied. Ordinary A1 loads neither a daily
 package nor a candidate, and refusal of a mismatched pool is correct.
 Stop on any actual conflict, incompatible pool, missing usage or failed
 subscription check. No replacement pool, retries, new calls outside the
-existing A1 order or candidate approval in this pool. Review the six outcomes for two
-distinct correctable misses. Keep the original locks and release gates.
+existing A1 order or candidate approval in this pool. Review the six
+outcomes for two distinct correctable misses. Keep the original locks
+and release gates.
 
-After handling A1, Computer B has separate approval for the
-[first-response comparison](docs/skill-acceptance.md#preserving-a-clear-request-16-december)
+After handling A1, Computer B has a separate
+[first-response assignment](https://github.com/Freedom-Jack/briefbench/blob/037fae5bff3e3cfca60444de2b99bb54c91b9cca/orders/20261216-184902-270/ORDER.md)
+on `15b045e`. Apply the [frozen comparison](docs/skill-acceptance.md#preserving-a-clear-request-16-december)
 of 0.2.1 and the isolated 0.2.2-acceptance.1 candidate. Eight control turns
 first. Stop on two exact copies, otherwise allow eight matched candidate
 turns. Claude Code subscription only, `claude-opus-5-5`, medium, 1,100,000
@@ -42,6 +44,15 @@ processed tokens checked between turns, no retries. Hold on unknown usage,
 limits or authorization. Review the returned safeguards before deciding
 whether to continue. No posted trick, installation or release follows
 from this diagnostic. The daily version remains 0.2.1.
+
+**Later change for the next integrated check.** A synthetic local Brief
+used a single-quoted version and a double-quoted version example in the
+body. The earlier renderer changed the example and could split a third-level
+heading. The fix edits the metadata value and inserts the rule before a
+unique output heading. Reversing those two edits restored the original
+text after each of two synthetic increments. The combined repair order
+predates this change. Include it when checking the integrated patch,
+without repeating either live comparison.
 
 **16 December 2026 · From a verified increment to daily Brief.**
 Accepted the [combined return](https://github.com/Freedom-Jack/briefbench/blob/8fd7b4f4d417fdbb65d6c631387958c2c0232d69/orders/20261216-150743-1660/RESULT.md)

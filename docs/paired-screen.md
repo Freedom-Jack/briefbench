@@ -316,7 +316,11 @@ and [release gates](build-plan.md#7-p4-first-public-release) still apply.
 The first comparison uses the same installation order as the `brief`
 treatment. An existing private approval takes precedence. The installed
 copy must be a self-contained manual Brief with the supported layout,
-version line and insertion point. Its wording stays in the two local
+one metadata version and one Markdown heading named `Return the brief`.
+Bench changes the version value in the header and inserts one conditional
+rule before that heading. It preserves the heading level and literal
+version examples in the body. A missing or repeated heading leaves the
+daily comparison unavailable. The installed text stays in the two local
 study packages. Inspect those packages before authorizing a study that
 will send their contents to the rewriter. A different installed body
 cannot be silently replaced by the checkout. The shared article control

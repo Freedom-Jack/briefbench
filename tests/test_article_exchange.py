@@ -250,7 +250,11 @@ def test_two_reviewed_daily_rounds_activate_only_the_tested_increment(monkeypatc
     assert treatments.daily_base(ROOT, os.environ) == shipped
     installed = Path(os.environ["HOME"])/".agents"/"skills"/"brief"
     installed.parent.mkdir(parents=True)
-    custom = shipped | {"SKILL.md": shipped["SKILL.md"] + b"\nLocal instruction kept for both increments.\n"}
+    version = treatments._VERSION.search(shipped["SKILL.md"].decode())[1]
+    example = f'Local instruction with a literal version: "{version}"\n'
+    original = shipped["SKILL.md"].decode().replace(f'"{version}"', f"'{version}'", 1)
+    original = original.replace("## Return the brief", "### Return the brief") + "\n" + example
+    custom = shipped | {"SKILL.md": original.encode()}
     assert treatments.keep_skill(installed, custom, True)
     assert treatments.daily_base(ROOT, os.environ) == custom
     assert treatments.parse("brief", os.environ, ROOT)["sha256"] == treatments.files_sha256(custom)
@@ -271,6 +275,18 @@ def test_two_reviewed_daily_rounds_activate_only_the_tested_increment(monkeypatc
         manifest, control = _growth_fixture(screen, pool, article, treatments.folder_sha256(ROOT/"skills/brief"), [])
         args = SimpleNamespace(condition="the user omitted a choice", instruction=instruction, approve="fixture")
         drafts = screen["brief_drafts"](ROOT, args, manifest, base)
+        old = base["SKILL.md"].decode()
+        new = drafts["brief-candidate"]["SKILL.md"].decode()
+        prior, updated = (treatments._VERSION.search(text)[1] for text in (old, new))
+        assert prior != updated and new.endswith(example)
+        inserted = f"Only when this condition holds ({args.condition}), apply this advice. {instruction}\n\n"
+        assert inserted + "### Return the brief" in new
+        assert new.replace(updated, prior, 1).replace(inserted, "", 1) == old
+        for headings in ("See ## Return the brief below", "## Return the brief\n### Return the brief",
+                         "```md\n## Return the brief\n```"):
+            ambiguous = base | {"SKILL.md":old.replace("### Return the brief", headings).encode()}
+            held = screen["brief_drafts"](ROOT, args, manifest, ambiguous)
+            assert held == {"growth": drafts["growth"]}
         manifest.update(growth_sha256=treatments.files_sha256(drafts["growth"]), daily=screen["daily_pair"](drafts),
                         control_manifest_sha256=screen["paired_session"].digest(json.loads((control/"experiment.json").read_bytes())))
         (pool/"experiment.json").write_bytes(json.dumps(manifest).encode())

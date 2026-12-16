@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import runpy
 import subprocess
 import sys
@@ -242,6 +243,7 @@ def brief_drafts(root, args, manifest, daily=None):
             or last and treatments.parse("skill:"+str(folder),os.environ,root)["version"] != last["version"]):
         return {}
     rule = f"Only when this condition holds ({args.condition}), apply this advice. {args.instruction}"
+    heading = re.compile(r"(?m)^#{1,6} Return the brief[ \t]*\r?$")
     drafts = {"incumbent":files} if last else {}
     bases = {"growth": files if last else files | {"SKILL.md": (root/"bench/brief-growth.md").read_bytes()}}
     if daily or not last and daily is None:
@@ -249,12 +251,19 @@ def brief_drafts(root, args, manifest, daily=None):
     for kind, package in bases.items():
         base = package["SKILL.md"]
         version = paired_session.digest([hashlib.sha256(base).hexdigest(), rule, source])[:16]
-        text, anchor = base.decode(), "## Return the brief"
-        before = match.group(1).strip() if (match := treatments._VERSION.search(text)) else ""
-        original = f'version: "{before}"'
-        draft = text.replace(original, f'version: "{before.split("-")[0]}-study.{version}"').replace(anchor,rule+"\n\n"+anchor)
-        if text.count(anchor) != 1 or text.count(original) != 1 or rule in text or anchor in rule or len(draft.splitlines()) > 150:
+        text = base.decode()
+        head, end, body = text.partition("\n---")
+        match = treatments._VERSION.search(head)
+        sections = list(heading.finditer(body))
+        if (not match or not re.fullmatch(r"[\w.+{}-]+", before := match[1].rstrip()) or len(sections) != 1
+                or len(re.findall(r"(?m)^[ \t]+version:", head)) != 1 or not body.startswith(("\n","\r\n"))
+                or len(re.findall(r"(?m)^ {0,3}(?:`{3,}|~{3,})", body[:sections[0].start()])) % 2
+                or rule in text or heading.search(rule) or "## Return the brief" in rule
+                or len(text.splitlines()) + len((rule+"\n\n").splitlines()) > 150):
             return drafts if daily and kind == "brief-candidate" else {}
+        start, at = match.start(1), sections[0].start()
+        head = head[:start] + f'{before.split("-")[0]}-study.{version}' + head[start+len(before):]
+        draft = head + end + body[:at] + rule + "\n\n" + body[at:]
         if daily and kind == "brief-candidate":
             drafts["daily-base"] = daily
         drafts[kind] = package | {"SKILL.md":draft.encode()}
