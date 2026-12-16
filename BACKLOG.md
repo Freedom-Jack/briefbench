@@ -10,6 +10,27 @@ The five-article set comes from [More case studies: famous practitioners](docs/r
 
 ## Resume here
 
+**16 December 2026 · Ordinary controls before a Brief candidate.**
+Accepted the [14e7911 offline return](https://github.com/Freedom-Jack/briefbench/blob/74ad17150dedfcefda5c1e4113e7406375eac441/orders/20261216-033635-1911/RESULT.md)
+after checking all six groups and resolving the two design questions below.
+The [consolidated order](https://github.com/Freedom-Jack/briefbench/blob/74ad17150dedfcefda5c1e4113e7406375eac441/orders/20261216-052756-1460/ORDER.md)
+is pinned to dd6bee0. Keep it unchanged. Remote delivery alone cannot
+confirm work on the second computer. Check its return before acceptance.
+
+The [six-case screen](docs/bench.md#one-implicit-feature-decision) now
+withholds the candidate until all ordinary results are available and
+at least two distinct misses on incomplete requests have been reviewed
+for relevance. This change follows dd6bee0. It has focused offline
+coverage only. Carry its remaining independent checks into a later batch.
+No arms have run on this panel. Before any real use, review the ordinary
+plan, permissions and usage separately. Do not rerun historical panels.
+
+Prioritize actual Brief performance, controlled conversion of eligible
+evidence to private candidates and lower verification cost. Defer
+optional interface work. For necessary interface changes, delegate
+implementation, fixes and testing together with explicit file limits
+and a patch return. Codex retains core changes and final acceptance.
+
 **16 December 2026 · Linked studies and everyday Brief use.**
 The [14e7911 return](https://github.com/Freedom-Jack/briefbench/blob/ce60dfdfb506b2fbc861459b83f76b91a4e3ac42/orders/20261216-033635-1911/RESULT.md)
 and [32 verification rows](https://github.com/Freedom-Jack/briefbench/blob/ce60dfdfb506b2fbc861459b83f76b91a4e3ac42/orders/20261216-033635-1911/artifacts/verification.csv)

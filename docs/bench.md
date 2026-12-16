@@ -83,7 +83,23 @@ for six ordinary arms and another 1,080,000 for six candidate arms. These
 are planning estimates. Actual requester turns, time and allowance usage
 are unknown. Check the frozen profile, question limits, missing arms, host,
 subscription and budget before any separate approval. Inspect ordinary
-misses first. No uncovered relevant miss means no candidate run.
+misses first. The six-case recipe requires two relevant gains. An ordinary
+pass cannot become a gain, and a miss on a fully specified task cannot
+meet that threshold. A combined preview still estimates the cold cost.
+Asking to execute a candidate with controls missing starts neither arm.
+
+Complete all six ordinary controls in the same pool under their own
+approval. Inspect the actual failure for each missing-decision task.
+If fewer than two misses could be corrected by obtaining that decision,
+stop and review coverage. A failed attempt is not a completed miss.
+Otherwise repeat `--reviewed-miss ID` on the candidate preview for every
+verified miss, using the ordinary task IDs. Duplicate or ineligible IDs
+cannot raise the count. These are human attestations of relevance.
+They do not grant execution permission or change the frozen panel.
+Keep the evidence and review rationale in the private study record.
+For an independently approved run, supply the same reviewed IDs again.
+The candidate still faces **all six** tasks, including the regression
+cases. Review fidelity, questions, authority and losses separately.
 
 The generator retains the original starter, decision facts and hidden check.
 The new set and prompt bytes have distinct identities. The saved wrapper,
