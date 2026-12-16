@@ -1,0 +1,87 @@
+group,check,environment,status,expected,observed,basis
+A1,Pins and ancestry,static,pass,candidate dd6bee0 exact; baseline 14e7911 an ancestor,exact; ancestor; 1 commit apart,direct: git rev-parse and merge-base on the helper's pinned checkouts
+A1,Changed files,static,pass,bounded diff,"17 files; 695 insertions; 290 deletions (docs, scripts, site, src, 4 test files)",direct: git diff --stat between pins
+A1,Import origin,py3.11.17; py3.14.8,pass,briefbench imported from the candidate checkout,candidate src on both versions,direct: import check inside the suite runner
+A1,Full non-live suite,py3.11.17; node24.22.0,pass,0 failed,1038 passed; 0 failed; 2 skipped (native Windows share modes); 10 deselected (live); 992 s,suite: cached locked environment; temporary HOME and data folder; bytecode disabled
+A1,Full non-live suite,py3.14.8; node24.22.0,pass,0 failed,1038 passed; 0 failed; 2 skipped (same); 10 deselected; 1016 s,suite: as above
+A1,Checkouts clean before and after,static,pass,no tracked changes,tracked trees clean throughout; ignored bytecode removed after the suites,direct: git status --porcelain --ignored
+A1,Bytecode stays out of the checkout,py3.11.17; py3.14.8,discrepancy,no bytecode written under the checkout,14 .pyc in ignored src/briefbench/__pycache__ (7 modules per version) despite bytecode settings,direct: timestamps match the two suite runs; see observations 5
+A1,Baseline assessment reuse,static,prior,"baseline suites, D2, O5 and O6 passed",reused from exchange commit ce60dfd; old suites not rerun,prior observation
+A2,Python line budget,static,pass,"src plus scripts not above 20,617","20,617 on both pins (candidate src 6,616 and scripts 14,001)",direct: git ls-files line count
+A2,Skill identity,py3.11.17,pass,digest b2771211...; 0.2.1,identical on both pins; 57 lines,direct: treatments digest and SKILL.md read
+A2,"Template, answer, judge and interface hashes",py3.11.17,pass,unchanged,templates f401a7eb; answers 86d7d4a3; judge ae180c90; interface 2ba262c1 equals preset; render skill-interview/2,direct: identity dump on both pins
+A2,Installation layouts,static,pass,plugin and marketplace manifests unchanged,plugin.json 65bdb52a and marketplace bece4f4a identical; no diff under packaged paths,direct: hashes and git diff
+A2,Temporary package build,py3.11.17,pass,same ZIP twice; not installed,e790bcd0... on two builds; temporary output only,direct: package script run twice
+A2,Published data,static,pass,public evidence unchanged,80dc2da5 on both pins,direct: hash
+A2,Command help,py3.11.17,pass,options unchanged,"all options identical; 4 init help strings shortened (--a, --interview, --scoring, --stage)",direct: help text diff
+A2,Public-only offline export,py3.11.17,pass,public part equals bench/public-evidence.json; no private estimates,exit 0; embedded public data identical; Brief plan 0.2.1 with 0 calls and original baseline,direct: campaign --offline to a new file
+A2,Offline export refusals,py3.11.17,pass,refused,"existing target, .txt target, --estimates and --write each exit 2",direct
+A2,Temporary homes,py3.11.17; py3.14.8,pass,nothing written to HOME or the data folder,both empty after A2,direct: file count
+A3,Sign test grid,py3.11.17,pass,pins equal; exact,"22,801 points identical; exact rational match",direct: independent Fraction computation
+A3,Clopper-Pearson grid,py3.11.17,pass,pins equal; within 1e-12,"15,453 points identical; largest error 2.4e-15",direct: incomplete beta by continued fraction
+A3,Net and Tango intervals,py3.11.17,pass,pins equal; no decision change,"12,341 net and 119,169 Tango points identical; Tango largest error 1.6e-12 against restricted MLE; 0 flips at alpha 0.01, 0.05, 0.1; 0 harm-guard flips at 0.1 and 0.2",direct
+A3,"Endpoints, zero trials and examples",py3.11.17,pass,documented values,"sign(3,0) 0.25; sign(6,0) 0.03125; sign(5,1) 0.21875; Tango lower for 35 ties -0.0989; zero-trial endpoints defined; all-tie closed form within 1.7e-16",direct
+A3,"Median, decide and fixed-rule grids",py3.11.17,pass,pins equal,"400 median, 4,000 decide and 12,380 fixed points identical",direct
+A3,Planner thresholds,py3.11.17,pass,pins equal,24 of 26 command cases identical; 2 differ only in the final reserve advice line,direct: plan_trials functions and CLI
+A3,"1,200 synthetic studies through summary and report",py3.11.17,pass,numbers equal,"only scope.task_types.unknown differs (1,090 of 1,200); report numbers equal; 909 verdict lines reworded; 643 interim, 83 stopped, 287 fidelity samples, 0 violations",direct: seeded generator; see observations 2
+A3,Page scenario helper,node24.22.0,pass,matches exact values,"35,702 points; relative error 1.8e-15; 0 flips at alpha and at the 10 pp guard; invalid inputs refused",direct: BigInt reference
+A3,Two-step continue wording,py3.11.17,discrepancy,wins counted over the first round,"b13 a7 b8 gives continue with 21 wins over 28 decided, worded as 21 of the first 20; same on both pins",direct; pre-existing; see observations 6
+B4,"O10 mutation trace, both incumbents",py3.11.17; py3.14.8,pass,named action per mutation; no new files; no stale pointer; clean repeat; edits kept,71 pass; 5 structural skips (4 need a saved pair; the original incumbent has no private copy); identical on both versions,direct: disposable probe on synthetic pools
+B4,Pointer refusal and receipts,py3.11.17; py3.14.8,pass,portable receipt and simulated pools cannot authorize,portable receipt confirm without pointer; mock-host and stand-in pools refused with no files,direct
+B4,O7 whitespace,py3.11.17; py3.14.8,pass,tolerated,confirm,direct
+B4,Control manifest non-identity field,py3.11.17; py3.14.8,observed,identity keys compared,limit change tolerated (confirm); identity change refused,direct; see observations 7
+B5,O12 schedule matrix,py3.11.17; py3.14.8,pass,ordered assignment; departures refused,17 departure cases return no assignment; noise and single-arm rows ignored; reserves taken in order; swaps refused,direct: linked fixed:41 synthetic study
+B5,Real failure record and retry,py3.11.17; py3.14.8,pass,one retry then next case,"stand-in failure exits 4 with id, case and stratum keys; no third attempt",direct
+B5,Direct ab and resumed run_tasks,py3.11.17; py3.14.8,pass,same counts,limit 1 ran one trial; reserve used; 41 trials complete; further work refused; counts equal on both versions,direct
+B5,Stale pool before discovery,py3.11.17; py3.14.8,pass,refused before discovery,exit 2; no log written,direct
+B5,Refusal text after exhausted reserve or futility stop,py3.11.17; py3.14.8,discrepancy,message names the cause,ab repeats the reserve-order text in both states; run_tasks names the futility stop; its no-reserve branch not reached,direct; see observations 1
+B6,Missing-outcome extremes recount,py3.11.17; py3.14.8,pass,one case per exhausted task,"400 schedules; 0 mismatches in JSON, text and export; both-changed 115, target-stable 78, outside-changed 72, both-stable 51, outside-stable 57, target-changed 27",direct: own recount
+B6,"Interim, early stop and invalid order",py3.11.17; py3.14.8,pass,no sensitivity reported,none reported in all three,direct
+B6,Page validation of exports,node24.22.0,pass,valid accepted; tampered refused,60 of 60 accepted; 12 tamper kinds refused 60 of 60 each; self-consistent p or lower edits accepted,direct; limit in observations 8
+B6,Staging gate,py3.11.17,pass,missing outcomes block staging,refused with the missing-outcome reason,direct: via B7 negative
+B6,Unsupported cases,static,not run,noted,two-step rule and unlinked studies carry no sensitivity by design,static reading of validation
+B7,Integrated package,py3.11.17; py3.14.8,pass,preview to rollback identity; adopted false,41 plus 41 trials; next maintainer review; rollback equals registered incumbent; identical re-stage,direct
+B7,Negatives,py3.11.17; py3.14.8,pass,each refused with its reason,reused reserve; version drift; missing review; failed first gate; replication missing outcome; edited review copy (edit kept); personal rewrite; changed control; portable report as screen,direct
+B8,Single-file receipts from older code,py3.11.17; py3.14.8,pass,read-only verification; receipts intact,"pair, preview and report-only follow-up read the old hash in both layouts; files unchanged","direct: older checkout from the previous order, read-only"
+B8,Older reports and exports,py3.11.17; py3.14.8,pass,new page reads both,baseline and candidate exports of a clean linked test identical; accepted,direct
+B8,Linked experiment without case strata,py3.11.17; py3.14.8,discrepancy,clear older-format message,score blocks; ab exits 3 with a task-content message before discovery; export exit 0,direct; see observations 1
+B8,"Review queue, pending sample, single-arm",py3.11.17; py3.14.8,pass,distinct non-disclosing reasons; nothing written,distinct; nothing written,direct
+C9,Draft-first navigation,chrome159 headless; edge159 headless,pass,Brief tab opens the draft first,"title changes; draft is the first field, not collapsed; old prepare button gone; history back returns to Compare",direct: generated offline page; en and zh; 1280 and 375 px
+C9,Keyboard access,chrome159 headless; edge159 headless,pass,"Tab order host, command, draft, rewrite; visible focus",order as expected in all sizes and languages; focus visible; Enter activates tab and copy,direct
+C9,Host invocations,chrome159 headless; edge159 headless,pass,"$brief, /brief:brief and /brief","each sets command, button label and copied text",direct; simulated clipboard
+C9,Answers kept separate,chrome159 headless; edge159 headless,pass,answers never copied with the draft,excluded in every host; answer literals not flagged as new,direct
+C9,Final-only copy and fallback,chrome159 headless; edge159 headless,pass,copy gives the current rewrite only,exact; after a restoration copies the edited text; blocked clipboard selects text instead,direct
+C9,Clear,chrome159 headless; edge159 headless,pass,"fields, marks and views empty; clipboard untouched",as expected,direct
+C9,Language tab isolation,chrome159 headless; edge159 headless,pass,new tab starts empty,new tab with noopener; empty fields; original tab keeps its draft,direct
+C9,Hosted restrictions,chrome159 headless,pass,read-only example on a hosted name; local on loopback,"hosted: read-only, no answers, copy or inspector, typing ignored, staged index refused; loopback: editable and staged index opens",direct: brief.test mapped to loopback
+C9,Narrow width,chrome159 headless; edge159 headless,pass,no horizontal overflow at 375 px,none,direct
+C9,Browser isolation,chrome159 headless; edge159 headless,pass,offline; local file or loopback only; throwaway profiles,"only file, blob and loopback http requests in every C and D14 run; other hosts unresolvable; simulated clipboard",direct: request log per run
+C9,Totals,chrome159 headless,pass,all checks,89 of 89,direct
+C9,Totals,edge159 headless,pass,subset,48 of 48,direct
+C10,Seeded invariants,node24.22.0,pass,exact offsets; round trip; no split code points,"seed 20261216; 3,000 cases (2,963 changed, 37 identical); 6,890 edits with Segmenter and 6,966 without; 0 failures; 0 surrogate or grapheme splits",direct
+C10,Named cases in the page,chrome159 headless; edge159 headless,pass,exact locate offsets and restore round trip,"insertions, deletions, repeated words, swapped values, punctuation, paths, mixed scripts, emoji, multiline, markup: all exact",direct
+C10,Seeded page cases,chrome159 headless; edge159 headless,pass,exact,seed 20261217; 36 cases per mode; 233 locates and 94 round trips exact per browser; counts agree with Node,direct
+C10,Undo and edits after restoration,chrome159 headless; edge159 headless,pass,undo restores exact text; typing resets undo,exact; second change restored alone; recount from change 1,direct
+C10,Answers flag and clear,chrome159 headless; edge159 headless,pass,flag only when answers contain the wording,as expected; clear empties the inspector,direct
+C10,Bounds,chrome159 headless; edge159 headless; node24.22.0,pass,"fallback above 12,000 characters or 1.2M product; excerpt message above 50,000","as expected; 12,000 itself inspected",direct
+C10,Missing Segmenter,chrome159 headless; edge159 headless; node24.22.0,pass,works without Intl.Segmenter,exact offsets and round trips; skin-tone change shows a lone modifier,direct: Segmenter deleted before load; see observations 9
+C10,Inert markup,chrome159 headless; edge159 headless,pass,markup shown as text,no element created; no script ran,direct
+C11,Public view and subscription share,chrome159 headless; edge159 headless,pass,60 public entries; share stated as unknowable,as expected,direct
+C11,Local return totals,chrome159 headless; edge159 headless,pass,102 entries; 126 rows; 22 unnumbered; 10 repeated; 2 did not repeat,"as expected; recovered F08, F10, H01 I01; none unreadable",direct: approved coverage.csv and comparisons.csv
+C11,Refused imports,chrome159 headless; edge159 headless,pass,refused with public view kept,"one file, wrong names, broken quoting, missing rows",direct
+C11,Screen and follow-up rows,chrome159 headless; edge159 headless,pass,separate rows,N11 two rows with the A1 panel only in the record list; F03 two screens and one follow-up; N21 and N35 did not repeat,direct
+C11,N24 differing measures,chrome159 headless; edge159 headless,observed,measures distinguishable,rows separate (0/0/4 with 1 excluded; 1/0/3) but no metric label without review notes,direct; see observations 3
+C11,Missing versus zero,chrome159 headless; edge159 headless,observed,zero shown as zero,"zeros 0; absent ?; empty lists also ? (N11, N31, N32, N35)",direct; see observations 4
+C11,"Recovered, unreadable and missing screen",chrome159 headless; edge159 headless,pass,each labelled,recovered origin shown; changed fingerprint gives the unreadable warning; missing screen gives Inconclusive with its line,direct: tampered private copies
+C11,Denominators and resources,chrome159 headless; edge159 headless,pass,label-length tasks hidden; resource changes separate,tasks hidden in local counts; B04 tokens and time apart from pass counts; follow-up row usage labelled,direct
+C11,"Filters, pins and share warnings",chrome159 headless; edge159 headless,pass,filters and count-once warning,"result filter, search, reset; shared rows warn; three-pin limit",direct
+C11,Switching snapshots and export isolation,chrome159 headless; edge159 headless,pass,pins cleared; public download unchanged,as expected; no local-only text in the download,direct
+C11,Staged indexes and substitutions,chrome159 headless,pass,both orders' indexes accepted; substitutions refused,"candidate-code and baseline-code indexes accepted on file and loopback; same-digest folder matches; edited, wrong and renamed inputs refused",direct: B7 export and previous order inputs
+C11,Both missing-outcome report scenarios,chrome159 headless; edge159 headless,pass,both scenarios and matching note,changed case: incomplete evidence; stable case: both recounts agree,direct: B6 exports
+C11,Other browser engines,static,blocked,WebKit and Gecko,Safari needs a settings change to allow automation; Firefox not installed; Chromium only,not run
+D12,Chinese notes complement,py3.11.17,pass,72 notes for 102 numbered minus 30 reviewed,"72; exact complement; only title, metric, reading",direct
+D12,Fields and text safety,py3.11.17,pass,"short fields; one or two sentences; neutral; no sources, prompts or paths","title 6 to 14, metric 6 to 17, reading 27 to 90 characters; no repeated sentences; effect words only negated or conditional",direct
+D13,Lineage file shape,py3.11.17,pass,exact header; 12 unique IDs; yes/no/unknown,as expected; no formula characters,direct
+D13,Lineage consistency with corrections,py3.11.17,pass,"A1, grader change, list-price cost, partial counts visible","F03, N17, N34 not predeclared; N32 grader change marked; N24 cost-only; N21 one stratum",direct: corrections record
+D14,Hashes and import,py3.11.17; node24.22.0,pass,hashes match; reader accepts,"both hashes match the order and files; 102, 22 and 126 shown; labels unchanged; tampered drafts refused",direct: checkedSnapshot
+D14,Import in the page,chrome159 headless; edge159 headless,pass,local review loads,"source line, totals, metric filter, Chinese search; reviewed IDs unchanged; nothing in the public download",direct
