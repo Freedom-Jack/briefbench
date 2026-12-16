@@ -24,18 +24,7 @@ from .presets import AGENTS, PRIVATE_PLACES, agent_env, read_deny_rules, secret_
 from .redact import scrub, strip_controls
 
 TIMEOUT_S = {"rewriter": 600, "asker": 600, "answerer": 600, "reviewer": 600, "setup": 900, "check": 900, "judge": 600}
-ELIGIBILITY = (("leans_on_chat", "Does the task lean on earlier chat that the prompt leaves out?"),
-               ("side_effects", "Could it change anything outside the repo, such as a deploy, a message or a payment?"),
-               ("steered", "Will you want to steer the agent midway?"))
-# Your review of a brief, after the blind pick so it can't sway it. A yes to any of them is a fidelity failure.
-FIDELITY = (("added", "Does it add a requirement, method, scope or authority you didn't state or point to?"),
-            ("dropped", "Does it drop or change a requirement, name, number or other detail you gave?"),
-            ("changed", "Does it change what you asked for: the deliverable, or the purpose behind it?"))
-ROLE_LABELS = {"worker": "Worker", "rewriter": "Rewriter", "asker": "Rewriter, listing the skill's questions",
-               "selector": "Settings selector",
-               "reviewer": "Native reviewer",
-               "answerer": "Stand-in requester, answering the skill's questions from each task file's facts",
-               "judge": "Judge"}
+ELIGIBILITY, FIDELITY, ROLE_LABELS = (treatments.REQUEST_TEXT[k] for k in ("ELIGIBILITY","FIDELITY","ROLE_LABELS"))
 
 def main() -> None:
     if os.name == "nt":
@@ -63,6 +52,7 @@ def build_parser(secrets=()) -> argparse.ArgumentParser:
     i.add_argument("name")
     i.add_argument("--preview", action="store_true", help="print a Brief study plan as JSON without discovering agents or saving")
     i.add_argument("--from-screen", metavar="POOL", help="freeze both arms from a reviewed local article candidate")
+    i.add_argument("--daily", action="store_true", help="with --from-screen, test the same change against your current daily Brief")
     i.add_argument("--a", metavar="TREATMENT", help="original (default), clarified, brief, skill:<folder>, snippet:<file> or packet:<file>")
     i.add_argument("--b", metavar="TREATMENT", help="the newcomer (default: brief)")
     for role, what in (("worker", "does the task in both arms"), ("rewriter", "runs a skill headless"),
@@ -111,6 +101,7 @@ def build_parser(secrets=()) -> argparse.ArgumentParser:
     delivery = s.add_mutually_exclusive_group()
     delivery.add_argument("--brief-report", action="store_true", help="aggregate Brief rounds for the local Leaderboard (JSON)")
     delivery.add_argument("--stage-brief", action="store_true", help="stage an eligible Brief package privately for review")
+    delivery.add_argument("--adopt-brief", metavar="EVIDENCE", help="approve a reviewed replication for the private daily Brief")
     commands.add_parser("clean", allow_abbrev=False, help="remove finished trials' worktrees; diffs and logs stay")
     m = commands.add_parser("maintenance", allow_abbrev=False, help="check due reviews, find overlaps, or record review completion")
     action = m.add_mutually_exclusive_group()
@@ -133,7 +124,7 @@ def _rule(value: str) -> dict:
         return experiment.fixed_rule(int(trials))
     raise argparse.ArgumentTypeError(f"use two-step, or fixed:N for N from {low} to {high} trials")
 
-def _number(value: str, *, fraction=False) -> float:
+def _number(value: str, *, fraction=False, cap_prompt=False) -> float:
     upper = 1 if fraction else 100000
     try:
         number = float(value if fraction else value.rstrip("% "))
@@ -141,6 +132,8 @@ def _number(value: str, *, fraction=False) -> float:
             return number
     except ValueError:
         pass
+    if cap_prompt:
+        raise UsageError("the cost cap is a percentage, such as 50.")
     raise argparse.ArgumentTypeError(f"must be a number from 0 to {upper}")
 
 def _fraction(value: str) -> float:
@@ -187,7 +180,7 @@ def run(argv, *, stdin=None, stdout=None, stderr=None, environ=None, cwd=None) -
         if argv and argv[0] in entrypoints.COMMANDS:
             return entrypoints.run(argv[0], argv[1:], con, environ, cwd)
         args = build_parser(secrets).parse_args(argv)
-        if args.command == "ab" or args.command == "init" and not args.preview:
+        if args.command == "ab" or args.command == "init" and not args.preview or getattr(args,"adopt_brief",None):
             maintenance.require_review(environ)
         elif args.command == "score" and (message := maintenance.notice(maintenance.check(environ))):
             con.say(message)
@@ -200,8 +193,6 @@ def run(argv, *, stdin=None, stdout=None, stderr=None, environ=None, cwd=None) -
     except BriefbenchError as e:
         con.say(f"briefbench: {e}")
         return e.exit_code
-
-# ----------------------------------------------------------------------------- init
 
 def cmd_maintenance(args, con, environ, cwd, secrets):
     if not (maintenance.ROOT / "claims/lifecycle.json").exists():
@@ -226,7 +217,7 @@ def cmd_maintenance(args, con, environ, cwd, secrets):
         con.say(maintenance.notice(result) or "No maintenance review is due. This does not establish efficacy.")
     return 0
 
-def _screen_pair(pool, environ):
+def _screen_pair(pool, environ, daily=False, *, current=True):
     home = data_dir(environ)/"bench"/"interactive"/experiment.check_name(pool)
     try:
         if any(map(log.linked, (home/"growth.json", home, *home.parents[:3]))):
@@ -240,12 +231,20 @@ def _screen_pair(pool, environ):
                 or frozen.get("growth_sha256") != record["candidate"] or record["manifest"] != maintenance.digest(frozen)
                 or record["ledger"] != maintenance.digest(ledger)):
             raise ValueError
-        a = "original" if record["incumbent"] == "original" else "skill:"+str(home/"incumbent")
-        for kind,key in (("incumbent","incumbent"), ("growth","candidate")):
+        if daily:
+            if (not frozen.get("control_manifest_sha256") or not frozen.get("daily")
+                    or treatments.folder_sha256(maintenance.ROOT/"skills/brief") != frozen["skills"]["B1-copy"]):
+                raise UsageError("This approval did not freeze a daily Brief comparison with its original controls.")
+            record = record | dict(daily=True, incumbent=frozen["daily"]["incumbent"], candidate=frozen["daily"]["candidate"])
+            if current and treatments.files_sha256(treatments.daily_base(maintenance.ROOT, environ)) != record["incumbent"]:
+                raise UsageError("Daily Brief has moved. Test this change against the current version.")
+        left, right = ("daily-base","brief-candidate") if daily else ("incumbent","growth")
+        for kind,key in ((left,"incumbent"), (right,"candidate")):
             if record[key] != "original" and (not (files := treatments.brief_files(home/kind))
                     or treatments.files_sha256(files) != record[key]):
                 raise ValueError
-        return a, "skill:"+str(home/"growth"), record
+        a = "original" if record["incumbent"] == "original" else "skill:"+str(home/left)
+        return a, "skill:"+str(home/right), record
     except (OSError, KeyError, ValueError, AttributeError, TypeError, ConfigError):
         raise UsageError("Expected an unchanged, completed local article pool and its private study pair.") from None
 
@@ -267,10 +266,12 @@ def cmd_init(args, con, environ, cwd, secrets) -> int:
     worker_environment = runner.worker_environment(args.worker_environment)
     if worker_environment and args.scoring != "check":
         raise UsageError("A worker environment profile requires --scoring check.")
+    if args.daily and not args.from_screen:
+        raise UsageError("--daily requires --from-screen POOL.")
     if args.from_screen is not None:
         if args.a is not None or args.b is not None:
             raise UsageError("--from-screen supplies both arms. Omit --a and --b.")
-        args.a, args.b, growth = _screen_pair(args.from_screen, environ)
+        args.a, args.b, growth = _screen_pair(args.from_screen, environ, args.daily)
     else:
         args.a, args.b = ("original" if args.a is None else args.a), ("brief" if args.b is None else args.b)
     sides = {s: treatments.parse(spec, environ, cwd) for s, spec in (("a", args.a), ("b", args.b))}
@@ -388,8 +389,8 @@ def cmd_init(args, con, environ, cwd, secrets) -> int:
         if AGENTS[judge_name].vendor in taken:
             raise UsageError(f"The judge must come from neither the worker's vendor nor the rewriter's. Pick another or none.")
         roles["judge"] = _agent_settings(judge_name, "judge", args.judge_model, con, environ)
-    cap = args.cap if args.cap is not None else _cap(con.ask(
-        "Cost cap: the most extra time and tokens B may use, as a median % of A's (for example 50)"))
+    cap = args.cap if args.cap is not None else _number(con.ask(
+        "Cost cap: the most extra time and tokens B may use, as a median % of A's (for example 50)"), cap_prompt=True)
     frozen = {**study, **roles, "format": experiment.FORMAT, "created": utc_now(), "briefbench_version": __version__,
               "cap_percent": cap, "bench": _bench_commit(), "pin_versions": args.pin_versions or bool(workers),
               "render": (experiment.RENDER_STAND_IN if roles["answerer"] else experiment.RENDER)
@@ -483,12 +484,6 @@ def _rule_text(rule: dict) -> str:
                    if rule.get("futility_at") else ""))
     return (f"Rule: two-step, B needs {rule['adopt_first']} of the first {rule['first']} decided pairs, or "
             f"{rule['adopt_second']} of {rule['second']}.")
-
-def _cap(text: str) -> float:
-    try:
-        return _number(text)
-    except argparse.ArgumentTypeError:
-        raise UsageError("the cost cap is a percentage, such as 50.") from None
 
 def _agent_settings(name: str, role: str, model, con, environ, template_role=None) -> dict:
     agent, executable = _ready(name, environ)
@@ -585,8 +580,6 @@ def _ready(name: str, environ):
         raise ConfigError(f"{name} isn't logged in with a subscription plan. {agent.login_fix}")
     return agent, executable
 
-# ----------------------------------------------------------------------------- ab
-
 def next_task(exp, mine):
     """Next required file hash or normal stopping reason. Never spend on an invalid linked schedule."""
     trials, _, stopped = score._used(exp, mine)
@@ -669,7 +662,7 @@ def cmd_ab(args, con, environ, cwd, secrets) -> int:
     task_file = _task_file(args, exp)
     if expected and (not task_file or expected != task_file["sha256"]):
         raise UsageError("Use the next frozen task in order. A matching reserve requires two failed attempts.")
-    if (growth := exp.get("growth")) and _screen_pair(growth["pool"], environ)[2] != growth:
+    if (growth := exp.get("growth")) and _screen_pair(growth["pool"], environ, growth.get("daily"))[2] != growth:
         raise ConfigError("The original private article records changed.")
     if exp["b"]["kind"] == "system":
         flag = AGENTS[exp["worker"]["agent"]].system_append_flag
@@ -1436,8 +1429,8 @@ def cmd_score(args, con, environ, cwd, secrets) -> int:
     path = data_dir(environ) / "log.jsonl"
     first, entries = _previous(exp.get("replicates") if exp["b"].get("kind") == "skill" else None, environ)
     result = score.summary(exp, entries, first=first)
-    if args.brief_report or args.stage_brief:
-        if (growth := exp.get("growth")) and _screen_pair(growth["pool"], environ)[2] != growth:
+    if args.brief_report or args.stage_brief or args.adopt_brief:
+        if (growth := exp.get("growth")) and _screen_pair(growth["pool"], environ, growth.get("daily"), current=False)[2] != growth:
             raise ConfigError("The original private article records changed.")
         for study in (first, exp):
             if study and score._policy(study):
@@ -1451,7 +1444,7 @@ def cmd_score(args, con, environ, cwd, secrets) -> int:
             b = r["brief"]
             if not re.fullmatch("[0-9a-f]{64}", b["candidate"] or "") or not re.fullmatch("original|[0-9a-f]{64}", b["baseline"]):
                 raise UsageError("Brief reports require a frozen skill candidate and an original or hashed baseline.")
-    if args.stage_brief:
+    if args.stage_brief or args.adopt_brief:
         route = result["brief"]
         if route.get("action") != "review":
             raise UsageError("No eligible Brief comparison. Check the stage, baseline and score blockers.")
@@ -1464,7 +1457,7 @@ def cmd_score(args, con, environ, cwd, secrets) -> int:
             if not draft or treatments.files_sha256(draft) != route["candidate"]:
                 raise UsageError("Expected the frozen SKILL.md (up to 150 lines) and only the optional shipped interface.")
             prepare(environ)
-            if not treatments.keep_skill(target, draft, True):
+            if not treatments.keep_skill(target, draft, args.stage_brief):
                 raise ConfigError("Keep the matching Brief review package outside version control. Check for local edits.")
             studies = [dict(name=s["name"], stage=s["stage"], plan=s["plan"]["commit"], frozen=maintenance.digest(s),
                             records=maintenance.digest(score._lines(s, entries))) for s in (first,exp) if s]
@@ -1472,9 +1465,18 @@ def cmd_score(args, con, environ, cwd, secrets) -> int:
             if growth:
                 receipt["growth"] = growth
             record = path.parent / ("brief-evidence-" + maintenance.digest(receipt) + ".json")
-            if not log.keep(record, json.dumps(receipt, sort_keys=True).encode(), True):
+            if not log.keep(record, json.dumps(receipt, sort_keys=True).encode(), args.stage_brief):
                 raise ConfigError("Private evidence file differs. Preserve it and review the conflict.")
             route["evidence"] = record.name
+            if args.adopt_brief:
+                if (args.adopt_brief != record.name or not (growth or {}).get("daily") or exp["stage"] != "replication"
+                        or growth["article"]["kind"] not in ("wording","clarification")):
+                    raise UsageError("Use the exact reviewed evidence filename from a qualifying linked daily replication.")
+                con.say(f"Use as the private brief treatment · {route['baseline']} → {route['candidate']} · {record.name}")
+                if con.ask("Confirm source and fit, calibration, plans, independent tasks, fidelity, harm, costs, interactions and host acceptance. Type adopt") != "adopt":
+                    raise UsageError("No daily Brief change approved.")
+                treatments.adopt_daily(maintenance.ROOT, environ, draft, receipt, record.name)
+                route["daily"] = "brief"
         except OSError as error:
             raise ConfigError("Cannot stage the frozen candidate in private storage.") from error
         route["private_review"] = target.name
@@ -1484,6 +1486,10 @@ def cmd_score(args, con, environ, cwd, secrets) -> int:
         text = score.report(exp, entries, result=result)
     if args.stage_brief and not args.json:
         text += f"\nOpen {record.name} in the offline Brief view. Check {target.name} against {route['baseline']}. Nothing installed."
+        if (growth or {}).get("daily") and exp["stage"] == "replication":
+            text += f"\nAfter acceptance · briefbench score {exp['name']} --adopt-brief {record.name}"
+    if args.adopt_brief and not args.json:
+        text += f"\nDaily Brief ready in {path.parent/'brief'}. Public release unchanged."
     con.stdout.write(strip_controls(scrub(text, secrets)) + "\n")
     return 0
 

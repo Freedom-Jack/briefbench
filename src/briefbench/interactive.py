@@ -12,16 +12,9 @@ from . import cli, experiment, log, paired_session, presets, runner, treatments
 from .errors import AgentError, ConfigError, UsageError
 
 CAP = 3
-TRANSPORT = """Work on the user's task in this workspace. You may ask the requester questions when needed.
-Up to {remaining} more questions can receive answers. Continue in this session after each answer.
-Report questions with action ask, completion with done, or a skill's final handoff with handoff.
-For a handoff put the complete outside note and fenced brief in message. Set trigger to prompt-only or
-host-switch for handoff and none otherwise. Set activated only if a candidate tactic actually applied."""
-_FIELDS = {"action": {"enum": ["ask", "done", "handoff"], "type": "string"},
-           "questions": treatments.QUESTIONS_SCHEMA["properties"]["questions"],
-           "message": {"type": "string"}, "trigger": {"enum": ["none", "prompt-only", "host-switch"], "type": "string"},
-           "activated": {"type": "boolean"}}
-SCHEMA = {"type": "object", "additionalProperties": False, "properties": _FIELDS, "required": list(_FIELDS)}
+TRANSPORT = treatments.REQUEST_TEXT["TRANSPORT"]["request"]
+SCHEMA = treatments.REQUEST_TEXT["TRANSPORT"]["schema"]
+_FIELDS = SCHEMA["properties"]
 
 def skill_text(skill):
     """Load only prompt material. No helper is installed or launched."""
@@ -90,7 +83,7 @@ class Study(paired_session.Study):
         self.home = self.log_path.parent / "bench" / "interactive" / self.name
         self.secrets = presets.secret_values(env)
         files = (Path(__file__), Path(paired_session.__file__), Path(presets.__file__), Path(cli.__file__),
-                 Path(treatments.__file__), Path(runner.__file__))
+                 Path(treatments.__file__), treatments.REQUESTS, Path(runner.__file__))
         self.manifest = {"name": name, "worker": worker, "estimand": "interactive",
                          "question_cap": CAP, "requester": treatments.answers_sha256(),
                          "answerer": {"agent": worker["agent"], "model": worker["model"], "effort": worker["effort"],

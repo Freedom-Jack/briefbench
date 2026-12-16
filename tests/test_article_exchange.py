@@ -235,6 +235,99 @@ def _growth_fixture(screen, home, source, sha, registry):
     return manifest, control
 
 
+def test_two_reviewed_daily_rounds_activate_only_the_tested_increment(monkeypatch, tmp_path):
+    import runpy
+    from types import SimpleNamespace
+    from briefbench import experiment, treatments
+    from test_score import linked_example
+
+    screen = runpy.run_path(str(ROOT/"scripts/screen.py"))
+    monkeypatch.setattr(maintenance, "ROOT", ROOT)
+    monkeypatch.setattr(maintenance, "check", lambda env: [])
+    home = log.data_dir(os.environ)
+    active = home/"brief"
+    shipped = treatments.brief_files(ROOT/"skills/brief")
+
+    def command(*argv, answer="", ok=True):
+        out, err = io.StringIO(), io.StringIO()
+        code = cli.run([*argv,"--json"] if argv[0]=="score" else list(argv), stdin=io.StringIO(answer),
+                       stdout=out, stderr=err)
+        assert (code == 0) == ok, (code, err.getvalue())
+        return json.loads(out.getvalue()) if ok else err.getvalue()
+
+    def exercise(letter, instruction):
+        pool = home/"bench/interactive"/("paired-1.article-" + letter*32)
+        pool.mkdir(parents=True)
+        base = treatments.daily_base(ROOT, os.environ)
+        sha = treatments.files_sha256(base)
+        article = dict(kind="wording",candidate=letter*64,source="b"*64,evidence="c"*64)
+        manifest, control = _growth_fixture(screen, pool, article, treatments.folder_sha256(ROOT/"skills/brief"), [])
+        args = SimpleNamespace(condition="the user omitted a choice", instruction=instruction, approve="fixture")
+        drafts = screen["brief_drafts"](ROOT, args, manifest, base)
+        manifest.update(growth_sha256=treatments.files_sha256(drafts["growth"]), daily=screen["daily_pair"](drafts),
+                        control_manifest_sha256=screen["paired_session"].digest(json.loads((control/"experiment.json").read_bytes())))
+        (pool/"experiment.json").write_bytes(json.dumps(manifest).encode())
+        result = dict(study="article", simulated=False, state="complete", article=article,
+                      comparisons={"advice vs A1":{"signal":True}})
+        screen["brief_followup"](result, (ROOT, pool, args, manifest))
+        daily = result["brief"]["daily"]
+        assert daily["incumbent"] == sha and daily["candidate"] != manifest["growth_sha256"]
+        assert instruction not in json.dumps(result)
+        plan = command(*daily["preview"].split()[1:])
+        assert (plan["baseline"], plan["candidate"], plan["model_calls"]) == (sha, daily["candidate"], 0)
+        assert cli._screen_pair(pool.name, os.environ)[0] == "original"
+        a,b,link = cli._screen_pair(pool.name, os.environ, True)
+        for name in (letter+"first",letter+"second"):
+            study, rows = linked_example()
+            study.update(name=name, format=experiment.FORMAT, growth=link, a=treatments.parse(a,{},ROOT),
+                         b=treatments.parse(b,{},ROOT), stage="test" if name==letter+"first" else "replication",
+                         replicates=None if name==letter+"first" else letter+"first")
+            for i,row in enumerate(rows):
+                row.update(experiment=name, id=name+str(i))
+                for field, key in (("sha256","tasks"),("case_sha256","cases")):
+                    row["task"]["source"][field] = study["materials"][key][i] = maintenance.digest([field,name,i])
+                log.append(home/log.LOG_NAME,row,[])
+            study["materials"].update(set="private/1", generator_sha256="d"*64, checker_sha256="e"*64, seed_source=name)
+            experiment.save(study, os.environ)
+            evidence = command("score",name,"--stage-brief")["brief"]["evidence"]
+            if name==letter+"first":
+                command("score",name,"--adopt-brief",evidence, answer="adopt\n",ok=False)
+        activate = ("score",letter+"second","--adopt-brief",evidence)
+        command(*activate,answer="no\n",ok=False)
+        command(*activate[:-1],"wrong",answer="adopt\n",ok=False)
+        assert treatments.daily_base(ROOT, os.environ) == base
+        proof = home/evidence
+        saved = proof.read_bytes()
+        proof.write_bytes(saved + b" ")
+        command(*activate,answer="adopt\n",ok=False)
+        assert treatments.daily_base(ROOT, os.environ) == base
+        proof.write_bytes(saved)
+        approved = command(*activate,answer="adopt\n")["brief"]
+        assert approved["daily"]=="brief" and not approved["adopted"]
+        assert treatments.brief_files(active) == drafts["brief-candidate"] == treatments.daily_base(ROOT,os.environ)
+        assert treatments.parse("brief",os.environ,ROOT)["sha256"] == daily["candidate"]
+        assert treatments.brief_files(pool/"daily-base") == base
+        command(*activate,answer="adopt\n")
+        command(*daily["preview"].split()[1:],ok=False)
+        duplicate = screen["brief_drafts"](ROOT,args,manifest,treatments.daily_base(ROOT,os.environ))
+        assert "growth" in duplicate and not screen["daily_pair"](duplicate)
+        return activate
+
+    first = exercise("a", ADVICE)
+    second_advice = "A second fixture rule."
+    second = exercise("d", second_advice)
+    current = treatments.daily_base(ROOT, os.environ)
+    assert all(current["SKILL.md"].count(text.encode()) == 1 for text in (ADVICE,second_advice))
+    assert shipped == treatments.brief_files(ROOT/"skills/brief")
+    command(*first,answer="adopt\n",ok=False)
+    assert treatments.daily_base(ROOT, os.environ) == current
+    (active/"SKILL.md").write_bytes(b"local edit")
+    command(*second,answer="adopt\n",ok=False)
+    with pytest.raises(cli.ConfigError, match="Daily Brief"):
+        treatments.parse("brief",os.environ,ROOT)
+    assert (active/"SKILL.md").read_bytes()==b"local edit"
+
+
 @pytest.mark.parametrize("packaged", [False, True])
 def test_growth_uses_only_the_approved_incumbent_and_matching_local_pool(monkeypatch, tmp_path, agents, packaged):
     import runpy

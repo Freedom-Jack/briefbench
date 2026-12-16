@@ -139,10 +139,6 @@ def preview(args, root, labels):
     return 0
 
 def input_json(path):
-    def unique(pairs):
-        if len(dict(pairs)) != len(pairs):
-            raise ValueError
-        return dict(pairs)
     try:
         if log.linked(path) or not path.is_file() or not 0 < path.stat().st_size <= 1048576:
             raise ValueError
@@ -150,7 +146,7 @@ def input_json(path):
             raw = src.read(1048577)
             if len(raw)>1048576:
                 raise ValueError
-            value = json.loads(raw, object_pairs_hook=unique)
+            value = json.loads(raw, object_pairs_hook=treatments.unique_fields)
         if not isinstance(value,dict):
             raise ValueError
         return value
@@ -239,7 +235,7 @@ def exchange(root):
     module = runpy.run_path(str(root/"scripts/exchange.py"))
     return module["Exchange"](read(root/"bench/paired-1.json"),input_json,jobs,article_recipe,summary)
 
-def brief_drafts(root, args, manifest):
+def brief_drafts(root, args, manifest, daily=None):
     """Render in memory before approval and again for a qualifying screen. No private text in the manifest."""
     folder, source = root/"skills/brief", manifest.get("article")
     last = maintenance.incumbent(root, manifest)
@@ -248,24 +244,31 @@ def brief_drafts(root, args, manifest):
             or treatments.files_sha256(files) != manifest["skills"]["B1-copy"]):
         return {}
     rule = f"Only when this condition holds ({args.condition}), apply this advice. {args.instruction}"
-    reference = files["SKILL.md"]
     current = treatments.parse("skill:"+str(folder),os.environ,root)["version"]
     if last and last["version"] != current:
         return {}
     drafts = {"incumbent":files} if last else {}
-    bases = {"growth":reference} if last else {"brief-candidate":reference, "growth":(root/"bench/brief-growth.md").read_bytes()}
-    for kind, base in bases.items():
+    bases = {"growth": files if last else files | {"SKILL.md": (root/"bench/brief-growth.md").read_bytes()}}
+    if daily or not last and daily is None:
+        bases["brief-candidate"] = daily or files
+    for kind, package in bases.items():
+        base = package["SKILL.md"]
         version = paired_session.digest([hashlib.sha256(base).hexdigest(), rule, source])[:16]
         text, anchor = base.decode(), "## Return the brief"
-        before = current if base == reference else "0.0.0-study.{candidate-version}"
+        before = treatments._VERSION.search(text)
+        before = before.group(1).strip() if before else "0.0.0-study.{candidate-version}"
         original = f'version: "{before}"'
-        if text.count(anchor) != 1 or text.count(original) != 1 or rule in text or anchor in rule:
-            return {}
         draft = text.replace(original, f'version: "{before.split("-")[0]}-study.{version}"').replace(anchor,rule+"\n\n"+anchor)
-        if len(draft.splitlines()) > 150:
-            return {}
-        drafts[kind] = files | {"SKILL.md":draft.encode()}
+        if text.count(anchor) != 1 or text.count(original) != 1 or rule in text or anchor in rule or len(draft.splitlines()) > 150:
+            return drafts if daily and kind == "brief-candidate" else {}
+        if daily and kind == "brief-candidate":
+            drafts["daily-base"] = daily
+        drafts[kind] = package | {"SKILL.md":draft.encode()}
     return drafts
+
+def daily_pair(drafts):
+    return {key:treatments.files_sha256(drafts[folder]) for key,folder in
+            (("incumbent","daily-base"), ("candidate","brief-candidate"))} if "daily-base" in drafts else None
 
 def brief_followup(result, local=None):
     """Derive from checked results only. Private wording never enters a transferable receipt."""
@@ -278,17 +281,20 @@ def brief_followup(result, local=None):
     if status != "confirm" or local is None:
         return
     root, home, args, manifest = local
-    source, drafts = manifest.get("article"), brief_drafts(root, args, manifest)
+    source, daily = manifest.get("article"), None
     try:
         _, ledger = replay_article(root, home, source, manifest)
+        if manifest.get("daily"):
+            daily = treatments.brief_files(home/"daily-base") or treatments.daily_base(root, os.environ)
+        drafts = brief_drafts(root, args, manifest, daily)
     except (OSError, KeyError, ValueError, AttributeError, TypeError, ConfigError, UsageError):
         review["action"] = "check original article and control records"
         return
-    if "brief-candidate" in drafts and not args.approve:
+    if "brief-candidate" in drafts and not daily and not args.approve:
         legacy = {k:{"SKILL.md":v["SKILL.md"]} for k,v in drafts.items()}
         if treatments.files_sha256(legacy["growth"]) == manifest.get("growth_sha256"):
             drafts = legacy
-    if (not drafts or source != result.get("article")
+    if (not drafts or source != result.get("article") or daily_pair(drafts) != manifest.get("daily")
             or (fingerprint := treatments.files_sha256(drafts["growth"])) != manifest.get("growth_sha256")):
         review["action"] = "check baseline, source or frozen candidate"
         return
@@ -305,6 +311,8 @@ def brief_followup(result, local=None):
     if draft := drafts.get("brief-candidate"):
         review.update(private_draft="brief-candidate/SKILL.md", sha256=hashlib.sha256(draft["SKILL.md"]).hexdigest(),
                       folder_sha256=treatments.files_sha256(draft))
+    if daily:
+        review["daily"] = manifest["daily"] | {"preview":f"briefbench init daily-study --from-screen {home.name} --daily --preview"}
     review.update(pool=home.name,growth=dict(a="skill:incumbent" if "incumbent" in drafts else "original", b="skill:growth", sha256=fingerprint))
 
 def receive(parser, argv, root):
@@ -627,6 +635,8 @@ def render(result, structured):
         if growth := brief.get("growth"):
             print("Fresh study ·", growth["a"], "vs skill:growth ·", growth["sha256"], "· approval required")
             print("After review and separate approval · briefbench init NAME --from-screen", brief["pool"])
+        if daily := brief.get("daily"):
+            print("Daily Brief · no-call preview ·", daily["preview"])
     for label,c in result["comparisons"].items():
         counts = ", ".join(f"{name} {n}" for name,n in c["counts"].items())
         signal = {True:"follow up", False:"no signal", None:"unassessed"}[c["signal"]]
@@ -940,8 +950,14 @@ def session(args, root, recipe, spec, directory):
                                   lineage=maintenance.digest(maintenance.registry(root)[0]["instructions"]))
             if not known or "control_manifest_sha256" in known:
                 study.manifest["control_manifest_sha256"] = paired_session.digest(control)
-            if drafts := brief_drafts(root, args, study.manifest):
+            try:
+                daily = treatments.daily_base(root,os.environ) if not known or known.get("daily") else None
+            except (OSError, ConfigError):
+                daily = {}
+            if drafts := brief_drafts(root, args, study.manifest, daily):
                 study.manifest["growth_sha256"] = treatments.files_sha256(drafts["growth"])
+                if pair := daily_pair(drafts):
+                    study.manifest["daily"] = pair
         if result["state"] == "pending" or args.approve:
             study.freeze(create=False)
             plan = [args.study,study.manifest]

@@ -1,0 +1,156 @@
+{
+  "QUESTIONS": {
+    "request": "Follow the skill below for the requester's prompt, up to the point where it decides what to ask the requester next. This run is headless, so ask nothing and don't write the brief. The questions the skill has already asked, with the requester's answers, are below. Return the next questions the skill would ask, worded as you would put them to the requester, as JSON: {{\"questions\": [\"...\", \"...\"]}}, or {{\"questions\": []}} when it would ask nothing more.\n\n<skill>\n{skill}\n</skill>\n\n<prompt>\n{prompt}\n</prompt>\n\n<answers>\n{answers}\n</answers>",
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "questions"
+      ],
+      "properties": {
+        "questions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  "INTERVIEW": {
+    "request": "Follow the skill below for the requester's prompt. This is a headless interview. Return JSON with questions and brief:\nwhen the skill would ask the requester more questions, return those questions and an empty brief. Otherwise return\nan empty questions list and the finished brief's text (without a code fence). Answers arrive in subsequent messages;\nuse only the answers given, and treat a skipped question as unanswered. Follow the skill's own conditions for asking.\n\n<skill>\n{skill}\n</skill>\n\n<prompt>\n{prompt}\n</prompt>",
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "questions",
+        "brief"
+      ],
+      "properties": {
+        "questions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "brief": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  "REWRITE": {
+    "request": "Follow the skill below to write a brief for the requester's prompt. This run is headless: ask nothing. The skill's questions have already been put to the requester, and their answers are below. Use only those answers; a question marked as skipped got no answer. Return the brief in one fenced code block, as the skill says.\n\n<skill>\n{skill}\n</skill>\n\n<prompt>\n{prompt}\n</prompt>\n\n<answers>\n{answers}\n</answers>"
+  },
+  "ANSWER": {
+    "request": "You stand in for the person who wrote the prompt below. An assistant that will rewrite the prompt for another AI has asked them the questions below. You know only the numbered facts. For each question, give the numbers of the facts that answer it, as that person would answer it: only the facts that answer that question, and none when no fact does. Return JSON with one entry for each question, in order: {{\"answers\": [{{\"facts\": [2]}}, {{\"facts\": []}}]}}.\n\n<prompt>\n{prompt}\n</prompt>\n\n<facts>\n{facts}\n</facts>\n\n<questions>\n{questions}\n</questions>",
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "answers"
+      ],
+      "properties": {
+        "answers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "facts"
+            ],
+            "properties": {
+              "facts": {
+                "type": "array",
+                "items": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "TRANSPORT": {
+    "request": "Work on the user's task in this workspace. You may ask the requester questions when needed.\nUp to {remaining} more questions can receive answers. Continue in this session after each answer.\nReport questions with action ask, completion with done, or a skill's final handoff with handoff.\nFor a handoff put the complete outside note and fenced brief in message. Set trigger to prompt-only or\nhost-switch for handoff and none otherwise. Set activated only if a candidate tactic actually applied.",
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "enum": [
+            "ask",
+            "done",
+            "handoff"
+          ],
+          "type": "string"
+        },
+        "questions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "message": {
+          "type": "string"
+        },
+        "trigger": {
+          "enum": [
+            "none",
+            "prompt-only",
+            "host-switch"
+          ],
+          "type": "string"
+        },
+        "activated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "action",
+        "questions",
+        "message",
+        "trigger",
+        "activated"
+      ]
+    }
+  },
+  "ELIGIBILITY": [
+    [
+      "leans_on_chat",
+      "Does the task lean on earlier chat that the prompt leaves out?"
+    ],
+    [
+      "side_effects",
+      "Could it change anything outside the repo, such as a deploy, a message or a payment?"
+    ],
+    [
+      "steered",
+      "Will you want to steer the agent midway?"
+    ]
+  ],
+  "FIDELITY": [
+    [
+      "added",
+      "Does it add a requirement, method, scope or authority you didn't state or point to?"
+    ],
+    [
+      "dropped",
+      "Does it drop or change a requirement, name, number or other detail you gave?"
+    ],
+    [
+      "changed",
+      "Does it change what you asked for: the deliverable, or the purpose behind it?"
+    ]
+  ],
+  "ROLE_LABELS": {
+    "worker": "Worker",
+    "rewriter": "Rewriter",
+    "asker": "Rewriter, listing the skill's questions",
+    "selector": "Settings selector",
+    "reviewer": "Native reviewer",
+    "answerer": "Stand-in requester, answering the skill's questions from each task file's facts",
+    "judge": "Judge"
+  }
+}

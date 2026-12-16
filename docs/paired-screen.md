@@ -144,8 +144,10 @@ manifest and the local growth record are all required. A changed draft
 with an updated post-screen record still fails. Preserve older records
 without the frozen hash as history. With an empty adoption registry the comparator is `original`.
 The candidate contains one conditional suggestion and the delivery rules.
-The separate `brief-candidate/SKILL.md` tests interaction with the hand-written
-reference. It is outside the growth pair.
+The separate `brief-candidate/SKILL.md` tests one conditional change
+against the current private Brief. Its first baseline is the shipped
+reference. Each subsequent baseline includes previously accepted changes.
+Keep this comparison separate from the original growth pair.
 
 The draft, its approval digest and every subsequent comparison use the
 same folder layout. The packaged reference contributes its exact
@@ -277,8 +279,8 @@ never edits the checkout, installs a skill or approves publication.
    rollback reference, stages and embedded reports. The file identifies
    experiments and can contain private labels. Keep it on the study machine.
 2. Choose the reported `brief-review-…` folder and, for a skill baseline,
-   its frozen folder. A linked study keeps that copy in `incumbent/` under
-   the original pool. Select the folder containing `SKILL.md` itself. Use
+   its frozen folder. A linked study keeps that copy in `incumbent/` or
+   `daily-base/` for a daily comparison under the original pool. Select the folder containing `SKILL.md` itself. Use
    a browser with folder selection and Web Crypto. The viewer accepts up
    to 1 MiB per file. It reads selected files locally and checks the exact
    names and bytes, including the interface when present.
@@ -307,6 +309,36 @@ activation and conditional benefit before testing an optional note. A
 workflow, domain method or newly added deliverable cannot enter a brief
 through this route. [Adoption rules](design.md#the-skill-grows-from-empty)
 and [release gates](build-plan.md#7-p4-first-public-release) still apply.
+
+### Activate a reviewed daily Brief
+
+1. On the original machine, use the preview printed by a qualifying article.
+   `uv run briefbench init daily-study --from-screen POOL --daily --preview`
+   reads the private pair without running agents. Keep `--daily` for each
+   separately approved study. The same plan, calibration, matched settings,
+   applicable and harm groups, fidelity and replication rules above apply.
+   An older approval lacking the pair cannot establish this comparison.
+2. Run `uv run briefbench score REPLICA --stage-brief` and inspect the
+   package and evidence as described above. After verifying the source,
+   independent trials, harms, costs, interactions and host acceptance,
+   use `uv run briefbench score REPLICA --adopt-brief EVIDENCE` with the
+   exact filename printed by staging. Type `adopt` only to approve that
+   version. Both scores, original records, the staged package, the
+   evidence index and the current baseline are checked again.
+3. The approved folder is `brief/` under `BRIEFBENCH_HOME` (normally
+   `~/.briefbench/brief`). The `brief` treatment now reads it. To use it
+   directly in a host that follows directory links, point that host's
+   manual Brief installation to the folder once. Keep existing installations
+   and backups separate. An independent copy needs refreshing after updates.
+   Subsequent approvals replace only the reviewed `SKILL.md` there.
+
+If the base moved, test the change on the new base. Preserve conflicting
+edits and evidence. To stop using the private version, detach any host link
+and move the private folder aside. To restore an earlier approved version,
+copy the exact earlier folder from the later study's `daily-base/` back to
+the empty destination with its corresponding approval and evidence still
+in the data root. For the initial version, use the shipped installation.
+This local decision leaves the public registry and release unchanged.
 
 ## Connect a workspace
 

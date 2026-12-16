@@ -10,6 +10,29 @@ The five-article set comes from [More case studies: famous practitioners](docs/r
 
 ## Resume here
 
+**16 December 2026 · From a verified increment to daily Brief.**
+Accepted the [combined return](https://github.com/Freedom-Jack/briefbench/blob/8fd7b4f4d417fdbb65d6c631387958c2c0232d69/orders/20261216-150743-1660/RESULT.md)
+for `06c3513` and integrated its limited evidence corrections in
+`d6c27ab`. The 12 histories showed no established reuse of an actual
+control between stages. Five shared controls across entries and eight
+reused context. Preserve N21's unknown overlap. Separate this clarification
+from proof of independence. The 1,042 passing checks per environment
+apply only to the tested revision with the returned patch.
+
+The [private daily route](docs/paired-screen.md#activate-a-reviewed-daily-brief)
+now tests one additional conditional rule against the current daily
+package. Two successive synthetic changes exercised independent scoring,
+explicit approval, selection and rejection of stale evidence. No real
+rule has passed this route. Keep the ten repeated directions at development
+level. Do not backfill prior approvals or transfer worker gains to Brief.
+
+**Next.** Check the current work-orders queue for the consolidated daily
+verification and the follow-up question attribution changes below. Avoid
+repeating the historical study or the accepted patch. For actual effect,
+review the six-case ordinary-only preview and obtain separate approval
+before any calls. Keep copyable Brief and same-session execution distinct.
+Human acceptance, usage locks and release conditions remain in force.
+
 **16 December 2026 · Separate Brief questions from worker follow-up.**
 The [combined verification and correction order](https://github.com/Freedom-Jack/briefbench/blob/d23ac03fdc0fa9f9a48a8e41d987b08755bc0735/orders/20261216-150743-1660/ORDER.md)
 was delivered for 06c3513. Check the returned artifacts before accepting

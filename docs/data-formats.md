@@ -462,6 +462,20 @@ the approval, raw events and private source on the execution machine.
 
 ## Local Brief plans and aggregate reports
 
+- An eligible article approval can also bind `daily.incumbent` and
+  `daily.candidate` to the folder hashes for `daily-base/` and
+  `brief-candidate/`. They cover the exact same interface and differ by
+  the conditional rule and study version. The original `growth.json`
+  still describes the separate research pair. With `init --daily` the
+  experiment's `growth` retains the article, pool, manifest and ledger
+  references and records `daily: true` with the two daily hashes.
+- Private approval creates `brief-approved-<candidate hash>` containing
+  the exact staged evidence filename. The filename binds the evidence
+  bytes. The active `brief/` folder must match the approved candidate.
+  A successful approval reports `brief.daily` as `brief`. The public
+  `brief.adopted` flag stays false. The marker is local evidence of a
+  decision, with no signature or authority to publish. None of these
+  files travel with a portable receipt.
 - Newly approved article comparisons bind `control_manifest_sha256` to
   the canonical JSON digest of the entire original ordinary manifest,
   including its own token and weekly ceilings. The separate `controls`

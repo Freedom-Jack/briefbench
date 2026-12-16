@@ -154,6 +154,15 @@ You need Python 3.11 or later, [uv](https://docs.astral.sh/uv/), git, and Claude
 | `briefbench score [--json]` | Wins, losses and ties, the net preference, the test's verdict, fidelity failures and the extra time and tokens |
 | `briefbench clean` | Removes finished trial worktrees |
 
+**How a tested change reaches your daily Brief.** For an eligible local article,
+run `briefbench init daily-study --from-screen POOL --daily --preview` to
+see what would change without calling a model. Bench builds the next
+conditional rule on your current private version, starting from the shipped
+Brief. After a formal test, independent replication and your review, one
+[explicit approval](docs/paired-screen.md#activate-a-reviewed-daily-brief)
+selects the exact tested folder for `briefbench`. You can link your host
+to that folder once. Existing host installations remain untouched.
+
 **Using the original shared bank?** From the clone, run `uv run briefbench bench make` and then
 `uv run briefbench bench board` to prepare and preview the shared tasks. Both commands use zero model calls.
 For a listed trick, the recipe selects the task count. For example, the default question-asking screen

@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import re
+import tempfile
 from contextlib import ExitStack
 from pathlib import Path
 from typing import Callable, Mapping
@@ -16,37 +17,14 @@ from .presets import BRIEF_INTERFACE, BRIEF_INTERFACE_SHA256, SKILL_DIRS
 _SKIPPED = {".git", "__pycache__", ".DS_Store"}
 _VERSION = re.compile(r"^metadata:\s*\n(?:[ \t]+\S.*\n)*?[ \t]+version:\s*[\"']?([^\"'\n]+)", re.M)
 _FENCED = re.compile(r"^[ \t]*(?P<fence>`{3,}|~{3,})[^\n]*\n(?P<body>.*?)^[ \t]*(?P=fence)[ \t]*$", re.M | re.S)
-# The skill's interview, since 2026-11-19 (docs/build-plan.md, P3, step 5): the bench asks for the skill's questions
-# in turns, each turn with the questions asked before and their answers, until the skill asks nothing more. A cap on
-# turns is a safety stop, never a limit on questions. Until then it asked once and kept at most three.
 MAX_TURNS = 10
-
-_SKILL = "\n\n<skill>\n{skill}\n</skill>"
-_PROMPT = "\n\n<prompt>\n{prompt}\n</prompt>"
-_ANSWERS = "\n\n<answers>\n{answers}\n</answers>"
-_QUESTIONS = "\n\n<questions>\n{questions}\n</questions>"
-_FACTS_TEXT = "\n\n<facts>\n{facts}\n</facts>"
-
-# The first headless call, once a turn: the questions the skill would ask next. Its reply is held to QUESTIONS_SCHEMA.
-QUESTIONS_REQUEST = (
-    "Follow the skill below for the requester's prompt, up to the point where it decides what to ask the "
-    "requester next. This run is headless, so ask nothing and don't write the brief. The questions the skill has "
-    "already asked, with the requester's answers, are below. Return the next questions the skill would ask, "
-    'worded as you would put them to the requester, as JSON: {{"questions": ["...", "..."]}}, or {{"questions": '
-    '[]}} when it would ask nothing more.'
-    + _SKILL + _PROMPT + _ANSWERS)
+REQUESTS = Path(__file__).with_name("brief_requests.json")
+REQUEST_TEXT = json.loads(REQUESTS.read_bytes())
+QUESTIONS_REQUEST, QUESTIONS_SCHEMA = REQUEST_TEXT["QUESTIONS"]["request"], REQUEST_TEXT["QUESTIONS"]["schema"]
+INTERVIEW_REQUEST, INTERVIEW_SCHEMA = REQUEST_TEXT["INTERVIEW"]["request"], REQUEST_TEXT["INTERVIEW"]["schema"]
+REWRITE_REQUEST = REQUEST_TEXT["REWRITE"]["request"]
+ANSWER_REQUEST, ANSWERS_SCHEMA = REQUEST_TEXT["ANSWER"]["request"], REQUEST_TEXT["ANSWER"]["schema"]
 NOTHING_ASKED = "No questions have been asked yet."
-QUESTIONS_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["questions"],
-                    "properties": {"questions": {"type": "array", "items": {"type": "string"}}}}
-
-INTERVIEW_REQUEST = (
-    "Follow the skill below for the requester's prompt. This is a headless interview. Return JSON with questions and brief:\n"
-    "when the skill would ask the requester more questions, return those questions and an empty brief. Otherwise return\n"
-    "an empty questions list and the finished brief's text (without a code fence). Answers arrive in subsequent messages;\n"
-    "use only the answers given, and treat a skipped question as unanswered. Follow the skill's own conditions for asking."
-    + _SKILL + _PROMPT)
-INTERVIEW_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["questions", "brief"],
-                    "properties": QUESTIONS_SCHEMA["properties"] | {"brief": {"type": "string"}}}
 
 def interview(t: dict, prompt: str, asked: list[dict], ask: Callable[[str], str]) -> tuple[list[str], str]:
     request = ("The requester's answers:\n" + _answers(asked) if asked else
@@ -61,31 +39,7 @@ def interview(t: dict, prompt: str, asked: list[dict], ask: Callable[[str], str]
         raise AgentError("the interview must return either questions or a finished brief; see its saved output.") from None
     return questions, brief.rstrip() + "\n" if brief.strip() else ""
 
-# The second headless call: the brief, from the requester's answers to those questions.
-REWRITE_REQUEST = (
-    "Follow the skill below to write a brief for the requester's prompt. This run is headless: ask nothing. The "
-    "skill's questions have already been put to the requester, and their answers are below. Use only those "
-    'answers; a question marked as skipped got no answer. Return the brief in one fenced code block, as the skill '
-    'says.'
-    + _SKILL + _PROMPT + _ANSWERS)
-
-# The stand-in requester, for task files (added 2026-11-10): it answers the skill's questions from the task's facts,
-# which only it sees. It answers by choosing facts by number, so its reply can carry nothing but their own words; a
-# question no fact answers is skipped, as when you skip it. Its reply is held to ANSWERS_SCHEMA.
-ANSWER_REQUEST = (
-    'You stand in for the person who wrote the prompt below. An assistant that will rewrite the prompt for '
-    'another AI has asked them the questions below. You know only the numbered facts. For each question, give the '
-    'numbers of the facts that answer it, as that person would answer it: only the facts that answer that '
-    'question, and none when no fact does. Return JSON with one entry for each question, in order: {{"answers": '
-    '[{{"facts": [2]}}, {{"facts": []}}]}}.'
-    + _PROMPT + _FACTS_TEXT + _QUESTIONS)
-_FACTS = {"type": "object", "additionalProperties": False, "required": ["facts"],
-          "properties": {"facts": {"type": "array", "items": {"type": "integer"}}}}
-ANSWERS_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["answers"],
-                  "properties": {"answers": {"type": "array", "items": _FACTS}}}
-
-# The clarified treatment: the original prompt, then the same questions and answers word for word, unrewritten.
-# A skipped question is listed too, as the brief's rewriter also sees it, so both arms get the same information.
+# Preserve unanswered questions in both arms so that the worker sees the same information.
 CLARIFIED = "Clarifying questions about this request, with my answers:\n{answers}\n"
 NOT_ANSWERED = "(not answered)"
 
@@ -94,13 +48,13 @@ def parse(spec: str, environ: Mapping[str, str], base: Path) -> dict:
     if spec in ("original", "clarified"):
         return {"spec": spec, "kind": spec, "path": None, "sha256": None, "version": None}
     if spec == "brief":
+        if os.path.lexists(active := log.data_dir(environ)/"brief"):
+            return _skill(spec, active, daily_base(None, environ))
         home = environ.get("HOME") or os.path.expanduser("~")
-        found = [p for p in (d.replace("~", home, 1) for d in SKILL_DIRS) if Path(p, "SKILL.md").is_file()]
-        if not found:
-            raise ConfigError(f"`brief` runs your installed brief skill, which isn't in {' or '.join(SKILL_DIRS)}. "
-                              "Link or copy the skill folder there (a plugin install isn't read), or name its folder "
-                              "with skill:<folder>.")
-        return _skill(spec, Path(found[0]))
+        for path in (Path(d.replace("~", home, 1)) for d in SKILL_DIRS):
+            if (path/"SKILL.md").is_file():
+                return _skill(spec, path)
+        raise ConfigError(f"No installed brief skill in {' or '.join(SKILL_DIRS)}. Use skill:<folder> for a plugin or other copy.")
     kind, _, where = spec.partition(":")
     path = Path(base, os.path.expanduser(where)) if where else None
     if kind == "skill" and path:
@@ -110,14 +64,10 @@ def parse(spec: str, environ: Mapping[str, str], base: Path) -> dict:
     if kind in ("snippet", "packet", "system") and path:
         if not path.is_file():
             raise UsageError(f"{spec}: there is no file {where}.")
-        path = path.resolve()
         data = path.read_bytes()
-        if kind == "packet":
-            packet_entries(data)
-        if kind == "system":
-            system_text(data)
-        return {"spec": spec, "kind": kind, "path": str(path), "sha256": _sha256(data),
-                "version": None}
+        if kind != "snippet":
+            (packet_entries if kind == "packet" else system_text)(data)
+        return dict(spec=spec, kind=kind, path=str(path.resolve()), sha256=_sha256(data), version=None)
     raise UsageError(f"unknown treatment {spec!r}: use original, clarified, brief, skill:<folder> or "
                      "snippet:<file>, system:<file> or packet:<file>.")
 
@@ -135,15 +85,14 @@ def packet_entries(data: bytes) -> dict[str, str]:
     """Only literal user-facing text keyed by the exact task. A packet cannot reference any file."""
     return _packet(data)["tasks"]
 
-def _packet(data):
-    def unique(pairs):
-        value = dict(pairs)
-        if len(value) != len(pairs):
-            raise ValueError("Repeated prompt packet key")
-        return value
+def unique_fields(pairs):
+    if len(value := dict(pairs)) != len(pairs):
+        raise ValueError("Repeated JSON field")
+    return value
 
+def _packet(data):
     try:
-        record = json.loads(data, object_pairs_hook=unique)
+        record = json.loads(data, object_pairs_hook=unique_fields)
         entries = record["tasks"]
         if (set(record) != {"format", "tasks"} or record["format"] not in ("prompt-packet/1", "prompt-packet/2")
                 or not isinstance(entries, dict) or not entries
@@ -173,17 +122,14 @@ def packet_text(treatment, task, *, render=False):
     return task["prompt"] + "\n\n" + text.rstrip() + "\n"
 
 def check_pair(a: dict, b: dict) -> None:
-    """`clarified` gets its questions from a skill treatment, so the other arm must be one."""
-    for mine, other in ((a, b), (b, a)):
-        if mine["kind"] == "clarified" and other["kind"] != "skill":
-            raise UsageError("clarified adds the questions a skill asks, with your answers, to your prompt, so the "
-                             "other arm must be brief or skill:<folder>.")
+    if "clarified" in (kinds := (a["kind"], b["kind"])) and "skill" not in kinds:
+        raise UsageError("clarified needs questions, so the other arm must be brief or skill:<folder>.")
 
-def _skill(spec: str, folder: Path) -> dict:
-    folder = folder.resolve()
-    found = _VERSION.search((folder / "SKILL.md").read_text(encoding="utf-8"))
-    return {"spec": spec, "kind": "skill", "path": str(folder), "sha256": folder_sha256(folder),
-            "version": found.group(1).strip() if found else None}
+def _skill(spec: str, folder: Path, approved=None) -> dict:
+    data = approved["SKILL.md"] if approved else (folder/"SKILL.md").read_bytes()
+    found = _VERSION.search(data.decode())
+    return dict(spec=spec, kind="skill", path=str(folder.resolve()), version=found.group(1).strip() if found else None,
+                sha256=files_sha256(approved) if approved else folder_sha256(folder.resolve()))
 
 def files_sha256(files: Mapping[str, bytes | Path]) -> str:
     digest = hashlib.sha256()
@@ -229,6 +175,47 @@ def keep_skill(folder, files, create):
                 return False
     return brief_files(folder) == files
 
+def daily_base(root, environ):
+    """Start with the shipped Brief. Only a previously approved, intact private build can replace it."""
+    home = log.data_dir(environ)
+    if root and not os.path.lexists(home/"brief"):
+        return brief_files(root/"skills/brief")
+    files = brief_files(home/"brief")
+    key = files_sha256(files)
+    try:
+        with log.file_in(home/f"brief-approved-{key}", "rb") as marker:
+            name = marker.read().decode("ascii")
+        if re.fullmatch(r"brief-evidence-[a-f0-9]{64}\.json", name):
+            with log.file_in(home/name, "rb") as record:
+                raw = record.read()
+            proof = json.loads(raw)
+            if (files and name == f"brief-evidence-{_sha256(raw)}.json" and proof["candidate"] == key
+                    and proof["growth"]["daily"] is True and proof["next"] == "maintainer review"
+                    and [s["stage"] for s in proof["studies"]] == ["test","replication"]):
+                return files
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    raise ConfigError("Daily Brief or its approval changed. Preserve local edits and check the private evidence.")
+
+def adopt_daily(root, environ, files, receipt, evidence):
+    """Publish only the exact reviewed bytes to a private, stable folder. Never touch installed or shipped copies."""
+    home, key = log.data_dir(environ), receipt["candidate"]
+    target = home/"brief"
+    with log.exclusive(home/"brief.lock"), tempfile.TemporaryDirectory(dir=home) as tmp:
+        base = daily_base(root, environ)
+        if (not base or files_sha256(base) not in (receipt["baseline"], key) or files_sha256(files) != key
+                or files.get(BRIEF_INTERFACE) != base.get(BRIEF_INTERFACE)):
+            raise ConfigError("Daily Brief has moved. Test this change against the current version.")
+        pending = Path(tmp)/"brief"
+        if not keep_skill(pending, files, True) or not log.keep(home/f"brief-approved-{key}", evidence.encode(), True):
+            raise ConfigError("Daily approval conflict. Preserve the original evidence.")
+        if not os.path.lexists(target):
+            pending.rename(target)
+        elif brief_files(target) != base:
+            raise ConfigError("Daily Brief changed during approval.")
+        elif files != base:
+            os.replace(pending/"SKILL.md", target/"SKILL.md")
+
 def _sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
@@ -265,8 +252,7 @@ def stand_in_answers(reply: str, asked: list[str], facts: list[str]) -> list[tup
     except (ValueError, KeyError, TypeError):
         chosen = None
     if chosen is None or len(chosen) != len(asked):
-        raise AgentError("the stand-in requester didn't answer each question as the JSON asked for; its reply is kept "
-                         "in the trial's output folder.")
+        raise AgentError("the stand-in requester didn't answer each question. Check the saved JSON.")
     return [(" ".join(facts[n - 1] for n in numbers), numbers) for numbers in chosen]
 
 def answers_sha256() -> str:
@@ -288,8 +274,7 @@ def questions(t: dict, prompt: str, ask: Callable[[str], str], asked: list[dict]
     except (ValueError, KeyError, TypeError):
         found = None
     if not isinstance(found, list) or not all(isinstance(q, str) for q in found):
-        raise AgentError("the rewriter didn't return the skill's questions as the JSON asked for; its reply is kept "
-                         "in the trial's output folder.")
+        raise AgentError("the rewriter didn't return the skill's questions as the JSON asked for. Check its saved reply.")
     return [q.strip() for q in found if q.strip()]
 
 def _answers(qa: list[dict]) -> str:
@@ -309,6 +294,5 @@ def render(t: dict, prompt: str, qa: list[dict], rewrite: Callable[[str], str]) 
     reply = rewrite(REWRITE_REQUEST.format(skill=_skill_text(t), prompt=prompt, answers=_answers(qa)))
     found = _FENCED.search(reply)
     if not found or not found.group("body").strip():
-        raise AgentError("the rewriter's reply had no brief in a fenced block; its reply is kept in the trial's "
-                         "output folder.")
+        raise AgentError("the rewriter's reply had no brief in a fenced block. Check its saved output.")
     return found.group("body").rstrip() + "\n"

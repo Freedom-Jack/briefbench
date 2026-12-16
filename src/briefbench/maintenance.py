@@ -125,7 +125,7 @@ def registry(root):
 def snapshot(root):
     data, cards, entries = registry(root)
     sources = {k: {f: c.get(f) for f in ("source", "url", "retrieved", "claim", "skill_fit")} for k, c in cards.items()}
-    patterns = ("skills/brief/**/*", "src/briefbench/*.py", "src/briefbench/*.md", "bench/*.json", "bench/brief-growth.md",
+    patterns = ("skills/brief/**/*", "src/briefbench/*.py", "src/briefbench/*.md", "src/briefbench/*.json", "bench/*.json", "bench/brief-growth.md",
                 "scripts/*.py", "scripts/materials/*.py", "scripts/materials/*.json")
     watched = {str(p.relative_to(root)): hashlib.sha256(p.read_bytes()).hexdigest()
                for pattern in patterns for p in root.glob(pattern) if p.is_file() and "__pycache__" not in p.parts}
