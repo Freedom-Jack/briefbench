@@ -76,6 +76,7 @@ uv run briefbench bench preview --history "ask before acting"
   "candidates": [
     {
       "kind": "clarification",
+      "effect": "eligibility",
       "quote": "ask for it before acting",
       "condition": "An eligibility decision is missing",
       "instruction": "Ask for the missing eligibility rule before acting."
@@ -91,7 +92,11 @@ uv run briefbench bench article ../article.json --pick 1 --plan
 
 每篇可列 1–32 项。已确认对应现有记录时增加 `"match": "F19"` 等真实编号，回到原记录查看，不另开处理组。完全相同的措辞按空白和大小写去重，`related` 仅供查阅。`returned` 列出本机收件箱中匹配来源或候选的回传摘要，先复核再决定是否需要新研究。人仍须判断近义、任务范围、版本、真实干预和可比性。维护者提案留在队列。`setting`、`command`、`workflow`、`other` 只分流到相应协议，不能伪装成文案试验。原生命令效果需要真实激活证据。
 
-`clarification` 只把三个缺决策的任务作为主要获益目标。`wording` 考察六个可执行任务。两者都保留八个案例检查退化，含只交提示词和换宿主两项。适用条件对不上就停止并提出合适的公共任务覆盖方案。比较只改变执行者收到的那一条指令，代答者只获得原任务、事实和问题。每项最多回答三个问题。不得向执行者提供答案键或评分规则。
+先读文章上下文，核对它在什么工作中、通过哪项改动、避免哪种错误。检查结果本身能否反映这个变化，以及哪些行为不应退化。不要把文章名、关键词或 A1 全过当作适配证据。已复核的来源片段可自动命中。其他建议由阅读原文的宿主在草稿中给出 `effect`，可选项见发现结果的 `effects`。不要求用户挑题。来源、效果或评分不明确时先处理 `hold`，不要猜测。
+
+`--pick N --plan` 的 `coverage.targets` 是获益题，`coverage.guards` 是防退化题。看计划给出的 A1 命令，沿用指定宿主和题组。比如 N10 的 `context-1` 对照只用两题，检查能否问到仓库外的项目约定，以及能否不打断用户就采用已记载的约定。N16 缺少核对最终答复和工具记录的评分，不能用正确文件代替证据。详见[选题规则](bench.md#article-coverage-before-running-controls)。
+
+比较只改变执行者收到的一条指令，并按原文保持放置位置。代答者只获得原任务、事实和问题。每项最多回答三个问题。不得向执行者提供答案键或评分规则。
 
 ## 第三阶段　汇总决策，按批准范围连续执行
 
@@ -107,12 +112,14 @@ uv run briefbench bench article ../article.json --pick 1 --plan
 
 ### 先核实共用对照
 
+以下命令用于原八题。若预检给出 `--panel context-1`，在该题组的计划、执行、恢复、报告和导出命令里都保留这个参数。单独预览可用 `uv run briefbench bench screen ordinary --worker claude-code --panel context-1 --plan`。该题组每组约 36 万处理 Token，最多 11 个角色回合，不沿用其他题组的预算或执行许可。
+
 ```sh
 uv run briefbench bench screen ordinary --worker claude-code --report
 uv run briefbench bench screen ordinary --worker claude-code --plan --account --limit 1
 ```
 
-A1 比较基准为可主动提问的普通执行者。每组 8 项预计 144 万处理 token、最多 41 次角色回合。首次 A1 加一个建议共 288 万，后续匹配的建议只增 144 万。第一项 A1 预计 18 万，最多 4 个角色回合。一个回合可包含多次工具或模型交互。以预览的 `approval_scope`、剩余任务和实际回执为准。默认每池 600 万为回合间保护线，`--tokens` 只允许调低，单次调用仍可能越线。宿主协调用量无法精确归因。
+A1 比较基准为可主动提问的普通执行者。原八题普通对照预计 144 万处理 Token，最多 41 个角色回合。已有匹配对照时，处理组只为选中的题目付出新增用量。比如成员资格条件的处理组是 5 题，预估 90 万。一个回合可包含多次工具或模型交互。以预览的 `approval_scope`、剩余任务和实际回执为准。默认每池 600 万为回合间保护线，`--tokens` 只允许调低，单次调用仍可能越线。宿主协调用量无法精确归因。
 
 ### 一份可一次确认的计划
 

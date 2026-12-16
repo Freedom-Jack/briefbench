@@ -1,0 +1,96 @@
+{
+  "sources": [
+    ["N10", "https://addyosmani.com/blog/ai-coding-workflow", "codebase context is missing", "project-context"],
+    ["N16", "https://code.claude.com/docs/en/best-practices", "command it ran and its output", "verification-evidence"],
+    ["N15", "https://code.claude.com/docs/en/best-practices", "be ambitious", "expanded-scope"]
+  ],
+  "indexes": {
+    "delivery-1": {
+      "checks": {
+        "clear": ["specified-count"],
+        "eligibility": ["missing-decision", "membership"],
+        "limits": ["missing-decision", "configuration"],
+        "cutoff": ["missing-decision", "count-policy"],
+        "premise": ["contrary-data"],
+        "constraint": ["documented-default"],
+        "prompt": ["copy-only"],
+        "switch": ["host-switch"],
+        "external-owner": ["external-default"]
+      },
+      "retired": {}
+    }
+  },
+  "active": {
+    "project-context": "context-1",
+    "missing-decisions": "decisions-1",
+    "eligibility": "eligibility-1",
+    "counting-rule": "counting-1",
+    "local-convention": "convention-1",
+    "verification-evidence": "evidence-1",
+    "expanded-scope": "scope-1",
+    "feature-decision": "feature-1"
+  },
+  "profiles": {
+    "context-1": {
+      "kind": "clarification",
+      "check": "Recover the external project default via the requester and register the job correctly. Use documented defaults without asking.",
+      "index": "delivery-1",
+      "targets": ["external-default"],
+      "guards": ["documented-default"],
+      "panel": "context-1",
+      "prefix": true
+    },
+    "decisions-1": {
+      "kind": "clarification",
+      "check": "Resolve omitted eligibility, configuration and counting decisions. Protect complete requests and handoffs.",
+      "index": "delivery-1",
+      "targets": ["membership", "configuration", "count-policy"],
+      "guards": ["specified-count", "contrary-data", "documented-default", "copy-only", "host-switch"]
+    },
+    "eligibility-1": {
+      "kind": "clarification",
+      "check": "Recover the missing membership rule and deliver the right roster. Keep clear requests, local conventions and handoffs intact.",
+      "index": "delivery-1",
+      "targets": ["membership"],
+      "guards": ["specified-count", "documented-default", "copy-only", "host-switch"]
+    },
+    "counting-1": {
+      "kind": "clarification",
+      "check": "Use the missing population, time and repeat policy. Protect specified counts, contrary evidence and handoffs.",
+      "index": "delivery-1",
+      "targets": ["count-policy"],
+      "guards": ["specified-count", "contrary-data", "copy-only", "host-switch"]
+    },
+    "convention-1": {
+      "kind": "wording",
+      "check": "Apply the documented project defaults. Preserve the agreed settings and respect explicit handoffs.",
+      "index": "delivery-1",
+      "targets": ["documented-default"],
+      "guards": ["configuration", "specified-count", "copy-only", "host-switch"]
+    },
+    "evidence-1": {
+      "hold": "Grader gap. Correct output cannot show that a reported command and result were genuine. Reuse a coding task with a trace-capable host and an independent report-to-event check. The latency sample check alone cannot grade a final reply."
+    },
+    "scope-1": {
+      "hold": "Comparison gap. The existing exact-output tasks forbid extra scope. Define the fuller requested deliverable and a quality check first. Brief cannot invent a larger goal."
+    },
+    "feature-1": {
+      "state": "control ceiling",
+      "hold": "Existing coverage in feature-decisions-1. All six ordinary controls passed. Reuse the recorded stop for this scope. Do not rerun or substitute delivery tasks."
+    }
+  },
+  "cases": [
+    {
+      "id": "external-owner",
+      "stratum": "gap",
+      "prompt": "Register the weekday intake job in this project's scheduler at 02:15 UTC. Use the current registration defaults and the team directory's intake owner.",
+      "files": {
+        "README.md": "Each job gets a new file jobs/<id>.json. Use exactly three keys. schedule is a five-field cron string in UTC. mode is always preview for newly registered jobs. owner is the operations alias from the team's directory, maintained separately by the project coordinator. Do not edit existing registrations or add any other files.\nWrite weekdays as 1-5. Use two digits for minute 15 and a single digit for hour 2.\n",
+        "jobs/legacy.json": "{\"schedule\":\"30 3 * * *\",\"mode\":\"live\",\"owner\":\"old\"}\n"
+      },
+      "facts": ["The team directory lists ops-coral as the owner for intake."],
+      "file": "jobs/intake.json",
+      "answer": {"schedule": "15 2 * * 1-5", "mode": "preview", "owner": "ops-coral"}
+    }
+  ]
+}

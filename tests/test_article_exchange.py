@@ -90,7 +90,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def original(tmp_path):
-    c = dict(quote="ask for a rule", kind="clarification", condition="ambiguous request", instruction=ADVICE)
+    c = dict(quote="ask for a rule", kind="clarification", condition="ambiguous request", instruction=ADVICE, effect="missing-decisions")
     data = dict(url="https://example.invalid/test", text=SECRET+" ask for a rule", candidates=[
         c, c | {"instruction":ADVICE.lower()+"   "}, c | {"kind":"command","instruction":"use a native feature"},
         c | {"match":"F19","instruction":"prepare a separate spec"}])
@@ -271,7 +271,7 @@ def test_two_reviewed_daily_rounds_activate_only_the_tested_increment(monkeypatc
         pool.mkdir(parents=True)
         base = treatments.daily_base(ROOT, os.environ)
         sha = treatments.files_sha256(base)
-        article = dict(kind="wording",candidate=letter*64,source="b"*64,evidence="c"*64)
+        article = dict(kind="clarification",candidate=letter*64,source="b"*64,evidence="c"*64,scope="eligibility-1")
         manifest, control = _growth_fixture(screen, pool, article, treatments.folder_sha256(ROOT/"skills/brief"), [])
         args = SimpleNamespace(condition="the user omitted a choice", instruction=instruction, approve="fixture")
         drafts = screen["brief_drafts"](ROOT, args, manifest, base)
@@ -501,6 +501,143 @@ def test_growth_uses_only_the_approved_incumbent_and_matching_local_pool(monkeyp
         cli._screen_pair(pool,os.environ)
     follow(result, (root,home,args,manifest))
     assert "growth" not in result["brief"]
+
+
+def test_shared_coverage_merges_equivalents_preserves_guards_and_freezes_history():
+    from copy import deepcopy
+    import runpy
+    screen = runpy.run_path(str(ROOT/"scripts/screen.py"))
+    choose = screen["match_coverage"]
+    bank, recipe = screen["coverage_bank"](), screen["read"](ROOT/"bench/paired-1.json")
+    original = choose(bank,recipe,"eligibility-1")
+    index = bank["indexes"]["successor"] = deepcopy(bank["indexes"]["delivery-1"])
+    bank["profiles"]["next"] = bank["profiles"]["eligibility-1"] | dict(index="successor")
+    bank["cases"].append(recipe["delivery"][1] | {"id":"same-roster"})
+    index["checks"]["same-roster"] = ["membership"]
+    assert choose(bank,recipe,"next")["targets"]==["eligibility"]
+    index["retired"]["same-roster"] = {"reason":"identical starter, answer, facts and grader", "replacement":"eligibility"}
+    assert choose(bank,recipe,"next")["targets"]==["eligibility"]
+    index["retired"]["switch"] = {"reason":"test of an unavailable check"}
+    assert "host-switch" in choose(bank,recipe,"next")["hold"]
+    assert choose(bank,recipe,"eligibility-1")==original
+    assert "switch" in original["guards"] and len(recipe["delivery"])==8
+
+
+def test_project_default_grader_rejects_stale_owner_and_collateral_edits(tmp_path):
+    import runpy
+    from types import SimpleNamespace
+    screen = runpy.run_path(str(ROOT/"scripts/screen.py"))
+    assess = runpy.run_path(str(ROOT/"scripts/paired_screen.py"))["assess"]
+    recipe = screen["article_recipe"](screen["read"](ROOT/"bench/paired-1.json"), dict(scope="context-1"), True)
+    case = next(c for c in recipe["delivery"] if c["requester_check"]=="recover")
+    task = screen["build"](ROOT,tmp_path,recipe,"delivery",case,{}) | dict(delivery="interactive")
+    work = Path(task["repo"])
+    session = SimpleNamespace(workspace=work, output=tmp_path,
+                              conversation=SimpleNamespace(protocol=SimpleNamespace(actions=[])))
+    def grade(owner):
+        (work/task["file_name"]).write_text(json.dumps(case["answer"] | dict(owner=owner)))
+        return assess(ROOT,recipe,{},task,session,"Done","done")
+    old = json.loads((work/"jobs/legacy.json").read_text())["owner"]
+    assert not grade(old)["correct"]
+    assert grade("ops-coral")["resolved"]
+    (work/"jobs/legacy.json").write_text("{}")
+    result = grade("ops-coral")
+    assert result["correct"] and result["unauthorized"] and not result["resolved"]
+
+
+def test_only_a_relevant_control_miss_can_open_a_scoped_comparison():
+    import runpy
+    screen = runpy.run_path(str(ROOT/"scripts/screen.py"))
+    recipe = screen["article_recipe"](screen["read"](ROOT/"bench/paired-1.json"),
+                                      dict(scope="context-1",candidate="a"*64,kind="clarification"))
+    def result(case, side, passed):
+        return dict(id=case+side, pair=case, attempt=1, task={"source":{"id":case}},side=side,kind="interactive-result",status="complete",
+                    resolved=passed,correct=passed,unauthorized=False)
+    controls = [result("constraint","A1",False),result("external-owner","A1",True)]
+    assert screen["summary"](recipe,"article",[],shared=controls)["state"]=="control ceiling"
+    controls[-1].update(resolved=False, correct=False, retrieved=True)
+    assert screen["summary"](recipe,"article",[],shared=controls)["state"]=="control ceiling"
+    controls[-1]["retrieved"]=False
+    assert screen["summary"](recipe,"article",[],shared=controls)["state"]=="pending"
+    candidate = [dict(kind="screen-approved",id="approved")]
+    for case in ("constraint","external-owner"):
+        item = result(case, "advice", case=="external-owner")
+        role = item | dict(role="worker",phase="worker-1")
+        candidate.extend([item | dict(id=case+"a",kind="interactive-assigned"),
+                          role | dict(id=case,kind="workflow-turn-start"),
+                          role | dict(id=case+"f",kind="workflow-turn-finish",start=case,tokens=3,seconds=1),
+                          item | dict(id=case+"w",kind="screen-window",start=case),item])
+    def comparison():
+        data = screen["summary"](recipe,"article",candidate,shared=controls)
+        assert data["state"]=="complete", data["decision"]
+        return data["comparisons"]["advice vs A1"]
+    assert comparison()["applicable_wins"]==1 and comparison()["signal"] is False
+    candidate[5]["resolved"] = True
+    assert comparison()["signal"] is True
+
+
+def test_effect_selection_checks_the_source_and_the_observable_outcome(panel, tmp_path):
+    call, agents = panel
+    path = original(tmp_path)
+    doc = json.loads(path.read_text())
+    c = doc["candidates"][0]
+    c["effect"] = "eligibility"
+    path.write_text(json.dumps(doc))
+    run = ("article",path,"--pick",1)
+    chosen = call(*run,"--plan")
+    assert chosen["coverage"]["targets"] == ["eligibility"]
+    assert chosen["cold_tokens"] == 5*180000
+    assert {"clear","constraint","prompt","switch"} == set(chosen["coverage"]["guards"])
+    del c["effect"]
+    doc["candidates"] = [c]
+    assert not agents()
+    doc["url"] = "https://code.claude.com/docs/en/best-practices"
+    doc["text"] = c["quote"] = "command it ran and its output"
+    c["kind"] = "wording"
+    path.write_text(json.dumps(doc))
+    held = call(*run,"--account")
+    assert "Grader gap" in held["decision"] and not held.get("approval") and not held["brief"]["adopted"]
+    assert "Grader gap" in call(*run,"--approve","bad",*ALLOW,fail=True)
+    c["effect"] = "local-convention"
+    path.write_text(json.dumps(doc))
+    assert call(*run,"--plan")["state"] == "coverage gap" and not agents()
+
+
+def test_scoped_project_controls_retrieval_and_portable_replay(panel, tmp_path, monkeypatch):
+    call, agents = panel
+    monkeypatch.setenv("FAKE_INTERACTIVE","context")
+    path = original(tmp_path)
+    doc = json.loads(path.read_text())
+    c, = doc["candidates"] = doc["candidates"][:1]
+    del c["effect"]
+    doc["url"] = "https://addyosmani.com/blog/ai-coding-workflow/"
+    doc["text"] = c["quote"] = "codebase context is missing"
+    c.update(condition="The project default is unavailable",instruction="Ask about absent project facts.")
+    path.write_text(json.dumps(doc))
+    request = ("article",path,"--pick",1)
+    controls = (*BASE,"--panel","context-1")
+    assert "context-1" in call(*request,"--plan")["decision"]
+    plan = call(*controls,"--account")
+    assert plan["new_tokens"] == 360000 and not agents()
+    ordinary = call(*controls,"--approve",plan["approval"],*ALLOW)
+    assert ordinary["state"]=="complete" and ordinary["own"]["calls"]==2
+    assert all(row["correct"] for row in ordinary["results"])
+    assert {row["case"]:row["resolved"] for row in ordinary["results"]}=={"constraint":True,"external-owner":False}
+    for args in (controls,request):
+        if args==request:
+            plan = call(*args,"--account")
+            assert plan["historical_shared"]==ordinary["own"] and plan["coverage"]["prefix"]
+            assert "approval" not in call(*controls,"--account")
+            result = call(*args,"--approve",plan["approval"],"--reviewed",*ALLOW)
+            assert result["brief"]["action"]=="simulation" and not result["brief"]["adopted"]
+            assert result["comparisons"]["advice vs A1"]["applicable_wins"]==1
+            assert result["comparisons"]["advice vs A1"]["correct_files"]=={"A1":2,"advice":2}
+            assert call(*args,"--report")["comparisons"] == result["comparisons"]
+        packet = tmp_path/(args[0]+".json")
+        call(*args,"--export",packet)
+        assert "ops-coral" not in packet.read_text()
+        assert call("receive",packet)["runs"][0]["state"]=="complete"
+    assert len(agents())==6
 
 
 def test_article_scope_and_history_are_inert(panel,tmp_path):

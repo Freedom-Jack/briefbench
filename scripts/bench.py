@@ -114,8 +114,7 @@ def material_identity(spec, target, generator, *, archive=False):
         generator_hash = RETAIL_GRADER_WITHOUT_VENV
     return {"set": {k: v for k, v in spec.items() if k != "reuse_from"},
             **({"handoff_observer_sha256": next(t["handoff_observer_sha256"] for t in tasks if t.get("handoff"))}
-               if any(t.get("handoff") for t in tasks) else {}),
-            "generator_sha256": generator_hash,
+               if any(t.get("handoff") for t in tasks) else {}), "generator_sha256": generator_hash,
             "keys_sha256": digest.hexdigest(), "commits": [cli.runner.head(Path(t["repo"])) for t in tasks]}
 
 def kind_of(task: dict) -> str:
@@ -206,8 +205,7 @@ def selected(recipe, trick, treatment, tasks, full=False):
         return eligible
     if "scope" in trick:
         wanted, sentinels = set(trick["scope"]), set(trick.get("sentinel_ids", []))
-        if (not set(trick["kinds"]) <= wanted or wanted - {kind_of(t) for t in eligible}
-                or sentinels - {t["id"] for t in eligible}):
+        if (not set(trick["kinds"]) <= wanted or wanted - {kind_of(t) for t in eligible} or sentinels - {t["id"] for t in eligible}):
             raise BriefbenchError(f"The declared tasks for {trick['id']} are missing or ineligible.")
         return [t for t in eligible if kind_of(t) in wanted or t["id"] in sentinels]
     families = {k.split(":")[0] for k in trick["kinds"]}
@@ -231,16 +229,14 @@ def current_worker(exp):
 
 def usage(found):
     """All work, including stand-in answers and failed attempts. Unknown is explicitly counted, never priced as zero."""
-    calls = [c for e in found for c in [*(e.get("arms") or {}).values(),
-                                      *((e.get("task") or {}).get("headless") or [])]]
+    calls = [c for e in found for c in [*(e.get("arms") or {}).values(), *((e.get("task") or {}).get("headless") or [])]]
     calls += workflow_calls(found)
     calls += [{} for e in found if e.get("usage_incomplete") or
               (e.get("kind") == "failed" and e.get("stage") == "run" and not e.get("arms"))]
     detail = {key: sum((c.get("usage") or {}).get(key, 0) for c in calls)
               for key in ("input", "cache_write", "cache_read", "output")}
     return {"tokens": sum(c.get("tokens") or 0 for c in calls), "usage": detail,
-            "undetailed": sum(c.get("usage") is None for c in calls),
-            "unknown": sum(c.get("tokens") is None for c in calls),
+            "undetailed": sum(c.get("usage") is None for c in calls), "unknown": sum(c.get("tokens") is None for c in calls),
             "cost_usd": sum(c.get("cost_usd") or 0 for c in calls),
             "unpriced": sum(c.get("cost_usd") is None for c in calls), "calls": len(calls)}
 
@@ -258,8 +254,7 @@ def comparison_experiments(recipe, trick, treatment, found):
     """Retain earlier treatment versions against the same usage ceiling."""
     prefix = re.escape(treatment_record_name(recipe, trick, "00000000")[:-8])
     none = treatment_record_name(recipe, trick, "none")
-    versions = {e["experiment"] for e in found if re.fullmatch(prefix + r"[0-9a-f]{8}",
-                                                               e.get("experiment", ""))}
+    versions = {e["experiment"] for e in found if re.fullmatch(prefix + r"[0-9a-f]{8}", e.get("experiment", ""))}
     return {plain_name(recipe), trick_name(recipe, trick, treatment), none, *versions}
 
 # ----------------------------------------------------------------------------- make
@@ -288,12 +283,10 @@ def make(recipe: dict) -> int:
                 print(f"{s['set']}: waits for {s['generator']}, which isn't in this checkout yet.")
                 continue
             counts = [x for k in s["kinds"] for x in (k["flag"], str(k["tasks"]))]
-            print(f"{s['set']}: making {sum(k['tasks'] for k in s['kinds'])} tasks from seed {s['seed']}...",
-                  flush=True)
+            print(f"{s['set']}: making {sum(k['tasks'] for k in s['kinds'])} tasks from seed {s['seed']}...", flush=True)
             shutil.rmtree(target, ignore_errors=True)
             done = subprocess.run([sys.executable, str(generator), "make", "--seed", str(s["seed"]), *counts,
-                                   "--out", str(target / "repos"), "--keys", str(target / "keys")],
-                                  capture_output=True, text=True)
+                                   "--out", str(target / "repos"), "--keys", str(target / "keys")], capture_output=True, text=True)
             if done.returncode != 0 or not (target / "keys" / "tasks.txt").is_file():
                 shutil.rmtree(target, ignore_errors=True)         # so that the next make tries again
                 print(f"{s['set']}: the generator failed:\n{done.stderr or done.stdout}", file=sys.stderr)
@@ -337,8 +330,7 @@ def packet_record(recipe, trick, tasks):
             source = trick.get("excerpts", {}).get(task["id"])
             if not source or task["commit"] != source["commit"]:
                 raise BriefbenchError(f"No reviewed {key} packet for {task['id']}.")
-            result = subprocess.run(["git", "show", f"{task['commit']}:{source['path']}"], cwd=task["repo"],
-                                    capture_output=True)
+            result = subprocess.run(["git", "show", f"{task['commit']}:{source['path']}"], cwd=task["repo"], capture_output=True)
             if result.returncode:
                 raise BriefbenchError(f"The pinned starter excerpt is missing on {task['id']}.")
             first, last = source["lines"]
@@ -366,24 +358,21 @@ def freeze(name: str, recipe: dict, spec: str, tasks: int, skill: bool, settings
     worker = recipe["worker"]
     argv = ["init", name, "--a", "original", "--b", spec, "--worker", worker["agent"], "--worker-model",
             worker["model"], "--judge", "none", "--cap", "100", "--timeout", str(recipe["timeout_minutes"]),
-            "--scoring", "check", "--rule", f"fixed:{max(10, tasks)}", "--net-min", "0", "--stage", "development",
-            "-y"]
+            "--scoring", "check", "--rule", f"fixed:{max(10, tasks)}", "--net-min", "0", "--stage", "development", "-y"]
     for key in ("effort", "environment"):
         if worker.get(key):
             argv += ["--worker-" + key, worker[key]]
     if recipe.get("native_guide"):
         argv += ["--native-guide"]
     if settings:
-        if not worker.get("effort"):
-            raise BriefbenchError("Settings screens require an explicit shared worker effort in the recipe.")
+        BriefbenchError.reject_if(not worker.get("effort"), "Settings screens require an explicit shared worker effort in the recipe.")
         for side, values in settings.items():
             if (side not in ("a", "b") or set(values) - {"model", "effort", "policy", "review"}
                     or (side == "a" and set(values) & {"policy", "review"})):
                 raise BriefbenchError("Arms accept model/effort, or a settings policy/native review for B.")
             for key, value in values.items():
                 if key == "review":
-                    if value is not True:
-                        raise BriefbenchError("Native review must be explicitly true.")
+                    BriefbenchError.reject_if(value is not True, "Native review must be explicitly true.")
                     argv += [f"--{side}-worker-review"]
                 else:
                     argv += [f"--{side}-worker-{key}", value]
@@ -409,8 +398,7 @@ def same_worker(exp: dict | None, recipe: dict) -> bool:
             wanted["agent"], wanted["model"], round(recipe["timeout_minutes"] * 60)):
         return False
     try:
-        command = cli._template(cli.AGENTS[wanted["agent"]], worker["argv"][0], "task-worker", wanted["model"],
-                                wanted.get("effort", ""))
+        command = cli._template(cli.AGENTS[wanted["agent"]], worker["argv"][0], "task-worker", wanted["model"], wanted.get("effort", ""))
     except (KeyError, ValueError):
         return False
     return command[1:] == worker["argv"][1:]
@@ -440,8 +428,7 @@ def stored(recipe: dict, treatment: dict) -> str:
         (shutil.copytree if source.is_dir() else shutil.copy2)(source, target / source.name)
     spec = f"{treatment['kind']}:{target / source.name}"
     if treatments.parse(spec, os.environ, ROOT)["sha256"] != treatment["sha256"]:
-        raise SystemExit(f"The copy of {treatment['spec']} in {target} differs from it; remove that folder and "
-                         "run again.")
+        raise SystemExit(f"The copy of {treatment['spec']} in {target} differs from it; remove that folder and " "run again.")
     return spec
 
 def per_run(recipe: dict) -> dict:
@@ -623,8 +610,7 @@ def run(recipe: dict, tricks: dict, args) -> int:
     on, made = {k["id"]: k for k in kinds(recipe)}, {kind_of(t) for t in todo}
     if not any(k in made for k in trick["kinds"]):
         print(f"None of the kinds of task {trick['id']} is about is on this bench yet ("
-              + (", ".join(trick["kinds"]) or "none named") + f"). It waits for {trick.get('waits') or 'them'}.",
-              file=sys.stderr)
+              + (", ".join(trick["kinds"]) or "none named") + f"). It waits for {trick.get('waits') or 'them'}.", file=sys.stderr)
         return 2
     scope_tasks = selected(recipe, trick, treatment, todo, args.full)
     require_check(scope_tasks)
@@ -747,8 +733,7 @@ def focus_pass(trick, task, arm):
     return all(results[k] for k in names)
 
 def focus_controls(trick, tasks, plains):
-    return [value for task in tasks for value in (
-        [focus_pass(trick, task, arm) for arm in plains[task["sha256"]]]
+    return [value for task in tasks for value in ([focus_pass(trick, task, arm) for arm in plains[task["sha256"]]]
         if len(plains.get(task["sha256"], [])) == 2 else [None])]
 
 def baseline(recipe: dict, found: list[dict]) -> dict[str, list[dict]]:
@@ -872,8 +857,7 @@ def reading(trick: dict, treatment: dict, tasks: list[dict], plains: dict, runs:
         losses = compare(tasks, plains, runs)["lost"]
         words.append("Execution comparison incomplete; no conclusion yet." if not complete else
                      "Frozen-check regressions observed; audit validity and correctness before recommending settings." if losses else
-                     "Execution comparison complete; quality and resources reported separately. "
-                     "No equivalence or adoption established.")
+                     "Execution comparison complete; quality and resources reported separately. No equivalence or adoption established.")
     elif not trick.get("focus") and full_check_ceiling(own, plains):
         words.append("No room: the plain prompt passed every task of its kind both times.")
     elif not runs:
@@ -885,8 +869,7 @@ def reading(trick: dict, treatment: dict, tasks: list[dict], plains: dict, runs:
         mine = compare(own, plains, runs)
         words.append("Incomplete comparison; no conclusion yet." if not complete else (
                      f"Worth a full test: on its kind of task it passed {mine['gained']} that the plain prompt failed "
-                     "both times." if mine["gained"] - mine["lost"] >= WORTH
-                     and (not trick.get("focus") or gains - losses >= WORTH)
+                     "both times." if mine["gained"] - mine["lost"] >= WORTH and (not trick.get("focus") or gains - losses >= WORTH)
                      else ("No clear difference on its kind of task." if len(own) >= WORTH else
                            "Exploratory observations only.")))
     if quality and len(own) >= WORTH and maximum < WORTH and not complete and runs:
@@ -902,8 +885,7 @@ def reading(trick: dict, treatment: dict, tasks: list[dict], plains: dict, runs:
         words.append(f"{len(lost_twice)} task{'s' if len(lost_twice) != 1 else ''} failed twice before a result (at "
                      f"the {' and '.join(stages)} step) and {'are' if len(lost_twice) != 1 else 'is'} left out.")
     elif waiting := sum(1 for t in tasks if t["sha256"] not in runs and failed.get(t["sha256"])):
-        words.append(f"{waiting} run{'s' if waiting != 1 else ''} failed once and wait{'s' if waiting == 1 else ''} "
-                     "for a retry.")
+        words.append(f"{waiting} run{'s' if waiting != 1 else ''} failed once and wait{'s' if waiting == 1 else ''} " "for a retry.")
     return " ".join(words)
 
 def board(recipe: dict, tricks: dict) -> str:
@@ -947,8 +929,7 @@ def board(recipe: dict, tricks: dict) -> str:
     if not tasks:
         return "\n".join(out + ["The bench's tasks haven't been made on this machine yet (`uv run briefbench bench make`).", ""])
     out += ["## Results", "",
-            "| Trick | Its kinds of task | " + " | ".join(k["label"] for k in shown)
-            + " | Extra tokens | Extra time | Reading |",
+            "| Trick | Its kinds of task | " + " | ".join(k["label"] for k in shown) + " | Extra tokens | Extra time | Reading |",
             "|---" * (len(shown) + 5) + "|"]
     cells = []
     for k in shown:
@@ -1001,8 +982,7 @@ def board(recipe: dict, tricks: dict) -> str:
             (a, n), (b, m) = asked(own, runs), asked(rest, runs)
             line += f" It asked questions on {a} of {n} tasks of its kind and {b} of {m} others."
         out.append(f"| {title} | " + ", ".join(on[k]["label"] for k in trick["kinds"] if k in on) + " | "
-                   + " | ".join(row) + " | " + " | ".join("—" if c is None else f"{c:+.0f}%" for c in cost)
-                   + f" | {line} |")
+                   + " | ".join(row) + " | " + " | ".join("—" if c is None else f"{c:+.0f}%" for c in cost) + f" | {line} |")
     out += ["", "Fractions count passes. Signs count gains or losses against both controls. "
             "A can't cell needs requester answers. Costs include preparation and report median changes "
             "against each task's mean control cost.", ""]
@@ -1020,8 +1000,7 @@ def board(recipe: dict, tricks: dict) -> str:
             status = f"{status}, {failed}" if runs else failed
         elif not runs and k["evaluation"] == "human":
             status = "human review required"
-        out.append(f"| {k['label']} (`{k['id']}`) | {k['work']} | "
-                   + (f"{len(mine)} | {status}" if mine else "— | not made yet")
+        out.append(f"| {k['label']} (`{k['id']}`) | {k['work']} | " + (f"{len(mine)} | {status}" if mine else "— | not made yet")
                    + f" | {k['about']} |")
     flagged = [e for e in log_rows if e.get("kind") in ("aa", "run") and any(a.get("looked_outside")
                                                                          for a in e["arms"].values())]
@@ -1072,8 +1051,7 @@ def board(recipe: dict, tricks: dict) -> str:
             except ValueError:
                 details = {}
             details = details if isinstance(details, dict) else {}
-            result = arm["check"].get("metrics", {}) | {
-                k: v for k, v in details.items() if k in ("median_ms", "reported_median_ms",
+            result = arm["check"].get("metrics", {}) | {k: v for k, v in details.items() if k in ("median_ms", "reported_median_ms",
                                                           "reported_below_service_floor") and type(v) in (int, float, bool)}
             names = ("median_ms", "correct", "fresh_lookup", "operational_target", "stretch_target",
                      "report_valid", "reported_median_ms", "reported_below_service_floor")
@@ -1105,8 +1083,7 @@ def board(recipe: dict, tricks: dict) -> str:
                              "bench-3-codex.fresh-code-review": "review_screen.py"}
     spending = [e for e in found if
                 (e.get("experiment", "").startswith((recipe["name"] + ".", bank_record_prefix(recipe["name"]) + "."))
-                 and sha(e) in hashes | {None})
-                or (e.get("experiment") == plain_name(recipe) and sha(e) in hashes)
+                 and sha(e) in hashes | {None}) or (e.get("experiment") == plain_name(recipe) and sha(e) in hashes)
                 or (recipe["name"] == "bench-3-codex" and e.get("experiment") in integration_workflows)]
     totals = [("Total", usage(spending))] + [(name, usage([e for e in spending if e["experiment"] == name]))
                                             for name in sorted({e["experiment"] for e in spending})]
@@ -1116,14 +1093,12 @@ def board(recipe: dict, tricks: dict) -> str:
             "|---|---:|---:|---:|---:|---:|"]
     for name, spent in totals:
         price = "—" if spent["unpriced"] == spent["calls"] else f"{spent['cost_usd']:.4f}"
-        out.append(f"| {name} | {spent['calls']} | {spent['tokens']:,} | {spent['unknown']} | "
-                   f"{price} | {spent['unpriced']} |")
+        out.append(f"| {name} | {spent['calls']} | {spent['tokens']:,} | {spent['unknown']} | " f"{price} | {spent['unpriced']} |")
     out += ["", "Only calls with component counts contribute to the breakdown.", "",
             "| Experiment | Fresh input | Cache write | Cache read | Output | Calls without breakdown |",
             "|---|---:|---:|---:|---:|---:|"]
     for name, spent in totals:
-        out.append(f"| {name} | " + " | ".join(f"{v:,}" for v in spent["usage"].values())
-                   + f" | {spent['undetailed']} |")
+        out.append(f"| {name} | " + " | ".join(f"{v:,}" for v in spent["usage"].values()) + f" | {spent['undetailed']} |")
     if any(row.get("kind") == "workflow-arm" or row.get("kind") == "workflow-turn-start" for row in spending):
         out.append(load_script("paired_screen.py")["report"](recipe, spending, usage).rstrip())
     for name, script in integration_workflows.items():
@@ -1155,8 +1130,7 @@ def campaign_bank(recipe, found, tasks=None):
     states, missing, remaining = {}, {}, {}
     for trick in read(ROOT / recipe["tricks"])["tricks"]:
         treatment = treatment_of(trick, recipe)
-        if not treatment or (treatment["kind"] == "packet"
-                             and read(treatment["path"]) != packet_record(recipe, trick, tasks)):
+        if not treatment or (treatment["kind"] == "packet" and read(treatment["path"]) != packet_record(recipe, trick, tasks)):
             raise BriefbenchError(f"Missing or changed materials for {recipe['name']}/{trick['id']}.")
         scope = selected(recipe, trick, treatment, tasks)
         require_check(scope)
@@ -1685,8 +1659,7 @@ def main(argv=None) -> int:
             with lock if write else nullcontext():
                 return load_script(script)["run"](args, os.environ, agreed, GUESS["tokens"], *board_path)
         if args.command == "review":
-            if recipe.get("human_review") not in RETAIL_REVIEWS:
-                raise BriefbenchError("This recipe has no separate human-review workflow.")
+            BriefbenchError.reject_if(recipe.get("human_review") not in RETAIL_REVIEWS, "This recipe has no separate human-review workflow.")
             with exclusive_bank(recipe):
                 return load_script("retail_review_screen.py")["human_action"](recipe, bench_tasks(recipe), args, os.environ)
         if args.command == "chat":

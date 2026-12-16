@@ -6,6 +6,11 @@ class BriefbenchError(Exception):
 
     exit_code = 1
 
+    @classmethod
+    def reject_if(cls, condition, message):
+        if condition:
+            raise cls(message)
+
 
 class UsageError(BriefbenchError):
     """Fix the command: a bad flag value, an unknown treatment or an empty prompt."""

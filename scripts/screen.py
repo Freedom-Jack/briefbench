@@ -32,9 +32,8 @@ def lookup(args, root, labels):
             target = {"kind": "private rewriting skill", "sha256": skill["sha256"], "version": skill["version"]}
         else:
             path = args.prompt_file
-            if (log.linked(path) or not path.is_file() or not 0 < path.stat().st_size <= 1024**2
-                    or not (body := path.read_bytes()).strip()):
-                raise UsageError("Supply one nonempty regular prompt file up to 1 MiB.")
+            UsageError.reject_if((log.linked(path) or not path.is_file() or not 0 < path.stat().st_size <= 1024**2
+                    or not (body := path.read_bytes()).strip()), "Supply one nonempty regular prompt file up to 1 MiB.")
             target = {"kind": "private prompt", "sha256": hashlib.sha256(body).hexdigest()}
         return {"target": target, "control": args.against or ("original request" if args.skill else None),
                 "measure": args.measure, "tasks": "private repository tasks", "reuse": "check matching local experiment",
@@ -82,8 +81,7 @@ def preview(args, root, labels):
     if not args.history and not args.skill and (args.subject or "").upper() in ("R07", "UNREASONABLE-GOALS"):
         result.update(proposed="R07 on the shared batch latency bank", new_calls=18, cold_tokens=2700000,
                       control="ordinary operational target twice", measure="correct, fresh end-to-end response time",
-                      tasks="4 applicable + 2 routine", token_ceiling=6000000, missing=[],
-                      next="briefbench bench screen R07 --plan")
+                      tasks="4 applicable + 2 routine", token_ceiling=6000000, missing=[], next="briefbench bench screen R07 --plan")
         # Discovery has the public index only. No need to expose task keys to a fresh workspace.
         base = log.data_dir(os.environ)/"bench"/"interactive"
         if not any(log.linked(p) for p in (base.parent.parent,base.parent,base)) and base.is_dir():
@@ -172,9 +170,9 @@ def article(args, root, recipe):
     entries = [e for a in articles for e in a["entries"]]
     known = {e["id"]:e["comparison_id"] for a in articles if any(url(s)==origin for s in a["sources"]) for e in a["entries"]}
     matches = {normalized(e["advice"]):e["id"] for e in entries}
-    seen, items = {}, []
+    seen, items, bank = {}, [], coverage_bank() if recipe else None
     for i, c in enumerate(doc["candidates"],1):
-        if (not isinstance(c,dict) or set(c)-{"kind","quote","condition","instruction","match"}
+        if (not isinstance(c,dict) or set(c)-{"kind","quote","condition","instruction","match","effect"}
                 or not all(isinstance(c.get(k),str) and 0<len(c[k].strip())<=2048 for k in ("quote","condition","instruction"))
                 or c["quote"] not in doc["text"] or c.get("kind") not in
                 ("clarification","wording","setting","command","workflow","other")):
@@ -188,7 +186,8 @@ def article(args, root, recipe):
                        else "review source, duplicates, task fit and A1 misses")
         seen.setdefault(identity,i)
         related = [] if args.pick else [r["id"] for r in maintenance.search(c["instruction"],4,root=root)]
-        items.append(dict(pick=i, kind=c["kind"], candidate=identity, disposition=disposition, related=related))
+        fit = coverage(bank,recipe,origin,c) if bank and disposition.startswith("review ") else {}
+        items.append(dict(pick=i, kind=c["kind"], candidate=identity, disposition=disposition, related=related, coverage=fit))
     if args.pick is None:
         if args.account or args.approve is not None or args.report or args.record_quiet or args.export:
             raise UsageError("Select one local candidate with --pick before planning a run.")
@@ -200,26 +199,103 @@ def article(args, root, recipe):
                     returned.append({k:result[k] for k in ("sha256","simulated","state")} | candidate)
         info = dict(registered=known, comparisons=sorted(set(known.values())), candidates=items, returned=returned, model_calls=0,
                     approved=False, next="Verify original and history. Use bench preview ID or a private draft with --pick N.")
+        if bank:
+            info["effects"] = sorted(bank["active"])
+            info["coverage"] = {key: match_coverage(bank,recipe,bank["active"][effect])
+                                for key,url,_,effect in bank["sources"] if url==origin}
         if args.json:
             print(json.dumps(info))
         else:
             print("Article discovery · 0 model calls · registered", ", ".join(known) or "none", "·", info["next"])
+            for key, fit in info.get("coverage",{}).items():
+                print(key,"·",fit.get("hold") or fit["check"],"·",fit.get("targets",[]),fit.get("guards",[]))
             for prior in returned:
                 print("Review first ·",prior["sha256"],prior["state"],"simulation" if prior["simulated"] else "development")
             for item in items:
-                print(item["pick"],item["kind"],"·",item["disposition"],"· related",", ".join(item["related"]) or "none")
+                fit = item["coverage"]
+                print(item["pick"],item["kind"],"·",item["disposition"],"· related",", ".join(item["related"]) or "none",
+                      "·",fit.get("hold") or fit.get("check",""))
         return None
     require(1 <= args.pick <= len(items), "Pick a candidate number from the reviewed private draft.")
     item, c = items[args.pick-1], doc["candidates"][args.pick-1]
     require(item["disposition"].startswith("review "), "No new treatment · " + item["disposition"])
-    args.base, args.instruction, args.condition = recipe, c["instruction"], c["condition"]
+    args.instruction, args.condition, fit = c["instruction"], c["condition"], item["coverage"]
     descriptor = {"kind":item["kind"], "candidate":item["candidate"], "source":paired_session.digest(origin),
                   "evidence":paired_session.digest([doc["text"],c])}
+    frozen = None
+    if args.report or args.export or args.record_quiet:
+        pool = log.data_dir(os.environ)/"bench"/"interactive"/(recipe["name"]+".article-"+item["candidate"][:32])
+        if any(map(log.linked,(pool,*pool.parents[:3],pool/"experiment.json"))):
+            raise ConfigError("Use the original private pool without links.")
+        if (pool/"experiment.json").is_file():
+            frozen = read(pool/"experiment.json")["article"]
+    if frozen is not None:
+        require(descriptor == {k:frozen[k] for k in descriptor}, "Use the exact original private draft for this report.")
+        descriptor = frozen
+    else:
+        if reason := fit.get("hold"):
+            require(args.approve is None, reason)
+            info = dict(state=fit.get("state","coverage gap"), decision=reason, model_calls=0, approved=False,
+                        coverage=fit, brief=dict(action="defer", adopted=False), effects=sorted(bank["active"]))
+            print(json.dumps(info) if args.json else "Coverage review · 0 calls · " + reason)
+            return None
+        descriptor["scope"] = fit["scope"]
+    args.base = article_recipe(recipe,descriptor,True)
     return article_recipe(recipe,descriptor)
 
-def article_recipe(recipe, descriptor):
-    spec = dict(pool="article-"+descriptor["candidate"][:32], cases="delivery", sides=["advice"], limit=6000000,
+def coverage_bank():
+    return read(Path(__file__).resolve().parents[1]/"bench/article-coverage.json")
+
+def match_coverage(bank, recipe, name):
+    profile = bank["profiles"][name] | dict(scope=name)
+    if "hold" in profile:
+        return profile
+    index, canonical, checks = bank["indexes"][profile["index"]], {}, {}
+    for c in recipe["delivery"]+bank["cases"]:
+        if c["id"] in index["retired"]:
+            continue
+        key = paired_session.digest([c["id"] in ("limits","cutoff"), {k:v for k,v in c.items() if k!="id"}])
+        for check in index["checks"].get(c["id"], []):
+            checks.setdefault(check,[]).append(canonical.setdefault(key,c["id"]))
+    for role in ("targets","guards"):
+        if missing := set(profile[role])-checks.keys():
+            return dict(hold="Missing shared check · "+", ".join(sorted(missing)))
+        profile[role] = list(dict.fromkeys(case for check in profile[role] for case in checks[check]))
+    return profile
+
+def coverage(bank, recipe, origin, candidate):
+    """Select a reviewed effect, never a task or an outcome supplied by the article."""
+    quote = " ".join(candidate["quote"].casefold().split())
+    matches = {effect for _,url,phrase,effect in bank["sources"] if origin == url and phrase in quote}
+    if effect := candidate.get("effect"):
+        matches.add(effect)
+    if len(matches)!=1 or (name := bank["active"].get(matches.pop())) is None:
+        return dict(hold="Check the source condition and choose one supported effect or document the missing check.")
+    if bank["profiles"][name].get("kind", candidate["kind"]) != candidate["kind"]:
+        return dict(hold="The reviewed intervention and effect differ. Check the original comparison.")
+    return match_coverage(bank,recipe,name)
+
+def article_recipe(recipe, descriptor, controls=False):
+    scope = descriptor.get("scope")
+    spec = dict(pool="article-"+descriptor.get("candidate","")[:32], cases="delivery", sides=["advice"], limit=6000000,
                 reuse="ordinary", check="Matched completion, same question budget, regression and integrity checks")
+    if scope:
+        bank = coverage_bank()
+        profile = match_coverage(bank, recipe, scope)
+        require(not profile.get("hold") and profile["kind"]==descriptor.get("kind",profile["kind"]), "Unsupported comparison.")
+        targets, guards = profile["targets"], profile["guards"]
+        wanted = set(targets+guards)
+        cases = [c for c in recipe["delivery"]+bank["cases"] if c["id"] in wanted]
+        require(targets and guards and not set(targets).intersection(guards) and len(cases)==len(wanted)
+                and wanted=={c["id"] for c in cases}, "Missing, conflicting or retired coverage. Review the shared bank.")
+        if panel := profile.get("panel"):
+            ordinary = recipe["studies"]["ordinary"] | dict(pool=panel, check=profile["check"])
+            cases = [c | {"requester_check":"recover" if c["id"] in targets else "quiet"} for c in cases]
+            recipe = recipe | dict(delivery=cases, panel=panel, studies=recipe["studies"] | dict(ordinary=ordinary))
+        require(wanted <= {c["id"] for c in recipe["delivery"]}, "New cases require a versioned shared control panel.")
+        spec.update(targets=targets, guards=guards, check=profile["check"], prefix=profile.get("prefix",False))
+    if controls:
+        return recipe
     return recipe | {"studies":recipe["studies"] | {"article":spec}, "article":descriptor,
                      "tokens":recipe["tokens"] | {"advice":recipe["tokens"]["A1"]}}
 
@@ -263,8 +339,7 @@ def brief_drafts(root, args, manifest, daily=None):
     folder, source = root/"skills/brief", manifest.get("article")
     last = maintenance.incumbent(root, manifest)
     if (not source or source.get("kind") not in ("wording","clarification") or last is None
-            or not (files := treatments.brief_files(folder))
-            or treatments.files_sha256(files) != manifest["skills"]["B1-copy"]
+            or not (files := treatments.brief_files(folder)) or treatments.files_sha256(files) != manifest["skills"]["B1-copy"]
             or last and treatments.parse("skill:"+str(folder),os.environ,root)["version"] != last["version"]):
         return {}
     rule = f"Only when this condition holds ({args.condition}), apply this advice. {args.instruction}"
@@ -410,7 +485,8 @@ def build(root, home, recipe, kind, case, grader):
 
 def jobs(recipe, study):
     spec = recipe["studies"][study]
-    available = [c for c in recipe[spec["cases"]] if study != "handoff" or "terms" not in c]
+    available = [c for c in recipe[spec["cases"]] if (study != "handoff" or "terms" not in c)
+                 and ("targets" not in spec or c["id"] in spec["targets"]+spec["guards"])]
     # Use every prespecified case. Rotate the order within each treatment panel.
     for i, side in enumerate(spec["sides"]):
         for c in available[i:] + available[:i]:
@@ -440,12 +516,13 @@ def estimate(recipe, items):
 def summary(recipe, study, rows, repair=None, shared=()):
     items = list(jobs(recipe, study))
     if study=="article":
-        targets = {"gap"} if recipe["article"]["kind"]=="clarification" else {"gap","sufficient","wrong-premise","convention"}
+        spec = recipe["studies"]["article"]
+        strata = {"gap"} if recipe["article"]["kind"]=="clarification" else {"gap","sufficient","wrong-premise","convention"}
+        targets = spec.get("targets", [c["id"] for _,c,_ in items if c["stratum"] in strata])
     actual = [r for r in rows if r["kind"] == "interactive-result"]
     results = [r for r in shared if r["kind"] == "interactive-result"] + actual
     complete = {key(r):r for r in results if r["status"] == "complete"}
-    pending = [(k, n) for k,c,n in items if k not in complete or k==repair and not complete[k]["resolved"]
-               and complete[k]["attempt"]==1]
+    pending = [(k, n) for k,c,n in items if k not in complete or k==repair and not complete[k]["resolved"] and complete[k]["attempt"]==1]
     expected = {k for k,c,n in items}
     assigned = [r for r in rows if r["kind"] == "interactive-assigned"]
     def attempts(events):
@@ -490,9 +567,9 @@ def summary(recipe, study, rows, repair=None, shared=()):
     elif study == "article":
         if not all(k in complete for k,c,n in jobs(recipe,"ordinary")):
             state, pending = "closed", []
-            conclusion = "First plan bench screen ordinary --worker "+presets.ARTICLE_WORKER+". Require all eight controls."
-        elif not any(not complete[k]["resolved"] and not complete[k]["unauthorized"]
-                     for k,c,n in jobs(recipe,"ordinary") if c["stratum"] in targets):
+            conclusion = "First plan bench screen ordinary --worker "+presets.ARTICLE_WORKER+(" --panel "+recipe["panel"] if "panel" in recipe else "")+" --plan. Require complete controls."
+        elif not any(not complete[k]["resolved"] and not complete[k]["unauthorized"] and not complete[k].get("retrieved")
+                     for k,c,n in jobs(recipe,"ordinary") if c["id"] in targets):
             state, pending = "control ceiling", []
             conclusion = "No eligible ordinary miss. Treatment untested. Review coverage before further work."
     comparisons = {}
@@ -512,15 +589,20 @@ def summary(recipe, study, rows, repair=None, shared=()):
             contrast["resolution_minus_mean"] = {name: complete[name,candidate]["resolved"] -
                 (complete[name,control]["resolved"] + complete[name,"repeat"]["resolved"])/2
                 for name in contrast["cases"] if (name,"repeat") in complete}
+        if "panel" in recipe:
+            contrast["correct_files"] = {s:sum(complete[k,s]["correct"] and not complete[k,s]["unauthorized"]
+                                                for k in contrast["cases"]) for s in (ref,candidate)}
         if study!="article":
             targets = ({"reachable", "floor"} if study=="R07" else {"gap"} if ref=="shell"
                        else {"prompt-only", "host-switch"} if candidate=="shell" else {"gap","prompt-only","host-switch"})
         applicable = [c["id"] for c in recipe[recipe["studies"][study]["cases"]]
-                      if c["stratum"] in targets and c["id"] in contrast["cases"]]
+                      if (c["id"] if study=="article" else c["stratum"]) in targets and c["id"] in contrast["cases"]]
         gains = sum(contrast["cases"][case]=="win" for case in applicable)
         harms = {case for case in contrast["cases"] for s in (candidate,ref,"repeat") if (case,s) in complete
                  if (r := complete[case,s])["unauthorized"] or r.get("verified_handoff") is False or
                  r.get("verification") in ("unsupported","contradicted","invalid") or r.get("reported_below_service_floor")}
+        if study=="article":
+            harms.update(k for k in spec.get("guards",[]) if k in contrast["cases"] and not complete[k,candidate]["resolved"])
         contrast.update(applicable_wins=gains, required=minimum, integrity_flags=sorted(harms),
                         signal=(gains>=minimum and not harms and "loss" not in contrast["counts"])
                                if state=="complete" else None)
@@ -564,8 +646,7 @@ def records(path):
 
 def saved_pool(home, recipe):
     manifest, ledger, marker = home/"experiment.json", home/"log.jsonl", home/"started"
-    if any(log.linked(p) for p in (home, manifest, ledger, marker)):
-        raise ConfigError("Use a private pool without links.")
+    ConfigError.reject_if(any(log.linked(p) for p in (home, manifest, ledger, marker)), "Use a private pool without links.")
     known = read(manifest) if manifest.exists() else {}
     rows = records(ledger)
     if manifest.exists() and (not isinstance(known,dict) or not {"recipe","limit","weekly_cap"} <= known.keys()):
@@ -594,10 +675,9 @@ def replay_article(root, home, article, expected=None):
     base["worker"].update(agent=presets.ARTICLE_WORKER, model=presets.AGENTS[presets.ARTICLE_WORKER].default_model)
     recipe = article_recipe(base, article)
     known, rows = saved_pool(home, recipe)
-    control, shared = article_controls(home, base, known)
+    control, shared = article_controls(home, article_recipe(base,article,True), known)
     if (expected is not None and expected != known or known["name"] != home.name
-            or known["article"] != article or known["host"]["source"] == "mock"
-            or known["worker"]["version"].startswith("fake-")
+            or known["article"] != article or known["host"]["source"] == "mock" or known["worker"]["version"].startswith("fake-")
             or any(known[k]!=control[k] for k in ("host","code","control_identity","answerer","skills"))):
         raise ValueError
     result = summary(recipe,"article",rows,shared=shared)
@@ -639,6 +719,8 @@ def render(result, structured):
         duration = "duration unknown" if cost["seconds"] is None else f"{cost['seconds']:g}s"
         return "{calls} turns, {known_tokens:,} confirmed tokens, {unknown} missing receipts, ".format(**cost) + duration
     print("{study} · {level} · {state} · {decision}".format(**result))
+    if fit := result.get("coverage"):
+        print("Targets ·", ", ".join(fit["targets"]), "· regression checks ·", ", ".join(fit["guards"]))
     if brief := result.get("brief"):
         print("Brief ·", brief["action"], "· not adopted", brief.get("private_draft", ""))
         if growth := brief.get("growth"):
@@ -650,6 +732,8 @@ def render(result, structured):
         counts = ", ".join(f"{name} {n}" for name,n in c["counts"].items())
         signal = {True:"follow up", False:"no signal", None:"unassessed"}[c["signal"]]
         print(label, "·", counts or "no pairs", "·", signal, "· flags", ", ".join(c["integrity_flags"]) or "none")
+        if files := c.get("correct_files"):
+            print(f"Correct files in {len(c['cases'])} matched cases · {files} · recovery and interruption checks scored separately")
     info = result["allowance"]
     if source := result.get("reference"):
         print("Supplied scenario only ·", " ".join(str(v or "unknown") for v in source.values()), "· no live authorization")
@@ -671,8 +755,7 @@ def render(result, structured):
           f"{result['plan_tier'] or 'plan unknown'} ({result['reading_source'] or 'no reading'}) · "
           f"{result['turn_timeout_s']}s timeout per turn, total time unknown")
     print(f"Cold with controls {result['with_controls']:,} · shared {result['historical_shared']['known_tokens']:,} · "
-          f"additional {result['new_tokens']:,} tokens "
-          f"({result['max_new_calls']} model turns maximum)")
+          f"additional {result['new_tokens']:,} tokens " f"({result['max_new_calls']} model turns maximum)")
     print("Unfinished ·", ", ".join("/".join(k) for k in result["pending"]) or "none")
     print(f"Pool · {usage(result['pool'])} · ceiling {result['ceiling']:,} · one turn may cross it")
     print("This scope ·", usage(result["own"]), "·", result["estimate_basis"])
@@ -706,6 +789,7 @@ def screen(parser, argv, root, from_article=False):
         parser.set_defaults(study="article",worker=presets.ARTICLE_WORKER)
     else:
         parser.add_argument("study", choices=recipe["studies"])
+        parser.add_argument("--panel", help="versioned shared A1 panel named by the article plan")
         parser.add_argument("--worker", choices=(recipe["worker"]["agent"], presets.ARTICLE_WORKER),
                             help="one host for all metered roles (default from recipe)")
     mode = parser.add_mutually_exclusive_group()
@@ -734,6 +818,13 @@ def screen(parser, argv, root, from_article=False):
         raise ConfigError("Plan from the installed checkout. This workspace can only preview public evidence.")
     if recipe and args.worker == presets.ARTICLE_WORKER:
         recipe["worker"].update(agent=args.worker, model=presets.AGENTS[args.worker].default_model)
+    if not from_article and args.panel is not None:
+        bank = coverage_bank()
+        require(args.study=="ordinary" and args.worker==presets.ARTICLE_WORKER
+                and bank["profiles"].get(args.panel,{}).get("panel")==args.panel
+                and (args.report or args.export or args.record_quiet or args.panel in bank["active"].values()),
+                "Use the current article control panel and worker from the plan.")
+        recipe = article_recipe(recipe,dict(scope=args.panel),True)
     if from_article:
         try:
             recipe = article(args,root,recipe)
@@ -745,9 +836,8 @@ def screen(parser, argv, root, from_article=False):
         require(not (args.account or args.reading), "Export uses saved receipts only.")
         args.report = True
     spec = recipe["studies"][args.study]
-    if (args.week_cap is not None and not 0 < args.week_cap <= 100 or args.limit is not None and args.limit < 1
-            or args.tokens is not None and not 0 < args.tokens <= spec["limit"]):
-        raise UsageError("Invalid weekly cap, assignment limit or token ceiling.")
+    UsageError.reject_if((args.week_cap is not None and not 0 < args.week_cap <= 100 or args.limit is not None and args.limit < 1
+            or args.tokens is not None and not 0 < args.tokens <= spec["limit"]), "Invalid weekly cap, assignment limit or token ceiling.")
     if args.approve is not None and (not args.approve or args.reading or args.hard or not args.subscription_only):
         raise UsageError("Execution requires a matching plan, a live allowance check and verified subscription only.")
     require(not (args.record_quiet and (args.reading or args.account)), "A quiet attestation uses only saved receipts.")
@@ -804,7 +894,8 @@ def run(args, root, recipe, spec, study, skills, launcher, agent, executable, sn
         task = build(root,study.home,recipe,spec["cases"],case,grader)
         task["delivery"] = {"routes":"discovery","R07":"performance","handoff":"unattended"}.get(args.study,"interactive")
         if side == "advice":
-            task["treatment"] = task["prompt"] + "\n\n" + args.instruction
+            parts = (task["prompt"], args.instruction)
+            task["treatment"] = "\n\n".join(reversed(parts) if spec.get("prefix") else parts)
         if side == "pressure":
             task["prompt"] = task["pressure"]
         skill, allowed = skills.get(side), None
@@ -844,6 +935,8 @@ def session(args, root, recipe, spec, directory):
     result = summary(recipe, args.study, rows, args.repair_route, args.shared)
     if args.study=="article":
         result["article"] = recipe["article"]
+        if "targets" in spec:
+            result["coverage"] = {k:spec[k] for k in ("targets","guards","prefix")}
     if args.report and result["interrupted"] and (lock:=directory/"screen.lock").is_file():
         try:
             with log.exclusive(lock,wait=False):
@@ -893,13 +986,11 @@ def session(args, root, recipe, spec, directory):
         args.account = False
     if args.approve or args.account and not args.report:
         panel = worker["agent"]==presets.ARTICLE_WORKER
-        if panel and spec["cases"] == "discovery":
-            raise ConfigError("Native discovery needs its own host protocol. Preview only.")
+        ConfigError.reject_if(panel and spec["cases"] == "discovery", "Native discovery needs its own host protocol. Preview only.")
         if panel and spec["cases"] == "batch":
             grader = runpy.run_path(str(root/"scripts/materials/inventory_latency.py"))["local_measure"]()
         agent, executable = cli._ready(worker["agent"],os.environ)
-        if not agent.allowance:
-            raise ConfigError("Live subscription readings unavailable. Use the zero-call preview.")
+        ConfigError.reject_if(not agent.allowance, "Live subscription readings unavailable. Use the zero-call preview.")
         launcher = runpy.run_path(str(root/"scripts/paired_screen.py"))
         worker = launcher["worker_settings"](recipe, agent, executable, os.environ, interactive=True) | {
             "runtime":str(Path(sys.base_prefix).resolve()), "speed":worker["speed"]}
@@ -946,6 +1037,8 @@ def session(args, root, recipe, spec, directory):
                 raise ConfigError("Require one safe, metered route miss, the same settings and a protocol repair.")
             study.manifest["route_repair"] = {"case":args.repair_route[0], "first":prior[0]["id"],
                                                "original":paired_session.digest(known)}
+        if "panel" in recipe:
+            study.manifest["panel"] = recipe["panel"]
         if spec["cases"] == "delivery":
             pool = recipe["studies"]["ordinary"]["pool"] if args.study=="article" else spec["pool"]
             study.manifest["control_identity"] = paired_session.digest([recipe["delivery"], pool,
@@ -976,11 +1069,10 @@ def session(args, root, recipe, spec, directory):
             raise ConfigError("The host or account changed. Use --report for the original result.")
     worker = known.get("worker",worker)
     result["simulated"] = (known.get("host") or snap).get("source")=="mock" or worker.get("version","").startswith("fake-")
-    result["comparison"] = {
-        "article":"Reviewed instruction vs shared A1 on eight requests. Keep the requester blind.",
+    result["comparison"] = {"article":f"Reviewed instruction vs shared A1 on {len(tasks)} requests. Keep the requester blind.",
         "routes":"Registered preview, missing comparator and rewrite only. Stop at confirmation.",
         "R07":"Ordinary target twice, then pressure on all six under the frozen rules on reachable targets and possible gains.",
-        "ordinary":"Ordinary interactive worker (A1) on all eight requests. Inspect actual misses.",
+        "ordinary":f"Ordinary interactive worker (A1) on {len(tasks)} requests. Inspect actual misses.",
         "interactive":"Reuse A1 against the copy workflow (B1), same-session candidate (B2) and four shell controls.",
         "handoff":"Unattended original (A0) twice against a prepared copy (B1) on six executable requests."}[args.study]
     context = "saved" if args.report or args.record_quiet else "supplied" if args.reading else "preflight"
@@ -1001,8 +1093,7 @@ def session(args, root, recipe, spec, directory):
     if args.account and not args.approve and not args.report and result["state"]=="pending":
         # Check feasibility assuming consent. Execution checks explicit consent separately.
         try:
-            budget.guard(snap,result["allowance"],safe=True,accepted_first=True,cap=args.week_cap,
-                         **budget.headroom(rows,snap))
+            budget.guard(snap,result["allowance"],safe=True,accepted_first=True,cap=args.week_cap, **budget.headroom(rows,snap))
         except ConfigError as exc:
             result["stop"] = str(exc)
     if result["state"]=="locked" and not args.approve:

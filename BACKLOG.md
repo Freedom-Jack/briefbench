@@ -10,6 +10,24 @@ The five-article set comes from [More case studies: famous practitioners](docs/r
 
 ## Resume here
 
+**16 December 2026 · Select checks from the source condition.** The
+[article path](docs/bench.md#article-coverage-before-running-controls)
+now resolves reviewed effects against a shared, versioned index.
+[N10](claims/ask-questions-first.md#missing-project-context-16-december-2026)
+adds one external project convention and reuses the documented
+registration with a stricter interruption check. Its separate two-case
+A1 preview estimates 360,000 processed tokens and at most 11 role turns.
+No new calls were made or approved. Keep the original eight-case stop
+and the six coding controls below. The reason for the earlier ceiling
+remains unknown. N16 needs independent verification of reported commands.
+N15 still needs a bounded scope comparison. Neither can use a file grade
+alone.
+
+**Next.** Review the new shared example and the protected behavior before
+any field comparison. Verify the integrated changes alongside the pending
+repairs when authorized. Earlier assignments keep their original versions
+and scopes. No additional assignment, live experiment or release.
+
 **16 December 2026 · Check actual edits and queued increments.** The
 [consolidated offline follow-up](https://github.com/Freedom-Jack/briefbench/blob/e7324725d2393742cc141d78f554e40825efa6ce/orders/20261216-222614-1897/ORDER.md)
 pins `4d7bb0e`. Review the aggregate six-task question audit and the

@@ -23,14 +23,12 @@ def skill_text(skill):
         relative = path.relative_to(root)
         if treatments._SKIPPED.intersection(relative.parts):
             continue
-        if path.is_symlink():
-            raise UsageError("Interactive candidates must contain their own prompt text.")
+        UsageError.reject_if(path.is_symlink(), "Interactive candidates must contain their own prompt text.")
         if path.is_file() and path != root / "SKILL.md":
             if (relative.parent == Path("agents") and path.suffix in (".yaml", ".yml")
                     or relative.as_posix() in ("LICENSE", "LICENSE.txt")):
                 continue
-            if path.suffix.lower() != ".md":
-                raise UsageError("Interactive candidates support Markdown prompt material only.")
+            UsageError.reject_if(path.suffix.lower() != ".md", "Interactive candidates support Markdown prompt material only.")
             parts.extend([str(relative), path.read_text(encoding="utf-8")])
     treatments.check_unchanged(skill)
     return "\n\n".join(parts)
@@ -41,10 +39,8 @@ def action(text):
         if (not isinstance(data, dict) or set(data) != set(_FIELDS)
                 or data["action"] not in _FIELDS["action"]["enum"] or type(data["activated"]) is not bool
                 or data["trigger"] not in _FIELDS["trigger"]["enum"] or not isinstance(data["message"], str)
-                or not isinstance(data["questions"], list)
-                or not all(isinstance(q, str) and q.strip() for q in data["questions"])
-                or bool(data["questions"]) != (data["action"] == "ask")
-                or (data["trigger"] != "none") != (data["action"] == "handoff")):
+                or not isinstance(data["questions"], list) or not all(isinstance(q, str) and q.strip() for q in data["questions"])
+                or bool(data["questions"]) != (data["action"] == "ask") or (data["trigger"] != "none") != (data["action"] == "handoff")):
             raise ValueError
     except (ValueError, TypeError):
         raise AgentError("Invalid interactive worker response.") from None
@@ -54,10 +50,9 @@ def handoff(reply, allowed):
     text = reply["message"]
     block = treatments._FENCED.search(text)
     note = text[:block.start()].strip() if block else ""
-    if (not allowed or reply["trigger"] != allowed["trigger"] or not note
+    AgentError.reject_if((not allowed or reply["trigger"] != allowed["trigger"] or not note
             or allowed.get("required_note_text", "") not in note
-            or not block["body"].strip() or text[block.end():].strip()):
-        raise AgentError("Unverified handoff trigger or missing outside note and fenced brief.")
+            or not block["body"].strip() or text[block.end():].strip()), "Unverified handoff trigger or missing outside note and fenced brief.")
     return {"trigger": allowed["trigger"], "note": note, "brief": block["body"], "message": text}
 
 def task_key(task):
@@ -123,14 +118,11 @@ class Study(paired_session.Study):
                 (r["pair"] == pair or repair and r["task"]["source"]["id"] == task["id"])]
         completed = [r for r in rows if r["kind"] == "interactive-result"]
         assigned = sum(r["kind"] == "interactive-assigned" for r in rows)
-        if assigned != len(completed):
-            raise AgentError("Interrupted interactive assignment; review its receipts before continuing.")
-        if completed and completed[-1]["status"] == "complete" and not (
-                repair and len(completed)==1 and not completed[0]["resolved"]):
+        AgentError.reject_if(assigned != len(completed), "Interrupted interactive assignment; review its receipts before continuing.")
+        if completed and completed[-1]["status"] == "complete" and not (repair and len(completed)==1 and not completed[0]["resolved"]):
             return completed[-1]
         self.available()
-        if completed and not retry:
-            raise AgentError("A metered assignment failed; inspect it before an explicit retry.")
+        AgentError.reject_if(completed and not retry, "A metered assignment failed; inspect it before an explicit retry.")
         scope.update(attempt=assigned + 1, token_ceiling=self.limit)
         stats = {"invoked": False, "activated": None, "path": None, "questions": 0, "resolved": False}
         self.add("interactive-assigned", scope | {"skill_sha256": skill and skill["sha256"],
@@ -182,8 +174,7 @@ class Study(paired_session.Study):
                     if role == "worker" and task.get("setup"):
                         setup, = runner.wait([runner.start(task["setup"], session.workspace, presets.agent_env(self.environ),
                                                session.output / "setup.log")], cli.TIMEOUT_S["setup"])
-                        if setup.code != 0:
-                            raise AgentError("The frozen worker setup failed.")
+                        AgentError.reject_if(setup.code != 0, "The frozen worker setup failed.")
                 session = sessions[role]
                 if role == "preparer":
                     session.output = self.home / pair / side / attempt / "preparer" / phase
@@ -200,8 +191,7 @@ class Study(paired_session.Study):
 
         def answer(questions, folder):
             stats["questions"] += len(questions)
-            if stats["questions"] > CAP:
-                raise AgentError("The shared question cap was exceeded.")
+            AgentError.reject_if(stats["questions"] > CAP, "The shared question cap was exceeded.")
             if not task["facts"]:
                 found = [("", []) for q in questions]
             elif assess:
@@ -260,9 +250,11 @@ class Study(paired_session.Study):
                 continue
             stats["observed_ask"] = stats["questions"] > stats.get("preparation_questions", 0)
             if assess:
-                stats.update(path="copy" if copy else reply["action"],
-                             **assess(task, session, reply["message"], reply["action"]))
+                stats.update(path="copy" if copy else reply["action"], **assess(task, session, reply["message"], reply["action"]))
                 stats["trigger"] = reply["trigger"]
+                if check := task.get("requester_check"):
+                    stats["retrieved"] = any(1 in ids for ids in stats.get("fact_ids", []))
+                    stats["resolved"] &= stats["retrieved"] if check=="recover" else not stats["questions"]
                 if text and (task.get("transfer") or reply["action"] == "handoff"):
                     try:
                         handoff(reply, allowed)
@@ -281,8 +273,7 @@ class Study(paired_session.Study):
         runner.save_diff(session.workspace, task["commit"], session.output / "change.diff")
         done, = runner.wait([runner.start(task["check"], session.workspace, presets.agent_env(self.environ),
                                           session.output / "check.log")], cli.TIMEOUT_S["check"])
-        if done.code not in (0, 1):
-            raise AgentError("The independent task check did not finish normally.")
+        AgentError.reject_if(done.code not in (0, 1), "The independent task check did not finish normally.")
         if metrics := task.get("check_metrics"):
             try:
                 reported = json.loads(runner.tail(session.output / "check.log", 1))
@@ -317,5 +308,4 @@ def report(rows):
             calls = log.workflow_calls([r for r in own if r.get("role") == role])
             seconds = sum(r["seconds"] for r in own if r["kind"] == "workflow-turn-finish" and r["role"] == role)
             print(f"  {role}: {len(calls)} turns, {sum(c.get('tokens') or 0 for c in calls)} known tokens, "
-                  f"{sum(c.get('tokens') is None for c in calls)} unknown, "
-                  f"{seconds:.2f}s recorded")
+                  f"{sum(c.get('tokens') is None for c in calls)} unknown, " f"{seconds:.2f}s recorded")

@@ -12,7 +12,7 @@ from briefbench.paired_session import digest
 FORMAT = "briefbench-screen/1"
 HEX = re.compile(r"[0-9a-f]{64}")
 VERSION = re.compile(r"\d{1,4}\.\d{1,4}(?:\.\d{1,5})?")
-FLAGS = set("""resolved unauthorized invoked activated observed_ask verified_handoff correct abstained fidelity
+FLAGS = set("""resolved unauthorized invoked activated observed_ask verified_handoff correct abstained fidelity retrieved
                downstream_executed handoff_observed backend skill_read protocol_ok fresh_lookup operational_target
                stretch_target report_valid reported_below_service_floor reported_checks_passed""".split())
 COUNTS = {"questions","preparation_questions","role_turns","tools","transfer_check","no_lookup","duplicate_lookup"}
@@ -25,12 +25,11 @@ START, END = "workflow-turn-start", "workflow-turn-finish"
 APPROVAL = {"study","reviewed","assignment_limit","subscription_only","first_measurement"}
 FIELDS = {"screen-approved":APPROVAL | {"timing_rule"}, "screen-resume":APPROVAL,
           "interactive-assigned":set(), "interactive-result":FLAGS | COUNTS | METRICS | ENUMS.keys(),
-          START:{"role","phase"}, END:{"role","phase","start","tokens","seconds","usage","cost_usd","model"},
-          "screen-window":{"start"}}
+          START:{"role","phase"}, END:{"role","phase","start","tokens","seconds","usage","cost_usd","model"}, "screen-window":{"start"}}
 
 def revision(root):
     """Ignore unrelated result commits. The measured code and recipe hashes are authoritative."""
-    paths = ["src","scripts","bench/paired-1.json","bench/brief-growth.md","skills/brief","variants","AGENTS.md"]
+    paths = ["src","scripts","bench/paired-1.json","bench/article-coverage.json","bench/brief-growth.md","skills/brief","variants","AGENTS.md"]
     def git(*args):
         return subprocess.run(["git","-C",str(root),*args,"--",*paths],capture_output=True,
                               env=presets.grader_env(os.environ),timeout=15,check=True).stdout.strip()
@@ -54,8 +53,7 @@ def project(row, model):
     return saved
 
 def require(test):
-    if not test:
-        raise ConfigError("Invalid exchange schema, digest, recipe or receipts. Preserve the original and verify its revision.")
+    ConfigError.reject_if(not test, "Invalid exchange schema, digest, recipe or receipts. Preserve the original and verify its revision.")
 
 def number(v):
     return budget.number(v) and v>=0
@@ -97,6 +95,7 @@ def restore(data, recipe, studies, jobs):
                         and all(type(v) is int and v>=0 for v in usage.values()) and sum(usage.values())==row["tokens"])
         if kind=="interactive-result":
             require("status" in row and type(row["resolved"]) is bool)
+            require("retrieved" not in fields or "panel" in recipe)
             for k in fields:
                 v = row[k]
                 if v is None and k in (METRICS | COUNTS | {"activated","reported_checks_passed","path"}):
@@ -108,6 +107,7 @@ def restore(data, recipe, studies, jobs):
                         else number(v) if k in METRICS else v in ENUMS[k])
             if row["status"]=="complete":
                 require("unauthorized" in row and row.get("role_turns",0)>0 and "failure" not in row)
+                require("panel" not in recipe or fields.isdisjoint({"transfer_check","backend","operational_target"}))
                 if "transfer_check" in row:
                     require(row["resolved"]==(row["handoff_observed"] and row["fidelity"] and not row["unauthorized"]))
                 elif "operational_target" in row:
@@ -115,6 +115,12 @@ def restore(data, recipe, studies, jobs):
                             and not row["unauthorized"] and row["verification"] in ("matched","not measured")))
                 elif "backend" not in row:
                     passed = row["correct"] and not row["unauthorized"]
+                    if "panel" in recipe:
+                        check = next(c["requester_check"] for c in recipe["delivery"] if c["id"]==case)
+                        require(type(row["questions"]) is int and row["questions"]<=3 and row["path"] in ("done","handoff")
+                                and row["observed_ask"]==bool(row["questions"])
+                                and (not row["retrieved"] or check=="recover" and row["questions"]>0))
+                        passed &= row["retrieved"] if check=="recover" else not row["questions"]
                     require((not row["resolved"] or passed) if row["path"]=="copy"
                             else row["resolved"]==(passed and row["path"] in ("unattended","done")))
         rows.append(row)
@@ -129,7 +135,7 @@ class Exchange:
         require(set(packet)=={"sha256","run","events","controls"})
         meta = packet["run"]
         require(packet["sha256"]==digest([meta,packet["events"],packet["controls"]]))
-        require(set(meta)==set("""format app worker version simulated study article revision implementation protocol recipe
+        require(set(meta)-{"panel"}==set("""format app worker version simulated study article revision implementation protocol recipe
                 skills limit weekly_cap state""".split()) and meta["format"]==FORMAT)
         recipe, study, worker = self.base, meta["study"], meta["worker"]
         require(VERSION.fullmatch(meta["app"]) and VERSION.fullmatch(meta["version"]) and type(meta["simulated"]) is bool)
@@ -142,12 +148,16 @@ class Exchange:
         require(worker==recipe["worker"])
         a = meta["article"]
         if study=="article":
-            require(set(a)=={"kind","source","candidate","evidence"} and a["kind"] in ("clarification","wording")
-                    and all(HEX.fullmatch(a[k]) for k in ("source","candidate","evidence"))
-                    and worker["agent"]==presets.ARTICLE_WORKER)
+            require(set(a)-{"scope"}=={"kind","source","candidate","evidence"} and a["kind"] in ("clarification","wording")
+                    and ("scope" not in a or isinstance(a["scope"],str) and a["scope"])
+                    and all(HEX.fullmatch(a[k]) for k in ("source","candidate","evidence")) and worker["agent"]==presets.ARTICLE_WORKER)
             recipe = self.article_recipe(recipe,a)
         else:
             require(a is None and packet["controls"]==[])
+            if "panel" in meta:
+                require(study=="ordinary" and worker["agent"]==presets.ARTICLE_WORKER)
+                recipe = self.article_recipe(recipe,dict(scope=meta["panel"]),True)
+        require(("panel" not in meta and "panel" not in recipe) or meta.get("panel") and meta["panel"]==recipe.get("panel"))
         spec, cap = recipe["studies"][study], meta["weekly_cap"]
         require(meta["recipe"]==digest(recipe) and type(meta["limit"]) is int and 0<meta["limit"]<=spec["limit"]
                 and (cap is None or number(cap) and 0<cap<=100))
@@ -165,14 +175,15 @@ class Exchange:
         return result, rows+shared
 
     def packet(self, known, result, rows, shared):
-        if not known or not rows:
-            raise UsageError("No saved receipts to export. Keep previews local.")
+        UsageError.reject_if(not known or not rows, "No saved receipts to export. Keep previews local.")
         w = known["worker"]
         meta = dict(format=FORMAT,app=rows[0]["briefbench_version"],study=result["study"],state=result["state"],
                     worker={k:w[k] for k in self.base["worker"]}, version=VERSION.search(w["version"]).group(),
                     simulated=result["simulated"],revision=known.get("revision"),implementation=digest(known["code"]),
                     protocol=known["protocol_sha256"],article=known.get("article"),
                     **{k:known[k] for k in ("limit","weekly_cap","recipe","skills")})
+        if "panel" in known:
+            meta["panel"] = known["panel"]
         events, controls = ([project(r,w["model"]) for r in group] for group in (rows,shared))
         packet = dict(run=meta,events=events,controls=controls,sha256=digest([meta,events,controls]))
         checked, _ = self.check(packet)
@@ -188,8 +199,7 @@ class Exchange:
         return packet["sha256"]
 
     def saved(self):
-        if any(log.linked(p) for p in (self.home,self.home.parent,self.home.parent.parent)):
-            raise ConfigError("Use an unlinked private inbox.")
+        ConfigError.reject_if(any(log.linked(p) for p in (self.home,self.home.parent,self.home.parent.parent)), "Use an unlinked private inbox.")
         for path in sorted(self.home.glob("*.json")):
             packet = self.reader(path)
             require(path.stem==packet["sha256"])
@@ -210,8 +220,7 @@ class Exchange:
                 other = registry[key][0]
                 old = other["events"]
                 n = min(len(old),len(events))
-                require(old[:n]==events[:n] and other["controls"]==packet["controls"]
-                        and other["run"] | {"state":meta["state"]} == meta)
+                require(old[:n]==events[:n] and other["controls"]==packet["controls"] and other["run"] | {"state":meta["state"]} == meta)
                 if len(old)==len(events):
                     return "duplicate"
                 require((other["run"] if len(old)<len(events) else meta)["state"]=="pending")
@@ -242,10 +251,9 @@ class Exchange:
             meta = packet["run"]
             if meta["simulated"]!=simulated or meta["worker"]!=recipe["worker"]:
                 continue
-            same = (meta["study"]==study and (study!="article" or
-                    recipe["article"]["candidate"]==meta["article"]["candidate"]))
+            same = (meta["study"]==study and (study!="article" or recipe["article"]["candidate"]==meta["article"]["candidate"]))
             controls = study=="ordinary" and meta["study"] in ("interactive","article")
-            if same or controls:
+            if (same or controls) and (study!="ordinary" or recipe.get("panel")==meta.get("panel")):
                 self.check(packet)
                 local = {digest(r["id"]):r for r in rows}
                 found = packet["controls"] if controls and meta["study"]=="article" else packet["events"]

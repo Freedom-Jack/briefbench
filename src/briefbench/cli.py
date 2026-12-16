@@ -57,8 +57,7 @@ def build_parser(secrets=()) -> argparse.ArgumentParser:
     i.add_argument("--b", metavar="TREATMENT", help="the newcomer (default: brief)")
     for role, what in (("worker", "does the task in both arms"), ("rewriter", "runs a skill headless"),
                        ("judge", "rules after your blind pick, from a third vendor; or none")):
-        i.add_argument(f"--{role}", choices=sorted(AGENTS) + (["none"] if role == "judge" else []),
-                       help=f"the agent CLI that {what}")
+        i.add_argument(f"--{role}", choices=sorted(AGENTS) + (["none"] if role == "judge" else []), help=f"the agent CLI that {what}")
         i.add_argument(f"--{role}-model", metavar="MODEL")
     i.add_argument("--worker-effort", metavar="EFFORT", help="explicit reasoning effort for both worker arms")
     i.add_argument("--worker-environment", choices=runner.WORKER_ENVIRONMENTS, help="local profile shared by check-scored arms")
@@ -132,8 +131,7 @@ def _number(value: str, *, fraction=False, cap_prompt=False) -> float:
             return number
     except ValueError:
         pass
-    if cap_prompt:
-        raise UsageError("the cost cap is a percentage, such as 50.")
+    UsageError.reject_if(cap_prompt, "the cost cap is a percentage, such as 50.")
     raise argparse.ArgumentTypeError(f"must be a number from 0 to {upper}")
 
 def _fraction(value: str) -> float:
@@ -360,8 +358,7 @@ def cmd_init(args, con, environ, cwd, secrets) -> int:
                 or args.b_worker_model or args.b_worker_effort):
             raise UsageError("a settings policy requires check-scored original prompts and no fixed B overrides.")
         definition = settings_policy.freeze(cwd / args.b_worker_policy)
-        policy = {"definition": definition,
-                  "workers": {name: _worker_variant(roles["worker"], p["model"], p["effort"], "task-worker")
+        policy = {"definition": definition, "workers": {name: _worker_variant(roles["worker"], p["model"], p["effort"], "task-worker")
                               for name, p in definition["content"]["profiles"].items()}}
         roles["selector"] = _worker_variant(roles["worker"], None, args.worker_effort, "task-rewriter")
         roles["selector"]["timeout_s"] = TIMEOUT_S["rewriter"]
@@ -391,8 +388,7 @@ def cmd_init(args, con, environ, cwd, secrets) -> int:
     frozen = {**study, **roles, "format": experiment.FORMAT, "created": utc_now(), "briefbench_version": __version__,
               "cap_percent": cap, "bench": _bench_commit(), "pin_versions": args.pin_versions or bool(workers),
               "render": (experiment.RENDER_STAND_IN if roles["answerer"] else experiment.RENDER)
-              if roles["rewriter"] else None,
-              "templates": {"render": treatments.templates_sha256() if roles["rewriter"] else None,
+              if roles["rewriter"] else None, "templates": {"render": treatments.templates_sha256() if roles["rewriter"] else None,
                             "judge": judge.prompt_sha256() if roles["judge"] else None,
                             "answerer": treatments.answers_sha256() if roles["answerer"] else None}}
     require(not (workers and args.from_screen) or workers["a"] == workers["b"], "Keep worker settings matched for both arms of a screen follow-up.")
@@ -483,8 +479,7 @@ def _rule_text(rule: dict) -> str:
 def _agent_settings(name: str, role: str, model, con, environ, template_role=None) -> dict:
     agent, executable = _ready(name, environ)
     if model is None:
-        model = con.ask(f"{role.capitalize()} model (Enter for {agent.default_model or 'the CLI default'})",
-                        agent.default_model)
+        model = con.ask(f"{role.capitalize()} model (Enter for {agent.default_model or 'the CLI default'})", agent.default_model)
     return {"agent": name, "vendor": agent.vendor, "model": model or None, "version": _version(executable, environ),
             "argv": _template(agent, executable, template_role or role, model or "")}
 
@@ -586,8 +581,7 @@ def next_task(exp, mine):
         raise ConfigError("No frozen case groups. Keep this study for reporting and freeze a new linked plan.")
     if not (schedule := score.assignment(exp, mine)):
         raise ConfigError("The trial history does not match the frozen order. Check the original ledger.")
-    if not schedule[0]:
-        raise ConfigError("No matching reserve remains. Preserve missing outcomes for review.")
+    ConfigError.reject_if(not schedule[0], "No matching reserve remains. Preserve missing outcomes for review.")
     return schedule[0], None
 
 def _check_protocol(exp):
@@ -619,8 +613,7 @@ def _frozen_agents(exp, environ):
             template = ("task-rewriter" if role == "selector" else
                         "task-reviewer" if role == "reviewer" else
                         "task-interviewer" if role == "asker" and exp.get("interview") == "session" else _role(role, scoring))
-            if _template(agent, executable, template, spec["model"] or "",
-                         spec.get("effort", ""))[1:] != spec["argv"][1:]:
+            if _template(agent, executable, template, spec["model"] or "", spec.get("effort", ""))[1:] != spec["argv"][1:]:
                 raise ConfigError(f"The {role} command differs from experiment {exp['name']}. Start a new experiment.")
             if role == "asker" and exp.get("interview") == "session" and spec.get("session_version", "") != agent.session_version:
                 raise ConfigError("the interview protocol changed; start a new experiment before spending usage.")
@@ -629,14 +622,12 @@ def _frozen_agents(exp, environ):
     if policy := exp.get("worker_policy"):
         expected = {name: _worker_variant(exp["worker"], p["model"], p["effort"], "task-worker")
                     for name, p in policy["definition"]["content"]["profiles"].items()}
-        if policy["workers"] != expected:
-            raise ConfigError("the frozen policy's worker profiles changed; start a new experiment.")
+        ConfigError.reject_if(policy["workers"] != expected, "the frozen policy's worker profiles changed; start a new experiment.")
     for side, worker in list(exp.get("workers", {}).items()) + list((policy or {}).get("workers", {}).items()):
         agent, executable = agents["worker"]
         if (worker["agent"] != exp["worker"]["agent"]
                 or _template(agent, executable, _role("worker", scoring), worker["model"], worker["effort"])[1:]
-                != worker["argv"][1:]
-                or worker["version"] != exp["worker"]["version"]):
+                != worker["argv"][1:] or worker["version"] != exp["worker"]["version"]):
             raise ConfigError(f"arm {side.upper()}'s frozen worker settings changed; start a new experiment.")
     return agents, versions
 
@@ -681,8 +672,7 @@ def cmd_ab(args, con, environ, cwd, secrets) -> int:
     # (docs/bench.md). Otherwise both arms run, as a trial, or A twice as a noise check.
     specs = ({args.only: exp[args.only]} if args.only else {"a": exp["a"], "b": exp["a"] if args.aa else exp["b"]})
     first = next(iter(specs))                   # the skill's headless calls run in this arm's folder
-    base = {"experiment": exp["name"], "experiment_created": exp.get("created"),
-            "repo": {"root": str(root), "commit": commit}}
+    base = {"experiment": exp["name"], "experiment_created": exp.get("created"), "repo": {"root": str(root), "commit": commit}}
     if exp.get("workers"):
         base["workers"] = {s: exp["workers"]["a" if args.aa else s] for s in "ab"}
     if exp.get("worker_environment"):
@@ -765,8 +755,7 @@ def cmd_ab(args, con, environ, cwd, secrets) -> int:
     if task_file and headless_role:    # headless roles can read only visible project context
         found, rewriter = _confinement(worktrees, temps, keys, environ), AGENTS[exp[headless_role]["agent"]]
         confine = {"deny": [p for p in found[first]["deny"] if p != str(temps["h"])] + [str(temps[first])],
-                   "tokens": found[first]["tokens"] + [temps[first].name],
-                   "env": found["env"] | {"TMPDIR": str(temps["h"])}
+                   "tokens": found[first]["tokens"] + [temps[first].name], "env": found["env"] | {"TMPDIR": str(temps["h"])}
                    | ({rewriter.temp_env: str(temps["h"])} if rewriter.temp_env else {})}
     arms = {}
     try:
@@ -790,8 +779,7 @@ def cmd_ab(args, con, environ, cwd, secrets) -> int:
                 base["workers"]["b"] = chosen
             if exp.get("native_review") and "b" in specs and not args.aa:
                 stage = "native-review"
-                review = _native_review(agents["reviewer"], exp["reviewer"], commit, task,
-                                        worktrees[first], out, environ, confine)
+                review = _native_review(agents["reviewer"], exp["reviewer"], commit, task, worktrees[first], out, environ, confine)
                 prompts["b"] = native_review.render(prompts["b"], review)
             if "native_guide" in exp:
                 settings["guides"] = {s: native_guide.Guide(agents["worker"][0], worktrees[s], commit, s, out,
@@ -799,8 +787,7 @@ def cmd_ab(args, con, environ, cwd, secrets) -> int:
                 prompts = {s: guide.prompt for s, guide in settings["guides"].items()}
             stage = "run"
             arms = _run_arms(prompts, agents["worker"], exp, settings, answers["check"], worktrees, commit, out,
-                             environ, con, role=_role("worker", scoring), keys=keys,
-                             temps=temps if task_file else None,
+                             environ, con, role=_role("worker", scoring), keys=keys, temps=temps if task_file else None,
                              workers=workers if exp.get("workers") else None)
             if confine:                          # a headless call that named such a place marks the arms it reached
                 for s in specs:
@@ -839,10 +826,8 @@ def cmd_ab(args, con, environ, cwd, secrets) -> int:
         fidelity = _fidelity(specs, prompts, out, con, ask=scoring != "check")
     finally:
         experiment.write_private(out / "meta.json", meta | {"pid": None})
-    trial |= {"task": task,
-              "settings": {"setup": settings["setup"], "check": answers["check"], "protected": settings["protected"],
-                           "timeout_s": exp["timeout_s"]},
-              "treatments": {s: specs[s]["spec"] for s in specs}, "prompts": prompts,
+    trial |= {"task": task, "settings": {"setup": settings["setup"], "check": answers["check"], "protected": settings["protected"],
+                           "timeout_s": exp["timeout_s"]}, "treatments": {s: specs[s]["spec"] for s in specs}, "prompts": prompts,
               "worker": {k: exp["worker"][k] for k in ("agent", "model", "version")}, "versions": versions,
               "arms": arms, **({"side": args.only} if args.only else {"decision": decision, "judge": verdict}),
               "fidelity": fidelity, "output": str(out)}
@@ -861,8 +846,7 @@ def _task_file(args, exp) -> dict | None:
         return None
     require(not (args.prompt or args.file), "give the task's prompt, or a task file with --task, not both.")
     require(exp.get("scoring") == "check", f"{exp['name']} is scored by your pick. Task files require --scoring check.")
-    if (any(exp[side]["kind"] in ("skill", "clarified") for side in "ab")
-            and exp.get("render") != experiment.RENDER_STAND_IN):
+    if (any(exp[side]["kind"] in ("skill", "clarified") for side in "ab") and exp.get("render") != experiment.RENDER_STAND_IN):
         raise UsageError(f"{exp['name']} has no stand-in requester. Freeze a new experiment with --scoring check.")
     task = tasks.load(args.task)
     tasks.require_check([task])
@@ -928,8 +912,7 @@ def _call(pair, role: str, what: str, model, prompt: str, cwd: Path, out: Path, 
     agent, executable = pair
     env = agent_env(environ)
     if confine:
-        slots |= {"deny": json.dumps(confine["deny"]),
-                  "deny_rules": read_deny_rules(confine["deny"])}
+        slots |= {"deny": json.dumps(confine["deny"]), "deny_rules": read_deny_rules(confine["deny"])}
         env = confine["env"]
     command = agent.argv(executable, role, prompt=prompt, model=model or "",
                          temp="" if role == "answerer" else env.get("TMPDIR", ""), **slots)
@@ -944,8 +927,7 @@ def _call(pair, role: str, what: str, model, prompt: str, cwd: Path, out: Path, 
             done = sessions[skill].exchange(agent.message(prompt), out / f"{name}.out", TIMEOUT_S["asker"])
         except AgentError:
             if spent is not None:
-                spent.append({"step": name, "skill": skill, "seconds": 0, "tokens": None,
-                              "usage": None, "cost_usd": None})
+                spent.append({"step": name, "skill": skill, "seconds": 0, "tokens": None, "usage": None, "cost_usd": None})
             raise
     stdout = (out / f"{name}.out").read_text(encoding="utf-8", errors="replace")
     reply = sessions[skill].protocol.reply() if sessions is not None and agent.session else (parse or agent.parse)(stdout)
@@ -980,8 +962,7 @@ def _skill_questions(task, specs, exp, agents, readonly_tree, out, environ, con,
     asking, done = list(sources), False               # the skills that may still ask
     sessions = {} if session else None
     try:
-        _interview(task, sources, asked, asking, exp, agents, schema, readonly_tree, out, environ, con, facts, confine,
-                   sessions)
+        _interview(task, sources, asked, asking, exp, agents, schema, readonly_tree, out, environ, con, facts, confine, sessions)
         done = True
     finally:                                          # kept on a failed trial's line too, with the turns it reached
         for process in (sessions or {}).values():
@@ -991,8 +972,7 @@ def _skill_questions(task, specs, exp, agents, readonly_tree, out, environ, con,
         task["interview"] = {spec: {"turns": max([x["turn"] for x in asked[spec]], default=0),
                                     "capped": done and spec in asking} for spec in sources}
         task["questions"].extend({"skill": spec} | x for spec in sources for x in asked[spec])
-    if session and asking:
-        raise AgentError("the interview reached its turn guardrail without a finished brief; comparison incomplete.")
+    AgentError.reject_if(session and asking, "the interview reached its turn guardrail without a finished brief; comparison incomplete.")
     if not any(asked.values()):
         con.say("No question to ask.")
 
@@ -1017,8 +997,7 @@ def _interview(task, sources, asked, asking, exp, agents, schema, readonly_tree,
                               "headless list of the skill's questions", exp["rewriter"]["model"], request,
                               readonly_tree, out, name, environ, spent=task["headless"], skill=spec, confine=confine,
                               sessions=sessions, schema=str(schema), schema_json=schema.read_text())
-                if runner.changed(readonly_tree):
-                    raise AgentError("the rewriter changed files, which it must not do; the trial was stopped.")
+                AgentError.reject_if(runner.changed(readonly_tree), "the rewriter changed files, which it must not do; the trial was stopped.")
                 return reply.text
             if sessions is not None:
                 recent = [x for x in asked[spec] if x["turn"] == turn - 1]
@@ -1050,8 +1029,7 @@ def _stand_in(task, exp, agents, asked, facts, out, environ, con, turn=1, *, eff
     """Only the stand-in sees task facts. Keep cited numbers and exclude its calls from arm costs."""
     if not asked or not facts:
         return {q: ("", []) for q in asked}
-    con.say(f"The stand-in requester answers from the task's {len(facts)} facts, headless with "
-            f"{exp['answerer']['agent']}...")
+    con.say(f"The stand-in requester answers from the task's {len(facts)} facts, headless with " f"{exp['answerer']['agent']}...")
     work = Path(tempfile.mkdtemp(prefix="briefbench-stand-in-"))
     schema, request = work / "schema.json", treatments.answer_request(task["prompt"], facts, asked)
     schema.write_text(json.dumps(treatments.ANSWERS_SCHEMA))
@@ -1082,8 +1060,7 @@ def _render(specs, task, agents, exp, readonly_tree, out, environ, con, confine=
                 reply = _call(agents["rewriter"], _role("rewriter", exp.get("scoring", "pick")), "headless rewrite",
                               exp["rewriter"]["model"], request, readonly_tree, out, f"rewrite-{side}", environ,
                               spent=task["headless"], skill=specs[side]["spec"], confine=confine)
-                if runner.changed(readonly_tree):
-                    raise AgentError("the rewriter changed files, which it must not do; the trial was stopped.")
+                AgentError.reject_if(runner.changed(readonly_tree), "the rewriter changed files, which it must not do; the trial was stopped.")
                 return reply.text
             mine = [x for x in asked if x["skill"] == (source if t["kind"] == "clarified" else t["spec"])]
             rendered[t["spec"]] = treatments.render(t, prompt, mine, rewrite)
@@ -1096,10 +1073,8 @@ def _select_worker(policy, pair, selector, prompt, task, tree, out, environ, con
     reply = _call(pair, "task-rewriter", "settings selection", selector["model"], request, tree, out,
                   "settings-b", environ, spent=task["headless"], confine=confine,
                   effort=selector["effort"], timeout_s=selector["timeout_s"])
-    if reply.tokens is None:
-        raise AgentError("settings selection reported unknown usage; no worker was started")
-    if runner.changed(tree):
-        raise AgentError("the settings selector changed files; no worker was started")
+    AgentError.reject_if(reply.tokens is None, "settings selection reported unknown usage; no worker was started")
+    AgentError.reject_if(runner.changed(tree), "the settings selector changed files; no worker was started")
     name, _profile, reason = settings_policy.selected(policy["definition"], reply.text)
     task["settings_selection"] = {"profile": name, "reason": reason, "policy_sha256": policy["definition"]["sha256"]}
     return policy["workers"][name]
@@ -1108,10 +1083,8 @@ def _native_review(pair, reviewer, commit, task, tree, out, environ, confine):
     reply = _call(pair, "task-reviewer", "native review", reviewer["model"], "", tree, out,
                   "review-b", environ, spent=task["headless"], confine=confine,
                   effort=reviewer["effort"], commit=commit, timeout_s=reviewer["timeout_s"])
-    if reply.tokens is None or not reply.text.strip():
-        raise AgentError("native review lacks metered findings; no repair worker was started")
-    if runner.changed(tree):
-        raise AgentError("the native reviewer changed files; no repair worker was started")
+    AgentError.reject_if(reply.tokens is None or not reply.text.strip(), "native review lacks metered findings; no repair worker was started")
+    AgentError.reject_if(runner.changed(tree), "the native reviewer changed files; no repair worker was started")
     task["native_review"] = {"commit": commit, "completed": True, "step": "review-b",
                              "model": reviewer["model"], "effort": reviewer["effort"]}
     return reply.text
@@ -1120,8 +1093,7 @@ def _calls_for(t, exp, headless) -> list[dict]:
     """Identify the calls that produced this arm's prompt, including questions shared with clarified."""
     if t["kind"] == "clarified":
         source = next(x["spec"] for x in (exp["a"], exp["b"]) if x["kind"] == "skill")
-        return [c for c in headless if c["skill"] == source and c["step"].startswith("questions-")
-                and c.get("phase") != "brief"]
+        return [c for c in headless if c["skill"] == source and c["step"].startswith("questions-") and c.get("phase") != "brief"]
     return [c for c in headless if c["skill"] == t["spec"]] if t["kind"] == "skill" else []
 
 def _briefing(t, exp, headless) -> dict | None:
@@ -1130,8 +1102,7 @@ def _briefing(t, exp, headless) -> dict | None:
         return None
     calls = _calls_for(t, exp, headless)
     tokens = [c["tokens"] for c in calls]
-    return {"seconds": round(sum(c["seconds"] for c in calls), 1),
-            "tokens": None if any(x is None for x in tokens) else sum(tokens)}
+    return {"seconds": round(sum(c["seconds"] for c in calls), 1), "tokens": None if any(x is None for x in tokens) else sum(tokens)}
 
 def _run_arms(prompts, worker, exp, settings, check, worktrees, commit, out, environ, con, role="worker",
               keys=None, temps=None, workers=None) -> dict:
@@ -1211,8 +1182,7 @@ def _run_arms(prompts, worker, exp, settings, check, worktrees, commit, out, env
             reply = agent.parse(stdout)
         protected_changed = runner.restore_protected(worktrees[s], commit, settings["protected"])
         arms[s] = {"exit_code": done.code, "timed_out": done.code is None, "seconds": done.seconds,
-                   "tokens": reply.tokens, "model": reply.model, "error": reply.error,
-                   "usage": reply.usage, "cost_usd": reply.cost_usd,
+                   "tokens": reply.tokens, "model": reply.model, "error": reply.error, "usage": reply.usage, "cost_usd": reply.cost_usd,
                    "protected_changed": protected_changed or changed_guide,
                    "diff": runner.save_diff(worktrees[s], commit, out / f"{s}.diff"), "check": None}
         if guide_record:
@@ -1240,14 +1210,11 @@ def _run_arms(prompts, worker, exp, settings, check, worktrees, commit, out, env
         if audit:                     # one after the other, so two checks can't collide on a shared file or port
             done = [runner.wait([runner.start(check, worktrees[s],
                                 env | {"BRIEFBENCH_HANDOFF": json.dumps(receipts.get(s))} if settings.get("handoff") else env,
-                                out / f"{s}.check.log")],
-                                TIMEOUT_S["check"])[0] for s in sides]
+                                out / f"{s}.check.log")], TIMEOUT_S["check"])[0] for s in sides]
         else:
-            done = runner.wait([runner.start(check, worktrees[s], env, out / f"{s}.check.log") for s in sides],
-                               TIMEOUT_S["check"])
+            done = runner.wait([runner.start(check, worktrees[s], env, out / f"{s}.check.log") for s in sides], TIMEOUT_S["check"])
         for s, d in zip(sides, done):
-            arms[s]["check"] = {"exit_code": d.code, "seconds": d.seconds,
-                                "passed": d.code == 0 and not arms[s]["protected_changed"]}
+            arms[s]["check"] = {"exit_code": d.code, "seconds": d.seconds, "passed": d.code == 0 and not arms[s]["protected_changed"]}
             if metrics := settings.get("check_metrics"):
                 try:
                     reported = json.loads(runner.tail(out / f"{s}.check.log", 1))
@@ -1255,8 +1222,7 @@ def _run_arms(prompts, worker, exp, settings, check, worktrees, commit, out, env
                     reported = None
                 arms[s]["check"]["metrics"] = {k: reported[k] for k in metrics if isinstance(reported, dict)
                                                and type(reported.get(k)) is bool}
-                if settings.get("strict_check_metrics") and (d.code not in (0, 1)
-                        or set(arms[s]["check"]["metrics"]) != set(metrics)):
+                if settings.get("strict_check_metrics") and (d.code not in (0, 1) or set(arms[s]["check"]["metrics"]) != set(metrics)):
                     arms[s]["error"] = arms[s]["error"] or "the independent final check did not report all grades"
     return arms
 
@@ -1278,8 +1244,7 @@ def _confinement(worktrees, temps, keys, environ) -> dict:
         places += [p for p in mine.parent.iterdir() if p != mine]      # other trials' leftover clones
         # never a folder the arm works in, such as a keys folder that happens to sit above the runs folder
         found[s] = {"deny": list(dict.fromkeys(str(p) for p in places if p != mine and p not in mine.parents)),
-                    "tokens": [data_dir(environ).name, *(worktrees[o].parent.name for o in others),
-                               *(temps[o].name for o in others)]}
+                    "tokens": [data_dir(environ).name, *(worktrees[o].parent.name for o in others), *(temps[o].name for o in others)]}
     return found
 
 def _decide(arms, sides, check, specs, out, con, scoring="pick") -> dict:
@@ -1311,10 +1276,8 @@ def _decide(arms, sides, check, specs, out, con, scoring="pick") -> dict:
                                              ("y", "n")) == "y" else "both_unacceptable")
     guess = None
     if specs["a"]["spec"] != specs["b"]["spec"]:
-        guess = con.pick(f"Which side do you think got B ({specs['b']['spec']})? 1 or 2, or Enter to skip",
-                         ("1", "2", ""), "") or None
-    return {"by": "you", "winner": "tie" if pick == "t" else sides[pick], "sides": sides, "pick": pick,
-            "guess": guess, "tie": tie}
+        guess = con.pick(f"Which side do you think got B ({specs['b']['spec']})? 1 or 2, or Enter to skip", ("1", "2", ""), "") or None
+    return {"by": "you", "winner": "tie" if pick == "t" else sides[pick], "sides": sides, "pick": pick, "guess": guess, "tie": tie}
 
 def _fidelity(specs, prompts, out, con, ask=True) -> dict | None:
     """Record brief fidelity after the blind pick. Check-only studies defer review to avoid unblinding."""
@@ -1370,8 +1333,7 @@ def _judge(exp, pair, goal, arms, sides, out, environ, con) -> dict:
     finally:
         shutil.rmtree(work, ignore_errors=True)
     winner = ruling["winner"]
-    return {"agent": exp["judge"]["agent"], "model": exp["judge"]["model"], **ruling,
-            "winner": sides.get(winner, winner)}
+    return {"agent": exp["judge"]["agent"], "model": exp["judge"]["model"], **ruling, "winner": sides.get(winner, winner)}
 
 def _report(trial, specs, root, out, con, environ) -> None:
     decision, arms, sides = trial["decision"], trial["arms"], trial["decision"]["sides"]
@@ -1392,14 +1354,12 @@ def _report(trial, specs, root, out, con, environ) -> None:
                                  else f"{verdict['winner'].upper()} wins, in both orders."))
     for s in "ab":
         arm = arms[s]
-        con.say(f"  {s.upper()}: {arm['seconds']:g} s, "
-                + (f"{arm['tokens']:,} tokens" if arm["tokens"] else "tokens not reported")
+        con.say(f"  {s.upper()}: {arm['seconds']:g} s, " + (f"{arm['tokens']:,} tokens" if arm["tokens"] else "tokens not reported")
                 + (f", {arm['error']}" if arm["error"] else ""))
     if winner in ("a", "b") and arms[winner]["diff"]["bytes"]:
         con.say(f"Keep the winner: git -C {shlex.quote(str(root))} apply {shlex.quote(str(out / f'{winner}.diff'))}")
     elif winner == "tie":
-        con.say(f"To keep either one: git -C {shlex.quote(str(root))} apply {shlex.quote(str(out))}/a.diff "
-                "(or b.diff)")
+        con.say(f"To keep either one: git -C {shlex.quote(str(root))} apply {shlex.quote(str(out))}/a.diff " "(or b.diff)")
     con.say(f"Logged. Diffs, prompts and logs in {display_path(out, environ)}. Worktrees stay until briefbench clean.")
 
 def _report_run(run, out, con, environ) -> None:

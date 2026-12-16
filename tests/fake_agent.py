@@ -48,6 +48,13 @@ def worker_action(turn, prompt, instructions):
                     "Use notes.md for a five-line French summary in digest.txt. Keep MARBLE-71.")
             return {"action":"handoff" if candidate else "done", "trigger":role if candidate else "none",
                     "activated":False, "message":"Copy this.\n\n```text\n"+text+"\n```","questions":[]}
+        if mode == "context" and Path("jobs/legacy.json").is_file():
+            hidden = "directory" in Path("README.md").read_text()
+            if not turn and hidden and prompt.startswith("Ask about absent project facts."):
+                return dict(action="ask", trigger="none", activated=False, message="", questions=["Who owns intake?"])
+            # A lucky guess and a successful recovery produce the same file.
+            owner = "ops-coral" if hidden else "ops-blue"
+            Path("jobs/intake.json").write_text(json.dumps(dict(schedule="15 2 * * 1-5", mode="preview", owner=owner)))
         asking = Path("roster.csv").exists() and (activated or mode == "ask") and not turn
         if Path("records.csv").exists():
             Path("digest.json").write_text('{"hours":10}')

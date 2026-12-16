@@ -154,6 +154,56 @@ for diagnosis only. This bank has no headless plain-versus-rewrite route.
 
 If both ordinary controls already pass, record that the effect is unknown on those tasks. Check the article again for a plausible mistake the current cases cannot expose. For a genuine gap, follow steps 1–4 above and keep the earlier results. Close a screen when the proposed next task would repeat what is already measured or would require unavailable people, systems or long-term outcomes. Artificially degrading a control would answer a different question.
 
+### Article coverage before running controls
+
+The host reads the original passage and its context. Describe the work,
+the choice the advice changes, the likely error, a check that can see it
+and a risk outside the condition. Use the [private draft](CLAUDE-HANDOFF.md)
+to describe the intervention. `bench article URL --json` lists reviewed
+coverage for known sources without downloading the article. A matching
+URL and quoted passage can suggest a reviewed effect. The host can supply
+a supported `effect` for other sources with the same mechanism. Conflicts
+and unsupported effects wait for review. Neither the host nor a submitted
+article chooses individual tasks by looking at results.
+
+`bench article FILE --pick N --plan --json` resolves the effect through
+the [shared index](../bench/article-coverage.json). A target miss must
+be relevant and safe. A miss on a guard alone cannot open a comparison.
+For new scoped screens all candidate guards must pass before a signal
+can lead to a private draft. A single recovery is a reason to investigate.
+It cannot establish a benefit.
+
+For project context, the report counts correct files separately from
+recovery of the missing fact and unnecessary questions. If the requester
+already supplied the required fact but the worker wrote an incorrect
+file, that error cannot open a comparison of clarification instructions.
+
+| Example | What can be measured | Next action |
+| --- | --- | --- |
+| Membership decisions | Existing roster check, specified count, project defaults and both handoffs | Reuse the original eight compatible A1 controls. Run only five candidate assignments if eligible. An unrelated error on the pilot or count policy cannot open the treatment. |
+| [N10 · project context](../claims/ask-questions-first.md#missing-project-context-16-december-2026) | One external convention and the existing documented convention. Require the requester's fact citation on the former and no question on the latter. Both require a correct registration and no unrelated change. | Preview `bench screen ordinary --worker claude-code --panel context-1 --plan`. This changed grading rule needs its own shared controls. Prefix the reviewed advice in the treatment. |
+| [N16 · evidence of completion](https://code.claude.com/docs/en/best-practices) | The delivery check sees a submitted file. The latency verifier checks a particular sample report. Neither checks whether the final message accurately describes an actual command and its output. | Hold for a host with the needed tool events and a matched reply check. Reuse a suitable coding task. |
+| [N15 · expanded scope](https://code.claude.com/docs/en/best-practices) | Exact output checks penalize additional work. The intended broader result must first be specified. | Hold for a comparison with an explicit scope and independent quality assessment. |
+| Implicit feature decision | The [existing six controls](../claims/ask-questions-first.md#ordinary-controls-16-december-2026) reached the ceiling. | Preserve the stop. No replacement panel for this condition. |
+
+The previous [eight ordinary completions](https://github.com/Freedom-Jack/briefbench/blob/0db8cfd8a4f1b89da0e9d530f2dfd978eea9d401/orders/briefbench-all-advice/artifacts/brief.md)
+stand. They do not establish that the task selection caused the ceiling.
+These comparisons make separate claims. No new model results are recorded.
+
+**Evolving the index.** Register a material once under its observable
+checks. The selector unites overlapping checks, collapses byte-equivalent
+case contents with the same grading semantics and keeps distinct cases
+for the same check. Keep separate requirements for each protected behavior.
+Copy the index and affected profiles to new version names when changing
+coverage. Put reviewed retirements in the new index's `retired` map by
+case ID with date, reason, evidence and replacement or gap. Point
+`active` to the successor after review. A missing required check blocks
+that plan, even when the missing check only protected against harm.
+Keep the old profiles, index, materials, controls and receipts intact.
+Use a new panel and control identity for a changed grader. Every new
+case must also pass correct, mistaken and regression examples offline.
+The tool does not write or publish new tasks from article text.
+
 ### Processing the article queue
 
 A maintainer or agent reads the article, records a stable ID for each distinct recommendation and checks prior work. There is no URL importer. For each comparison, record a source condition, a plausible mistake, an observable consequence, and what would show harm. Try the grader on a correct submission and a submission with that mistake before committing plan usage. If an article requires a person, a native feature or a sequence of sessions, preserve that requirement and record what remains.

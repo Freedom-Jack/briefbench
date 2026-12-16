@@ -128,6 +128,13 @@ The skill alone does not install the backend. See
 
 By default it compares your prompt with the brief; the same trial can instead test a trick (`snippet:`) or a candidate version of the skill (`skill:`). Give it a task's prompt, in the repo where you work. It asks how the result will be judged (a goal and a check command, which neither agent's prompt contains), then the questions the skill itself would ask. It writes the brief headless, runs the task twice from the same commit, each arm in its own git worktree, once with your original prompt and once with the brief, and runs your check. The check decides when exactly one arm passes; otherwise you pick the better result blind. Then you check the brief against what you asked. After enough trials, a test with its rule fixed in advance says whether the brief helps. You keep the better result either way.
 
+To see [how Bench chooses tasks](docs/bench.md#article-coverage-before-running-controls),
+try `uv run briefbench bench article https://addyosmani.com/blog/ai-coding-workflow/`.
+This local lookup shows the checks for missing and available project context.
+It makes no model calls. The host verifies the original passage before
+planning a treatment. When the effect cannot be measured, the plan explains
+the gap before any experiment.
+
 The new `bench screen` path checks the signed-in subscription and visible
 [allowance windows](docs/subscription-windows.md) before each role turn.
 The default paired recipe uses Codex. For Claude Code use

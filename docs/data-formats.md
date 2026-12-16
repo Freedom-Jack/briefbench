@@ -416,9 +416,18 @@ the approval, raw events and private source on the execution machine.
   The revision is the latest commit affecting the measured inputs, or
   null if the checkout is unverified. Record the actual checkout SHA
   separately in the handoff. For an article the public locator, normalized
-  instruction and source context are represented by digests. Only the
-  treatment kind is literal. Compare the candidate digest with the locally
-  reviewed draft and a separately approved public summary.
+  instruction and source context are represented by digests. The treatment
+  kind and optional reviewed `article.scope` are public labels. The optional
+  `run.panel` identifies a separate control protocol for both arms. Rebuild
+  the selected targets and guards from that version and check the full
+  recipe digest. Legacy articles omit these fields and retain the original
+  selection. Compare the candidate digest with the locally reviewed draft
+  and a separately approved public summary.
+- The project context panel records `retrieved` when the stand-in supplied
+  the external fact. The local log keeps the fact indexes. The portable
+  outcome keeps only the boolean alongside question count and correctness.
+  A correct guess alone fails the recovery check. The accessible counterpart
+  must succeed without questions.
 - `events` contains structured approval, resume, assignment, turn,
   post-turn receipt and outcome events. `controls` retains reused A1
   events for an article. Event identifiers and links are hashed. Known

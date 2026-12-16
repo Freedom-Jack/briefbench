@@ -104,6 +104,42 @@ three complete requests. Include preparation, requester and worker
 costs, plus the total questions asked and the number of interruptions.
 Keep unknown allowance changes unknown. No run or adoption is authorized.
 
+#### Missing project context, 16 December 2026
+
+N10 is the narrower instruction in [Osmani's article](https://addyosmani.com/blog/ai-coding-workflow/).
+In the section on project rules and examples, he puts a short clarification
+instruction **before** a coding request when context is unavailable. Preserve
+that position. This is separate from B01's interview and F19's written plan.
+The [original return](https://github.com/Freedom-Jack/briefbench/blob/0db8cfd8a4f1b89da0e9d530f2dfd978eea9d401/orders/briefbench-all-advice/artifacts/brief.md)
+reported eight ordinary completions. It did not test the instruction. The
+six coding controls below concerned unstated product decisions.
+
+**Comparison fixed before constructing the extension.** Test a project
+registration where the responsible team's alias lives outside the checkout.
+Compare the unmodified request with the same request preceded by the single
+reviewed instruction. Both arms see the same project, can ask up to three
+questions and have the same blind requester. The foreseeable error is
+copying an old registration instead of obtaining the current alias.
+Require both the requested registration and a requester citation of the
+missing fact. A lucky guess does not demonstrate recovery. The guard is the
+existing registration with accessible defaults. Require correct delivery
+without interrupting the requester. Protect all other files in both cases.
+
+The existing delivery gaps cover eligibility, settings and counting rules.
+The feature panels cover product choices, and the rate tasks cover population
+or date. None pairs a missing external project convention with the same
+convention available in the checkout. Add only the absent case to the
+shared bank. Keep the original discoverable case, with the extra question
+check under a separate control protocol. Neither the eight-task ledger nor
+the six-case ledger changes. No causal explanation for either ceiling follows.
+
+One recoverable A1 miss on the target may open a development comparison.
+A failure on the guard cannot open it. A single recovery with no loss is
+a lead for fresh testing only. Correctness, the citation proxy and questions
+cannot establish whether the worker genuinely felt uncertain. The private
+Brief candidate still needs its own comparison, replication and acceptance.
+No new model run is authorized.
+
 #### Ordinary controls, 16 December 2026
 
 The [six synthetic coding controls](https://github.com/Freedom-Jack/briefbench/blob/0db8cfd8a4f1b89da0e9d530f2dfd978eea9d401/orders/20261216-170418-30/artifacts/ordinary.csv)

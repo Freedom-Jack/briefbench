@@ -45,8 +45,7 @@ def _grouped(rows, counts):
 def _noise(checks) -> dict:
     """Calibrate plain-prompt failures and disagreement between two controls, overall and by stratum."""
     def counts(group):
-        return {"count": len(group), "with_winner": sum(e["decision"]["winner"] != "tie" for e in group),
-                "runs": 2 * len(group),
+        return {"count": len(group), "with_winner": sum(e["decision"]["winner"] != "tie" for e in group), "runs": 2 * len(group),
                 "runs_passed": sum(bool((e["arms"][s].get("check") or {}).get("passed")) for e in group for s in "ab")}
     return _grouped(checks, counts)
 
@@ -56,12 +55,10 @@ def _effect(trials, interim: bool, check_only: bool) -> dict:
     wins, losses, n = winners.count("b"), winners.count("a"), len(trials)
     shown, decided = bool(n) and not interim, bool(wins + losses) and not interim
     return {"trials": n, "wins_b": wins, "wins_a": losses, "ties": n - wins - losses,
-            "pass_rates": _pass_rates(trials) if shown and check_only else None,
-            "difference": (wins - losses) / n if shown else None,
+            "pass_rates": _pass_rates(trials) if shown and check_only else None, "difference": (wins - losses) / n if shown else None,
             "net_interval": list(net_interval(wins, losses, n)) if shown else None,
             "difference_interval": list(tango_interval(wins, losses, n)) if shown else None,
-            "sign_test_p": None if interim else sign_test(wins, losses),
-            "win_rate": wins / (wins + losses) if decided else None,
+            "sign_test_p": None if interim else sign_test(wins, losses), "win_rate": wins / (wins + losses) if decided else None,
             "win_rate_interval": list(interval(wins, wins + losses)) if decided else None}
 
 def _halfway(trials, rule: dict, strata) -> dict | None:
@@ -205,12 +202,10 @@ def summary(exp: dict, entries: list[dict], *, first=None) -> dict:
         state, rule_wins, rule_pairs = "no-difference", stopped["wins_b"], stopped["wins_b"] + stopped["wins_a"]
     elif kind == "fixed" and strata:        # the rule tests where B should help, and bounds the loss where it could hurt
         helped, hurt = (kinds.get(strata[role]) or _effect([], interim, check_only) for role in ("help", "harm"))
-        state, rule_wins, rule_pairs = (_by_kind(helped, hurt, len(used), rule), helped["wins_b"],
-                                        helped["wins_b"] + helped["wins_a"])
+        state, rule_wins, rule_pairs = (_by_kind(helped, hurt, len(used), rule), helped["wins_b"], helped["wins_b"] + helped["wins_a"])
         if not interim:
             lower = hurt["difference_interval"][0] if hurt["trials"] else -1.0
-            bound = {"stratum": strata["harm"], "margin": strata["margin"], "lower": lower,
-                     "shown": lower > -strata["margin"]}
+            bound = {"stratum": strata["harm"], "margin": strata["margin"], "lower": lower, "shown": lower > -strata["margin"]}
     elif kind == "fixed":
         state, rule_wins, rule_pairs = decide_fixed(wins, losses, len(used), rule), wins, wins + losses
     else:
@@ -229,8 +224,7 @@ def summary(exp: dict, entries: list[dict], *, first=None) -> dict:
     review = None
     if policy:
         chosen = _chosen(exp, used)
-        review = {"policy": policy, "chosen": len(chosen),
-                  "waiting": sum(not _reviewed(_review(t, "b", made)) for t in chosen),
+        review = {"policy": policy, "chosen": len(chosen), "waiting": sum(not _reviewed(_review(t, "b", made)) for t in chosen),
                   "unfaithful": sum(any(v is True for v in (_review(t, "b", made) or {}).values()) for t in chosen)}
         unfaithful = ([f"{review['unfaithful']} of the briefs chosen for review failed your fidelity review, and at "
                        f"most {policy['max_unfaithful']} may"] if review["unfaithful"] > policy["max_unfaithful"] else [])
@@ -257,35 +251,26 @@ def summary(exp: dict, entries: list[dict], *, first=None) -> dict:
     worker_versions = sorted({v for t in trials if (v := (t.get("versions") or {}).get("worker"))}
                              | {v for v in [(exp.get("worker") or {}).get("version")] if v})
     interviews, preservation = _interviews(exp, used)
-    result = {
-        "experiment": exp["name"], "a": exp["a"]["spec"], "b": exp["b"]["spec"], "rule": rule,
-        "scoring": exp.get("scoring", "pick"),
-        "worker": {k: (exp.get("worker") or {}).get(k) for k in ("agent", "model", "version")},
-        **overall, "beyond_plan": len(trials) - len(used),
-        "ties_by_kind": {k:ties[k] for k in TIE_KINDS} | {"not_recorded": ties[None]},
-        "decided_by": {by: sum(t["decision"]["by"] == by for t in used) for by in ("check", "you")},
-        "interim": interim,
+    result = {"experiment": exp["name"], "a": exp["a"]["spec"], "b": exp["b"]["spec"], "rule": rule,
+        "scoring": exp.get("scoring", "pick"), "worker": {k: (exp.get("worker") or {}).get(k) for k in ("agent", "model", "version")},
+        **overall, "beyond_plan": len(trials) - len(used), "ties_by_kind": {k:ties[k] for k in TIE_KINDS} | {"not_recorded": ties[None]},
+        "decided_by": {by: sum(t["decision"]["by"] == by for t in used) for by in ("check", "you")}, "interim": interim,
         "interval_note": ("Descriptive fixed-horizon intervals after a futility stop. Formal equivalence and non-inferiority "
-                          "are untested." if stopped else None),
-        "strata": strata, "by_stratum": kinds,
+                          "are untested." if stopped else None), "strata": strata, "by_stratum": kinds,
         "verdict": {"state": state, "rule_wins": rule_wins, "rule_pairs": rule_pairs, "blocked_by": blocked,
-                    "adopted": state in ("adopt", "benefit") and not blocked, "harm_bound": bound,
-                    "stopped": stopped},
+                    "adopted": state in ("adopt", "benefit") and not blocked, "harm_bound": bound, "stopped": stopped},
         "fidelity": fidelity, "fidelity_review": review, "interviews": interviews, "prompt_preservation": preservation,
         "extra_cost_median_percent": medians, "cap_percent": exp["cap_percent"],
         "resource_pairs": {key: dict(lower=sum(x < 0 for x in values), higher=sum(x > 0 for x in values),
                                      equal=values.count(0), unavailable=len(used)-len(values))
-                           for key, values in changes.items()},
-        "subscription_share": None,
+                           for key, values in changes.items()}, "subscription_share": None,
         "extra_cost_interval_percent": None if interim else {
             name: list(band) if (band := median_interval(values)) else None for name, values in changes.items()},
         "judge": {"judged": len(judged), "agreed": agree,
                   "interval": list(interval(agree, len(judged))) if judged else None} if exp.get("judge") else None,
         "longer_diff_won": {"won": longer, "of": len(sized)},
-        "guesses": {"right": sum(t["decision"]["sides"][t["decision"]["guess"]] == "b" for t in guesses),
-                    "of": len(guesses)},
-        "noise_checks": _noise(aa),
-        "excluded": sum(e.get("kind") == "excluded" for e in mine),
+        "guesses": {"right": sum(t["decision"]["sides"][t["decision"]["guess"]] == "b" for t in guesses), "of": len(guesses)},
+        "noise_checks": _noise(aa), "excluded": sum(e.get("kind") == "excluded" for e in mine),
         "failed": {"trials":len(failed), "rerun":len(failed)-unresolved,
                    "by_stage": dict.fromkeys(("questions","rewrite","run"), 0) | Counter(f["stage"] for _,f in failed if f.get("stage")),
                    "noise_checks": sum(e.get("kind") == "failed" and bool(e.get("aa")) for e in mine)},
@@ -297,24 +282,19 @@ def summary(exp: dict, entries: list[dict], *, first=None) -> dict:
                   **({"selector": _settings(exp["selector"]), "worker_policy": exp["worker_policy"]}
                      if exp.get("worker_policy") else {}),
                   **({"reviewer": _settings(exp["reviewer"]), "native_review": exp["native_review"]}
-                     if exp.get("native_review") else {}),
-                  "task_types": dict(sorted(types.items())), "untyped_tasks": untyped,
+                     if exp.get("native_review") else {}), "task_types": dict(sorted(types.items())), "untyped_tasks": untyped,
                   "materials": dict(Counter((s.get("set") or "unnamed") if s else "interactive" for s in map(_source,used))),
                   **{k:exp.get(k) for k in ("stage","replicates","plan")},
                   "materials_frozen": {k: v for k, v in m.items() if k not in ("tasks","cases","case_strata")} | {"task_files": len(m["tasks"])}
-                  if (m := exp.get("materials")) else None,
-                  "first_trial": min((t.get("ts") for t in used if t.get("ts")), default=None),
-                  "last_trial": max((t.get("ts") for t in used if t.get("ts")), default=None)},
-        "trial_ids": [t.get("id") for t in used],
+                  if (m := exp.get("materials")) else None, "first_trial": min((t.get("ts") for t in used if t.get("ts")), default=None),
+                  "last_trial": max((t.get("ts") for t in used if t.get("ts")), default=None)}, "trial_ids": [t.get("id") for t in used],
         "task_ids": [_source(t).get("id") for t in used],
-        "looked_outside": sum(any(t["arms"][s].get("looked_outside") for s in "ab") for t in used),
-        "briefbench_version": __version__,
+        "looked_outside": sum(any(t["arms"][s].get("looked_outside") for s in "ab") for t in used), "briefbench_version": __version__,
     }
     if exp["b"].get("kind") == "skill":
         a, b, growth, workers = exp["a"], exp["b"], exp.get("growth"), exp.get("workers")
         baseline, candidate = a.get("sha256") or a["spec"], b.get("sha256")
-        gates = (
-            (candidate and (a.get("kind") == "original" or a.get("kind") == "skill" and a.get("sha256")),
+        gates = ((candidate and (a.get("kind") == "original" or a.get("kind") == "skill" and a.get("sha256")),
              "frozen incumbent and candidate required"),
             (candidate != a.get("sha256") and b.get("version"), "distinct, versioned candidate required"),
             (exp.get("stage") in ("test","replication") and (exp.get("plan") or {}).get("commit"),
@@ -395,8 +375,7 @@ def _recount(result, lost):
                     p=target["sign_test_p"], lower=lower, shown=lower > -strata["margin"])
     a, b = scenario("a"), scenario("b")
     verdict = result["verdict"]
-    return dict(a=a, b=b, incomplete=any(s["state"] != verdict["state"] or
-                s["shown"] != verdict["harm_bound"]["shown"] for s in (a,b)))
+    return dict(a=a, b=b, incomplete=any(s["state"] != verdict["state"] or s["shown"] != verdict["harm_bound"]["shown"] for s in (a,b)))
 
 def planned_cases(study, sources, seen):
     """Bind trial content and condition to the same frozen task, at most once per comparison."""
@@ -411,16 +390,14 @@ def planned_cases(study, sources, seen):
         return False
     for source in sources:
         case, i = source.get("case_sha256"), positions.pop(source.get("sha256"), None)
-        if (not case or case in seen or i is None or cases and case != cases[i]
-                or groups and source.get("stratum") != groups[i]):
+        if (not case or case in seen or i is None or cases and case != cases[i] or groups and source.get("stratum") != groups[i]):
             return False
         seen.add(case)
     return True
 
 def _replication(exp, first, entries, result=None):
     """Link two named, separately scored rounds. Never pool their trials or attest human checks."""
-    if (not first or first.get("stage") != "test" or first.get("name") != exp.get("replicates")
-            or first["name"] == exp["name"]):
+    if (not first or first.get("stage") != "test" or first.get("name") != exp.get("replicates") or first["name"] == exp["name"]):
         yield "original test unavailable"
         return
     original = summary(first, entries)
@@ -498,8 +475,7 @@ def brief_report(result, first, entries):
               "resource_pairs", "subscription_share", "beyond_plan", "rule", "net_preference", "difference_interval",
               "net_interval", "sign_test_p", "interval_note", "extra_cost_interval_percent")
     return dict(format="brief-report/1", rounds=[{k:r[k] for k in fields} | {
-        "stage":r["scope"]["stage"], "harm_bound":r["verdict"]["harm_bound"],
-        "state":r["verdict"]["state"]} for r in [*rounds,result]])
+        "stage":r["scope"]["stage"], "harm_bound":r["verdict"]["harm_bound"], "state":r["verdict"]["state"]} for r in [*rounds,result]])
 
 def _settings(role: dict | None) -> dict | None:
     return {k: role.get(k) for k in ("agent", "vendor", "model", "version")} if role else None
@@ -534,8 +510,7 @@ def _verdict(s: dict, exp: dict) -> str:
             return f"not adopted. B won {b} to {a} (p = {p:.4f}), but its net preference, {net:+.2f}, is under the frozen {rule['net_min']:g}."
         return f"adopt B. It won {b} to {a} over {planned} trials (p = {p:.4f}, net preference {net:+.2f}), which the rule fixed in advance accepts" + stopped
     first, second = rule["first"], rule["second"]
-    return {
-        "collecting": f"none yet. {pairs} of the {first} decided pairs needed for the first look.",
+    return {"collecting": f"none yet. {pairs} of the {first} decided pairs needed for the first look.",
         "continue": f"continue. B won {wins} of {pairs} decided pairs so far. The rule waits for {second} decided pairs.",
         "no-difference": f"too few decided pairs to test: {pairs} of {rule['max_trials']} trials were decided, and the "
                          f"rule needs {first}. The sign test above only describes them.",
@@ -600,8 +575,7 @@ def _kind_lines(name: str, e: dict | None, check_only: bool, bound: dict | None)
         margin = f"{bound['margin'] * 100:g}"
         lines.append(f"  No loss over {margin} points shown: the 95% interval's lower end is {_points(bound['lower'])} "
                      "points." if bound["shown"] else
-                     f"  A loss of up to {-bound['lower'] * 100:.0f} points is not ruled out; at most {margin} are "
-                     "accepted.")
+                     f"  A loss of up to {-bound['lower'] * 100:.0f} points is not ruled out; at most {margin} are " "accepted.")
     return lines
 
 def report(exp: dict, entries: list[dict], *, result=None) -> str:
@@ -667,16 +641,14 @@ def report(exp: dict, entries: list[dict], *, result=None) -> str:
         kinds = "; ".join(f"{k} {v['started']} of {v['trials']}" for k, v in found["by_stratum"].items())
         lines.append(f"{side.upper()}'s skill interviewed, asking at least one question, in {found['started']} of "
                      f"{found['trials']} trials" + (f" ({kinds})" if kinds else "") + f", with {found['questions']} "
-                     f"question{'s' if found['questions'] != 1 else ''} in all; the safety stop on turns ended "
-                     f"{found['capped']}.")
+                     f"question{'s' if found['questions'] != 1 else ''} in all; the safety stop on turns ended " f"{found['capped']}.")
         p = s["prompt_preservation"][side]
         lines.append(f"{side.upper()} without questions · {p['unchanged']} unchanged, {p['changed']} changed, {p['unknown']} unknown.")
     cost, bands = s["extra_cost_median_percent"], s["extra_cost_interval_percent"] or {}
     lines.append("Median extra cost of B over A, briefing included: " + "; ".join(
         (f"{cost[name]:+.0f}% {name}" + (f", 95% interval {band[0]:+.0f}% to {band[1]:+.0f}%"
                                           if (band := bands.get(name)) else ""))
-        if cost[name] is not None else f"{name} not reported" for name in ("time", "tokens"))
-        + f". Your cap: {s['cap_percent']:g}%.")
+        if cost[name] is not None else f"{name} not reported" for name in ("time", "tokens")) + f". Your cap: {s['cap_percent']:g}%.")
     if exp.get("workers") or exp.get("worker_policy") or exp.get("native_review") or s.get("brief"):
         for key, counts in s["resource_pairs"].items():
             lines.append(f"B {key} · {counts['lower']} lower, {counts['equal']} equal, {counts['higher']} higher, "
