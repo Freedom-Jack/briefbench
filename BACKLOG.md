@@ -30,8 +30,11 @@ level. Do not backfill prior approvals or transfer worker gains to Brief.
 is pinned to `47b7ca0`. Check its return before acceptance. Avoid repeating
 the historical study or the accepted patch. The [copyable Brief comparison](claims/ask-questions-first.md#does-the-copyable-brief-recover-the-decision-16-december-2026)
 distinguishes recovery by Brief from a receiving worker's follow-up.
-Review the six-case ordinary-only preview and require separate authorization
-before any calls. Keep the same-session variant separate. Human acceptance,
+The owner separately authorized the [six ordinary controls](https://github.com/Freedom-Jack/briefbench/blob/82981f9b0757d6cd69550e77c2b3a22e7c36a38c/orders/20261216-170418-30/ORDER.md)
+on the same pin after offline verification and subscription checks.
+Keep the 1,200,000 token stop between turns. No retries or candidates.
+Review returned evidence for two distinct correctable misses before
+proposing B1. Do not duplicate either assignment. Human acceptance,
 usage locks and release conditions remain in force.
 
 **16 December 2026 · Separate Brief questions from worker follow-up.**
