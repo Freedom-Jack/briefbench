@@ -68,6 +68,42 @@ alone cannot establish that a question was appropriate. No headless
 no-question control, post-hoc substitutions or pooling with the announced
 gaps. This design authorizes no runs and supplies no adoption evidence.
 
+### Does the copyable Brief recover the decision? 16 December 2026
+
+This separate product comparison measures Brief 0.2.1 on the
+[same six tasks](../docs/bench.md#one-implicit-feature-decision).
+Use ordinary interactive work (A1) and the shipped copyable Brief followed
+by a fresh interactive worker (B1). Keep the same worker settings,
+requester facts and three-question allowance per arm. Brief and the
+receiving worker share that allowance. Keep the same-session variant
+(B2) separate. The existing Brief includes several instructions, so this
+comparison cannot isolate the effect of the posted interview tactic.
+
+Run ordinary controls first under separate approval. For each incomplete
+request, check whether the unstated decision explains the failure. A
+wrong implementation after receiving the right answer is a different
+failure. Keep failed attempts, protected edits and uncertain attribution
+visible. If fewer than two misses qualify, stop before spending on B1.
+Otherwise freeze the reviewed IDs and seek approval for B1 on all six.
+
+Count the final task outcomes first. For every apparent gain, inspect
+the original request, answer references, copied brief and final work
+privately in that order. Record who obtained the missing decision.
+
+| What happened | Credit for recovering the decision |
+|---|---|
+| Brief asked, received the fact and carried it accurately into the copy. The worker used it and passed. | Brief |
+| The copy lacked the decision. The worker asked and used the answer. | Receiving worker |
+| A correct guess, ambiguous references, conflicting answers or an incomplete record | Unverified |
+
+Report all wins, losses, ties, failed and excluded cases alongside those
+attributions. Apply the two-gain and zero-loss rule above to the product.
+Only count gains credited to Brief when describing its clarification
+benefit. Report redundant questions and changed requirements on the
+three complete requests. Include preparation, requester and worker
+costs, plus the total questions asked and the number of interruptions.
+Keep unknown allowance changes unknown. No run or adoption is authorized.
+
 ## Status
 
 tested: two development screens of the interview are complete, on bench-1 with Claude Code (21 to 22 Nov 2026) and on Codex (23 Nov 2026), both below; they are development data, not evidence. The skill-form test, round 3 of the skill's growth, is still deferred: it is being prepared ([build-plan.md](../docs/build-plan.md), P3, step 5). Its coding tasks were designed, approved and built on 19 Nov 2026. The bench's interview in turns and the variant, `variants/interview`, were built the same day. Its pilot ran on 20 Nov 2026 (development, not evidence; Claude Code with `claude-opus-5-5`, 10 trials): where the request left the decisions out, the variant passed 5 of 5 and the plain prompt 0 of 5; where the request stated them, both passed 5 of 5. That did not stop the trick. The interview also started on 3 of the 5 complete requests, outside the guide's condition, and there the specs added choices the requester never made, which the hidden tests can't see. On 20 Nov 2026 the maintainer chose to pilot the other tricks first, so this trick's factual check of each spec, calibration and public test wait until then. Rounds 1 and 2, from 11 to 15 Nov 2026, were filed under this card at first, but they tested the skill's own question section on short data requests, not this advice; their results are in [results/questions-first.md](results/questions-first.md).

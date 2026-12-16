@@ -26,12 +26,13 @@ explicit approval, selection and rejection of stale evidence. No real
 rule has passed this route. Keep the ten repeated directions at development
 level. Do not backfill prior approvals or transfer worker gains to Brief.
 
-**Next.** Check the current work-orders queue for the consolidated daily
-verification and the follow-up question attribution changes below. Avoid
-repeating the historical study or the accepted patch. For actual effect,
-review the six-case ordinary-only preview and obtain separate approval
-before any calls. Keep copyable Brief and same-session execution distinct.
-Human acceptance, usage locks and release conditions remain in force.
+**Next.** The [consolidated offline order](https://github.com/Freedom-Jack/briefbench/blob/604f57e61b396b4cd9b2e8d6c3151bf8e6c80cb6/orders/20261216-165822-1858/ORDER.md)
+is pinned to `47b7ca0`. Check its return before acceptance. Avoid repeating
+the historical study or the accepted patch. The [copyable Brief comparison](claims/ask-questions-first.md#does-the-copyable-brief-recover-the-decision-16-december-2026)
+distinguishes recovery by Brief from a receiving worker's follow-up.
+Review the six-case ordinary-only preview and require separate authorization
+before any calls. Keep the same-session variant separate. Human acceptance,
+usage locks and release conditions remain in force.
 
 **16 December 2026 · Separate Brief questions from worker follow-up.**
 The [combined verification and correction order](https://github.com/Freedom-Jack/briefbench/blob/d23ac03fdc0fa9f9a48a8e41d987b08755bc0735/orders/20261216-150743-1660/ORDER.md)
