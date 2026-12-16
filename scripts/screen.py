@@ -144,10 +144,7 @@ def input_json(path):
             raise ValueError
         with log.file_in(path,"rb") as src:
             raw = src.read(1048577)
-            if len(raw)>1048576:
-                raise ValueError
-            value = json.loads(raw, object_pairs_hook=treatments.unique_fields)
-        if not isinstance(value,dict):
+        if len(raw)>1048576 or not isinstance(value := json.loads(raw, object_pairs_hook=treatments.unique_fields), dict):
             raise ValueError
         return value
     except (ValueError, OSError, RecursionError):
@@ -241,12 +238,10 @@ def brief_drafts(root, args, manifest, daily=None):
     last = maintenance.incumbent(root, manifest)
     if (not source or source.get("kind") not in ("wording","clarification") or last is None
             or not (files := treatments.brief_files(folder))
-            or treatments.files_sha256(files) != manifest["skills"]["B1-copy"]):
+            or treatments.files_sha256(files) != manifest["skills"]["B1-copy"]
+            or last and treatments.parse("skill:"+str(folder),os.environ,root)["version"] != last["version"]):
         return {}
     rule = f"Only when this condition holds ({args.condition}), apply this advice. {args.instruction}"
-    current = treatments.parse("skill:"+str(folder),os.environ,root)["version"]
-    if last and last["version"] != current:
-        return {}
     drafts = {"incumbent":files} if last else {}
     bases = {"growth": files if last else files | {"SKILL.md": (root/"bench/brief-growth.md").read_bytes()}}
     if daily or not last and daily is None:
@@ -255,8 +250,7 @@ def brief_drafts(root, args, manifest, daily=None):
         base = package["SKILL.md"]
         version = paired_session.digest([hashlib.sha256(base).hexdigest(), rule, source])[:16]
         text, anchor = base.decode(), "## Return the brief"
-        before = treatments._VERSION.search(text)
-        before = before.group(1).strip() if before else "0.0.0-study.{candidate-version}"
+        before = match.group(1).strip() if (match := treatments._VERSION.search(text)) else ""
         original = f'version: "{before}"'
         draft = text.replace(original, f'version: "{before.split("-")[0]}-study.{version}"').replace(anchor,rule+"\n\n"+anchor)
         if text.count(anchor) != 1 or text.count(original) != 1 or rule in text or anchor in rule or len(draft.splitlines()) > 150:
@@ -281,7 +275,7 @@ def brief_followup(result, local=None):
     if status != "confirm" or local is None:
         return
     root, home, args, manifest = local
-    source, daily = manifest.get("article"), None
+    source, daily = manifest.get("article"), {} if "daily" in manifest else None
     try:
         _, ledger = replay_article(root, home, source, manifest)
         if manifest.get("daily"):
@@ -290,7 +284,7 @@ def brief_followup(result, local=None):
     except (OSError, KeyError, ValueError, AttributeError, TypeError, ConfigError, UsageError):
         review["action"] = "check original article and control records"
         return
-    if "brief-candidate" in drafts and not daily and not args.approve:
+    if "brief-candidate" in drafts and daily is None and not args.approve:
         legacy = {k:{"SKILL.md":v["SKILL.md"]} for k,v in drafts.items()}
         if treatments.files_sha256(legacy["growth"]) == manifest.get("growth_sha256"):
             drafts = legacy
@@ -299,10 +293,9 @@ def brief_followup(result, local=None):
         review["action"] = "check baseline, source or frozen candidate"
         return
     incumbent = manifest["skills"]["B1-copy"] if "incumbent" in drafts else "original"
-    for kind, draft in drafts.items():
-        if not treatments.keep_skill(home/kind, draft, args.approve):
-            review["action"] = "check private candidate"
-            return
+    if not all(treatments.keep_skill(home/k, draft, args.approve) for k,draft in drafts.items()):
+        review["action"] = "check private candidate"
+        return
     record = dict(pool=home.name, article=source, incumbent=incumbent, candidate=fingerprint, manifest=maintenance.digest(manifest),
                   ledger=maintenance.digest(ledger))
     if not log.keep(home/"growth.json", json.dumps(record,sort_keys=True).encode(), args.approve):
@@ -950,14 +943,15 @@ def session(args, root, recipe, spec, directory):
                                   lineage=maintenance.digest(maintenance.registry(root)[0]["instructions"]))
             if not known or "control_manifest_sha256" in known:
                 study.manifest["control_manifest_sha256"] = paired_session.digest(control)
+            compare_daily = not known or "daily" in known
             try:
-                daily = treatments.daily_base(root,os.environ) if not known or known.get("daily") else None
+                daily = treatments.daily_base(root, os.environ) if compare_daily else None
             except (OSError, ConfigError):
                 daily = {}
             if drafts := brief_drafts(root, args, study.manifest, daily):
                 study.manifest["growth_sha256"] = treatments.files_sha256(drafts["growth"])
-                if pair := daily_pair(drafts):
-                    study.manifest["daily"] = pair
+                if compare_daily:
+                    study.manifest["daily"] = daily_pair(drafts)
         if result["state"] == "pending" or args.approve:
             study.freeze(create=False)
             plan = [args.study,study.manifest]

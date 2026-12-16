@@ -227,17 +227,16 @@ def _screen_pair(pool, environ, daily=False, *, current=True):
         frozen, ledger = replay(entrypoints.ROOT, home, record["article"])
         last = maintenance.incumbent(maintenance.ROOT, frozen)
         if (last is None or record["pool"] != pool or record["incumbent"] != last.get("treatment_sha256","original")
-                or last and treatments.files_sha256(treatments.brief_files(maintenance.ROOT/"skills/brief")) != record["incumbent"]
+                or (last or daily) and treatments.files_sha256(treatments.brief_files(maintenance.ROOT/"skills/brief")) != frozen["skills"]["B1-copy"]
                 or frozen.get("growth_sha256") != record["candidate"] or record["manifest"] != maintenance.digest(frozen)
                 or record["ledger"] != maintenance.digest(ledger)):
             raise ValueError
         if daily:
-            if (not frozen.get("control_manifest_sha256") or not frozen.get("daily")
-                    or treatments.folder_sha256(maintenance.ROOT/"skills/brief") != frozen["skills"]["B1-copy"]):
+            if not frozen.get("control_manifest_sha256") or not frozen.get("daily"):
                 raise UsageError("This approval did not freeze a daily Brief comparison with its original controls.")
             record = record | dict(daily=True, incumbent=frozen["daily"]["incumbent"], candidate=frozen["daily"]["candidate"])
-            if current and treatments.files_sha256(treatments.daily_base(maintenance.ROOT, environ)) != record["incumbent"]:
-                raise UsageError("Daily Brief has moved. Test this change against the current version.")
+            if current:
+                treatments.require_daily(maintenance.ROOT, environ, record["incumbent"])
         left, right = ("daily-base","brief-candidate") if daily else ("incumbent","growth")
         for kind,key in ((left,"incumbent"), (right,"candidate")):
             if record[key] != "original" and (not (files := treatments.brief_files(home/kind))
@@ -1450,10 +1449,9 @@ def cmd_score(args, con, environ, cwd, secrets) -> int:
             raise UsageError("No eligible Brief comparison. Check the stage, baseline and score blockers.")
         for side in "ab":
             treatments.check_unchanged(exp[side])
-        folder = Path(exp["b"]["path"])
         target = path.parent / ("brief-review-" + route["candidate"])
         try:
-            draft = treatments.brief_files(folder)
+            draft = treatments.brief_files(Path(exp["b"]["path"]))
             if not draft or treatments.files_sha256(draft) != route["candidate"]:
                 raise UsageError("Expected the frozen SKILL.md (up to 150 lines) and only the optional shipped interface.")
             prepare(environ)
@@ -1472,6 +1470,7 @@ def cmd_score(args, con, environ, cwd, secrets) -> int:
                 if (args.adopt_brief != record.name or not (growth or {}).get("daily") or exp["stage"] != "replication"
                         or growth["article"]["kind"] not in ("wording","clarification")):
                     raise UsageError("Use the exact reviewed evidence filename from a qualifying linked daily replication.")
+                treatments.require_daily(maintenance.ROOT, environ, route["baseline"], route["candidate"])
                 con.say(f"Use as the private brief treatment · {route['baseline']} → {route['candidate']} · {record.name}")
                 if con.ask("Confirm source and fit, calibration, plans, independent tasks, fidelity, harm, costs, interactions and host acceptance. Type adopt") != "adopt":
                     raise UsageError("No daily Brief change approved.")

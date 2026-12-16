@@ -10,6 +10,26 @@ The five-article set comes from [More case studies: famous practitioners](docs/r
 
 ## Resume here
 
+**16 December 2026 · Use the installed Brief for the first increment.**
+Accepted the [independent verification](https://github.com/Freedom-Jack/briefbench/blob/1fc6fdb7176e095a843000d67254058daa32a19b/orders/20261216-165822-1858/RESULT.md)
+of `47b7ca0`. The two approved increments were synthetic. Of 146 rows,
+141 passed, three exposed product issues, one environment conflict cleared
+on an isolated rerun and one transport was unavailable on the panel.
+R2 now preserves the actual installed baseline. Stale evidence is checked
+before confirmation and again on activation. A local two-increment exercise
+preserved a custom instruction and kept it out of the research pair.
+
+**Next.** Delegate the Finder metadata issue (R1), the old-pool explanation
+(R3), remaining usability fixes and independent verification together.
+The [six ordinary controls](https://github.com/Freedom-Jack/briefbench/blob/82981f9b0757d6cd69550e77c2b3a22e7c36a38c/orders/20261216-170418-30/ORDER.md)
+remain a separate assignment on `47b7ca0`. The offline prerequisite for
+that specific scope is satisfied. Ordinary A1 loads neither a daily
+package nor a candidate, and refusal of a mismatched pool is correct.
+Stop on any actual conflict, incompatible pool, missing usage or failed
+subscription check. No replacement pool, retries, new calls outside the
+existing order or candidate approval. Review the six outcomes for two
+distinct correctable misses. Keep the original locks and release gates.
+
 **16 December 2026 · From a verified increment to daily Brief.**
 Accepted the [combined return](https://github.com/Freedom-Jack/briefbench/blob/8fd7b4f4d417fdbb65d6c631387958c2c0232d69/orders/20261216-150743-1660/RESULT.md)
 for `06c3513` and integrated its limited evidence corrections in

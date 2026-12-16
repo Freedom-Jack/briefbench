@@ -145,8 +145,9 @@ with an updated post-screen record still fails. Preserve older records
 without the frozen hash as history. With an empty adoption registry the comparator is `original`.
 The candidate contains one conditional suggestion and the delivery rules.
 The separate `brief-candidate/SKILL.md` tests one conditional change
-against the current private Brief. Its first baseline is the shipped
-reference. Each subsequent baseline includes previously accepted changes.
+against the current private Brief. Its first baseline is the installed
+copy selected by `brief`, or the shipped reference if none is installed.
+Each subsequent baseline includes previously accepted changes.
 Keep this comparison separate from the original growth pair.
 
 The draft, its approval digest and every subsequent comparison use the
@@ -312,6 +313,15 @@ and [release gates](build-plan.md#7-p4-first-public-release) still apply.
 
 ### Activate a reviewed daily Brief
 
+The first comparison uses the same installation order as the `brief`
+treatment. An existing private approval takes precedence. The installed
+copy must be a self-contained manual Brief with the supported layout,
+version line and insertion point. Its wording stays in the two local
+study packages. Inspect those packages before authorizing a study that
+will send their contents to the rewriter. A different installed body
+cannot be silently replaced by the checkout. The shared article control
+and the research growth pair continue to use their original baselines.
+
 1. On the original machine, use the preview printed by a qualifying article.
    `uv run briefbench init daily-study --from-screen POOL --daily --preview`
    reads the private pair without running agents. Keep `--daily` for each
@@ -337,7 +347,8 @@ edits and evidence. To stop using the private version, detach any host link
 and move the private folder aside. To restore an earlier approved version,
 copy the exact earlier folder from the later study's `daily-base/` back to
 the empty destination with its corresponding approval and evidence still
-in the data root. For the initial version, use the shipped installation.
+in the data root. For the initial version, return to the original
+installation. Keep its backup if the host link has changed.
 This local decision leaves the public registry and release unchanged.
 
 ## Connect a workspace

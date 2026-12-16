@@ -469,6 +469,9 @@ the approval, raw events and private source on the execution machine.
   still describes the separate research pair. With `init --daily` the
   experiment's `growth` retains the article, pool, manifest and ledger
   references and records `daily: true` with the two daily hashes.
+  New article manifests use `daily: null` when no eligible daily pair
+  could be frozen. Preserve an absent field on older records. An inactive
+  daily comparison cannot be reconstructed from the shipped reference.
 - Private approval creates `brief-approved-<candidate hash>` containing
   the exact staged evidence filename. The filename binds the evidence
   bytes. The active `brief/` folder must match the approved candidate.

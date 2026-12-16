@@ -43,6 +43,11 @@ def interview(t: dict, prompt: str, asked: list[dict], ask: Callable[[str], str]
 CLARIFIED = "Clarifying questions about this request, with my answers:\n{answers}\n"
 NOT_ANSWERED = "(not answered)"
 
+def _installed(environ):
+    home = environ.get("HOME") or os.path.expanduser("~")
+    paths = (Path(d.replace("~", home, 1)) for d in SKILL_DIRS)
+    return next((p.resolve() for p in paths if (p/"SKILL.md").is_file()), None)
+
 def parse(spec: str, environ: Mapping[str, str], base: Path) -> dict:
     """Freeze a treatment and resolve paths against base."""
     if spec in ("original", "clarified"):
@@ -50,10 +55,8 @@ def parse(spec: str, environ: Mapping[str, str], base: Path) -> dict:
     if spec == "brief":
         if os.path.lexists(active := log.data_dir(environ)/"brief"):
             return _skill(spec, active, daily_base(None, environ))
-        home = environ.get("HOME") or os.path.expanduser("~")
-        for path in (Path(d.replace("~", home, 1)) for d in SKILL_DIRS):
-            if (path/"SKILL.md").is_file():
-                return _skill(spec, path)
+        if path := _installed(environ):
+            return _skill(spec, path)
         raise ConfigError(f"No installed brief skill in {' or '.join(SKILL_DIRS)}. Use skill:<folder> for a plugin or other copy.")
     kind, _, where = spec.partition(":")
     path = Path(base, os.path.expanduser(where)) if where else None
@@ -126,8 +129,7 @@ def check_pair(a: dict, b: dict) -> None:
         raise UsageError("clarified needs questions, so the other arm must be brief or skill:<folder>.")
 
 def _skill(spec: str, folder: Path, approved=None) -> dict:
-    data = approved["SKILL.md"] if approved else (folder/"SKILL.md").read_bytes()
-    found = _VERSION.search(data.decode())
+    found = _VERSION.search(approved["SKILL.md"].decode() if approved else (folder/"SKILL.md").read_text(encoding="utf-8"))
     return dict(spec=spec, kind="skill", path=str(folder.resolve()), version=found.group(1).strip() if found else None,
                 sha256=files_sha256(approved) if approved else folder_sha256(folder.resolve()))
 
@@ -176,10 +178,14 @@ def keep_skill(folder, files, create):
     return brief_files(folder) == files
 
 def daily_base(root, environ):
-    """Start with the shipped Brief. Only a previously approved, intact private build can replace it."""
+    """Follow the active brief treatment. Use the shipped copy only before any local installation."""
     home = log.data_dir(environ)
     if root and not os.path.lexists(home/"brief"):
-        return brief_files(root/"skills/brief")
+        base = brief_files(_installed(environ) or root/"skills/brief")
+        text = base.get("SKILL.md", b"").decode(errors="replace").replace("\r\n", "\n")
+        header, end, _ = text.partition("\n---\n")
+        manual = text.startswith("---\n") and {"name: brief","disable-model-invocation: true"} <= set(header.splitlines())
+        return base if manual and end and "\ufffd" not in text else {}
     files = brief_files(home/"brief")
     key = files_sha256(files)
     try:
@@ -197,15 +203,19 @@ def daily_base(root, environ):
         pass
     raise ConfigError("Daily Brief or its approval changed. Preserve local edits and check the private evidence.")
 
+def require_daily(root, environ, *allowed):
+    if not (base := daily_base(root, environ)) or files_sha256(base) not in allowed:
+        raise UsageError("Daily Brief has moved. Test this change against the current version.")
+    return base
+
 def adopt_daily(root, environ, files, receipt, evidence):
     """Publish only the exact reviewed bytes to a private, stable folder. Never touch installed or shipped copies."""
     home, key = log.data_dir(environ), receipt["candidate"]
     target = home/"brief"
     with log.exclusive(home/"brief.lock"), tempfile.TemporaryDirectory(dir=home) as tmp:
-        base = daily_base(root, environ)
-        if (not base or files_sha256(base) not in (receipt["baseline"], key) or files_sha256(files) != key
-                or files.get(BRIEF_INTERFACE) != base.get(BRIEF_INTERFACE)):
-            raise ConfigError("Daily Brief has moved. Test this change against the current version.")
+        base = require_daily(root, environ, receipt["baseline"], key)
+        if files_sha256(files) != key or files.get(BRIEF_INTERFACE) != base.get(BRIEF_INTERFACE):
+            raise ConfigError("The candidate or its manual interface changed.")
         pending = Path(tmp)/"brief"
         if not keep_skill(pending, files, True) or not log.keep(home/f"brief-approved-{key}", evidence.encode(), True):
             raise ConfigError("Daily approval conflict. Preserve the original evidence.")
@@ -223,11 +233,8 @@ def check_unchanged(t: dict) -> None:
     if t["kind"] in ("original", "clarified"):
         return
     path = Path(t["path"])
-    now = None
-    if t["kind"] == "skill" and (path / "SKILL.md").is_file():
-        now = folder_sha256(path)
-    elif t["kind"] in ("snippet", "packet", "system") and path.is_file():
-        now = _sha256(path.read_bytes())
+    now = (folder_sha256(path) if t["kind"] == "skill" and (path/"SKILL.md").is_file() else
+           _sha256(path.read_bytes()) if t["kind"] in ("snippet","packet","system") and path.is_file() else None)
     if now != t["sha256"]:
         raise ConfigError(f"{t['spec']} has changed or gone since `briefbench init`, so trials would no longer "
                           "compare the same treatments. Start a new experiment with `briefbench init`.")

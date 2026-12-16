@@ -247,6 +247,13 @@ def test_two_reviewed_daily_rounds_activate_only_the_tested_increment(monkeypatc
     home = log.data_dir(os.environ)
     active = home/"brief"
     shipped = treatments.brief_files(ROOT/"skills/brief")
+    assert treatments.daily_base(ROOT, os.environ) == shipped
+    installed = Path(os.environ["HOME"])/".agents"/"skills"/"brief"
+    installed.parent.mkdir(parents=True)
+    custom = shipped | {"SKILL.md": shipped["SKILL.md"] + b"\nLocal instruction kept for both increments.\n"}
+    assert treatments.keep_skill(installed, custom, True)
+    assert treatments.daily_base(ROOT, os.environ) == custom
+    assert treatments.parse("brief", os.environ, ROOT)["sha256"] == treatments.files_sha256(custom)
 
     def command(*argv, answer="", ok=True):
         out, err = io.StringIO(), io.StringIO()
@@ -273,6 +280,8 @@ def test_two_reviewed_daily_rounds_activate_only_the_tested_increment(monkeypatc
         daily = result["brief"]["daily"]
         assert daily["incumbent"] == sha and daily["candidate"] != manifest["growth_sha256"]
         assert instruction not in json.dumps(result)
+        assert "Local instruction" not in json.dumps(result)
+        assert b"Local instruction" not in drafts["growth"]["SKILL.md"]
         plan = command(*daily["preview"].split()[1:])
         assert (plan["baseline"], plan["candidate"], plan["model_calls"]) == (sha, daily["candidate"], 0)
         assert cli._screen_pair(pool.name, os.environ)[0] == "original"
@@ -302,6 +311,12 @@ def test_two_reviewed_daily_rounds_activate_only_the_tested_increment(monkeypatc
         command(*activate,answer="adopt\n",ok=False)
         assert treatments.daily_base(ROOT, os.environ) == base
         proof.write_bytes(saved)
+        if not active.exists():
+            (installed/"SKILL.md").write_bytes(custom["SKILL.md"] + b"later edit\n")
+            refusal = command(*activate,ok=False)
+            assert "Daily Brief has moved" in refusal and "Type adopt" not in refusal
+            assert not active.exists()
+            (installed/"SKILL.md").write_bytes(custom["SKILL.md"])
         approved = command(*activate,answer="adopt\n")["brief"]
         assert approved["daily"]=="brief" and not approved["adopted"]
         assert treatments.brief_files(active) == drafts["brief-candidate"] == treatments.daily_base(ROOT,os.environ)
@@ -317,9 +332,10 @@ def test_two_reviewed_daily_rounds_activate_only_the_tested_increment(monkeypatc
     second_advice = "A second fixture rule."
     second = exercise("d", second_advice)
     current = treatments.daily_base(ROOT, os.environ)
-    assert all(current["SKILL.md"].count(text.encode()) == 1 for text in (ADVICE,second_advice))
+    assert all(current["SKILL.md"].count(text.encode()) == 1 for text in (ADVICE,second_advice,"Local instruction"))
+    assert treatments.brief_files(installed) == custom
     assert shipped == treatments.brief_files(ROOT/"skills/brief")
-    command(*first,answer="adopt\n",ok=False)
+    assert "Type adopt" not in command(*first,ok=False)
     assert treatments.daily_base(ROOT, os.environ) == current
     (active/"SKILL.md").write_bytes(b"local edit")
     command(*second,answer="adopt\n",ok=False)
