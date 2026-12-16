@@ -67,9 +67,9 @@ def test_implicit_decision_panel_is_balanced_frozen_and_interactive_only(agents,
         result, = runner.wait([runner.start(example["check"], folder, os.environ, tmp_path/f"{status}.txt")],30)
         assert result.code == status, (tmp_path/f"{status}.txt").read_text()
     assert bench.main([*prefix,"make"]) == 0 and bench.bench_tasks(recipe) == tasks
-    for variant, missing in [([],6), (["--variant", TRICK],12)]:
+    for variant, missing, tokens in [([],6,1080000), (["--variant", TRICK],12,2160000), (["--copy-brief"],12,2520000)]:
         assert bench.main([*prefix,"interactive","--case","@panel","--plan",*variant]) == 0
-        assert f"{missing} missing arms" in capsys.readouterr().out
+        assert f"{missing} missing arms, estimated {tokens:,} processed tokens" in capsys.readouterr().out
     assert bench.main([*prefix,"interactive","--case","@panel","--yes","--variant",TRICK,
                        "--reviewed-miss","t0","--reviewed-miss","t1"]) == 2
     assert "ordinary panel first" in capsys.readouterr().out
@@ -155,6 +155,7 @@ def test_ordinary_worker_asks_and_finishes_in_the_same_session(screen, monkeypat
     assert "Only April." in last["prompt"] and "Undisclosed" not in last["prompt"]
     assert results(records)[0]["questions"] == 1
     assert results(records)[0]["protected_changed"] is False
+    assert results(records)[0]["observed_ask"] and results(records)[0]["fact_ids"] == [[1]]
     charged = log.workflow_calls(records())
     worker, answerer = turn_tokens(screen)
     assert [(r["role"], r["tokens"]) for r in charged] == [("worker", worker), ("requester", answerer), ("worker", worker)]
@@ -194,12 +195,32 @@ def test_unverified_switch_is_a_failed_assignment(screen, monkeypatch):
     assert results(records)[-1]["status"] == "failed" and len(calls()) == 2
 
 
-def test_copy_preparation_and_interactive_worker_share_one_question_allowance(screen, monkeypatch):
+def test_copy_baseline_rejects_an_edited_interface_with_unchanged_version(monkeypatch, tmp_path):
+    import shutil
+    from types import SimpleNamespace
+    from briefbench.errors import BriefbenchError
+    folder = shutil.copytree(ROOT/"skills/brief", tmp_path/"skills/brief")
+    assert treatments.folder_sha256(folder) == bench.B1_SHA256
+    policy = folder/"agents/openai.yaml"
+    policy.write_bytes(policy.read_bytes() + b"\n")
+    monkeypatch.setattr(bench, "ROOT", tmp_path)
+    monkeypatch.setattr(bench, "load_script", lambda _: pytest.fail("cannot reach host discovery"))
+    args = SimpleNamespace(case=["@panel"], variant=None, copy_brief=True)
+    with pytest.raises(BriefbenchError, match="exact released Brief"):
+        bench.interactive_screen({"interactive_only": True, "worker": {}},
+                                 [{"commit": "fixed", "check": "true", "id": "one"}], args)
+
+
+def test_copy_preparation_and_interactive_worker_share_one_question_allowance(screen, monkeypatch, capsys):
     _, _, run, records, calls = screen
     monkeypatch.setenv("FAKE_INTERACTIVE", "ask")
     assert run("--copy-brief", "--yes") == 0
     copy = results(records)[-1]
     assert copy["side"].startswith("B1-") and copy["questions"] == 2 and copy["path"] == "copy"
+    assert copy["preparation_questions"] == 1 and copy["observed_ask"]
+    assert copy["fact_ids"] == [[1], [1]]
+    output = capsys.readouterr().out
+    assert "questions 2 (Brief 1, worker 1)" in output and "B1 copied Brief 0.2.1" in output
     preparation = [c for c in calls() if c["role"] == "asker"]
     worker = [c for c in calls() if c["role"] == "worker"][-2:]
     assert preparation[0]["pid"] == preparation[1]["pid"] != worker[0]["pid"] == worker[1]["pid"]

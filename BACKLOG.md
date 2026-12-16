@@ -10,6 +10,23 @@ The five-article set comes from [More case studies: famous practitioners](docs/r
 
 ## Resume here
 
+**16 December 2026 · Separate Brief questions from worker follow-up.**
+The [combined verification and correction order](https://github.com/Freedom-Jack/briefbench/blob/d23ac03fdc0fa9f9a48a8e41d987b08755bc0735/orders/20261216-150743-1660/ORDER.md)
+was delivered for 06c3513. Check the returned artifacts before accepting
+either it or the retained dd6bee0 history. Review the limited patch and
+its applicability separately. Leave the order unchanged.
+
+After that pin, the [interactive comparison](docs/bench.md#one-implicit-feature-decision)
+began checking the complete B1 baseline package and distinguishing
+preparation questions from downstream questions. A local fake session
+verified one of each and the unchanged common cap. Changing only the
+interface with the same version blocked discovery. Include the later
+delta in the next independent regression, including old records without
+role counts, skipped answers and the two transports. Reuse existing
+checks. Before a real plan, keep the current copyable Brief comparison
+separate from the experimental same-session workflow. No live panel,
+formal adoption, version change or release is authorized by these checks.
+
 **16 December 2026 · Review of the consolidated offline return.**
 The [dd6bee0 return](https://github.com/Freedom-Jack/briefbench/blob/1e831fbf48c7f55bc76f2c3db829a32ec8000cd3/orders/20261216-052756-1460/RESULT.md)
 is reviewed and retained. Reuse the 86 verification rows across 14 groups

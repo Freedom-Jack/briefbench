@@ -27,6 +27,7 @@ WORTH = 3        # tasks gained, net, on a trick's own kinds that make it worth 
 HURT = 2         # tasks lost on any kind that count as hurting
 GUESS = {"tokens": 150_000, "seconds": 60}      # one run, until the bench's own plain runs say better
 BRIEFING = {"tokens": 60_000, "seconds": 60}    # a skill version's questions, stand-in and rewrite, for one task
+B1_SHA256 = "b2771211b6b8bb83675adf1c38cb06cdce1262f5e58d4ba248a95716a24b46b8"  # Released 0.2.1 package
 RETAIL_REVIEWS = {"retail-detail", "retail-methods"}
 # The R10 generator correction keeps archived tasks readable. Only this reviewed pair of
 # generator versions is compatible for reporting. New materials always use the current file.
@@ -1454,24 +1455,23 @@ def interactive_screen(recipe, tasks, args):
             raise BriefbenchError("Use skill:<folder> for a same-session candidate.")
         if side == "B2":
             interactive.skill_text(skill)
-        elif skill["version"] != "0.2.1":
-            raise BriefbenchError("B1 requires the released 0.2.1 copy brief.")
+        elif skill["sha256"] != B1_SHA256:
+            raise BriefbenchError("B1 requires the exact released Brief 0.2.1 package. Check the skill and interface.")
+        print("Against ordinary A1:", "B1 copied Brief 0.2.1" if side == "B1" else "B2 same-session workflow", skill["sha256"])
         arms[side + "-" + skill["sha256"]] = skill
     limit = args.max_tokens or recipe["max_tokens"]
     if limit > recipe["max_tokens"]:
         raise BriefbenchError("The interactive ceiling may only lower the bank's token ceiling.")
-    launch = load_script("paired_screen.py")
-    agent = cli.AGENTS[recipe["worker"]["agent"]]
+    launch, agent = load_script("paired_screen.py"), cli.AGENTS[recipe["worker"]["agent"]]
     if not (executable := agent.find()):
         raise BriefbenchError("The configured session worker is unavailable.")
     worker = launch["worker_settings"](recipe, agent, executable, os.environ, interactive=True)
     rules = recipe.get("interactive_handoffs", {})
-    pool = args.pool or plain_name(recipe).removesuffix(".plain") + ".interactive"
-    study = interactive.Study(pool, worker, limit, os.environ)
+    study = interactive.Study(args.pool or plain_name(recipe).removesuffix(".plain") + ".interactive", worker, limit, os.environ)
     rows = study.records()
-    caps = [r["token_ceiling"] for r in rows if r["kind"] == "interactive-assigned"]
-    if args.max_tokens is None and caps:
-        study.limit = limit = min(caps[-1], limit)
+    caps = (r["token_ceiling"] for r in reversed(rows) if r["kind"] == "interactive-assigned")
+    if args.max_tokens is None:
+        study.limit = limit = min(limit, next(caps, limit))
     study.freeze(create=False)
     permissions = {(interactive.task_key(task), side): interactive.allowed_handoff(
         rules.get(task["sha256"], {}), task, worker, skill) for task in cases for side, skill in arms.items()}

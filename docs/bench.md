@@ -77,11 +77,24 @@ uv run briefbench bench --bench bench/feature-decisions-1.json make
 uv run briefbench bench --bench bench/feature-decisions-1.json interactive --case '@panel' --plan
 ```
 
-Use that same preview with `--variant skill:FOLDER` to estimate an eligible
-variant. With no reusable work the estimates are 1,080,000 processed tokens
-for six ordinary arms and another 1,080,000 for six candidate arms. These
-are planning estimates. Actual requester turns, time and allowance usage
-are unknown. Check the frozen profile, question limits, missing arms, host,
+Start with the ordinary preview. A1 represents normal interactive work
+and may ask the requester. Six cold A1 tasks cost an estimated 1,080,000
+processed tokens. Use the same preview with one of the following options
+to assess a separate question.
+
+- `--copy-brief` tests the currently shipped rewriting experience. B1
+  prepares a copyable brief and passes it to a separate worker session.
+  The full 0.2.1 folder, including its interface, must match the recorded
+  hash. Six B1 tasks add an estimated 1,440,000 tokens. With cold A1
+  controls the estimate is 2,520,000.
+- `--variant skill:FOLDER` tests an experimental same-session workflow.
+  Six B2 tasks add an estimated 1,080,000 tokens, or 2,160,000 with cold A1.
+  This contrast cannot establish that rewriting alone improved the work.
+
+Count matching A1 controls once. Actual requester turns, time and
+subscription allowance usage are unknown. A budget ceiling is a stop
+between turns and a running turn can cross it. Check the frozen profile,
+question limits, missing arms, host,
 subscription and budget before any separate approval. Inspect ordinary
 misses first. The six-case recipe requires two relevant gains. An ordinary
 pass cannot become a gain, and a miss on a fully specified task cannot
@@ -102,6 +115,13 @@ Keep the evidence and review rationale in the private study record.
 For an independently approved run, supply the same reviewed IDs again.
 The candidate still faces **all six** tasks, including the regression
 cases. Review fidelity, questions, authority and losses separately.
+
+For B1, a line such as `questions 2 (Brief 1, worker 1)` means the two
+sessions used two of their three shared questions. Inspect the private
+answer references against the missing decision and the final work.
+A cited fact alone cannot show that the brief conveyed it correctly.
+If only the downstream worker obtained it, credit that recovery to the
+worker. Preserve unknown attribution on older attempts.
 
 The generator retains the original starter, decision facts and hidden check.
 The new set and prompt bytes have distinct identities. The saved wrapper,

@@ -358,6 +358,14 @@ private `screen.lock` serializes writers. Keep these directories intact.
   different rule. `interactive-assigned` and `interactive-result` identify a
   case, side, attempt and path. Completion, invocation, question count,
   observed behavior, declared activation and eligibility are separate.
+  In the interactive bank, a completed copy step records
+  `preparation_questions` within the shared `questions` total.
+  `observed_ask` records whether the downstream worker asked in its
+  interactive session. A skipped answer still costs a question.
+  The private `fact_ids` contains one list of cited fact numbers per
+  processed question in order. An empty list records no cited fact.
+  Interrupted attempts may lack answers. Missing fields in older
+  records remain unknown. Fact numbers stay out of portable exports.
   A separately approved discovery repair adds `route-repair.json` to the
   same pool. It binds the missed case, first result ID and original manifest
   digest. Both attempts count. A writer holding the lock can have an open

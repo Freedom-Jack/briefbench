@@ -25,8 +25,7 @@ SCHEMA = {"type": "object", "additionalProperties": False, "properties": _FIELDS
 
 def skill_text(skill):
     """Load only prompt material. No helper is installed or launched."""
-    root = Path(skill["path"])
-    parts = [treatments._skill_text(skill)]
+    root, parts = Path(skill["path"]), [treatments._skill_text(skill)]
     for path in sorted(root.rglob("*")):
         relative = path.relative_to(root)
         if treatments._SKIPPED.intersection(relative.parts):
@@ -210,7 +209,9 @@ class Study(paired_session.Study):
             stats["questions"] += len(questions)
             if stats["questions"] > CAP:
                 raise AgentError("The shared question cap was exceeded.")
-            if assess and task["facts"]:
+            if not task["facts"]:
+                found = [("", []) for q in questions]
+            elif assess:
                 request = treatments.answer_request(task["prompt"], task["facts"], questions)
                 with self.metered(scope, f"answers-{turns}", "requester", stats) as receipt:
                     with factory(task, pair, side, purpose=f"{attempt}/requester-{turns}",
@@ -221,12 +222,10 @@ class Study(paired_session.Study):
                         if done.code != 0 or reply.error or requester.conversation.protocol.actions:
                             raise AgentError("The independent requester did not finish without tools.")
                     found = treatments.stand_in_answers(reply.text, questions, task["facts"])
-                stats.setdefault("fact_ids", []).extend(ids for _,ids in found)
-                return [{"q":q, "a":response} for q,(response,_) in zip(questions, found)]
-            payload = {"prompt": task["prompt"], "headless": []}
-            role = {"answerer": self.manifest["answerer"]}
-            console = cli.Console(None, sys.stdout, sys.stderr, self.secrets)
-            if task["facts"]:
+            else:
+                payload = {"prompt": task["prompt"], "headless": []}
+                role = {"answerer": self.manifest["answerer"]}
+                console = cli.Console(None, sys.stdout, sys.stderr, self.secrets)
                 with self.metered(scope, f"answers-{turns}", "requester", stats) as receipt:
                     try:
                         replies = cli._stand_in(payload, role, {"answerer": agent_pair}, questions, task["facts"],
@@ -234,9 +233,9 @@ class Study(paired_session.Study):
                     finally:
                         if payload["headless"]:
                             receipt.update(payload["headless"][-1])
-            else:
-                replies = {q: ("", []) for q in questions}
-            return [{"q": q, "a": replies[q][0]} for q in questions]
+                found = [replies[q] for q in questions]
+            stats.setdefault("fact_ids", []).extend(ids for _, ids in found)
+            return [{"q": q, "a": response} for q, (response, _) in zip(questions, found)]
 
         if copy:
             treatments.check_unchanged(skill)
@@ -249,12 +248,10 @@ class Study(paired_session.Study):
                     prompt = brief
                     break
                 recent = answer(questions, prep.output)
+            stats["preparation_questions"] = stats["questions"]
             if assess and task.get("transfer"):
-                stats["preparation_questions"] = stats["questions"]
                 stats.update(path="copy", **assess(task, prep, brief, "copy"))
                 return
-            if assess:
-                stats["preparation_questions"] = stats["questions"]
             stack.close()
         if assess and mode != "interactive":
             final = exchange(prompt, "worker")
@@ -265,11 +262,14 @@ class Study(paired_session.Study):
             session = sessions["worker"]
             if skill and not copy:
                 stats["activated"] = bool(stats["activated"] or reply["activated"])
-            if assess and reply["action"] != "ask":
+            if reply["action"] == "ask":
+                prompt = treatments._answers(answer(reply["questions"], session.output))
+                continue
+            stats["observed_ask"] = stats["questions"] > stats.get("preparation_questions", 0)
+            if assess:
                 stats.update(path="copy" if copy else reply["action"],
                              **assess(task, session, reply["message"], reply["action"]))
                 stats["trigger"] = reply["trigger"]
-                stats["observed_ask"] = stats["questions"] > stats.get("preparation_questions", 0)
                 if text and (task.get("transfer") or reply["action"] == "handoff"):
                     try:
                         handoff(reply, allowed)
@@ -282,10 +282,8 @@ class Study(paired_session.Study):
                     raise AgentError("Only an unedited same-session candidate may stop for handoff.")
                 stats.update(path="B", handoff=handoff(reply, allowed))
                 return
-            if reply["action"] == "done":
-                stats["path"] = "copy" if copy else "A"
-                break
-            prompt = treatments._answers(answer(reply["questions"], session.output))
+            stats["path"] = "copy" if copy else "A"
+            break
         modified = runner.restore_protected(session.workspace, task["commit"], task["protected"])
         runner.save_diff(session.workspace, task["commit"], session.output / "change.diff")
         done, = runner.wait([runner.start(task["check"], session.workspace, presets.agent_env(self.environ),
@@ -317,9 +315,11 @@ def report(rows):
         print(f"  First-attempt resolutions {sum(r['resolved'] for r in first)}/{len(tasks)}; "
               f"{sum(r['status'] == 'failed' for r in results)} failed, {len(assigned) - len(results)} interrupted.")
         for row in results:
+            prep = row.get("preparation_questions")
+            split = f" (Brief {prep}, worker {row['questions'] - prep})" if prep is not None else ""
             print(f"  {row['task']['source']['id']} attempt {row['attempt']}: {row['status']}, "
                   f"path {row['path']}, activation (self-report) {row['activated']}, "
-                  f"questions {row['questions']}, resolved {row['resolved']}, protected edits {row.get('protected_changed', 'unknown')}")
+                  f"questions {row['questions']}{split}, resolved {row['resolved']}, protected edits {row.get('protected_changed', 'unknown')}")
         for role in dict.fromkeys(r["role"] for r in own if r["kind"] == "workflow-turn-start"):
             calls = log.workflow_calls([r for r in own if r.get("role") == role])
             seconds = sum(r["seconds"] for r in own if r["kind"] == "workflow-turn-finish" and r["role"] == role)
