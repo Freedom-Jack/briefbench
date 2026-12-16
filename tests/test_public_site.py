@@ -242,6 +242,26 @@ def test_site_is_self_contained_and_private():
             assert anchor == "round-1-worse" and "## Round 1: worse" in doc.read_text(encoding="utf-8")
 
 
+def test_offline_campaign_embeds_only_public_data_and_checkout_plan(tmp_path, monkeypatch):
+    from briefbench import cli
+    monkeypatch.setattr(cli, "_ready", lambda *a: pytest.fail("offline export looked for a worker"))
+    target = tmp_path/"BriefBench.html"
+    command = ["bench","campaign","--offline",str(target)]
+    assert cli.run(command, cwd=tmp_path) == 0
+    content = target.read_text(encoding="utf-8")
+    assert 'src="app.js"' not in content and 'href="styles.css"' not in content and str(tmp_path) not in content
+    assert (SITE/"app.js").read_text(encoding="utf-8") in content
+    bundle = json.loads(re.search(r'id="offline-snapshot">(.+?)</script>', content)[1])
+    assert set(bundle) == {"public","brief"} and bundle["public"] == json.loads(EVIDENCE.read_bytes())
+    assert bundle["brief"]["format"] == "brief-plan/1" and bundle["brief"]["model_calls"] == 0
+    assert bundle["brief"]["version"] == bundle["public"]["brief_version"]
+    target.write_bytes(b"previous")
+    assert cli.run(command, cwd=tmp_path) == 2 and target.read_bytes() == b"previous"
+    for flag in ("--estimates","--write"):
+        assert cli.run(command[:-1]+[str(tmp_path/"bad.html"),flag], cwd=tmp_path) == 2
+        assert not (tmp_path/"bad.html").exists()
+
+
 def test_pages_workflow_publishes_the_site_with_the_single_evidence_file():
     workflow = WORKFLOW.read_text(encoding="utf-8")
     for action in ("actions/configure-pages@", "actions/upload-pages-artifact@", "actions/deploy-pages@"):
@@ -297,7 +317,7 @@ def test_leaderboard_separates_returned_observations_from_public_evidence(tmp_pa
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { createHash, webcrypto } from "node:crypto";
-import { reviewSnapshot, publicSnapshot, checkedSnapshot, sharesRuns, buildModel } from "./app.mjs";
+import { reviewSnapshot, publicSnapshot, checkedSnapshot, countOrigin, sharesRuns, buildModel } from "./app.mjs";
 globalThis.crypto ??= webcrypto;
 const [a, b, data] = JSON.parse(readFileSync("cases.json"));
 const model = buildModel(data);
@@ -341,9 +361,70 @@ const checked = await checkedSnapshot(a,restored,undefined,records);
 assert.deepEqual(checked.recovered,["N01 N02"]);
 assert.equal(checked.entries[0].runs[0].values,null);
 assert.equal(checked.entries[0].runs[0].recovered.ties,5);
+const english = en => en;
+assert.equal(countOrigin(checked.entries[0], english), "Earlier counts from public record");
+assert.equal(countOrigin({...checked.entries[0], primary:checked.entries[0].runs[0]}, english),
+  "Counts from matching public record");
+assert.equal(countOrigin(checked.entries[2], english), "");
+assert.equal(countOrigin(publicSnapshot(model).entries[0], english), "");
 records.comparisons.first.counts.ties = 6;
-assert.deepEqual((await checkedSnapshot(a,restored,undefined,records)).recovered,[]);
+const changed = await checkedSnapshot(a,restored,undefined,records);
+assert.deepEqual(changed.recovered,[]);
+assert.equal(countOrigin(changed.entries[0], english), "");
 assert.equal((await checkedSnapshot(a,b)).entries[0].review, undefined);
 assert.equal(publicSnapshot(model).entries.some(e => e.review), false);
+"""
+    subprocess.run([NODE, "--input-type=module", "-e", script], cwd=tmp_path, check=True)
+
+
+@pytest.mark.skipif(NODE is None, reason="Node is not installed")
+def test_brief_view_reads_the_real_plan_and_aggregates_but_never_adopts(tmp_path):
+    import io
+    from briefbench import cli, experiment, score
+
+    out = io.StringIO()
+    assert cli.run(["init", "example", "--preview", "--b", "skill:skills/brief"], cwd=ROOT, stdout=out) == 0
+    plan = json.loads(out.getvalue())
+    study = dict(name="fx", stage="test", a={"spec":"original", "kind":"original"},
+                 b=dict(spec="brief", kind="skill", sha256=plan["candidate"], version=plan["version"]),
+                 cap_percent=50, scoring="check", plan={"commit":"a"*40}, rule=experiment.fixed_rule(10))
+    arm = {"seconds":10, "tokens":50, "model":"test", "diff":{"bytes":1}}
+    trials = [dict(id=str(i), experiment="fx", kind="trial", arms={"a":arm, "b":arm},
+                   decision={"winner":"b", "by":"check"}, fidelity={"b":dict(added=False,dropped=False,changed=False)})
+              for i in range(10)]
+    def export(exp, rows):
+        return score.brief_report(score.summary(exp,rows),None,rows)
+    interim = export(study, trials[:3])
+    first = export(study, trials)
+    assert first["rounds"][0]["brief"]["next"] == "independent replication"
+    limited = export(study, [trials[0] | {"arms":{"a":arm,"b":arm | {"tokens":None}}}, *trials[1:]])
+    stopped = export(study | {"rule":study["rule"] | {"futility_at":5}},
+                     [row | {"decision":{"winner":"tie","by":"check","check_tie":"both_failed"}} for row in trials[:5]])
+    assert stopped["rounds"][0]["interval_note"] and limited["rounds"][0]["resource_pairs"]["tokens"]["unavailable"] == 1
+    (tmp_path/"reports.json").write_bytes(json.dumps([plan,first,interim,limited,stopped]).encode())
+    shutil.copy(SITE/"app.js", tmp_path/"app.mjs")
+    script = """
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { literalChanges, readBriefStudy as read } from "./app.mjs";
+assert.deepEqual(literalChanges("保留 10% 和 src/old.py", "保留 110% 和 src/new.py"),
+  {missing:["10%","src/old.py"],added:["110%","src/new.py"]});
+assert.deepEqual(literalChanges("use a paired t-test", "use a t-test", ["paired t-test"]),
+  {missing:["paired t-test"],added:[]});
+const [plan, first, ...held] = JSON.parse(readFileSync("reports.json"));
+for (const file of [plan, first, ...held]) assert.equal(read(file),file);
+assert.throws(() => read({...plan,model_calls:1}));
+assert.throws(() => read({...plan,subscription_share:0}));
+const [r] = first.rounds;
+const fresh = {...r, stage:"replication", brief:{...r.brief,next:"maintainer review"}};
+const file = (...rounds) => ({...first, rounds});
+read(file(r,fresh));
+assert.throws(() => read(file(fresh)));
+for (const changes of [{wins_b:9},{ties:1},{interim:true},{subscription_share:.02},
+    {resource_pairs:held[1].rounds[0].resource_pairs},{net_preference:0},{sign_test_p:.44},
+    ...[{adopted:true},{candidate:"9".repeat(64)},{action:"hold"},{blocked_by:["missing"]}]
+       .map(change=>({brief:{...fresh.brief,...change}}))]) {
+  assert.throws(() => read(file(r,{...fresh,...changes})));
+}
 """
     subprocess.run([NODE, "--input-type=module", "-e", script], cwd=tmp_path, check=True)

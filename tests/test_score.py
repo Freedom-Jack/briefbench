@@ -714,6 +714,27 @@ def test_replication_links_two_positive_studies_without_pooling_or_adopting(tmp_
     proof = json.loads((home/result["brief"]["evidence"]).read_bytes())
     assert result["trials"] == 20 and [s["name"] for s in proof["studies"]] == ["fx","fresh"]
     assert proof["next"] == "maintainer review" and not proof["adopted"]
+    out = io.StringIO()
+    assert cli.run(["score","fresh","--brief-report"], stdout=out, stderr=io.StringIO()) == 0
+    local = json.loads(out.getvalue())
+    assert local["format"] == "brief-report/1"
+    assert [r["stage"] for r in local["rounds"]] == ["test","replication"]
+    assert [r["trials"] for r in local["rounds"]] == [20,20]
+    assert all(r["difference_interval"][0] > 0 and r["sign_test_p"] < .05 for r in local["rounds"])
+    assert all(not r["brief"]["adopted"] and r["subscription_share"] is None for r in local["rounds"])
+    assert not any(t in out.getvalue() for t in ("skill:variant", "fresh0", "trial_ids", "draw fresh", "fx0"))
+    first_cases, new_cases = [[r["task"]["source"]["case_sha256"] for r in rows if r["experiment"]==s["name"]]
+                              for s in studies]
+    first["materials"]["cases"] = first_cases
+    replica["materials"]["cases"] = new_cases
+    assert not list(score._replication(replica,first,rows[:20]))
+    assert route()["next"] == "maintainer review"
+    new_cases[0] = first_cases[0]
+    assert list(score._replication(replica,first,rows[:20])) and route()["action"] == "hold"
+    new_cases[0] = "3"*64
+    assert route()["action"] == "hold"
+    new_cases.clear()
+    assert route()["action"] == "hold"
 
 
 def test_resource_direction_has_its_own_denominators_and_no_quota_conversion():

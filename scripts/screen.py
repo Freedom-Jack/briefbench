@@ -239,6 +239,33 @@ def exchange(root):
     module = runpy.run_path(str(root/"scripts/exchange.py"))
     return module["Exchange"](read(root/"bench/paired-1.json"),input_json,jobs,article_recipe,summary)
 
+def brief_drafts(root, args, manifest):
+    """Render in memory before approval and again for a qualifying screen. No private text in the manifest."""
+    folder, source = root/"skills/brief", manifest.get("article")
+    last = maintenance.incumbent(root, manifest)
+    if (not source or source.get("kind") not in ("wording","clarification") or last is None
+            or treatments.folder_sha256(folder) != manifest["skills"]["B1-copy"]):
+        return {}
+    rule = f"Only when this condition holds ({args.condition}), apply this advice. {args.instruction}"
+    reference = (folder/"SKILL.md").read_bytes()
+    current = treatments.parse("skill:"+str(folder),os.environ,root)["version"]
+    if last and (last["version"] != current or treatments.single_skill_sha256(reference) != last["treatment_sha256"]):
+        return {}
+    drafts = {"incumbent":reference} if last else {}
+    bases = {"growth":reference} if last else {"brief-candidate":reference, "growth":(root/"bench/brief-growth.md").read_bytes()}
+    for kind, base in bases.items():
+        version = paired_session.digest([hashlib.sha256(base).hexdigest(), rule, source])[:16]
+        text, anchor = base.decode(), "## Return the brief"
+        before = current if base == reference else "0.0.0-study.{candidate-version}"
+        original = f'version: "{before}"'
+        if text.count(anchor) != 1 or text.count(original) != 1 or rule in text or anchor in rule:
+            return {}
+        draft = text.replace(original, f'version: "{before.split("-")[0]}-study.{version}"').replace(anchor,rule+"\n\n"+anchor)
+        if len(draft.splitlines()) > 150:
+            return {}
+        drafts[kind] = draft.encode()
+    return drafts
+
 def brief_followup(result, local=None):
     """Derive from checked results only. Private wording never enters a transferable receipt."""
     if result["study"] != "article":
@@ -250,34 +277,13 @@ def brief_followup(result, local=None):
     if status != "confirm" or local is None:
         return
     root, home, args, manifest = local
-    folder, source = root/"skills/brief", manifest.get("article")
-    last = maintenance.incumbent(root, manifest)
-    if (not source or source != result.get("article") or source.get("kind") not in ("wording","clarification")
-            or last is None or treatments.folder_sha256(folder) != manifest["skills"]["B1-copy"]):
-        review["action"] = "check baseline or source"
+    source, drafts = manifest.get("article"), brief_drafts(root, args, manifest)
+    if (not drafts or source != result.get("article")
+            or treatments.single_skill_sha256(drafts["growth"]) != manifest.get("growth_sha256")):
+        review["action"] = "check baseline, source or frozen candidate"
         return
-    rule = f"Only when this condition holds ({args.condition}), apply this advice. {args.instruction}"
-    reference = (folder/"SKILL.md").read_bytes()
-    incumbent = "original"
-    current = treatments.parse("skill:"+str(folder),os.environ,root)["version"]
-    if last:
-        incumbent = last["treatment_sha256"]
-        if (last["version"] != current
-                or not log.keep_skill(home/"incumbent",reference,args.approve)
-                or treatments.folder_sha256(home/"incumbent") != incumbent):
-            review["action"] = "verify adopted incumbent and rollback"
-            return
-    bases = {"growth":reference} if last else {"brief-candidate":reference, "growth":(root/"bench/brief-growth.md").read_bytes()}
-    for kind, base in bases.items():
-        version = paired_session.digest([hashlib.sha256(base).hexdigest(), rule, source])[:16]
-        text = base.decode()
-        before = current if base == reference else "0.0.0-study.{candidate-version}"
-        anchor = "## Return the brief"
-        original = f'version: "{before}"'
-        if text.count(anchor) != 1 or text.count(original) != 1 or rule in text:
-            review["action"] = "verify insertion point and duplicate advice"
-            return
-        draft = text.replace(original, f'version: "{before.split("-")[0]}-study.{version}"').replace(anchor,rule+"\n\n"+anchor).encode()
+    incumbent = manifest["skills"]["B1-copy"] if "incumbent" in drafts else "original"
+    for kind, draft in drafts.items():
         if not log.keep_skill(home/kind, draft, args.approve):
             review["action"] = "check private candidate"
             return
@@ -289,7 +295,7 @@ def brief_followup(result, local=None):
     if not log.keep(home/"growth.json", json.dumps(record,sort_keys=True).encode(), args.approve):
         review["action"] = "check private study record"
         return
-    review.update(pool=home.name,growth=dict(a="skill:incumbent" if last else "original", b="skill:growth", sha256=fingerprint))
+    review.update(pool=home.name,growth=dict(a="skill:incumbent" if "incumbent" in drafts else "original", b="skill:growth", sha256=fingerprint))
 
 def receive(parser, argv, root):
     parser.add_argument("file", nargs="?", type=Path, help="omit to list the private review inbox")
@@ -921,6 +927,8 @@ def session(args, root, recipe, spec, directory):
                 raise ConfigError("Controls belong to another host, version or protocol. No automatic rerun.")
             study.manifest.update(article=recipe["article"],controls=paired_session.digest(args.shared),
                                   lineage=maintenance.digest(maintenance.registry(root)[0]["instructions"]))
+            if drafts := brief_drafts(root, args, study.manifest):
+                study.manifest["growth_sha256"] = treatments.single_skill_sha256(drafts["growth"])
         if result["state"] == "pending" or args.approve:
             study.freeze(create=False)
             plan = [args.study,study.manifest]

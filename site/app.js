@@ -583,10 +583,11 @@ function wireDetails() {
 
 function route({ initial = false } = {}) {
   const hash = location.hash.slice(1).toLowerCase();
+  if (["brief", "log", "compare", ""].includes(hash)) return showView(hash || "compare");
   const cmp = hash.startsWith("cmp-") ? comparisonsById.get(hash.slice(4)) : null;
   const entry = cmp ? cmp.sources[0] : model.entries.find((e) => e.id.toLowerCase() === hash);
   if (!entry) return;
-  showBoard(false);
+  showView("log");
   if (!entryMatches(entry)) clearFilters();
   collapsed.delete(entry.articleIndex);
   renderArticles();
@@ -630,11 +631,7 @@ async function load() {
       if (response.ok) {
         const data = await response.json();
         document.getElementById("evidence-link").href = url;
-        if (url === EVIDENCE.deployed) {
-          for (const link of document.querySelectorAll("a[data-document]")) {
-            link.href = new URL(link.getAttribute("href"), `${RECORDS}/site/`).href;
-          }
-        }
+        if (url === EVIDENCE.deployed) linkRecords();
         return data;
       }
       tried.push(`${url} (${response.status})`);
@@ -832,6 +829,14 @@ export function sharesRuns(entries) {
   return false;
 }
 
+export function countOrigin(entry, translate = caption) {
+  if (entry.public) return "";
+  if (entry.primary?.recovered) return translate("Counts from matching public record", "计数按原指纹从公开记录补读");
+  if (entry.runs.some((run) => run.recovered))
+    return translate("Earlier counts from public record", "历史计数从公开记录补读");
+  return "";
+}
+
 export function publicSnapshot(model) {
   const entries = model.entries.map((e) => {
     const c = e.c;
@@ -872,12 +877,13 @@ function outcomeText(run) {
   return parts.join(" · ") || run.outcome;
 }
 
-function showBoard(show) {
+const views = { compare: "leaderboard", brief: "brief-view", log: "source-log" };
+function showView(selected) {
   closeDetail();
-  document.getElementById("leaderboard").hidden = !show;
-  document.getElementById("source-log").hidden = show;
-  document.getElementById("compare-tab").setAttribute("aria-pressed", String(show));
-  document.getElementById("log-tab").setAttribute("aria-pressed", String(!show));
+  for (const [key, id] of Object.entries(views)) {
+    document.getElementById(id).hidden = key !== selected;
+    document.getElementById(key + "-tab").setAttribute("aria-pressed", String(key === selected));
+  }
   measureToolbar();
 }
 
@@ -960,7 +966,10 @@ function buildLeaderboard(initial) {
   const labelText = (key) => t(key, translations.get(key) || key);
   const badge = (e) => h("span", { class: "board-label", "data-outcome": e.label }, labelText(e.label));
   const count = (name) => active.entries.filter((e) => e.label === name).length;
-  const numbers = (e) => e.review?.effect || outcomeText(e.primary);
+  const numbers = (e) => {
+    const origin = countOrigin(e);
+    return [e.review?.effect || outcomeText(e.primary), origin && h("span", { class: "counts-origin" }, origin)];
+  };
   const costScope = (e) => e.public ? t("usage group", "用量组") : e.primary?.evidence_level.includes("confirmation") ?
     t("follow-up row", "复查行用量") : t("source row", "来源行用量");
   function draw() {
@@ -1094,12 +1103,438 @@ function buildLeaderboard(initial) {
   switchSnapshot();
 }
 
+// Only aggregate Brief plans and reports belong here. A file can describe a stage, never grant one.
+export function readBriefStudy(data) {
+  const check = ok => { if (!ok) throw new Error("Invalid Brief study"); };
+  const count = v => Number.isSafeInteger(v) && v >= 0;
+  const label = v => typeof v === "string" && v.trim().length > 0 && v.length <= 512;
+  const digest = v => label(v) && /^[0-9a-f]{64}$/.test(v);
+  const notes = v => Array.isArray(v) && v.length <= 100 && v.every(label);
+  const record = v => v && typeof v === "object" && !Array.isArray(v);
+  function common(r, b) {
+    check(record(b) && digest(b.candidate) && (b.baseline === "original" || digest(b.baseline)) &&
+      (b.version === null || label(b.version)) && notes(b.blocked_by) && r.subscription_share === null);
+    check([null, "development", "calibration", "test", "replication"].includes(r.stage) &&
+      ["check", "pick"].includes(r.scoring) && (r.cap_percent === null || Number.isFinite(r.cap_percent)));
+    const f = r.rule, s = r.strata;
+    if (f.kind === "fixed") {
+      check(count(f.trials) && f.trials > 0 && f.alpha > 0 && f.alpha < 1 && Number.isFinite(f.alpha) &&
+        Number.isFinite(f.net_min) && (!("futility_at" in f) || count(f.futility_at)));
+    } else {
+      check((f.kind ?? "two-step") === "two-step" && r.scoring === "pick" &&
+        [f.first, f.stop_first, f.adopt_first, f.adopt_second, f.second, f.max_trials].every(count) &&
+        f.stop_first < f.adopt_first && f.adopt_first <= f.first && f.first < f.second && f.adopt_second <= f.second);
+    }
+    check(s === null || (r.scoring === "check" && label(s.help) && label(s.harm) &&
+      s.help !== s.harm && Number.isFinite(s.margin) && s.margin > 0));
+  }
+  if (data?.format === "brief-plan/1") {
+    common(data, data);
+    const p = data;
+    check(p.model_calls === 0 && p.frozen === false && typeof p.linked === "boolean" &&
+      notes(p.warnings) && count(p.task_files) && p.stage !== null);
+    const policy = p.fidelity_policy;
+    if (policy) check((policy.sample === null || (count(policy.sample) && policy.sample > 0)) &&
+      count(policy.max_unfaithful) && p.scoring === "check");
+    if (p.task_files) {
+      const n = Math.min(p.task_files, p.rule.trials);
+      check(p.scoring === "check" && count(p.applicable) && p.reserves === p.task_files - n &&
+        (p.minimum_wins_without_losses === null || (count(p.minimum_wins_without_losses) &&
+          p.minimum_wins_without_losses > 0 && p.minimum_wins_without_losses <= p.applicable)));
+      if (p.strata) check(count(p.outside) && Number.isFinite(p.lower_if_all_ties) &&
+        p.lower_if_all_ties >= -1 && p.lower_if_all_ties <= 0);
+      check(p.applicable + (p.strata ? p.outside : 0) === n);
+    }
+    return p;
+  }
+  check(data?.format === "brief-report/1" && Array.isArray(data.rounds) && [1, 2].includes(data.rounds.length));
+  const result = r => record(r) && [r.wins_b, r.wins_a, r.ties, r.trials].every(count) &&
+    r.wins_b + r.wins_a + r.ties === r.trials;
+  const interval = v => v === null || (Array.isArray(v) && v.length === 2 &&
+    v.every(Number.isFinite) && v[0] <= v[1]);
+  const [first, second] = data.rounds;
+  if (second) check(first.stage === "test" && second.stage === "replication");
+  for (const r of data.rounds) {
+    const b = r.brief, f = r.fidelity?.b, q = r.fidelity_review, i = r.interviews?.b, bound = r.harm_bound;
+    common(r, b);
+    check(result(r) && b.adopted === false && typeof b.linked === "boolean" && label(r.state) && typeof r.interim === "boolean" &&
+      [r.excluded, r.beyond_plan, r.failed.trials, r.failed.rerun, f.reviewed, f.failed].every(count) &&
+      r.failed.rerun <= r.failed.trials && f.failed <= f.reviewed && f.reviewed <= r.trials);
+    const kinds = ["both_acceptable", "both_unacceptable", "both_passed", "both_failed", "not_recorded"];
+    check(kinds.every(k => count(r.ties_by_kind[k])) && kinds.reduce((v, k) => v + r.ties_by_kind[k], 0) === r.ties);
+    check(record(r.by_stratum) && Object.entries(r.by_stratum).every(([key, v]) => label(key) && result(v)));
+    for (const row of [r, ...Object.values(r.by_stratum)]) {
+      const delta = row === r ? r.net_preference : row.difference;
+      check(interval(row.net_interval) && interval(row.difference_interval) &&
+        (r.interim ? row.sign_test_p === null : Number.isFinite(row.sign_test_p) &&
+          row.sign_test_p >= 0 && row.sign_test_p <= 1));
+      check(r.interim || !row.trials ? delta === null && !row.net_interval && !row.difference_interval :
+        delta === (row.wins_b - row.wins_a) / row.trials && row.net_interval && row.difference_interval);
+    }
+    for (const key of ["wins_a", "wins_b", "ties"])
+      check(Object.values(r.by_stratum).reduce((n, v) => n + v[key], 0) <= r[key]);
+    if (bound !== null) check(bound.stratum === r.strata.harm && bound.margin === r.strata.margin &&
+      Number.isFinite(bound.lower) && Math.abs(bound.lower) <= 1 && bound.shown === (bound.lower > -bound.margin));
+    if (q !== null) check([q.chosen, q.waiting, q.unfaithful, q.policy.max_unfaithful].every(count) &&
+      q.chosen <= r.trials && q.waiting + q.unfaithful <= q.chosen);
+    if (i) check([i.started, i.capped, i.trials, i.questions].every(count) && i.started <= i.trials &&
+      i.trials <= r.trials && i.capped <= i.trials);
+    for (const key of ["time", "tokens"]) {
+      const v = r.resource_pairs[key], median = r.extra_cost_median_percent[key];
+      check(r.interim ? r.extra_cost_interval_percent === null : interval(r.extra_cost_interval_percent[key]));
+      check([v.lower, v.higher, v.equal, v.unavailable].every(count) &&
+        v.lower + v.higher + v.equal + v.unavailable === r.trials &&
+        (v.unavailable === r.trials ? median === null : Number.isFinite(median)));
+      if (b.action === "review") check(v.unavailable === 0 && median <= r.cap_percent);
+    }
+    if (b.action === "hold") {
+      check(b.next === "resolve blockers" && b.blocked_by.length);
+      continue;
+    }
+    check(b.action === "review" && !r.interim && !r.beyond_plan && !b.blocked_by.length && !r.interval_note &&
+      b.version && b.baseline !== b.candidate && r.trials > 0 && Number.isFinite(r.cap_percent) &&
+      r.failed.rerun === r.failed.trials && (!r.strata || bound?.shown) && ["benefit", "adopt"].includes(r.state) &&
+      (q ? q.waiting === 0 && q.unfaithful <= q.policy.max_unfaithful : f.reviewed === r.trials && !f.failed));
+    if (r.rule.kind === "fixed") {
+      const target = r.strata ? r.by_stratum[r.strata.help] : r;
+      check(r.state === "benefit" && r.trials === r.rule.trials && target.wins_b > target.wins_a &&
+        target.sign_test_p <= r.rule.alpha && (target.wins_b - target.wins_a) / target.trials >= r.rule.net_min);
+    } else check(r.state === "adopt" && r.wins_b >= r.rule.adopt_first && r.wins_b + r.wins_a >= r.rule.first);
+    if (r.stage === "test") check(b.next === "independent replication");
+    else check(second === r && b.next === "maintainer review" && first.brief.action === "review" &&
+      ["candidate", "baseline", "version", "linked"].every(k => first.brief[k] === b[k]) &&
+      ["rule", "strata", "scoring", "cap_percent"].every(k => JSON.stringify(first[k]) === JSON.stringify(r[k])));
+  }
+  return data;
+}
+
+const lineItem = (title, value) => h("div", {}, h("dt", {}, title), h("dd", {}, value));
+const briefFacts = (...lines) => h("dl", { class: "brief-facts" }, ...lines);
+const percent = value => value === null ? caption("Unknown", "未知") :
+  (value > 0 ? "+" : "") + Number(value.toFixed(2)) + "%";
+
+function briefProtocol(r, b) {
+  const t = caption, f = r.rule, s = r.strata;
+  const baseline = b.baseline === "original" ? t("Original prompt", "原提示词") : b.baseline.slice(0, 12);
+  const score = r.scoring === "check" ? t("Automatic check", "自动检查") : t("Check and blind choice", "检查与盲选");
+  const rule = f.kind === "fixed" ?
+    t(`Fixed · ${f.trials} pairs · α ${f.alpha} · minimum net preference ${f.net_min}`,
+      `固定 ${f.trials} 对 · α ${f.alpha} · 净偏好下限 ${f.net_min}`) +
+      (f.futility_at ? t(` · stop if not ahead at ${f.futility_at}`, ` · 第 ${f.futility_at} 对未领先则停止`) : "") :
+    t(`Decided pairs · ${f.adopt_first}/${f.first} wins, stop at ≤${f.stop_first}, otherwise ${f.adopt_second}/${f.second}`,
+      `只计分出胜负的配对 · 先看 ${f.first} 对，赢 ${f.adopt_first} 对达标，≤${f.stop_first} 胜停止，否则看 ${f.adopt_second}/${f.second}`);
+  const stage = {development: t("Development", "开发"), calibration: t("Calibration", "校准"),
+    test: t("First test", "首次检验"), replication: t("Replication", "独立复验")}[r.stage] || t("Unspecified", "阶段未记录");
+  return [
+    h("p", {class: "brief-phase"}, stage, " · ", score, b.linked ?
+      t(" · Article follow-up", " · 文章筛选后续") : t(" · Standalone comparison", " · 单独对照")),
+    h("h3", {}, baseline, " → Brief ", b.version || "?", " ", h("code", {title: b.candidate}, b.candidate.slice(0, 12))),
+    briefFacts(lineItem(t("Decision rule", "预定规则"), rule),
+      s && lineItem(t("Effect / harm", "适用 / 风险"), t(`${s.help} / ${s.harm} · loss margin ${s.margin * 100} points`,
+        `${s.help} / ${s.harm} · 容忍下降 ${s.margin * 100} 个百分点`)),
+      lineItem(t("Median cost cap", "额外成本上限"), r.cap_percent === null ?
+        t("To be set", "尚未设定") : t(`${r.cap_percent}% for time and tokens separately`, `时间与 Token 分别按中位数 ${r.cap_percent}%`)))];
+}
+
+function briefNotes(b) {
+  const t = caption;
+  const notes = (label, list) => list?.length ? h("div", {class:"brief-note"}, h("strong", {}, label),
+    h("ul", {}, list.map(msg => h("li", {}, msg)))) : null;
+  return [notes(t("Blockers", "待解决问题"), b.blocked_by), notes(t("Caution", "注意"), b.warnings)];
+}
+
+function planCard(p) {
+  const t = caption, min = p.minimum_wins_without_losses, q = p.fidelity_policy;
+  return h("article", {class:"brief-card"}, h("p", {class:"brief-status"},
+    t("Preview · 0 calls · no study saved", "仅预览 · 0 次调用 · 未创建实验")),
+    briefProtocol(p, p),
+    q && briefFacts(lineItem(t("Blind fidelity review", "保真盲审"), t(
+      `Read ${Math.min(q.sample || p.rule.trials, p.rule.trials)} at full size · at most ${q.max_unfaithful} failures`,
+      `按满额样本需审 ${Math.min(q.sample || p.rule.trials, p.rule.trials)} 份 · 最多允许 ${q.max_unfaithful} 份失败`))),
+    p.task_files ? briefFacts(
+      lineItem(t("Scheduled / reserves", "计划内 / 备用"), (p.task_files - p.reserves) + " / " + p.reserves),
+      lineItem(t("Applicable cases", "适用样本"), min === null ?
+        t(`${p.applicable} · impossible to pass`, `${p.applicable} 个 · 全胜也无法达标`) :
+        t(`${p.applicable} · at least ${min} wins with zero losses`, `${p.applicable} 个 · 零负时至少需 ${min} 胜`)),
+      p.strata && lineItem(t("Outside condition", "条件外样本"), p.outside ?
+        t(`${p.outside} · if all tie, the 95% lower bound is ${percent(p.lower_if_all_ties * 100)}`,
+          `${p.outside} 个 · 假如全部打平，差值的 95% 下界为 ${percent(p.lower_if_all_ties * 100)}`) : "0")) :
+      h("p", {}, t("No task list supplied. Sample coverage has not been checked.", "未提供任务表，尚未检查样本覆盖。")),
+    briefNotes(p), h("p", {class:"brief-hint"}, t("No host or budget checks here. Agree on conditions, usage and permission before running.",
+      "尚未核验宿主和预算。执行前需确认样本、设置、用量和授权。")));
+}
+
+function roundCard(r) {
+  const t = caption, b = r.brief, q = r.fidelity_review, f = r.fidelity.b, i = r.interviews?.b, bound = r.harm_bound;
+  const next = b.action === "hold" ? t("On hold", "暂缓") : r.stage === "test" ?
+    t("Independent replication required", "需要独立复验") : t("Maintainer review required", "需要负责人验收");
+  const wlt = row => [row.wins_b, row.wins_a, row.ties].join(" / ");
+  const tieLabels = {both_acceptable:t("both acceptable", "均可用"), both_unacceptable:t("neither acceptable", "均不可用"),
+    both_passed:t("both passed", "均通过"), both_failed:t("both failed", "均未通过"), not_recorded:t("unknown", "未记录")};
+  const band = (v, scale = 1) => v ? " · 95% " + v.map(n => percent(n * scale)).join(" … ") : "";
+  const effect = row => {
+    if (!row.trials || r.interim) return "";
+    const change = (row.wins_b - row.wins_a) / row.trials * 100;
+    const test = r.rule.kind === "fixed" && !r.interval_note ? " · p = " + Number(row.sign_test_p.toPrecision(3)) : "";
+    const estimate = percent(change) + band(r.scoring === "check" ? row.difference_interval : row.net_interval, 100);
+    return (r.scoring === "check" ? estimate.replaceAll("%", t(" pp", " 个百分点")) : estimate) + test;
+  };
+  const costs = key => {
+    const v = r.resource_pairs[key];
+    return lineItem(key === "tokens" ? "Token" : t("Time", "时间"),
+      percent(r.extra_cost_median_percent[key]) + t(" median", " 中位变化") + band(r.extra_cost_interval_percent?.[key]) +
+        t(` · lower ${v.lower}, higher ${v.higher}, equal ${v.equal}, unknown ${v.unavailable}`,
+          ` · 减少 ${v.lower}，增加 ${v.higher}，相同 ${v.equal}，未知 ${v.unavailable}`));
+  };
+  const labels = {adopt:t("Rule cleared", "规则通过"), benefit:t("Benefit", "有增益"), collecting:t("Collecting", "收集中"),
+    continue:t("Continue", "需要更多样本"), stop:t("Stopped", "提前停止"), harm:t("Harm", "有损失"),
+    "below-threshold":t("Below threshold", "未达阈值"), "no-difference":t("No demonstrated difference", "未确认差异")};
+  return h("article", {class:"brief-card"}, h("p", {class:"brief-status"}, next, " · ", labels[r.state] || r.state),
+    briefProtocol(r, b), h("p", {class:"brief-stat"}, wlt(r), " ", h("small", {}, t("candidate wins / losses / ties", "候选胜 / 负 / 平"))),
+    r.interval_note && h("p", {class:"brief-note"}, t("Futility stop. Intervals are descriptive only.",
+      "因未达到中期条件提前停止，区间仅作描述。")),
+    briefFacts(!r.strata && effect(r) && lineItem(r.scoring === "check" ? t("Pass rate change", "通过率差") : t("Net preference", "净偏好"), effect(r)),
+      Object.entries(r.by_stratum).map(([key, row]) => lineItem(key, [wlt(row), effect(row)].filter(Boolean).join(" · "))),
+      r.ties > 0 && lineItem(t("Ties", "平局构成"), Object.entries(tieLabels).filter(([k]) => r.ties_by_kind[k])
+        .map(([k, label]) => label + " " + r.ties_by_kind[k]).join(" · ")),
+      bound && lineItem(t("Harm check", "风险检查"), percent(bound.lower * 100) +
+        (bound.shown ? t(" lower bound · cleared", " 下界 · 通过") : t(" lower bound · unresolved", " 下界 · 未排除风险"))),
+      lineItem(t("Exceptions", "异常"), t(`${r.failed.trials} failed · ${r.failed.rerun} rerun · ${r.excluded} excluded · ${r.beyond_plan} extra`,
+        `失败 ${r.failed.trials} · 已重跑 ${r.failed.rerun} · 排除 ${r.excluded} · 计划外 ${r.beyond_plan}`)),
+      lineItem(t("Fidelity", "保真度"), q ?
+        t(`Sample ${q.chosen} · ${q.waiting} pending · ${q.unfaithful} failed`,
+          `抽取 ${q.chosen} · 待审 ${q.waiting} · 未通过 ${q.unfaithful}`) :
+        t(`${f.reviewed} reviewed · ${f.failed} failed`, `已审 ${f.reviewed} · 未通过 ${f.failed}`)),
+      lineItem(t("Clarification", "追问"), i ? t(`${i.started}/${i.trials} started · ${i.questions} questions · ${i.capped} capped`,
+        `${i.started}/${i.trials} 发起 · ${i.questions} 个问题 · ${i.capped} 次触顶`) : t("Not recorded", "未记录")),
+      costs("time"), costs("tokens")), briefNotes(b));
+}
+
+function briefLauncher() {
+  const t = caption, data = model.data;
+  const invocation = h("input", {readonly:true, value:"$brief", "aria-label":t("Command", "调用方式")});
+  const alert = h("span", {role:"status", class:"brief-hint"});
+  const host = h("select", {"aria-label":t("Your installation", "安装方式"), onchange:event => {
+    invocation.value = event.target.value;
+    alert.textContent = "";
+  }}, h("option", {value:"$brief"}, "Codex"),
+  h("option", {value:"/brief:brief"}, t("Claude Code · plugin", "Claude Code · 插件")),
+  h("option", {value:"/brief"}, t("Claude Code · linked folder", "Claude Code · 目录链接")));
+  const copy = h("button", {type:"button", class:"brief-button", onclick:async () => {
+    const command = invocation.value;
+    try {
+      await navigator.clipboard.writeText(command);
+      alert.textContent = t("Copied ", "已复制 ") + command;
+    } catch {
+      invocation.focus();
+      invocation.select();
+      alert.textContent = t("Select Copy on your device.", "已选中，请用系统复制。");
+    }
+  }}, t("Copy", "复制"));
+  return h("article", {class:"brief-card"},
+    h("p", {class:"brief-phase"}, "Brief ", data.brief_version, " · ", t("Reference skill", "实验性参考版本")),
+    h("h2", {}, t("Turn a draft into one usable prompt", "把草稿改成可直接用的提示词")),
+    h("p", {}, t("Choose your installed skill and call it in your host with a draft or a clear reference to a previous message.",
+      "选择已安装的版本，在宿主里调用它，附上草稿或明确指向前一条消息。")),
+    h("div", {class:"brief-tools"}, host, invocation, copy), alert,
+    h("p", {}, t("Brief keeps requirements, asks up to three questions when they matter and leaves a clear prompt unchanged. It never runs the task.",
+      "Brief 保留原要求，只在答案会改变结果时追问，最多三个问题。足够清楚的提示词可以原样返回。它不会执行任务。")),
+    h("p", {class:"brief-hint"}, h("a", {href:RECORDS + "/README.md#install"}, t("Installation", "安装指南")), " · ",
+      t("Calling the skill uses your host’s model. This page only copies the command.", "调用 Skill 使用宿主模型，本页仅复制命令。")),
+    h("details", {}, h("summary", {}, t("See an earlier example · 0.2.0", "查看旧版真实示例 · 0.2.0")),
+      h("blockquote", {}, "Write up the results of the caching experiment for the team."),
+      h("p", {}, t("Brief asked where to find the results, who would decide what, and what to deliver. An excerpt after the answers were supplied follows.",
+        "Brief 询问了结果在哪里、谁要做什么决定、交付形式是什么。以下是根据回答改写后的节选。")),
+      h("blockquote", {}, "Write up the results of the two-week caching experiment for the platform team.",
+        h("br"), "Purpose: On Friday the platform team will decide whether to turn the cache on in production. The write-up should help them make that decision."),
+      h("a", {href:RECORDS + "/examples/README.md"}, t("Read all three demonstrations", "查看三个完整示例"))));
+}
+
+function briefEvidence() {
+  const t = caption, data = model.data;
+  const group = (name, before, after) => h("div", {}, h("span", {}, name), h("strong", {}, before, " → ", after));
+  return h("article", {class:"brief-card"},
+    h("p", {class:"brief-phase"}, t("Posted tips adopted after confirmation · ", "经正式验证采纳的外部技巧 · "),
+      data.tier2_posted_tricks_adopted),
+    h("h2", {}, t("When does asking help?", "什么时候值得追问？")),
+    h("p", {}, t("An earlier test isolated the question rules from 0.2.0. On generated table tasks, compare the original prompt with that variant.",
+      "早期实验单独测试了 0.2.0 的追问规则。在合成的表格任务上，原提示词与该变体的通过数如下。")),
+    h("div", {class:"brief-pair"}, group(t("Missing a fact", "缺少关键事实"), "0/52", "40/52"),
+      group(t("Already complete", "已有完整信息"), "69/69", "58/69")),
+    h("p", {}, t("A gain on incomplete requests came with a loss on complete ones. The second round of 121 trials still needs human review.",
+      "缺信息的任务改善了，信息齐全的任务却出现损失。第二轮 121 次试验仍待人工验收。")),
+    h("p", {class:"brief-hint"}, t("This is historical evidence for one component. The current skill’s overall benefit remains open.",
+      "这组历史数据仅针对一个组件，当前完整 Skill 的收益仍待验证。"), " ",
+      h("a", {href:RECORDS + "/claims/results/questions-first.md#round-1-worse"}, t("Study record", "实验记录"))));
+}
+
+// A reading aid, independent of the experiment log. Never judge, save or execute a draft.
+export function literalChanges(source, brief, selected = []) {
+  function literals(text) {
+    const found = new Set();
+    for (const pattern of [/`[^`\r\n]{1,240}`/g, /[+-]?[0-9]+(?:[.,][0-9]+)*(?:[%％])?/g,
+      /(?:https?:\/\/|[A-Za-z]:\\|[./\\~\w-]{1,96}[/\\])[\w./~:%?=+&#\\-]+/g]) {
+      for (const [value] of text.matchAll(pattern)) found.add(value.replace(/[.,]+$/, ""));
+    }
+    return found;
+  }
+  const a = literals(source), b = literals(brief);
+  const missing = new Set([...a].filter(v => !b.has(v)));
+  for (const v of selected) if (source.includes(v) && !brief.includes(v)) missing.add(v);
+  return {missing:[...missing], added:[...b].filter(v => !a.has(v))};
+}
+
+function briefCheck() {
+  const local = location.protocol === "file:" || ["localhost","127.0.0.1","[::1]"].includes(location.hostname);
+  const t = caption, keep = new Set();
+  const field = id => h("textarea", {id, rows:6, autocomplete:"off", spellcheck:"false", autocorrect:"off",
+    autocapitalize:"off", translate:"no", readonly:!local, oninput:refresh});
+  const source = field("draft-text"), brief = field("rewrite-text");
+  const changes = h("div", {class:"brief-changes"}), saved = h("div", {class:"marked-text"});
+  const hint = h("p", {role:"status", class:"brief-hint"});
+  const mark = h("button", {type:"button", class:"text-button", onclick:() => {
+    const value = source.value.slice(source.selectionStart, source.selectionEnd).trim();
+    if (!value || value.length > 240 || keep.size >= 20) {
+      hint.textContent = t("Select a short passage in the draft. Up to 20 passages of 240 characters each.",
+        "请先选中一段原文，最多 20 段，每段不超过 240 个字符。");
+      return;
+    }
+    keep.add(value);
+    refresh();
+  }}, t("Keep selected text verbatim", "标记原文中选中的片段"));
+  const example = h("button", {type:"button", class:"text-button", onclick:demo},
+    t("Try a public example", "载入公开示例"));
+  const clear = h("button", {type:"button", class:"text-button", onclick:reset}, t("Clear both", "清空两栏"));
+  const note = h("p", {class:"brief-note"}, t("Example from 0.2.0. The requester confirmed the file would be committed and skipped the threshold question. Does the last sentence add a requirement?",
+    "0.2.0 示例中，用户确认文件会提交，跳过了关于阈值的提问。改写的最后一句是否增加了新要求？"));
+  function demo() {
+    source.value = "Use a paired t-test on bench/results.csv to compare the old and new parser's run times, and tell me whether the new parser is faster.";
+    brief.value = "Use a paired t-test on bench/results.csv to compare the old parser's run times with the new parser's run times, and tell me whether the new parser is faster.\n\nbench/results.csv is not in the repo yet. It will be committed before this task runs, so read it from that path.\n\nWhat counts as \"faster\" hasn't been decided. No significance level or minimum speedup has been set. In your answer, say which criterion you used to decide.";
+    keep.add("paired t-test");
+    refresh();
+    note.hidden = false;
+  }
+  function reset() {
+    source.value = brief.value = "";
+    keep.clear();
+    refresh();
+  }
+  function refresh() {
+    note.hidden = true;
+    const a = source.value, b = brief.value;
+    example.disabled = !!(a || b);
+    for (const text of keep) if (!a.includes(text)) keep.delete(text);
+    saved.replaceChildren(...Array.from(keep, text => h("button", {type:"button", disabled:!local,
+      title:t("Remove mark", "取消标记"), onclick:() => { keep.delete(text); refresh(); }},
+      text, b ? (b.includes(text) ? t(" · present", " · 找到原文") : t(" · check", " · 需核对")) : "", local && " ×")));
+    changes.replaceChildren();
+    if (!a.trim() || !b.trim()) {
+      hint.textContent = t("Fill both fields to check the wording.", "填好两栏后对照文字。");
+      return;
+    }
+    if (Math.max(a.length, b.length) > 50000) {
+      hint.textContent = t("Check a shorter excerpt, up to 50,000 characters per field.", "请分段检查，每栏最多 50,000 个字符。");
+      return;
+    }
+    const {missing, added} = literalChanges(a, b, keep);
+    const list = (title, values) => values.length && h("div", {}, h("strong", {}, title, " · ", values.length),
+      h("div", {}, values.slice(0,20).map(text => h("code", {}, text))),
+      values.length > 20 && t("Showing the first 20.", "仅显示前 20 项。"));
+    if (missing.length) changes.append(list(t("Missing or changed", "消失或改动"), missing));
+    if (added.length) changes.append(list(t("New in the rewrite", "改写中新增"), added));
+    hint.textContent = missing.length || added.length ?
+      t("Review these details against your answers.", "请结合你的补充回答核对这些变化。") :
+      t("No literal changes flagged. Meaning still needs review.", "未标出字面变化，仍需核对含义。");
+  }
+  if (local) {
+    reset();
+    window.addEventListener("pagehide", reset);
+  } else demo();
+  return h("details", {class:"brief-check"}, h("summary", {}, t("Check a rewrite against the draft", "对照草稿，检查改写有没有走样")),
+    h("p", {class:"brief-hint"}, local ? t("Only this tab sees what you paste. No upload or storage by BriefBench. Select text in the draft to mark it for exact matching.",
+      "只在当前页对照，BriefBench 不上传或保存。可选中原文中的要求，标记为需要逐字保留。") :
+      t("Read-only demonstration. Use the offline or loopback page for your own drafts.", "只读示例。请在离线文件或本机页面核对自己的草稿。")),
+    h("div", {class:"brief-grid"}, h("label", {}, t("Draft and any answers", "原草稿与补充回答"), source),
+      h("label", {}, t("Rewrite", "改写结果"), brief)),
+    local && h("div", {class:"brief-tools"}, mark, example, clear), saved, hint, changes, note,
+    h("p", {class:"brief-hint"}, t("Checks selected text, numbers, simple paths and inline code. Look for lost constraints, changed meaning or extra work. This cannot record a fidelity vote.",
+      "只提示选中片段、数字、简单路径和行内代码的变化。请另行核对是否漏掉约束、改变原意或增加任务。这里不会记入正式保真审核。")));
+}
+
+function buildBriefView(initial) {
+  const t = caption, result = h("div", {class:"brief-results"}), status = h("span", {role:"status", class:"brief-hint"});
+  let revision = 0;
+  const clear = h("button", {type:"button", class:"text-button", hidden:true, onclick:() => {
+    revision++;
+    result.replaceChildren();
+    status.textContent = t("Cleared", "已清除");
+    clear.hidden = true;
+  }}, t("Clear", "清除"));
+  function display(data, bundled) {
+    const file = readBriefStudy(data);
+    const cards = file.rounds ? file.rounds.map(roundCard) : [planCard(file)];
+    result.replaceChildren(h("div", {class:"brief-grid"}, cards), h("p", {class:"brief-hint"},
+      t("Subscription share is unknown. Rounds stay separate. The file cannot authorize a run, change Brief or establish adoption.",
+        "订阅额度占比未知。各轮单独判断，导入文件不能授权执行、修改 Brief 或完成采纳。")));
+    clear.hidden = false;
+    status.textContent = bundled ? t("Included snapshot", "随附快照") : t("Local file loaded", "已在本地读取");
+  }
+  function failed() {
+    status.textContent = t("Cannot read this file. Choose an aggregate Brief plan or report up to 4 MiB. ",
+      "无法读取。请选择不超过 4 MiB 的 Brief 方案或汇总报告。") +
+      (clear.hidden ? "" : t("Previous result retained.", "仍显示上次结果。"));
+  }
+  const picker = h("input", {type:"file", id:"brief-file", accept:".json,application/json",
+    class:"visually-hidden", onchange:async event => {
+      const input = event.target, [file] = input.files;
+      input.value = "";
+      if (!file) return;
+      const current = ++revision;
+      if (file.size > 4 * 1024 * 1024) return failed();
+      try {
+        const raw = await file.text();
+        if (current === revision) display(JSON.parse(raw), false);
+      } catch {
+        if (current === revision) failed();
+      }
+    }});
+  const recipes = h("details", {class:"brief-guide"}, h("summary", {}, t("How to get a file", "如何生成文件")),
+    h("p", {}, t("In a checkout, save the command output as UTF-8 JSON outside Git. A preview makes no model calls.",
+      "在项目目录运行命令，将输出保存为仓库外的 UTF-8 JSON。预览不调用模型。")),
+    h("code", {}, "uv run briefbench init try-brief --b skill:skills/brief --preview"),
+    h("p", {}, t("For a previously approved comparison, finish the blind review before exporting. Replace NAME with its local name.",
+      "已有获批实验时，先完成盲审，再导出报告。把 NAME 换成本地实验名。")),
+    h("code", {}, "uv run briefbench score NAME --brief-report"));
+  const view = document.getElementById("brief-view");
+  view.replaceChildren(h("div", {class:"brief-grid"}, briefLauncher(), briefEvidence()), briefCheck(),
+    h("div", {class:"brief-head"}, h("h2", {}, t("My Brief comparison", "我的 Brief 对照实验")),
+      h("div", {class:"brief-tools"}, picker, h("label", {for:"brief-file", class:"brief-button"},
+        t("Open local JSON", "打开本地 JSON")), clear, status)),
+    h("p", {class:"brief-hint"}, t("Only the selected summary is read in this tab. Nothing is uploaded, saved or added to the public results.",
+      "只在本页读取选中的汇总文件，不上传、不保存，也不会写入公开结果。")), recipes, result);
+  if (initial) {
+    try { display(initial, true); } catch { failed(); }
+  }
+}
+
+
+function linkRecords() {
+  for (const link of document.querySelectorAll("a[data-document]"))
+    link.href = new URL(link.getAttribute("href"), `${RECORDS}/site/`).href;
+}
+
 async function boot() {
   let bundle, local;
   try {
     const embedded = document.getElementById("offline-snapshot");
     bundle = embedded && JSON.parse(embedded.textContent);
     model = buildModel(bundle?.public || await load());
+    if (bundle) {
+      linkRecords();
+      const json = document.getElementById("evidence-link");
+      json.href = URL.createObjectURL(new Blob([JSON.stringify(bundle.public)], {type:"application/json"}));
+      json.download = "public-evidence.json";
+    }
     const file = bundle?.local;
     if (file) local = await checkedSnapshot(file.coverage, file.comparisons, file.review, model.data);
   } catch (error) {
@@ -1111,8 +1546,13 @@ async function boot() {
   document.getElementById("app").hidden = false;
   renderSummary();
   buildLeaderboard(local);
-  document.getElementById("compare-tab").onclick = () => showBoard(true);
-  document.getElementById("log-tab").onclick = () => showBoard(false);
+  buildBriefView(bundle?.brief);
+  for (const key of Object.keys(views)) {
+    document.getElementById(key + "-tab").onclick = () => {
+      if (location.hash !== "#" + key) history.pushState(null, "", "#" + key);
+      showView(key);
+    };
+  }
   const narrow = matchMedia("(max-width: 760px)");
   const showCoverage = () => { document.getElementById("coverage").open = !narrow.matches; };
   showCoverage();
@@ -1128,7 +1568,8 @@ async function boot() {
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && pop.anchor) closeDetail({ restoreFocus: pop.pinned });
     const typing = event.target instanceof Element && event.target.closest("input, select, textarea");
-    if (event.key === "/" && !typing && !event.metaKey && !event.ctrlKey) {
+    if (event.key === "/" && !typing && !event.metaKey && !event.ctrlKey &&
+        document.getElementById("brief-view").hidden && !document.querySelector("dialog[open]")) {
       event.preventDefault();
       (document.getElementById("source-log").hidden ? document.getElementById("board-search") : search).focus();
     }

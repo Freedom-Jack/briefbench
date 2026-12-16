@@ -27,6 +27,28 @@ def entries():
     return read_entries(path) if path.exists() else []
 
 
+def test_review_limit_resumes_without_recording_skipped_decisions(tmp_path):
+    from briefbench import log
+    path = log.prepare(os.environ)
+    exp = dict(name="batch", format=1, rule=experiment.fixed_rule(10), render=experiment.RENDER_STAND_IN,
+               b=dict(kind="skill",spec="brief"), fidelity_policy=dict(sample=None,max_unfaithful=0))
+    experiment.save(exp, os.environ)
+    for i in range(3):
+        log.append(path, dict(kind="trial",id=str(i),experiment="batch",task=dict(prompt=f"Request {i}"),
+                              prompts={"b":f"Brief text {i}"}, decision={"winner":"b"}), [])
+    def batch(typed):
+        out = io.StringIO()
+        status = review.main(["--experiment","batch","--limit","1"], stdin=io.StringIO(typed),stdout=out)
+        assert "winner" not in out.getvalue()
+        return status, out.getvalue()
+    assert batch("y\n")[0] == 130
+    assert len(entries()) == 3
+    for remaining in (2,1,0):
+        code, shown = batch("n\nn\nn\n"*3)
+        assert not code and f"Saved 1. {remaining} pending" in shown
+    assert len({r["trial"] for r in entries() if r["kind"]=="fidelity"}) == 3
+
+
 def stand_in(repo, *extra, b=None):
     return bench(["init", "exp", "--a", "original", "--b", b or f"skill:{SKILL}", "--worker", "claude-code",
                   "--worker-model", "", "--rewriter", "claude-code", "--rewriter-model", "", "--judge", "none",

@@ -61,6 +61,7 @@ def build_parser(secrets=()) -> argparse.ArgumentParser:
         commands.add_parser(name, add_help=False, help=description + " (source checkout)")
     i = commands.add_parser("init", allow_abbrev=False, help="freeze a new experiment")
     i.add_argument("name")
+    i.add_argument("--preview", action="store_true", help="print a Brief study plan as JSON without discovering agents or saving")
     i.add_argument("--from-screen", metavar="POOL", help="freeze both arms from a reviewed local article candidate")
     i.add_argument("--a", metavar="TREATMENT",
                    help="original, clarified, brief, skill:<folder>, snippet:<file> or packet:<file> (default: original)")
@@ -111,7 +112,9 @@ def build_parser(secrets=()) -> argparse.ArgumentParser:
     s = commands.add_parser("score", allow_abbrev=False, help="the report on an experiment")
     s.add_argument("name", nargs="?", help="default: the newest experiment")
     s.add_argument("--json", action="store_true", help="every number in the report, as JSON")
-    s.add_argument("--stage-brief", action="store_true", help="stage an eligible single-file skill privately for review")
+    delivery = s.add_mutually_exclusive_group()
+    delivery.add_argument("--brief-report", action="store_true", help="aggregate Brief rounds for the local Leaderboard (JSON)")
+    delivery.add_argument("--stage-brief", action="store_true", help="stage an eligible single-file skill privately for review")
     commands.add_parser("clean", allow_abbrev=False, help="remove finished trials' worktrees; diffs and logs stay")
     m = commands.add_parser("maintenance", allow_abbrev=False, help="check due reviews, find overlaps, or record review completion")
     action = m.add_mutually_exclusive_group()
@@ -134,27 +137,21 @@ def _rule(value: str) -> dict:
         return experiment.fixed_rule(int(trials))
     raise argparse.ArgumentTypeError(f"use two-step, or fixed:N for N from {low} to {high} trials")
 
-def _number(value: str) -> float:
+def _number(value: str, *, fraction=False) -> float:
+    upper = 1 if fraction else 100000
     try:
-        number = float(value.rstrip("% "))
+        number = float(value if fraction else value.rstrip("% "))
+        if 0 <= number <= upper:
+            return number
     except ValueError:
-        raise argparse.ArgumentTypeError("must be a number") from None
-    if not 0 <= number <= 100000:
-        raise argparse.ArgumentTypeError("must be between 0 and 100000")
-    return number
+        pass
+    raise argparse.ArgumentTypeError(f"must be a number from 0 to {upper}")
 
 def _fraction(value: str) -> float:
-    try:
-        number = float(value)
-    except ValueError:
-        raise argparse.ArgumentTypeError("must be a number from 0 to 1") from None
-    if not 0 <= number <= 1:
-        raise argparse.ArgumentTypeError("must be a number from 0 to 1")
-    return number
+    return _number(value, fraction=True)
 
 class Console:
-    """Questions and messages on stderr, with key values and terminal control characters removed; answers from
-    stdin, one line each, where Enter takes the default in brackets. A reader that has gone changes nothing."""
+    """Scrub prompts and status messages sent to stderr."""
 
     def __init__(self, stdin, stdout, stderr, secrets):
         self.stdin, self.stdout, self.stderr, self.secrets, self.gone = stdin, stdout, stderr, secrets, False
@@ -195,7 +192,7 @@ def run(argv, *, stdin=None, stdout=None, stderr=None, environ=None, cwd=None) -
         args = build_parser(secrets).parse_args(argv)
         if args.command == "maintenance":
             return cmd_maintenance(args, con, environ, Path(cwd or os.getcwd()), secrets)
-        if args.command in {"init", "ab"}:
+        if args.command == "ab" or args.command == "init" and not args.preview:
             maintenance.require_review(environ)
         elif args.command == "score":
             if message := maintenance.notice(maintenance.check(environ)):
@@ -209,7 +206,6 @@ def run(argv, *, stdin=None, stdout=None, stderr=None, environ=None, cwd=None) -
     except BriefbenchError as e:
         con.say(f"briefbench: {e}")
         return e.exit_code
-
 
 # ----------------------------------------------------------------------------- init
 
@@ -246,7 +242,7 @@ def _screen_pair(pool, environ):
         frozen, ledger = replay(entrypoints.ROOT, home, record["article"])
         last = maintenance.incumbent(maintenance.ROOT, frozen)
         if (last is None or record["pool"] != pool or record["incumbent"] != last.get("treatment_sha256","original")
-                or frozen["name"] != pool or not re.fullmatch("[0-9a-f]{64}",record["candidate"])
+                or frozen["name"] != pool or frozen.get("growth_sha256") != record["candidate"]
                 or frozen["host"]["source"] == "mock" or frozen["worker"]["version"].startswith("fake-")
                 or record["article"] != frozen["article"] or record["manifest"] != maintenance.digest(frozen)
                 or record["ledger"] != maintenance.digest(ledger)):
@@ -260,6 +256,19 @@ def _screen_pair(pool, environ):
         return a, "skill:"+str(home/"growth"), record
     except (OSError, KeyError, ValueError, AttributeError, TypeError, ConfigError):
         raise UsageError("Expected an unchanged, completed local article pool and its private study pair.") from None
+
+def _case(task, commit=None):
+    rev = (commit or task["commit"] or "HEAD") + "^{tree}"
+    tree = runner.git(Path(task["repo"]), "rev-parse", "--verify", "--end-of-options", rev).strip()
+    return maintenance.digest([tree, task["prompt"], sorted(task["facts"])])
+
+def _previous(name, environ):
+    path = data_dir(environ) / "log.jsonl"
+    entries = read_entries(path) if path.exists() else []
+    try:
+        return (experiment.load(name, environ) if name else None), entries
+    except ConfigError:
+        return None, entries
 
 def cmd_init(args, con, environ, cwd, secrets) -> int:
     experiment.check_name(args.name)
@@ -290,12 +299,40 @@ def cmd_init(args, con, environ, cwd, secrets) -> int:
         raise UsageError("With --scoring check, declare --net-min. A public test declares 0 (see docs/design.md).")
     if args.scoring == "check" and experiment.rule_kind(rule) != "fixed":
         raise UsageError("Check scoring has many ties. Use --rule fixed:N with --net-min.")
-    strata = _strata(args)
-    stage = _stage(args, strata, cwd)
-    if args.from_screen is not None:
-        if args.stage in ("test", "replication") and not strata:
-            raise UsageError("Formal screen follow-up needs --strata for applicable and out-of-condition tasks.")
+    review = None
+    if args.scoring == "check" and any(t["kind"] == "skill" for t in sides.values()):
+        review = {"sample": args.review_sample, "max_unfaithful": args.unfaithful_max or 0}
+        if (args.review_sample is not None and args.review_sample < 1) or review["max_unfaithful"] < 0:
+            raise UsageError("--review-sample is at least 1 brief, and --unfaithful-max at least 0.")
+    elif args.review_sample is not None or args.unfaithful_max is not None:
+        raise UsageError("Review limits go with a skill treatment and --scoring check.")
+    strata, inventory = _strata(args), []
+    stage = _stage(args, strata, cwd, inventory)
+    formal = args.from_screen and args.stage in ("test", "replication")
+    if formal and not strata:
+        raise UsageError("Formal screen follow-up needs --strata for applicable and out-of-condition tasks.")
+    if args.from_screen:
         stage["growth"] = growth
+    study = dict(name=args.name, rule=rule, strata=strata, scoring=args.scoring, interview=args.interview,
+                 timeout_s=round(args.timeout*60), fidelity_policy=review, **stage, **sides)
+    if args.preview or formal:
+        if sides["b"]["kind"] != "skill" or sides["a"]["kind"] not in ("original", "skill"):
+            raise UsageError("--preview compares original or a skill with a candidate skill.")
+        if args.native_guide or args.b_worker_review or args.b_worker_policy or (args.interview == "session" and args.scoring != "check"):
+            raise UsageError("These workflow settings are incompatible with this Brief comparison.")
+        if inventory:
+            stage["materials"]["cases"] = [_case(t) for t in inventory]
+        if args.cap is not None:
+            study["cap_percent"] = args.cap
+        first, entries = _previous(args.replicates, environ) if args.replicates else (None, [])
+        plan = score.brief_plan(study, inventory, first, entries)
+        if args.preview:
+            con.stdout.write(strip_controls(scrub(json.dumps(plan, indent=2), secrets)) + "\n")
+            return 0
+        if plan["blocked_by"]:
+            raise UsageError(" ".join(plan["blocked_by"]))
+        for warning in plan["warnings"]:
+            con.say(warning)
     names = sorted(AGENTS)
     roles = {"worker": _agent_settings(args.worker or con.pick("Worker: the agent CLI that does the task", names,
                                                                names[0]), "worker", args.worker_model, con, environ,
@@ -313,8 +350,7 @@ def cmd_init(args, con, environ, cwd, secrets) -> int:
                                       getattr(args, f"{s}_worker_effort") or effort, role) for s in "ab"}
     if args.scoring == "check" and not AGENTS[roles["worker"]["agent"]].confines_reads:
         raise UsageError(f"{roles['worker']['agent']} can't yet be kept from reading other folders. Choose another worker.")
-    policy, roles["selector"] = None, None
-    roles["reviewer"] = None
+    policy = roles["selector"] = roles["reviewer"] = None
     if args.b_worker_review:
         if (args.scoring != "check" or any(s["kind"] != "original" for s in sides.values())
                 or args.b_worker_policy or args.b_worker_model or args.b_worker_effort):
@@ -353,13 +389,6 @@ def cmd_init(args, con, environ, cwd, secrets) -> int:
         roles["asker"]["session_version"] = agent.session_version
     # Task files have nobody to answer the skill's questions: the stand-in requester answers from each one's facts.
     roles["answerer"] = _answerer(roles["rewriter"]) if roles["rewriter"] and args.scoring == "check" else None
-    review = None                     # how the briefs written for task files are reviewed, apart from the outcomes
-    if roles["answerer"]:
-        review = {"sample": args.review_sample, "max_unfaithful": args.unfaithful_max or 0}
-        if (args.review_sample is not None and args.review_sample < 1) or review["max_unfaithful"] < 0:
-            raise UsageError("--review-sample is at least 1 brief, and --unfaithful-max at least 0.")
-    elif args.review_sample is not None or args.unfaithful_max is not None:
-        raise UsageError("Review limits go with a skill treatment and --scoring check.")
     judge_name = args.judge or con.pick("Judge: an agent CLI from a third vendor, or none", names + ["none"], "none")
     roles["judge"] = None
     if judge_name != "none":
@@ -369,30 +398,22 @@ def cmd_init(args, con, environ, cwd, secrets) -> int:
         roles["judge"] = _agent_settings(judge_name, "judge", args.judge_model, con, environ)
     cap = args.cap if args.cap is not None else _cap(con.ask(
         "Cost cap: the most extra time and tokens B may use, as a median % of A's (for example 50)"))
-    frozen = {"format": experiment.FORMAT, "name": args.name, "created": utc_now(), "briefbench_version": __version__,
-              "a": sides["a"], "b": sides["b"], **roles, "cap_percent": cap, "timeout_s": round(args.timeout * 60),
-              "rule": rule, "scoring": args.scoring, "strata": strata, **stage, "bench": _bench_commit(),
-              "fidelity_policy": review,
-              "interview": args.interview, "pin_versions": args.pin_versions or bool(workers),
+    frozen = {**study, **roles, "format": experiment.FORMAT, "created": utc_now(), "briefbench_version": __version__,
+              "cap_percent": cap, "bench": _bench_commit(), "pin_versions": args.pin_versions or bool(workers),
               "render": (experiment.RENDER_STAND_IN if roles["answerer"] else experiment.RENDER)
               if roles["rewriter"] else None,
               "templates": {"render": treatments.templates_sha256() if roles["rewriter"] else None,
                             "judge": judge.prompt_sha256() if roles["judge"] else None,
                             "answerer": treatments.answers_sha256() if roles["answerer"] else None}}
-    if workers:
-        if args.from_screen and workers["a"] != workers["b"]:
-            raise UsageError("Keep worker settings matched for both arms of a screen follow-up.")
-        frozen["workers"] = workers
+    if workers and args.from_screen and workers["a"] != workers["b"]:
+        raise UsageError("Keep worker settings matched for both arms of a screen follow-up.")
     if any(s["kind"] == "system" for s in sides.values()):
         flag = AGENTS[roles["worker"]["agent"]].system_append_flag
         if (not flag or args.scoring != "check" or args.stage != "development" or not workers or not args.worker_model
                 or sides["a"]["kind"] != "original" or workers["a"] != workers["b"] or policy or roles["reviewer"]):
             raise UsageError("System-instruction screens need an original control and identical pinned development workers.")
         frozen["system_append_flag"] = flag
-    if worker_environment:
-        frozen["worker_environment"] = worker_environment
-    if policy:
-        frozen["worker_policy"] = policy
+    frozen.update({k:v for k,v in (("workers",workers),("worker_environment",worker_environment),("worker_policy",policy)) if v})
     if roles["reviewer"]:
         frozen["native_review"] = {"renderer_sha256": native_review.sha256()}
     if args.native_guide:
@@ -401,23 +422,22 @@ def cmd_init(args, con, environ, cwd, secrets) -> int:
                 or roles["judge"] or roles["reviewer"] or policy or workers["a"] != workers["b"]):
             raise UsageError("Native project guides need equal pinned check-scored development workers and original tasks.")
         frozen["native_guide"] = native_guide.identity(AGENTS[roles["worker"]["agent"]])
-    con.say(f"\nExperiment {args.name}: A is {args.a}, B is {args.b}. {_rule_text(rule)} B clears the rule only if it also "
-            f"passes your fidelity reviews and its median extra time and tokens stay within {cap:g}% of A's."
-            + (" Scored by the check alone: both arms passing or both failing is a tie, and no pick is asked."
-               if args.scoring == "check" else "")
-            + (f" Kinds of task, tested apart: {strata['help']}, where B should help, is tested; {strata['harm']}, "
-               f"where it could hurt, must show no loss over {strata['margin'] * 100:g} points." if strata else "")
-            + (" The skill's questions are answered by a stand-in requester, from each task file's facts, and its "
-               "briefs wait for a fidelity review you make apart from the outcomes, with briefbench review: "
-               + ("all of them" if not review["sample"] else f"a random {review['sample']} of them")
-               + f", of which at most {review['max_unfaithful']} may fail." if roles["answerer"] else "")
-            + f" Stage: {experiment.stage_text(stage)}."
-            + (f" Materials: {len(m['tasks'])} task files of {m['set']}, frozen by hash." if (m := stage["materials"])
-               else ""))
+    if formal and args.replicates and (issues := list(score._replication(frozen, first, entries))):
+        raise UsageError(" ".join(issues))
+    con.say(f"\nExperiment {args.name}: A is {args.a}, B is {args.b}. {_rule_text(rule)}")
+    con.say(f"B must clear fidelity review and stay within {cap:g}% median overhead for time and tokens.")
+    if args.scoring == "check":
+        con.say("Scored by the check alone. Identical outcomes tie.")
+    if strata:
+        con.say(f"{strata['help']}, where B should help, is tested. {strata['harm']} must show no loss over {strata['margin']*100:g} points.")
+    if review:
+        sample = f"a random {review['sample']}" if review["sample"] else "all"
+        con.say("Answers by a stand-in requester, from each task file's facts. Use briefbench review before scoring.")
+        con.say(f"Review {sample} of B's briefs. At most {review['max_unfaithful']} may fail.")
+    materials = f" Materials: {len(m['tasks'])} task files of {m['set']}, frozen by hash." if (m := stage["materials"]) else ""
+    con.say(f"Stage: {experiment.stage_text(stage)}.{materials}")
     if (bench := frozen["bench"]) and bench["dirty"]:
-        con.say(f"The bench's source has changes not yet committed; the experiment records commit "
-                f"{bench['commit'][:12]}, which doesn't hold them. Commit them first, so a finding can name the code "
-                "that ran it.")
+        con.say(f"Commit local changes first. Recorded commit {bench['commit'][:12]} omits them.")
     for role, settings in roles.items():
         if settings:
             con.say(f"{ROLE_LABELS[role]} command:\n  {shlex.join(settings['argv'])}")
@@ -427,10 +447,8 @@ def cmd_init(args, con, environ, cwd, secrets) -> int:
         return 0
     prepare(environ)                                         # the data folder, private, before anything goes in it
     path = experiment.save(frozen, environ)
-    con.say(f"Frozen in {display_path(path, environ)}. "
-            + ("Run a task file with: briefbench ab --task <file>, or a list of them with briefbench tasks"
-               if args.scoring == "check" else
-               "In the repo of a task you'd hand off whole, run: briefbench ab \"<prompt>\""))
+    next_step = "briefbench ab --task <file> or briefbench tasks" if args.scoring == "check" else "briefbench ab"
+    con.say(f"Frozen in {display_path(path, environ)}. Next, use {next_step} in the task repository.")
     return 0
 
 def _strata(args) -> dict | None:
@@ -444,7 +462,7 @@ def _strata(args) -> dict | None:
         raise UsageError("--margin is the largest loss accepted where B could hurt, above 0 and at most 1.")
     return {"help": kinds[0], "harm": kinds[1], "margin": 0.10 if args.margin is None else args.margin}
 
-def _stage(args, strata, cwd: Path) -> dict:
+def _stage(args, strata, cwd: Path, inventory) -> dict:
     """Public stages need a published plan. Check-scored ones also freeze materials and seed provenance."""
     public = args.stage in ("test", "replication")
     if (args.stage == "replication") != bool(args.replicates):
@@ -459,7 +477,7 @@ def _stage(args, strata, cwd: Path) -> dict:
         raise UsageError("Use --tasks with --scoring check. Only a frozen list can take --seed-source.")
     if public and args.scoring == "check" and not (args.tasks and args.seed_source):
         raise UsageError(f"A check-scored {args.stage} needs --tasks and --seed-source.")
-    materials = (tasks.freeze(Path(cwd, os.path.expanduser(args.tasks)), strata and (strata["help"], strata["harm"]))
+    materials = (tasks.freeze(Path(cwd, os.path.expanduser(args.tasks)), strata and (strata["help"], strata["harm"]), inventory=inventory)
                  if args.tasks else None)
     return {"stage": args.stage, "replicates": experiment.check_name(args.replicates) if args.replicates else None,
             "plan": {"commit": args.plan_commit, "url": args.plan_url} if args.plan_commit else None,
@@ -520,24 +538,18 @@ def _bench_commit() -> dict | None:
         return None
 
 def _private_places(environ) -> list[Path]:
-    """The places on this machine where agent CLIs keep other sessions' transcripts and scratch files, which exist."""
     home, uid = environ.get("HOME") or str(Path.home()), str(os.getuid()) if hasattr(os, "getuid") else ""
     places = (Path(p.replace("{uid}", uid).replace("~", home, 1) if p.startswith("~") else p.replace("{uid}", uid))
               for p in PRIVATE_PLACES)
     return [p for p in places if p.exists()]
 
-def _inside(path: str, place: Path) -> bool:
-    return Path(path).is_relative_to(place)
-
 def _spellings(place: str, environ) -> list[str]:
-    """The ways a command may name `place`: as it is, or from the home folder as ~, $HOME or ${HOME}."""
     place, home = place.replace("\\", "/").rstrip("/"), (environ.get("HOME") or str(Path.home())).replace("\\", "/").rstrip("/")
     rel = place[len(home) + 1:] if place.startswith(home + "/") else None
     return [place] + ([f"~/{rel}", f"$HOME/{rel}", f"${{HOME}}/{rel}"] if rel else [])
 
 def _names(text: str, places: list[str], tokens: list[str], environ) -> bool:
-    """Whether text names one of the places, or something inside it, in any spelling; or one of the tokens, the unique
-    folder names, as a whole name. A path that merely starts alike, such as one ending -runs, doesn't count."""
+    """Check full path names or whole tokens, including home-relative spellings."""
     after, before = r"(?![\w.\-])", r"(?<![\w.\-])"
     if os.name == "nt":
         text = re.sub(r"\\+", "/", text).casefold()
@@ -591,7 +603,6 @@ def _ready(name: str, environ):
     if report.returncode or not agent.on_plan(report.stdout + report.stderr):
         raise ConfigError(f"{name} isn't logged in with a subscription plan. {agent.login_fix}")
     return agent, executable
-
 
 # ----------------------------------------------------------------------------- ab
 
@@ -687,12 +698,7 @@ def cmd_ab(args, con, environ, cwd, secrets) -> int:
         task_type = task_file["type"]
         settings = {"setup": task_file["setup"], "check": task_file["check"],
                     "protected": _protected(root, task_file["protected"]), "judge_allowed": False}
-        if task_file.get("check_metrics"):
-            settings["check_metrics"] = task_file["check_metrics"]
-        if task_file.get("strict_check_metrics"):
-            settings["strict_check_metrics"] = True
-        if task_file.get("handoff"):
-            settings["handoff"] = task_file["handoff"]
+        settings.update({k:task_file[k] for k in ("check_metrics","strict_check_metrics","handoff") if task_file.get(k)})
         for mode in ("feedback", "replay"):
             if not (receipt := task_file.get(mode)):
                 continue
@@ -750,8 +756,7 @@ def cmd_ab(args, con, environ, cwd, secrets) -> int:
     if task_file:
         task["source"] = {key: task_file[key] for key in ("id", "set", "file", "sha256", "stratum")}
         if exp["b"]["kind"] == "skill" and exp.get("stage") in ("test","replication"):
-            tree = runner.git(root, "rev-parse", commit + "^{tree}").strip()
-            task["source"]["case_sha256"] = maintenance.digest([tree, prompt, sorted(task_file["facts"])])
+            task["source"]["case_sha256"] = _case(task_file, commit)
     if packet_prompts:
         task["prepared"] = packet_prompts
     stage, keys, confine = "questions", Path(task_file["file"]).parent.parent if task_file else None, None
@@ -841,7 +846,9 @@ def cmd_ab(args, con, environ, cwd, secrets) -> int:
               "arms": arms, **({"side": args.only} if args.only else {"decision": decision, "judge": verdict}),
               "fidelity": fidelity, "output": str(out)}
     append(log_path, trial, secrets)
-    if args.only:
+    if score._policy(exp) and (not args.only or args.only == "b") and not args.aa:
+        con.say(f"Logged. Complete briefbench review --experiment {exp['name']} before reading results.")
+    elif args.only:
         _report_run(trial, out, con, environ)
     else:
         _report(trial, specs, root, out, con, environ)
@@ -866,6 +873,10 @@ def _task_file(args, exp) -> dict | None:
         raise UsageError(f"{task['file']} comes from another generator than experiment {exp['name']}.")
     if materials and task["sha256"] not in materials["tasks"]:
         raise UsageError(f"the task file {task['file']} isn't in the task list frozen with experiment {exp['name']}.")
+    if materials and "cases" in materials and (not isinstance(materials["cases"],list)
+            or len(materials["cases"]) != len(materials["tasks"])
+            or _case(task) != materials["cases"][materials["tasks"].index(task["sha256"])]):
+        raise ConfigError("Task content differs from the frozen case. Restore its original starter and files.")
     if materials and task.get("handoff") and materials.get("handoff_observer_sha256") != task["handoff_observer_sha256"]:
         raise ConfigError("The handoff observer changed since the task list was frozen.")
     return task
@@ -1266,7 +1277,7 @@ def _confinement(worktrees, temps, keys, environ) -> dict:
     env = {k: v for k, v in agent_env(environ).items() if k not in ("BRIEFBENCH_HOME", "PWD", "OLDPWD")
            and (k == "PATH" or not any(str(p) in v for p in shared))}
     env["PATH"] = os.pathsep.join(d for d in env.get("PATH", "").split(os.pathsep)
-                                  if not any(_inside(d, p) for p in shared))
+                                  if not any(Path(d).is_relative_to(p) for p in shared))
     found = {"env": env}
     for s in worktrees:
         mine, others = worktrees[s].parent, [o for o in worktrees if o != s]     # in a run, no other arm
@@ -1374,9 +1385,9 @@ def _report(trial, specs, root, out, con, environ) -> None:
     con.say(f"\nSide 1 was {sides['1'].upper()} ({specs[sides['1']]['spec']}); side 2 was "
             f"{sides['2'].upper()} ({specs[sides['2']]['spec']}).")
     winner = decision["winner"]
-    tie = {"both_acceptable": " (both good enough)", "both_unacceptable": " (neither good enough)",
-           "both_passed": " (both passed the check)", "both_failed": " (both failed the check)"}.get(
-        decision.get("check_tie") or decision.get("tie"), "")
+    kind = score._tie_kind(decision)
+    label = "neither good enough" if kind == "both_unacceptable" else score.TIE_KINDS.get(kind)
+    tie = f" ({label})" if label else ""
     con.say(f"Result: {f'a tie{tie}' if winner == 'tie' else f'{winner.upper()} wins'}, decided by "
             f"{'the check' if decision['by'] == 'check' else 'you'}.")
     if verdict := trial["judge"]:
@@ -1396,8 +1407,7 @@ def _report(trial, specs, root, out, con, environ) -> None:
     elif winner == "tie":
         con.say(f"To keep either one: git -C {shlex.quote(str(root))} apply {shlex.quote(str(out))}/a.diff "
                 "(or b.diff)")
-    con.say(f"Logged. Each arm's prompt, diff and logs are in {display_path(out, environ)}; the worktrees stay "
-            "until `briefbench clean`.")
+    con.say(f"Logged. Diffs, prompts and logs in {display_path(out, environ)}. Worktrees stay until briefbench clean.")
 
 def _report_run(run, out, con, environ) -> None:
     side = run["side"]
@@ -1405,36 +1415,37 @@ def _report_run(run, out, con, environ) -> None:
     con.say(f"\nArm {side.upper()} ({spec}): the check {'passed' if arm['check']['passed'] else 'failed'}; "
             f"{arm['seconds']:g} s, " + (f"{arm['tokens']:,} tokens" if arm["tokens"] else "tokens not reported")
             + (f", {arm['error']}" if arm["error"] else "") + ".")
-    con.say(f"Logged as a run. Its prompt, diff and logs are in {display_path(out, environ)}; the clone stays until "
-            "`briefbench clean`.")
-
-
-# ----------------------------------------------------------------------------- score and clean
+    con.say(f"Logged as a run in {display_path(out, environ)}. The clone stays until briefbench clean.")
 
 def cmd_score(args, con, environ, cwd, secrets) -> int:
     exp = experiment.load(args.name, environ)
     path = data_dir(environ) / "log.jsonl"
-    entries = read_entries(path) if path.exists() else []
-    first = None
-    if exp.get("stage") == "replication" and exp["b"].get("kind") == "skill" and exp.get("replicates"):
-        try:
-            first = experiment.load(exp["replicates"], environ)
-        except ConfigError:
-            pass  # The standalone score remains readable. Missing evidence holds the review.
+    first, entries = _previous(exp.get("replicates") if exp["b"].get("kind") == "skill" else None, environ)
     result = score.summary(exp, entries, first=first)
+    if (args.brief_report or args.stage_brief) and (growth := exp.get("growth")) and _screen_pair(growth["pool"], environ)[2] != growth:
+        raise ConfigError("The original private article records changed.")
+    if args.brief_report:
+        for study in (first, exp):
+            if study and score._policy(study) and any(score.review_queue(study, entries)):
+                raise UsageError(f"Complete briefbench review --experiment {study['name']} before exporting outcomes.")
+        if not result.get("brief"):
+            raise UsageError("A Brief report needs a candidate skill in arm B.")
+        result = score.brief_report(result, first, entries)
+        for r in result["rounds"]:
+            b = r["brief"]
+            if not re.fullmatch("[0-9a-f]{64}", b["candidate"] or "") or not re.fullmatch("original|[0-9a-f]{64}", b["baseline"]):
+                raise UsageError("Brief reports require a frozen skill candidate and an original or hashed baseline.")
     if args.stage_brief:
         route = result.get("brief", {})
         if route.get("action") != "review":
             raise UsageError("No eligible Brief comparison. Check the stage, baseline and score blockers.")
-        if (growth := exp.get("growth")) and _screen_pair(growth["pool"], environ)[2] != growth:
-            raise ConfigError("The original private article records changed.")
         for side in "ab":
             treatments.check_unchanged(exp[side])
         folder = Path(exp["b"]["path"])
         target = path.parent / ("brief-review-" + route["candidate"])
         try:
             draft = (folder/"SKILL.md").read_bytes()
-            if hashlib.sha256(b"SKILL.md\0" + draft + b"\0").hexdigest() != route["candidate"]:
+            if treatments.single_skill_sha256(draft) != route["candidate"]:
                 raise UsageError("Expected one versioned SKILL.md of at most 150 lines matching the frozen folder.")
             prepare(environ)
             if not log.keep_skill(target, draft, True):
@@ -1451,7 +1462,7 @@ def cmd_score(args, con, environ, cwd, secrets) -> int:
         except OSError as error:
             raise ConfigError("Cannot stage the frozen candidate in private storage.") from error
         route["private_review"] = target.name
-    text = json.dumps(result, indent=2, ensure_ascii=False) if args.json else score.report(exp, entries, result=result)
+    text = json.dumps(result, indent=2, ensure_ascii=False) if args.json or args.brief_report else score.report(exp, entries, result=result)
     if args.stage_brief and not args.json:
         text += f"\nPrivate review copy · {target.name} · {record.name} · compare against {route['baseline']}. Nothing installed."
     con.stdout.write(strip_controls(scrub(text, secrets)) + "\n")

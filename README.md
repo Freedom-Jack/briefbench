@@ -39,6 +39,20 @@ the two CSVs with an optional [local review](docs/paired-screen.md#local-review-
 to see shared runs, the measured and estimated costs, and comparisons
 grouped by the question they answer. Nothing is uploaded.
 
+To use all three views without a server, run this once from a checkout.
+Choose a new filename each time.
+
+```sh
+uv run briefbench bench campaign --offline ../BriefBench.html
+```
+
+Open the file in a browser. **Brief** shows the invocation for your host,
+an example, and the checkout's zero-call comparison plan. You can compare
+a rewrite against your draft locally and flag phrases to keep verbatim.
+**Compare** lets you inspect public evidence or open a separate local return.
+The **public screening log** preserves the source history. The file includes
+no private experiments. [How to read a plan or report](docs/paired-screen.md#use-brief-and-check-a-rewrite)
+
 After a qualifying article screen, Bench prepares a private candidate.
 On the source machine, `init NAME --from-screen POOL` rechecks both ledgers
 and freezes the matching baseline and candidate. A replication is scored

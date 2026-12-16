@@ -105,12 +105,15 @@ def test_private_brief_followup(tmp_path):
     from types import SimpleNamespace
     from briefbench.treatments import folder_sha256
 
-    follow = runpy.run_path(str(ROOT/"scripts/screen.py"))["brief_followup"]
+    screen = runpy.run_path(str(ROOT/"scripts/screen.py"))
+    follow = screen["brief_followup"]
     skill = ROOT/"skills/brief"
     original_hash = folder_sha256(skill)
     source = {"kind":"wording", "candidate":"a"*64, "source":"b"*64, "evidence":"c"*64}
     manifest = {"skills":{"B1-copy":original_hash}, "article":source, "lineage":maintenance.digest([])}
     args = SimpleNamespace(condition="the user has omitted the rule", instruction=ADVICE, approve="approved")
+    from briefbench.treatments import single_skill_sha256
+    manifest["growth_sha256"] = single_skill_sha256(screen["brief_drafts"](ROOT,args,manifest)["growth"])
     local = (ROOT,tmp_path,args,manifest)
     clean = dict(study="article",simulated=False,state="complete",adopted=False,article=source,
                  comparisons={"advice vs A1":{"signal":True}})
@@ -126,6 +129,9 @@ def test_private_brief_followup(tmp_path):
     stale = clean.copy()
     follow(stale,(ROOT,tmp_path,args,{"skills":{"B1-copy":"changed"}}))
     assert stale["brief"]["action"] != "confirm"
+    changed = SimpleNamespace(**vars(args) | {"condition":"new after screening"})
+    follow(stale,(ROOT,tmp_path,changed,manifest))
+    assert stale["brief"]["action"] != "confirm" and not (tmp_path/"growth").exists()
     draft = tmp_path/"brief-candidate"/"SKILL.md"
     assert not draft.exists()
     follow(clean,local)
@@ -213,6 +219,8 @@ def test_growth_uses_only_the_approved_incumbent_and_matching_local_pool(monkeyp
     source = dict(kind="clarification",candidate="a"*64,source="b"*64,evidence="c"*64)
     manifest, control = _growth_fixture(screen, home, source, sha, registered)
     args = SimpleNamespace(condition="the choice is open", instruction="New reviewed rule.", approve="fixture")
+    manifest["growth_sha256"] = treatments.single_skill_sha256(screen["brief_drafts"](root,args,manifest)["growth"])
+    (home/"experiment.json").write_bytes(json.dumps(manifest).encode())
     result = dict(study="article",simulated=False,state="complete",article=source,
                   comparisons={"advice vs A1":{"signal":True}})
     ledger = home/"log.jsonl"
@@ -230,10 +238,25 @@ def test_growth_uses_only_the_approved_incumbent_and_matching_local_pool(monkeyp
             "--rewriter","codex","--rewriter-model","","--judge","none","--cap","40","-y"]
     err = io.StringIO()
     assert cli.run(init + ["--a","original"],stderr=err) != 0
+    preview = io.StringIO()
+    assert cli.run(init + ["--preview"], stdout=preview, stderr=err) == 0, err.getvalue()
+    plan = json.loads(preview.getvalue())
+    assert plan["linked"] and plan["baseline"] == sha and plan["candidate"] == receipt["candidate"]
+    assert not plan["frozen"] and not plan["model_calls"] and "New reviewed rule" not in preview.getvalue()
+    assert not (log.data_dir(os.environ)/"experiments/new-pair.json").exists()
     assert cli.run(init,stderr=err) == 0, err.getvalue()
     frozen = json.loads((log.data_dir(os.environ)/"experiments/new-pair.json").read_bytes())
     assert frozen["growth"] == receipt and frozen["a"]["sha256"] == sha
     assert frozen["b"]["sha256"] == receipt["candidate"] and frozen["stage"]=="development"
+    # Updating the local draft and its post-screen record together must not change the approved treatment.
+    variant, record = home/"growth/SKILL.md", home/"growth.json"
+    original, saved = variant.read_bytes(), record.read_bytes()
+    variant.write_bytes(original+b"new after screening")
+    record.write_bytes(json.dumps(receipt | {"candidate":treatments.folder_sha256(variant.parent)}).encode())
+    with pytest.raises(UsageError):
+        cli._screen_pair(pool,os.environ)
+    variant.write_bytes(original)
+    record.write_bytes(saved)
     for target in (home/"growth/SKILL.md",home/"incumbent/SKILL.md",ledger,home/"experiment.json",control/"log.jsonl"):
         saved = target.read_bytes()
         target.write_bytes(saved+b"broken")

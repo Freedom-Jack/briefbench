@@ -10,6 +10,27 @@ The five-article set comes from [More case studies: famous practitioners](docs/r
 
 ## Resume here
 
+**15 December 2026 · Offline review and Brief workspace.** Accepted the
+[six-checkpoint return for ef38da4](https://github.com/Freedom-Jack/briefbench/blob/e98f4544a9fc44055692c7750de48d2e86a844b0/orders/20261215-210436-1058/RESULT.md)
+and checked its [observations](https://github.com/Freedom-Jack/briefbench/blob/e98f4544a9fc44055692c7750de48d2e86a844b0/orders/20261215-210436-1058/artifacts/observations.md).
+The two offline suites each passed 1,028 checks with one shared assertion
+failure and two native Windows skips. The refusal worked. The revised
+test checks the directory conflict and absence of a new trial. Rows and
+comparison cards now identify counts recovered from matching public data.
+Keep path-dependent frozen material IDs. Check case content separately.
+
+The [Brief workspace](docs/paired-screen.md#use-brief-and-check-a-rewrite)
+now includes a no-call study preview, a literal check for the requester
+and separate round summaries. New screens bind the candidate at approval.
+Keep prior checkouts for old protocols. Verify the current offline handoff
+on its exact pin next, especially the frozen candidate, blind batch review,
+held reports and separation of public and local evidence. Check the
+original host and human decisions separately. The four P0 requests and
+Round 2's 121 final answers still need their intended reviewers. No new
+host call, account change, adoption or release is approved. H/U stay
+locked and I stays closed. Continue the scoped evidence work below
+without duplicating the 102-entry review.
+
 **15 December 2026 · Candidate flow and local evidence review.** The development return on the
 [exchange branch](https://github.com/Freedom-Jack/briefbench/tree/e6827b3a07c66887a8ca1ff2b98eb4893964fbd6/orders/briefbench-all-advice)
 covers the original 60 slots and N01–N42. Use its coverage table for the

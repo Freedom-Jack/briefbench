@@ -19,13 +19,8 @@ def _tie_kind(decision: dict):
 
 def _cost(arm: dict, field: str):
     """An arm's time or tokens, with the headless calls that wrote its brief included; None when unknown."""
-    value = arm[field]
-    for extra in (arm.get("brief"), arm.get("preparation")):
-        if extra is not None:
-            if value is None or extra.get(field) is None:
-                return None
-            value += extra[field]
-    return value
+    values = [arm[field], *(extra.get(field) for extra in (arm.get("brief"), arm.get("preparation")) if extra is not None)]
+    return None if None in values else sum(values)
 
 def _changes(trials, field) -> list[float]:
     """Paired percentage changes including briefing, excluding unknown costs and zero baselines."""
@@ -33,13 +28,11 @@ def _changes(trials, field) -> list[float]:
     return [(b - a) / a * 100 for a, b in pairs if a and b is not None]
 
 def _pass_rates(trials) -> dict:
-    """Under the check alone, each arm's pass rate, {passed, of, interval}, with its exact 95% interval."""
     passed = {s: sum(bool((t["arms"][s].get("check") or {}).get("passed")) for t in trials) for s in "ab"}
     return {s: {"passed": passed[s], "of": len(trials), "interval": list(interval(passed[s], len(trials)))}
             for s in "ab"}
 
 def _stratum(e: dict):
-    """The kind of task a line's task file named, such as belief-wrong; None for a task without one."""
     return ((e.get("task") or {}).get("source") or {}).get("stratum")
 
 def _noise(checks) -> dict:
@@ -95,7 +88,6 @@ def _until_verdict(trials, rule) -> list:
     return trials
 
 def _points(x: float) -> str:
-    """A difference in pass rate, in whole percentage points with a sign: 0.153 is +15."""
     return f"{x * 100:+.0f}"
 
 def _pct(part: int, whole: int) -> str:
@@ -114,11 +106,9 @@ def _complete(review):
     return all(type((review or {}).get(k)) is bool for k in ("added","changed","dropped"))
 
 def _review(trial: dict, side: str, made: dict):
-    """A brief's fidelity review: one made apart from the outcomes (a fidelity line), else the one made in the trial."""
     return made.get((trial.get("id"), side)) or (trial.get("fidelity") or {}).get(side)
 
 def _reviews(mine: list[dict]) -> dict:
-    """Your fidelity reviews made apart from the outcomes, from fidelity lines, by (trial, side); a later line wins."""
     return {(e["trial"], e["side"]): {k: e.get(k) for k in ("added", "dropped", "changed")}
             for e in mine if e.get("kind") == "fidelity"}
 
@@ -152,8 +142,7 @@ def _used(exp: dict, mine: list[dict]):
 def review_queue(exp: dict, entries: list[dict]) -> tuple[list[dict], str | None]:
     """B's briefs awaiting review, including single-arm bench runs, without turning runs into paired evidence."""
     if not (policy := _policy(exp)):
-        return [], (f"experiment {exp['name']} has no briefs to review apart from the outcomes: it has no skill "
-                    "treatment in arm B run from task files, and briefs made with your answers are reviewed in the trial.")
+        return [], f"{exp['name']} has no briefs to review apart from the outcomes. Interactive reviews happen in the trial."
     mine = _lines(exp, entries)
     _trials, used, stopped = _used(exp, mine)
     runs = [e for e in mine if e.get("kind") == "run" and e.get("side") == "b"]
@@ -308,7 +297,7 @@ def summary(exp: dict, entries: list[dict], *, first=None) -> dict:
                                  for k in sorted({(t.get("task") or {}).get("type") or "unknown" for t in used})},
                   "materials": _materials(used),
                   "stage": exp.get("stage"), "replicates": exp.get("replicates"), "plan": exp.get("plan"),
-                  "materials_frozen": {k: v for k, v in m.items() if k != "tasks"} | {"task_files": len(m["tasks"])}
+                  "materials_frozen": {k: v for k, v in m.items() if k not in ("tasks","cases")} | {"task_files": len(m["tasks"])}
                   if (m := exp.get("materials")) else None,
                   "first_trial": min((t.get("ts") for t in used if t.get("ts")), default=None),
                   "last_trial": max((t.get("ts") for t in used if t.get("ts")), default=None)},
@@ -348,11 +337,11 @@ def summary(exp: dict, entries: list[dict], *, first=None) -> dict:
             missing.extend(_replication(exp, first, entries, result))
         result["brief"] = dict(action="hold" if missing else "review", blocked_by=missing, adopted=False,
                                next="resolve blockers" if missing else "maintainer review" if replica else "independent replication",
-                               version=exp["b"].get("version"),
+                               version=exp["b"].get("version"), linked=bool(exp.get("growth")),
                                candidate=exp["b"].get("sha256"), baseline=exp["a"].get("sha256") or exp["a"]["spec"])
     return result
 
-def _replication(exp, first, entries, result):
+def _replication(exp, first, entries, result=None):
     """Link two named, separately scored rounds. Never pool their trials or attest human checks."""
     if (not first or first.get("stage") != "test" or first.get("name") != exp.get("replicates")
             or first["name"] == exp["name"]):
@@ -366,29 +355,87 @@ def _replication(exp, first, entries, result):
             yield f"arm {side} changed"
     keys = ("rule","strata","scoring","templates","render","interview","cap_percent","timeout_s","worker","workers","pin_versions",
             "worker_environment","rewriter","asker","answerer","judge","fidelity_policy","growth")
-    if any(first.get(k) != exp.get(k) for k in keys) or original["worker_models"] != result["worker_models"]:
+    if (any(first.get(k) != exp.get(k) for k in keys if result or "worker" in exp or k in exp)
+            or result and original["worker_models"] != result["worker_models"]):
         yield "different protocol or agent settings"
-    if set(original["trial_ids"]).intersection(result["trial_ids"]):
+    if result and set(original["trial_ids"]).intersection(result["trial_ids"]):
         yield "reused trial identity"
     a, b = (study.get("materials") or {} for study in (first, exp))
     if any(not m.get(k) for m in (a,b) for k in ("tasks","set","generator_sha256","checker_sha256","seed_source")):
         yield "two frozen task populations and seed sources required"
         return
-    if any(a.get(k) != b.get(k) for k in a.keys() | b.keys() if k not in ("tasks","tasks_sha256","seed_source")):
+    if any("cases" in m and (not isinstance(m["cases"],list) or len(m["cases"]) != len(m["tasks"])
+                             or len(set(m["cases"])) != len(m["cases"])) for m in (a,b)):
+        yield "incomplete or duplicated frozen cases"
+        return
+    if any(a.get(k) != b.get(k) for k in a.keys() | b.keys() if k not in ("tasks","tasks_sha256","seed_source","cases")):
         yield "material set, generator or checker changed"
     if a["seed_source"].strip() == b["seed_source"].strip() or set(a["tasks"]).intersection(b["tasks"]):
         yield "reused seed source or task files"
-    seen = set()
+    if set(a.get("cases", ())) & set(b.get("cases", ())):
+        yield "repeated case in the frozen task lists"
+    seen = set(b.get("cases", ())) if result is None else set()
     for study, materials in ((first,a), (exp,b)):
         allowed = set(materials["tasks"])
+        if result is None and study is exp:
+            break
         for row in _used(study, _lines(study, entries))[1]:
             source = (row.get("task") or {}).get("source") or {}
             case = source.get("case_sha256")
-            if not case or case in seen or source.get("sha256") not in allowed:
+            if (not case or case in seen or source.get("sha256") not in allowed or "cases" in materials
+                    and case != materials["cases"][materials["tasks"].index(source["sha256"])]):
                 yield "missing, repeated or unplanned task content"
                 return
             seen.add(case)
             allowed.remove(source["sha256"])
+
+def brief_plan(study, inventory, first, entries):
+    """Check the scheduled cases before reserves. The all-ties scenario is not a power calculation."""
+    a, b, rule = study["a"], study["b"], study["rule"]
+    n, groups = rule.get("trials"), study["strata"]
+    blocked, warnings = [], []
+    report = dict(format="brief-plan/1", stage=study["stage"], baseline=a.get("sha256") or a["kind"],
+                  candidate=b["sha256"], version=b.get("version"), linked=bool(study.get("growth")),
+                  rule=rule, scoring=study["scoring"], strata=groups, cap_percent=study.get("cap_percent"),
+                  task_files=len(inventory), blocked_by=blocked, warnings=warnings,
+                  fidelity_policy=study.get("fidelity_policy"), model_calls=0, frozen=False, subscription_share=None)
+    if review := study.get("fidelity_policy"):
+        if review["max_unfaithful"] >= min(n, review["sample"] or n):
+            blocked.append("The policy could accept a failed fidelity review for every sampled brief.")
+    if study["replicates"]:
+        blocked.extend(_replication(study, first, entries))
+    if inventory:
+        cases = study["materials"]["cases"]
+        if len(set(cases)) != len(cases):
+            blocked.append("Repeated case content in the task list, including reserves.")
+        if len(cases) < n:
+            blocked.append("Fewer task files than planned trials.")
+        counts = Counter(t["stratum"] for t in inventory[:n])
+        help_n = counts[groups["help"]] if groups else min(n, len(cases))
+        wins = next((k for k in range(1,help_n+1) if decide_fixed(k,0,help_n,rule | {"trials":help_n})=="benefit"), None)
+        report.update(applicable=help_n, minimum_wins_without_losses=wins, reserves=max(0,len(cases)-n))
+        if wins is None:
+            blocked.append("Even all applicable wins cannot clear the fixed rule.")
+        if groups:
+            other = counts[groups["harm"]]
+            lower = tango_interval(0, 0, other)[0]
+            report.update(outside=other, lower_if_all_ties=lower)
+            if not other:
+                blocked.append("No out-of-condition cases in the planned trials.")
+            elif lower <= -groups["margin"]:
+                warnings.append("All ties outside the condition would not establish the harm bound.")
+    return report
+
+def brief_report(result, first, entries):
+    """One local, aggregate report. No experiment names, paths, trials, prompts, answers or model outputs."""
+    rounds = [summary(first, entries)] if first and first.get("stage") == "test" and first["b"].get("kind") == "skill" else []
+    fields = ("brief", "scoring", "trials", "wins_b", "wins_a", "ties", "ties_by_kind", "failed", "excluded", "interim",
+              "strata", "by_stratum", "fidelity", "fidelity_review", "interviews", "cap_percent", "extra_cost_median_percent",
+              "resource_pairs", "subscription_share", "beyond_plan", "rule", "net_preference", "difference_interval",
+              "net_interval", "sign_test_p", "interval_note", "extra_cost_interval_percent")
+    return dict(format="brief-report/1", rounds=[{k:r[k] for k in fields} | {
+        "stage":r["scope"]["stage"], "harm_bound":r["verdict"]["harm_bound"],
+        "state":r["verdict"]["state"]} for r in [*rounds,result]])
 
 def _materials(trials) -> dict:
     sources = ((t.get("task") or {}).get("source") for t in trials)
@@ -503,8 +550,7 @@ def _kind_lines(name: str, e: dict | None, check_only: bool, bound: dict | None)
 
 def report(exp: dict, entries: list[dict], *, result=None) -> str:
     s = result or summary(exp, entries)
-    worker = s["worker"]
-    stage = stage_text(exp)
+    worker, stage = s["worker"], stage_text(exp)
     lines = [f"Experiment {s['experiment']}{f' ({stage})' if stage else ''}: A is {s['a']}, B is {s['b']}; worker "
              f"{worker['agent']}, model {worker['model'] or 'the CLI default'}."]
     if route := s.get("brief"):
@@ -515,15 +561,11 @@ def report(exp: dict, entries: list[dict], *, result=None) -> str:
         lines.append("Scored by the check alone: an arm wins only when it passes and the other fails.")
     materials = s["scope"]["materials"]
     if set(materials) - {"interactive"}:
-        lines.append("Materials: " + ", ".join(f"{name} ({n} trial{'s' if n != 1 else ''})"
-                                                for name, n in sorted(materials.items()))
-                     + (". More than one kind: a finding holds for each apart, never pooled." if len(materials) > 1
-                        else "."))
+        counts = ", ".join(f"{name} ({n} trial{'s' if n != 1 else ''})" for name,n in sorted(materials.items()))
+        lines.append(f"Materials: {counts}." + (" More than one kind: a finding holds for each apart, never pooled." if len(materials)>1 else ""))
     if s["looked_outside"]:
-        lines.append(f"In {s['looked_outside']} trial{'s' if s['looked_outside'] != 1 else ''} an agent's output "
-                     "names a folder it must not read (the data folder, the answer keys or the other arm): read its "
-                     "log. If it confirms the look, that arm counts as failing its check; recount the trial "
-                     "(docs/experiment-protocol.md, section 7).")
+        lines.append(f"In {s['looked_outside']} trial(s) an agent names a folder it must not read. "
+                     "Review the log. If it confirms the look, that arm counts as failing its check (protocol §7).")
     shown = ([f"{kinds[k]} {TIE_KINDS[k]}" for k in ("both_passed", "both_failed")] if check_only and s["ties"]
              else [f"{kinds[k]} {TIE_KINDS[k]}" for k in ("both_acceptable", "both_unacceptable")]
              if kinds["both_acceptable"] + kinds["both_unacceptable"] else [])

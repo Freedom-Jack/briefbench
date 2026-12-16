@@ -451,3 +451,28 @@ the approval, raw events and private source on the execution machine.
   reference, optional growth record and an ordered list of studies. Each
   study binds its name, stage, plan commit and digests of the frozen
   experiment and its matching records. Preserve both logs for audit.
+
+## Local Brief plans and aggregate reports
+
+- The original article approval manifest can carry `growth_sha256`, the
+  folder digest of the exact single-file variant rendered before approval.
+  Automatic follow-up requires this digest, the original lineage and both
+  ledgers. The portable article receipt stays unchanged. A formal linked
+  experiment also freezes `materials.cases`, parallel to `materials.tasks`
+  for the whole ordered list including reserves. Each value uses the case
+  digest above. Old files keep their original interpretation.
+- `init --preview` emits `brief-plan/1`. It identifies baseline, candidate,
+  version, linkage, stage, scoring, rule, strata, cost cap and fidelity
+  policy. With a task list, it reports applicable and reserve counts, the
+  minimum number of wins given zero losses, and any outside group's
+  all-ties lower bound. `blocked_by` and `warnings` are separate.
+  `model_calls` is 0, `frozen` is false and `subscription_share` is null.
+- `score --brief-report` emits `brief-report/1` with one or two `rounds`.
+  Each round retains its rule, stage, counts, tie types, failures,
+  exclusions, interval and stopping information, strata, harm assessment,
+  fidelity, interview and resource summaries, and the skill's `brief`
+  decision. The new `brief.linked` flag records a link to an original
+  article pool. The report omits raw work, task and experiment IDs,
+  paths and prompts. Stratum and version labels can still be private.
+  These files are display inputs only. Never import them as signed receipts
+  or use them as authority to run, install or publish anything.

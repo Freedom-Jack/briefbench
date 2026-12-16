@@ -98,15 +98,20 @@ def require_check(found):
     if any(t.get("evaluation", "check") != "check" for t in found):
         raise UsageError("Human review required. Plan a separate blind human review for human-evaluated tasks.")
 
-def freeze(list_path: Path, kinds=None) -> dict:
-    """Freeze unique files in order with one generator, checker and dependency set, reserves included."""
-    path = Path(list_path)
+def read_list(path):
+    """Load and check every task before planning or running the first pair."""
     try:
         names = [line.strip() for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
     except OSError as e:
         raise UsageError(f"can't read the task list {path}: {e}") from None
     found = [load(path.parent / name) for name in names]
     require_check(found)
+    return found
+
+def freeze(list_path: Path, kinds=None, *, inventory=None) -> dict:
+    """Freeze unique files and dependencies in order, reserves included."""
+    path = Path(list_path)
+    found = read_list(path)
     sets, makers, checkers = ({t[key] for t in found} for key in ("set", "generator_sha256", "checker_sha256"))
     if not found or None in sets | makers or len(sets) != 1 or len(makers) != 1 or len(checkers) != 1:
         raise UsageError(f"Task list {path} must use one set, one generator and one checker.")
@@ -118,6 +123,8 @@ def freeze(list_path: Path, kinds=None) -> dict:
     dependencies = [t.get("checker_dependencies_sha256", {}) for t in found]
     if any(d != dependencies[0] for d in dependencies):
         raise UsageError(f"the task list {path} mixes checker dependency versions.")
+    if inventory is not None:
+        inventory.extend(found)
     return {"set": sets.pop(), "generator_sha256": makers.pop(), "checker_sha256": checkers.pop(),
             "tasks_sha256": hashlib.sha256("\n".join(hashes).encode()).hexdigest(), "tasks": hashes,
             **({"handoff_observer_sha256": handoff_observer.fingerprint()} if any(t.get("handoff") for t in found) else {}),

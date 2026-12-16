@@ -345,6 +345,35 @@ def test_formal_skill_case_ignores_task_name_and_path(agents, repo, tmp_path):
     assert saved["case_sha256"] != saved["sha256"]
 
 
+def test_brief_preview_checks_the_scheduled_cases_before_discovery_or_writes(repo, tmp_path, monkeypatch):
+    from briefbench import log
+    monkeypatch.setattr(cli, "_ready", lambda *a: pytest.fail("preview discovered an agent"))
+    task_list = listed(tmp_path, repo, count=11, facts=FACTS)
+    home, files = log.data_dir(os.environ), task_list.parent
+    def preview():
+        out, err = io.StringIO(), io.StringIO()
+        args = ["init", "new", "--b", f"skill:{SKILL}", "--scoring", "check", "--rule", "fixed:10",
+                "--net-min", "0", "--tasks", str(task_list), "--strata", "gap,full", "--preview"]
+        assert cli.run(args, stdout=out, stderr=err, cwd=tmp_path) == 0, err.getvalue()
+        assert str(tmp_path) not in out.getvalue() and FACTS[0] not in out.getvalue()
+        assert not (home/"experiments").exists() and not (home/"log.jsonl").exists()
+        return json.loads(out.getvalue())
+    def write(n, gap, key=None):
+        p = files/f"t{n}.json"
+        p.write_text(json.dumps(json.loads(p.read_bytes()) | {
+            "stratum":"gap" if gap else "full", "prompt":f"Task {n if key is None else key}"}))
+    for index in range(11):
+        write(index, index < 6 or index == 10)
+    plan = preview()
+    assert plan["format"] == "brief-plan/1" and not plan["blocked_by"] and plan["warnings"]
+    assert (plan["applicable"], plan["outside"], plan["reserves"]) == (6,4,1)
+    assert plan["minimum_wins_without_losses"] == 6 and plan["lower_if_all_ties"] < -.1
+    write(5, False)
+    assert preview()["minimum_wins_without_losses"] is None
+    write(10, False, 4)
+    assert any("Repeated case" in reason for reason in preview()["blocked_by"])
+
+
 def test_a_skill_scored_by_the_check_freezes_the_stand_in_and_confined_headless_calls(agents, repo):
     from briefbench import experiment, treatments
     code, err = stand_in(repo)
@@ -386,6 +415,10 @@ def test_the_stand_in_answers_from_the_facts_and_the_brief_gets_them_word_for_wo
     assert "answers.2" not in steps                  # the second turn asked nothing, so the stand-in had nothing to answer
     assert t["fidelity"] == {"b": {"added": None, "dropped": None, "changed": None}}   # waits for your review
     assert "waits for your fidelity review" in err
+    assert "Result:" not in err and "Keep the winner" not in err and "Side 1 was" not in err
+    output, message = io.StringIO(), io.StringIO()
+    assert cli.run(["score","exp","--brief-report"], stdout=output, stderr=message) == 2
+    assert not output.getvalue() and "review --experiment exp" in message.getvalue()
     meta, calls = json.loads((out / "meta.json").read_text()), agents()
     rules = lambda c: set(json.loads(c["argv"][c["argv"].index("--settings") + 1])["permissions"]["deny"])
     arm_a = next(c for c in calls if c["role"] == "worker" and c["cwd"] == meta["clones"]["a"])
@@ -794,7 +827,8 @@ def test_a_data_folder_that_clashes_with_the_runs_folder_is_refused(agents, repo
     shutil.copytree(os.environ["BRIEFBENCH_HOME"], clash)
     monkeypatch.setenv("BRIEFBENCH_HOME", clash)
     code, err = bench(["ab", "--task", str(task_file(tmp_path, repo))], "", cwd=tmp_path)
-    assert code == 3 and "start alike" in err
+    assert code == 3 and "BRIEFBENCH_HOME" in err and "briefbench-runs" in err
+    assert not any(row["kind"] == "trial" for row in entries())
 
 
 def test_a_run_cut_off_before_its_result_fails_the_trial(agents, repo, tip, tmp_path, monkeypatch):

@@ -40,6 +40,21 @@ Freeze the host, model, effort, tools, initial context, requester facts and answ
 
 The requester still owns four [real-use acceptance cases](skill-acceptance.md#interactive-captures-on-26-november). Round 2 ran all 121 planned trials and stays unscored until the maintainer reads the local final-answer table, as the [Round 2 plan](../claims/plans/questions-first-2.md) requires before the verdict. These checks remain open alongside the automated study. Defer the F22 self/fresh review (about 2M tokens with repairs), F14/F24 inline/native campaign, dynamic I01 router, third host, memory/compaction suites and Docker/API-key frameworks.
 
+### From a screen to a reviewable Brief · 15 December 2026
+
+The [offline workspace](paired-screen.md#use-brief-and-check-a-rewrite)
+combines daily invocation, literal comparisons, the public log and local
+study summaries. Preview a candidate without discovering an agent. Check
+the frozen candidate hash from approval, scheduled cases and reserves,
+then review the chosen briefs in batches before exporting outcomes.
+The two scored rounds have separate counts, uncertainty and usage.
+
+The earlier [offline return](https://github.com/Freedom-Jack/briefbench/blob/e98f4544a9fc44055692c7750de48d2e86a844b0/orders/20261215-210436-1058/RESULT.md)
+tested `ef38da4` with synthetic records. It found one outdated assertion
+about the separation of the data and run directories. Check the actual
+refusal and absence of a new trial. Repeat the offline suite on the new
+pin. No real host, product or adoption gate changes as a result.
+
 ### Candidate review and comparison · 15 December 2026
 
 The [local view](paired-screen.md#browse-the-public-evidence) accepts a

@@ -9,6 +9,14 @@ regression test remains a requirement. The host owns this routing.
 
 ## Browse the public evidence
 
+For a self-contained copy, run
+`uv run briefbench bench campaign --offline ../BriefBench.html` from
+the checkout. Open the new file directly. It bundles the three site files,
+the audited public evidence and a zero-call preview of the checkout's
+skill against the original prompt. It refuses to overwrite an existing
+file or include private estimates. External documentation links need a
+connection. The JSON download contains only the public evidence.
+
 For a local preview run `uv run python -m http.server 8000 --bind 127.0.0.1`
 at the checkout root and open `http://127.0.0.1:8000/site/`. Stop with Ctrl+C
 when finished. The page opens the [evidence file](../bench/public-evidence.json)
@@ -34,8 +42,10 @@ fields store the length of a label, so the site leaves them in the raw view.
 A damaged count field stays visible. The site can show separate counts from
 the public comparison with the same ID and matching recorded 16-digit SHA-256
 prefix over compact, sorted, ASCII-escaped JSON. If the fingerprint cannot be
-verified the counts remain unavailable. This lookup never changes a result
-label. The site cannot authenticate authors or validate private receipts.
+verified the counts remain unavailable. A row and its comparison card flag
+counts from the public record, including those for earlier comparisons
+under the same entry. This lookup never changes a result label. The site
+cannot authenticate authors or validate private receipts.
 Files stay in memory. Reload a hosted page to discard them. An offline
 copy with embedded records contains those records and should stay private.
 
@@ -68,11 +78,41 @@ state the limits of the estimates. Notes do not change classifications or
 grant run permission. A mismatched import leaves the current view intact.
 Loading a new pair without a review clears the previous annotations.
 
+## Use Brief and check a rewrite
+
+Open **Brief** (or the `#brief` fragment). Choose your installation and
+copy the invocation. Use it in the host with the draft you want rewritten.
+The host supplies the model and uses its usual allowance. The browser
+does no inference. The earlier examples and the historical question study
+describe 0.2.0 and a component derived from it. They do not measure the
+current reference skill.
+
+On the offline file or a loopback preview, expand **Check a rewrite against
+the draft**. Paste the original with any answers on the left and the
+rewrite on the right. Select a requirement on the left to mark the exact
+wording. Compare any missing phrases and changes to numbers, simple paths
+or inline code. The comparison is literal, so it can miss a changed meaning
+or flag a harmless formatting difference. Review omitted constraints,
+invented requirements and changes to authority yourself. **Clear both**
+removes the text and marks. This does not submit a formal judgment.
+Hosted pages restrict this feature to a read-only example.
+
+Under **My Brief comparison**, load a UTF-8 JSON file up to 4 MiB. Keep
+it outside Git. The browser reads it in memory. A rejected import leaves
+the previous display in place. Clear it before handing the device to
+another person. A file describes a decision made by the local scorer.
+The page cannot certify the evidence or authorize any next step.
+
 ## Review a Brief candidate
 
 On a real completed article screen, a qualifying wording or clarification
 signal can create a private `growth/SKILL.md` and `growth.json` under the
-original pool. With an empty adoption registry the comparator is `original`.
+original pool. The approval manifest binds the folder hash of the conditional
+draft rendered in memory before the screen. A positive result must reproduce
+those bytes before the candidate can be saved. The original ledger, that
+manifest and the local growth record are all required. A changed draft
+with an updated post-screen record still fails. Preserve older records
+without the frozen hash as history. With an empty adoption registry the comparator is `original`.
 The candidate contains one conditional suggestion and the delivery rules.
 The separate `brief-candidate/SKILL.md` tests interaction with the hand-written
 reference. It is outside the growth pair.
@@ -108,6 +148,53 @@ Follow the [protocol](experiment-protocol.md) for calibration and approval.
 Give the replication its own experiment name and fresh tasks and specify
 `--stage replication --replicates FIRST_NAME`. A manual study without
 verifiable frozen materials needs separate human review.
+
+### Inspect the design before committing any usage
+
+Use either preview below. Save stdout as UTF-8 JSON outside the checkout
+to open it in **Brief**. Use the real local pool name in place of POOL.
+
+```sh
+uv run briefbench init try-brief --b skill:skills/brief --preview
+uv run briefbench init follow-up --from-screen POOL --preview
+```
+
+Add the proposed study options to the second command to inspect a formal
+plan. The preview reads local inputs without discovering agents, creating
+an experiment or starting a trial. It can run before host, account, budget
+and review checks. Those checks still apply. The preview does not estimate
+the subscription share. A fixed plan with a list counts the first N cases
+as scheduled and the rest as reserves. The minimum wins calculation assumes
+zero losses and ties on the remaining applicable cases. It is a feasibility
+check. Use calibration to plan power.
+
+A formal linked study rejects repeated content including reserves, too few
+tasks, an impossible win threshold, a missing outside group or a fidelity
+policy that could accept failure on the entire sample. An all-ties scenario
+shows the two-sided 95% lower bound in the outside group. If that would miss
+the harm margin, a warning remains visible. A nonzero difference can still
+clear the bound. The harm interval stays at 95% even if the sign-test level
+changes. Freeze and run only after the required review and approval.
+
+### Read a comparison without losing the blind review
+
+For a check-scored candidate with stand-in answers, complete the chosen
+blind review first. For example, `uv run briefbench review --experiment NAME
+--limit 5` presents at most five pending briefs. Repeat for another batch.
+An interrupted three-answer review stays pending. The frozen sample and
+failure threshold stay the same. The trial command withholds the paired
+outcome for these reviews. Do not inspect raw logs or the ordinary score
+before reviewing. A sampled review waits until the planned stopping point.
+
+Export with `uv run briefbench score NAME --brief-report` after the blind
+review. Save stdout as a private JSON file and open it in **Brief**. This
+export refuses unfinished stand-in reviews and rechecks a linked source
+pool. It includes the named first test and replication separately when
+available. Compare the conditional win, loss and tie counts, change in
+pass rate, harm bound, interview frequency, costs and unresolved failures.
+Fixed studies withhold tests during collection. An early futility stop
+leaves descriptive intervals only. A standalone skill study alone does
+not qualify a posted tip.
 
 Run `uv run briefbench score NAME --json` on the fresh study. Compare the
 paired time and token directions in `resource_pairs` with the cost medians.

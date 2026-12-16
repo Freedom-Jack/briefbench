@@ -183,6 +183,9 @@ def _skill(spec: str, folder: Path) -> dict:
     return {"spec": spec, "kind": "skill", "path": str(folder), "sha256": folder_sha256(folder),
             "version": found.group(1).strip() if found else None}
 
+def single_skill_sha256(draft: bytes) -> str:
+    return _sha256(b"SKILL.md\0" + draft + b"\0")
+
 def folder_sha256(folder: Path) -> str:
     """Hash sorted relative paths and bytes, excluding version control and cache files."""
     digest = hashlib.sha256()
