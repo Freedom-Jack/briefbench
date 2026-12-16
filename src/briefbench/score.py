@@ -38,14 +38,17 @@ def _source(row):
 def _stratum(e):
     return _source(e).get("stratum")
 
+def _grouped(rows, counts):
+    kinds = sorted({_stratum(t) for t in rows} - {None})
+    return counts(rows) | {"by_stratum": {k: counts([t for t in rows if _stratum(t) == k]) for k in kinds}}
+
 def _noise(checks) -> dict:
     """Calibrate plain-prompt failures and disagreement between two controls, overall and by stratum."""
     def counts(group):
         return {"count": len(group), "with_winner": sum(e["decision"]["winner"] != "tie" for e in group),
                 "runs": 2 * len(group),
                 "runs_passed": sum(bool((e["arms"][s].get("check") or {}).get("passed")) for e in group for s in "ab")}
-    kinds = sorted({kind for e in checks if (kind := _stratum(e))})
-    return counts(checks) | {"by_stratum": {kind: counts([e for e in checks if _stratum(e) == kind]) for kind in kinds}}
+    return _grouped(checks, counts)
 
 def _effect(trials, interim: bool, check_only: bool) -> dict:
     """Summarize paired counts, withholding tests, intervals and rates during fixed-rule collection."""
@@ -110,9 +113,8 @@ def _reviews(mine: list[dict]) -> dict:
 
 def _policy(exp: dict) -> dict | None:
     """Use the frozen fidelity sample and failure cap. Legacy stand-in studies require all briefs to pass."""
-    if exp.get("render") not in RENDERS_STAND_IN or not _is_skill(exp["b"]):
-        return None
-    return exp.get("fidelity_policy") or {"sample": None, "max_unfaithful": 0}
+    if exp.get("render") in RENDERS_STAND_IN and _is_skill(exp["b"]):
+        return exp.get("fidelity_policy") or {"sample": None, "max_unfaithful": 0}
 
 def _chosen(exp: dict, used: list[dict]) -> list[dict]:
     """Use the whole set or a reproducible sample seeded by experiment name and creation time."""
@@ -161,24 +163,27 @@ def review_queue(exp: dict, entries: list[dict]) -> tuple[list[dict], str | None
 def _is_skill(t: dict) -> bool:
     return t.get("kind") == "skill" or t["spec"] == "brief" or t["spec"].startswith("skill:")
 
-def _interviews(exp: dict, trials: list) -> dict | None:
-    """Count interview starts, questions and safety stops by arm and stratum where recorded."""
-    found = {}
+def _interviews(exp, trials):
+    """Compare recorded deliveries only when the skill did not ask. Keep evidence exports unchanged."""
+    interviews, preservation = {}, {}
+    def normalize(text):
+        return text.replace("\r\n", "\n").removesuffix("\n")
     for side in "ab":
-        if not _is_skill(exp[side]):
-            continue
         spec = exp[side]["spec"]
-
-        def counts(rows) -> dict:
-            return {"trials": len(rows), "started": sum(r["turns"] > 0 for _t, r in rows),
-                    "capped": sum(bool(r["capped"]) for _t, r in rows),
-                    "questions": sum(q.get("skill") == spec for t, _r in rows for q in t["task"].get("questions") or [])}
-        rows = [(t, r) for t in trials if (r := ((t.get("task") or {}).get("interview") or {}).get(spec)) is not None]
-        if rows:
-            kinds = sorted({_stratum(t) for t, _r in rows} - {None})
-            found[side] = counts(rows) | {"by_stratum": {k: counts([(t, r) for t, r in rows if _stratum(t) == k])
-                                                         for k in kinds}}
-    return found or None
+        def interview(t):
+            return ((t.get("task") or {}).get("interview") or {}).get(spec)
+        def counts(rows):
+            return dict(trials=len(rows), started=sum(interview(t)["turns"] > 0 for t in rows),
+                        capped=sum(bool(interview(t)["capped"]) for t in rows),
+                        questions=sum(q.get("skill") == spec for t in rows for q in t["task"].get("questions") or []))
+        def edits(rows):
+            texts = [(t["task"].get("prompt"), (t.get("prompts") or {}).get(side)) for t in rows]
+            same = [normalize(a) == normalize(b) for a,b in texts if isinstance(a,str) and isinstance(b,str)]
+            return dict(unchanged=sum(same), changed=same.count(False), unknown=len(rows)-len(same))
+        if _is_skill(exp[side]) and (rows := [t for t in trials if interview(t) is not None]):
+            interviews[side] = _grouped(rows, counts)
+            preservation[side] = _grouped([t for t in rows if interview(t)["turns"] == 0], edits)
+    return interviews or None, preservation or None
 
 def summary(exp: dict, entries: list[dict], *, first=None) -> dict:
     """Every number in the report, from the log lines of one experiment. `score --json` prints this."""
@@ -251,6 +256,7 @@ def summary(exp: dict, entries: list[dict], *, first=None) -> dict:
     aa = [e for e in mine if e.get("kind") == "aa"]
     worker_versions = sorted({v for t in trials if (v := (t.get("versions") or {}).get("worker"))}
                              | {v for v in [(exp.get("worker") or {}).get("version")] if v})
+    interviews, preservation = _interviews(exp, used)
     result = {
         "experiment": exp["name"], "a": exp["a"]["spec"], "b": exp["b"]["spec"], "rule": rule,
         "scoring": exp.get("scoring", "pick"),
@@ -265,7 +271,7 @@ def summary(exp: dict, entries: list[dict], *, first=None) -> dict:
         "verdict": {"state": state, "rule_wins": rule_wins, "rule_pairs": rule_pairs, "blocked_by": blocked,
                     "adopted": state in ("adopt", "benefit") and not blocked, "harm_bound": bound,
                     "stopped": stopped},
-        "fidelity": fidelity, "fidelity_review": review, "interviews": _interviews(exp, used),
+        "fidelity": fidelity, "fidelity_review": review, "interviews": interviews, "prompt_preservation": preservation,
         "extra_cost_median_percent": medians, "cap_percent": exp["cap_percent"],
         "resource_pairs": {key: dict(lower=sum(x < 0 for x in values), higher=sum(x > 0 for x in values),
                                      equal=values.count(0), unavailable=len(used)-len(values))
@@ -663,6 +669,8 @@ def report(exp: dict, entries: list[dict], *, result=None) -> str:
                      f"{found['trials']} trials" + (f" ({kinds})" if kinds else "") + f", with {found['questions']} "
                      f"question{'s' if found['questions'] != 1 else ''} in all; the safety stop on turns ended "
                      f"{found['capped']}.")
+        p = s["prompt_preservation"][side]
+        lines.append(f"{side.upper()} without questions · {p['unchanged']} unchanged, {p['changed']} changed, {p['unknown']} unknown.")
     cost, bands = s["extra_cost_median_percent"], s["extra_cost_interval_percent"] or {}
     lines.append("Median extra cost of B over A, briefing included: " + "; ".join(
         (f"{cost[name]:+.0f}% {name}" + (f", 95% interval {band[0]:+.0f}% to {band[1]:+.0f}%"

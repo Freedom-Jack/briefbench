@@ -294,6 +294,22 @@ def interviewed(entry, kind, turns, capped=False, asked=0):
     return entry
 
 
+def test_delivery_preservation_counts_only_quiet_trials_without_exporting_the_draft():
+    exp = CHECKED | {"b": {"spec": "skill:v", "kind": "skill"}}
+    entries = [interviewed(checked("tie", "both_passed"), "clear", 0) for _ in range(4)]
+    entries.append(interviewed(checked("b"), "gap", 1, asked=1))
+    for entry, reply in zip(entries, ["private\r\nline\n", "private\nline ", "private\nline\n\n", None, "other"]):
+        entry["task"]["prompt"] = "private\nline"
+        if reply is not None:
+            entry["prompts"] = {"b":reply}
+    result = score.summary(exp, entries)
+    quiet = dict(unchanged=1, changed=2, unknown=1)
+    assert result["prompt_preservation"] == {"b": quiet | {"by_stratum":{"clear":quiet}}}
+    assert "private" not in json.dumps(result["prompt_preservation"])
+    assert "B without questions · 1 unchanged, 2 changed, 1 unknown" in score.report(exp, entries)
+    assert "prompt_preservation" not in score.brief_report(result, None, entries)["rounds"][0]
+
+
 def test_score_says_how_often_the_interview_started_and_was_stopped_for_each_kind_of_task():
     exp = CHECKED | {"b": {"spec": "skill:v", "kind": "skill"}}
     entries = [interviewed(checked("b"), "gap", 2, asked=3),

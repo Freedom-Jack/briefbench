@@ -346,15 +346,13 @@ def cmd_init(args, con, environ, cwd, secrets) -> int:
         roles["worker"] = _worker_variant(roles["worker"], None, effort, role)
         workers = {s: _worker_variant(roles["worker"], getattr(args, f"{s}_worker_model"),
                                       getattr(args, f"{s}_worker_effort") or effort, role) for s in "ab"}
-    if check and not AGENTS[name].confines_reads:
-        raise UsageError(f"{name} can't yet be kept from reading other folders. Choose another worker.")
+    require(not check or AGENTS[name].confines_reads, f"{name} can't yet be kept from reading other folders. Choose another worker.")
     policy = roles["selector"] = roles["reviewer"] = None
     if args.b_worker_review:
         if (args.scoring != "check" or any(s["kind"] != "original" for s in sides.values())
                 or args.b_worker_policy or args.b_worker_model or args.b_worker_effort):
             raise UsageError("native review requires check-scored original prompts, no policy and no fixed B overrides.")
-        if "task-reviewer" not in AGENTS[roles["worker"]["agent"]].roles:
-            raise UsageError("this agent has no supported confined native-review preset")
+        require("task-reviewer" in AGENTS[name].roles, "this agent has no supported confined native-review preset")
         roles["reviewer"] = _worker_variant(roles["worker"], None, args.worker_effort, "task-reviewer")
         roles["reviewer"]["timeout_s"] = TIMEOUT_S["reviewer"]
     if args.b_worker_policy:
@@ -370,8 +368,7 @@ def cmd_init(args, con, environ, cwd, secrets) -> int:
     roles["asker"] = roles["rewriter"] = roles["answerer"] = None
     if has_skill:
         name = args.rewriter or con.pick("Rewriter: the agent CLI that runs the skill headless", names, roles["worker"]["agent"])
-        if check and not AGENTS[name].confines_reads:
-            raise UsageError(f"{name} can't yet be kept from reading other folders. Choose another rewriter.")
+        require(not check or AGENTS[name].confines_reads, f"{name} can't yet be kept from reading other folders. Choose another rewriter.")
         writer = roles["rewriter"] = _agent_settings(name, "rewriter", args.rewriter_model, con, environ, _role("rewriter", args.scoring))
         for role in ("asker", "answerer") if check else ("asker",):
             argv = _template(AGENTS[name], writer["argv"][0], _role(role, args.scoring), writer["model"] or "")
@@ -462,10 +459,8 @@ def _stage(args, strata, cwd: Path, inventory) -> dict:
     public = args.stage in ("test", "replication")
     require((args.stage == "replication") == bool(args.replicates), "--replicates NAME is required exclusively for --stage replication.")
     require(not public or args.plan_commit, f"A {args.stage} needs --plan-commit from the plan published before task creation.")
-    if args.plan_commit:
-        require(re.fullmatch("[0-9a-f]{7,40}", args.plan_commit), "--plan-commit needs 7 to 40 hexadecimal characters.")
-    if args.plan_url:
-        require(args.plan_commit and args.plan_url.startswith("https://"), "--plan-url goes with --plan-commit and needs HTTPS.")
+    require(not args.plan_commit or re.fullmatch("[0-9a-f]{7,40}", args.plan_commit), "--plan-commit needs 7 to 40 hexadecimal characters.")
+    require(not args.plan_url or args.plan_commit and args.plan_url.startswith("https://"), "--plan-url goes with --plan-commit and needs HTTPS.")
     if args.tasks or args.seed_source:
         require(args.tasks and args.scoring == "check", "Use --tasks with --scoring check. Only a frozen list can take --seed-source.")
     if public and args.scoring == "check" and not (args.tasks and (args.seed_source or "").strip()):
@@ -1426,8 +1421,7 @@ def cmd_score(args, con, environ, cwd, secrets) -> int:
         for study in (first, exp):
             if study and score._policy(study):
                 queue, why = score.review_queue(study, entries)
-                if why or queue:
-                    raise UsageError(why or f"Complete briefbench review --experiment {study['name']} before exporting outcomes.")
+                require(not (why or queue), why or f"Complete briefbench review --experiment {study['name']} before exporting outcomes.")
         require(result.get("brief"), "A Brief report needs a candidate skill in arm B.")
         report = score.brief_report(result, first, entries)
         for r in report["rounds"]:

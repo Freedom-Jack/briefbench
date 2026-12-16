@@ -10,6 +10,22 @@ The five-article set comes from [More case studies: famous practitioners](docs/r
 
 ## Resume here
 
+**16 December 2026 · Check actual edits and queued increments.** The
+[consolidated offline follow-up](https://github.com/Freedom-Jack/briefbench/blob/e7324725d2393742cc141d78f554e40825efa6ce/orders/20261216-222614-1897/ORDER.md)
+pins `4d7bb0e`. Review the aggregate six-task question audit and the
+interactive consent patch independently of the earlier repair order.
+Verify that the second same-base rule survives on the first approved
+version without inheriting scores. This assignment permits no live runs.
+Treat enabled extra usage at a cap as unresolved for every separate study.
+
+After that pin, `score` also measures [whether the delivered prompt
+changed](docs/paired-screen.md#review-a-brief-candidate) without questions,
+by arm and task stratum. Use the original frozen rubric for the separate
+first-response comparison below. The new descriptive count concerns
+recorded downstream deliveries only. Preserve the distinction between
+necessary edits and needless rewriting. Include paired-arm and older-log
+coverage in the next integrated check after patch review.
+
 **16 December 2026 · Use the installed Brief for the first increment.**
 Accepted the [independent verification](https://github.com/Freedom-Jack/briefbench/blob/1fc6fdb7176e095a843000d67254058daa32a19b/orders/20261216-165822-1858/RESULT.md)
 of `47b7ca0`. The two approved increments were synthetic. Of 146 rows,

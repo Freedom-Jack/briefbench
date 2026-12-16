@@ -252,6 +252,15 @@ Fixed studies withhold tests during collection. An early futility stop
 leaves descriptive intervals only. A standalone skill study alone does
 not qualify a posted tip.
 
+Run `uv run briefbench score NAME` to see how often a skill delivered the
+draft unchanged when it asked no questions. In `--json`, `prompt_preservation`
+separates unchanged, changed and unknown counts per skill and task stratum.
+It compares the recorded request with the prompt sent to the worker,
+normalizing CRLF and ignoring at most one final newline. A missing text is
+unknown. Trials without recorded interview status stay out of this count.
+Check clear requests separately from explicit edit requests. A change can
+be appropriate. These counts do not affect scoring or the approval record.
+
 Run `uv run briefbench score NAME --json` on the fresh study. Compare the
 paired time and token directions in `resource_pairs` with the cost medians.
 The unavailable count includes missing values and zero denominators.
