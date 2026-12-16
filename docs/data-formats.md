@@ -454,6 +454,19 @@ the approval, raw events and private source on the execution machine.
 
 ## Local Brief plans and aggregate reports
 
+- Newly approved article comparisons bind `control_manifest_sha256` to
+  the canonical JSON digest of the entire original ordinary manifest,
+  including its own token and weekly ceilings. The separate `controls`
+  digest covers its receipts. The two arms may have different budgets.
+  Neither digest is reconstructed for an older approval.
+- In `score --json`, `scope.untyped_tasks` counts used trials without a
+  task type. `scope.task_types` retains the historical explicit type
+  counts. Missing types can create an `unknown` bucket of zero. Only a
+  literal type of `unknown` contributes to that bucket.
+- Completed interactive checks record `protected_changed` as a boolean.
+  The implicit-decision panel counts a failed ordinary check toward the
+  opportunity bound only with an explicit false. No local edit paths
+  or contents are added to the portable receipt.
 - The original article approval manifest can carry `growth_sha256`, the
   folder digest of the exact variant rendered before approval.
   Automatic follow-up requires this digest, the original lineage and both

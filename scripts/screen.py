@@ -566,6 +566,8 @@ def article_controls(home, base, known):
     shared = [r for r in prior if r.get("side")=="A1" or r.get("study")=="ordinary"]
     if known and known["controls"] != paired_session.digest(shared):
         raise ConfigError("Control receipts changed since the comparison was frozen.")
+    if "control_manifest_sha256" in known and known["control_manifest_sha256"] != paired_session.digest(control):
+        raise ConfigError("The frozen control manifest changed. Check the original controls and their approved limits.")
     return control, shared
 
 def replay_article(root, home, article, expected=None):
@@ -936,6 +938,8 @@ def session(args, root, recipe, spec, directory):
                 raise ConfigError("Controls belong to another host, version or protocol. No automatic rerun.")
             study.manifest.update(article=recipe["article"],controls=paired_session.digest(args.shared),
                                   lineage=maintenance.digest(maintenance.registry(root)[0]["instructions"]))
+            if not known or "control_manifest_sha256" in known:
+                study.manifest["control_manifest_sha256"] = paired_session.digest(control)
             if drafts := brief_drafts(root, args, study.manifest):
                 study.manifest["growth_sha256"] = treatments.files_sha256(drafts["growth"])
         if result["state"] == "pending" or args.approve:

@@ -63,7 +63,7 @@ def build_parser(secrets=()) -> argparse.ArgumentParser:
     i.add_argument("name")
     i.add_argument("--preview", action="store_true", help="print a Brief study plan as JSON without discovering agents or saving")
     i.add_argument("--from-screen", metavar="POOL", help="freeze both arms from a reviewed local article candidate")
-    i.add_argument("--a", metavar="TREATMENT", help="original (default), clarified, brief, skill:, snippet: or packet:")
+    i.add_argument("--a", metavar="TREATMENT", help="original (default), clarified, brief, skill:<folder>, snippet:<file> or packet:<file>")
     i.add_argument("--b", metavar="TREATMENT", help="the newcomer (default: brief)")
     for role, what in (("worker", "does the task in both arms"), ("rewriter", "runs a skill headless"),
                        ("judge", "rules after your blind pick, from a third vendor; or none")):
@@ -80,16 +80,16 @@ def build_parser(secrets=()) -> argparse.ArgumentParser:
         i.add_argument(f"--{side}-worker-effort", metavar="EFFORT", help=f"explicit effort for arm {side.upper()}")
     i.add_argument("--cap", type=_number, metavar="PERCENT", help="maximum extra median time and tokens vs A")
     i.add_argument("--timeout", type=_number, default=30.0, metavar="MINUTES", help="per arm (default: 30)")
-    i.add_argument("--interview", choices=("fresh","session"), default="fresh", help="reuse a confined process in session mode")
+    i.add_argument("--interview", choices=("fresh","session"), default="fresh", help="session reuses one confined process for questions and the final brief")
     i.add_argument("--pin-versions", action="store_true", help="refuse runs after an agent CLI version changes")
     i.add_argument("--rule", type=_rule, default="two-step", metavar="RULE", help="two-step (default) or fixed:N")
     i.add_argument("--net-min", type=_fraction, metavar="X", help="fixed rule net preference (default 0.15)")
     i.add_argument("--alpha", type=_fraction, metavar="P", help="two-sided fixed-rule level (default 0.05)")
     i.add_argument("--futility-at", type=int, metavar="K", help="stop a fixed study unless B leads after K applicable trials")
-    i.add_argument("--scoring", choices=experiment.SCORINGS, default="pick", help="blind pick (default) or check alone")
+    i.add_argument("--scoring", choices=experiment.SCORINGS, default="pick", help="blind pick breaks check ties (default). Check alone needs an answer key")
     i.add_argument("--strata", metavar="HELP,HARM", help="check-scored benefit and harm groups")
     i.add_argument("--margin", type=_fraction, metavar="M", help="maximum harm-stratum loss (default 0.10)")
-    i.add_argument("--stage", choices=experiment.STAGES, default="development", help="study stage (default development)")
+    i.add_argument("--stage", choices=experiment.STAGES, default="development", help="development (default), calibration, first test or named replication")
     i.add_argument("--replicates", metavar="NAME", help="with --stage replication: the experiment it tests again")
     i.add_argument("--plan-commit", metavar="SHA", help="plan published before task creation")
     i.add_argument("--plan-url", metavar="URL", help="with --plan-commit: where the plan can be read")
@@ -587,6 +587,72 @@ def _ready(name: str, environ):
 
 # ----------------------------------------------------------------------------- ab
 
+def next_task(exp, mine):
+    """Next required file hash or normal stopping reason. Never spend on an invalid linked schedule."""
+    trials, _, stopped = score._used(exp, mine)
+    planned = exp["rule"]["trials"]
+    if stopped or len(trials) >= planned:
+        return None, "The halfway look stopped the test." if stopped else f"All {planned} trials the rule tests are in."
+    if not score.linked_study(exp):
+        return None, None
+    if not (exp.get("materials") or {}).get("case_strata"):
+        raise ConfigError("No frozen case groups. Keep this study for reporting and freeze a new linked plan.")
+    if not (schedule := score.assignment(exp, mine)):
+        raise ConfigError("The trial history does not match the frozen order. Check the original ledger.")
+    if not schedule[0]:
+        raise ConfigError("No matching reserve remains. Preserve missing outcomes for review.")
+    return schedule[0], None
+
+def _check_protocol(exp):
+    if exp.get("worker_policy"):
+        settings_policy.check_unchanged(exp["worker_policy"]["definition"])
+    if exp.get("native_review") and exp["native_review"]["renderer_sha256"] != native_review.sha256():
+        raise ConfigError("the native-review context renderer changed; start a new experiment")
+    if exp.get("rewriter") and exp.get("render") not in (experiment.RENDER, experiment.RENDER_STAND_IN):
+        raise ConfigError(f"{exp['name']} was frozen by an older briefbench. Start a new experiment with briefbench init.")
+    frozen = exp.get("templates") or {}
+    for key, label, digest in (("render", "headless request templates", treatments.templates_sha256),
+                               ("judge", "judge prompt", judge.prompt_sha256),
+                               ("answerer", "stand-in requester's request", treatments.answers_sha256)):
+        if frozen.get(key) and frozen[key] != digest():
+            raise ConfigError(f"The {label} differ from those frozen in experiment {exp['name']}. Start a new experiment.")
+
+def _frozen_agents(exp, environ):
+    """Verify all roles and profiles against one subscription and version check per host per preflight."""
+    agents, versions, hosts = {}, {}, {}
+    scoring = exp.get("scoring", "pick")
+    for role in ("worker", "rewriter", "asker", "answerer", "judge", "selector", "reviewer"):
+        if spec := exp.get(role):
+            name = spec["agent"]
+            if name not in hosts:
+                agent, executable = _ready(name, environ)
+                hosts[name] = (agent, executable), _version(executable, environ)
+            agents[role], versions[role] = hosts[name]
+            agent, executable = agents[role]
+            template = ("task-rewriter" if role == "selector" else
+                        "task-reviewer" if role == "reviewer" else
+                        "task-interviewer" if role == "asker" and exp.get("interview") == "session" else _role(role, scoring))
+            if _template(agent, executable, template, spec["model"] or "",
+                         spec.get("effort", ""))[1:] != spec["argv"][1:]:
+                raise ConfigError(f"The {role} command differs from experiment {exp['name']}. Start a new experiment.")
+            if role == "asker" and exp.get("interview") == "session" and spec.get("session_version", "") != agent.session_version:
+                raise ConfigError("the interview protocol changed; start a new experiment before spending usage.")
+            if exp.get("pin_versions") and versions[role] != spec["version"]:
+                raise ConfigError(f"the {role} CLI version changed; start a new experiment before spending usage.")
+    if policy := exp.get("worker_policy"):
+        expected = {name: _worker_variant(exp["worker"], p["model"], p["effort"], "task-worker")
+                    for name, p in policy["definition"]["content"]["profiles"].items()}
+        if policy["workers"] != expected:
+            raise ConfigError("the frozen policy's worker profiles changed; start a new experiment.")
+    for side, worker in list(exp.get("workers", {}).items()) + list((policy or {}).get("workers", {}).items()):
+        agent, executable = agents["worker"]
+        if (worker["agent"] != exp["worker"]["agent"]
+                or _template(agent, executable, _role("worker", scoring), worker["model"], worker["effort"])[1:]
+                != worker["argv"][1:]
+                or worker["version"] != exp["worker"]["version"]):
+            raise ConfigError(f"arm {side.upper()}'s frozen worker settings changed; start a new experiment.")
+    return agents, versions
+
 def cmd_ab(args, con, environ, cwd, secrets) -> int:
     if args.only and (args.aa or not args.task):
         raise UsageError("--only runs one arm. Use it with --task and without --aa.")
@@ -594,25 +660,15 @@ def cmd_ab(args, con, environ, cwd, secrets) -> int:
     runner.worker_environment_variables(exp)
     for side in ("a", "b"):
         treatments.check_unchanged(exp[side])
-    if exp.get("worker_policy"):
-        settings_policy.check_unchanged(exp["worker_policy"]["definition"])
-    if exp.get("native_review") and exp["native_review"]["renderer_sha256"] != native_review.sha256():
-        raise ConfigError("the native-review context renderer changed; start a new experiment")
-    if exp.get("rewriter") and exp.get("render") not in (experiment.RENDER, experiment.RENDER_STAND_IN):
-        raise ConfigError(f"{exp['name']} was frozen by an older briefbench. Start a new experiment with briefbench init.")
-    frozen = exp.get("templates") or {}                     # missing from experiments frozen before 2026-11-05
-    labels = {"render": "headless request templates", "judge": "judge prompt",
-              "answerer": "stand-in requester's request"}
-    for name, now in (("render", treatments.templates_sha256()), ("judge", judge.prompt_sha256()),
-                      ("answerer", treatments.answers_sha256())):
-        if frozen.get(name) and frozen[name] != now:
-            raise ConfigError(f"The {labels[name]} differ from those frozen in experiment {exp['name']}. Start a new experiment.")
+    _check_protocol(exp)
+    expected = None
+    if score.linked_study(exp) and not (args.aa or args.only):
+        expected, stop = next_task(exp, score._lines(exp, _previous(None, environ)[1]))
+        if stop:
+            raise UsageError(stop)
     task_file = _task_file(args, exp)
-    if task_file and score.linked_study(exp) and not (args.aa or args.only):
-        mine = score._lines(exp, _previous(None, environ)[1])
-        assigned = score.assignment(exp, mine)
-        if not assigned or assigned[0] != task_file["sha256"] or score._used(exp, mine)[2]:
-            raise UsageError("Use the next frozen task in order. A matching reserve requires two failed attempts.")
+    if expected and (not task_file or expected != task_file["sha256"]):
+        raise UsageError("Use the next frozen task in order. A matching reserve requires two failed attempts.")
     if (growth := exp.get("growth")) and _screen_pair(growth["pool"], environ)[2] != growth:
         raise ConfigError("The original private article records changed.")
     if exp["b"]["kind"] == "system":
@@ -628,36 +684,8 @@ def cmd_ab(args, con, environ, cwd, secrets) -> int:
         treatment = exp["a" if args.aa else side]
         if treatment["kind"] == "packet":
             packet_prompts[treatment["spec"]] = treatments.packet_text(treatment, task_file, render=True)
-    agents, versions = {}, {}
-    scoring = exp.get("scoring", "pick")
-    for role in ("worker", "rewriter", "asker", "answerer", "judge", "selector", "reviewer"):
-        if exp.get(role):
-            agent, executable = _ready(exp[role]["agent"], environ)
-            template = ("task-rewriter" if role == "selector" else
-                        "task-reviewer" if role == "reviewer" else
-                        "task-interviewer" if role == "asker" and exp.get("interview") == "session" else _role(role, scoring))
-            if _template(agent, executable, template, exp[role]["model"] or "",
-                         exp[role].get("effort", ""))[1:] != exp[role]["argv"][1:]:
-                raise ConfigError(f"The {role} command differs from experiment {exp['name']}. Start a new experiment.")
-            agents[role] = (agent, executable)
-            if role == "asker" and exp.get("interview") == "session" and exp[role].get("session_version", "") != agent.session_version:
-                raise ConfigError("the interview protocol changed; start a new experiment before spending usage.")
-            versions[role] = _version(executable, environ)
-            if exp.get("pin_versions") and versions[role] != exp[role]["version"]:
-                raise ConfigError(f"the {role} CLI version changed; start a new experiment before spending usage.")
-    policy = exp.get("worker_policy")
-    if policy:
-        expected = {name: _worker_variant(exp["worker"], p["model"], p["effort"], "task-worker")
-                    for name, p in policy["definition"]["content"]["profiles"].items()}
-        if policy["workers"] != expected:
-            raise ConfigError("the frozen policy's worker profiles changed; start a new experiment.")
-    for side, worker in list(exp.get("workers", {}).items()) + list((policy or {}).get("workers", {}).items()):
-        agent, executable = agents["worker"]
-        if (worker["agent"] != exp["worker"]["agent"]
-                or _template(agent, executable, _role("worker", scoring), worker["model"], worker["effort"])[1:]
-                != worker["argv"][1:]
-                or worker["version"] != exp["worker"]["version"]):
-            raise ConfigError(f"arm {side.upper()}'s frozen worker settings changed; start a new experiment.")
+    scoring, policy = exp.get("scoring", "pick"), exp.get("worker_policy")
+    agents, versions = _frozen_agents(exp, environ)
     if scoring == "check" and not task_file:
         raise UsageError(f"{exp['name']} needs task files. Use briefbench ab --task <file> or briefbench tasks.")
     root = runner.repo_root(Path(task_file["repo"]) if task_file else cwd)

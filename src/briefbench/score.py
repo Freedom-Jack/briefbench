@@ -191,6 +191,9 @@ def summary(exp: dict, entries: list[dict], *, first=None) -> dict:
     overall["net_preference"] = overall.pop("difference")
     wins, losses = overall["wins_b"], overall["wins_a"]
     ties = Counter(_tie_kind(t["decision"]) for t in used if t["decision"]["winner"] == "tie")
+    types = Counter((t.get("task") or {}).get("type") or None for t in used)
+    if untyped := types.pop(None, 0):
+        types.setdefault("unknown", 0)
     kinds = {name: _effect([t for t in used if _stratum(t) == name], interim, check_only)
              for name in sorted({_stratum(t) for t in used} - {None})}
     if stopped:                             # the halfway look ended the test without a win
@@ -289,7 +292,7 @@ def summary(exp: dict, entries: list[dict], *, first=None) -> dict:
                      if exp.get("worker_policy") else {}),
                   **({"reviewer": _settings(exp["reviewer"]), "native_review": exp["native_review"]}
                      if exp.get("native_review") else {}),
-                  "task_types": dict(Counter((t.get("task") or {}).get("type") or "unknown" for t in used)),
+                  "task_types": dict(sorted(types.items())), "untyped_tasks": untyped,
                   "materials": dict(Counter((s.get("set") or "unnamed") if s else "interactive" for s in map(_source,used))),
                   **{k:exp.get(k) for k in ("stage","replicates","plan")},
                   "materials_frozen": {k: v for k, v in m.items() if k not in ("tasks","cases","case_strata")} | {"task_files": len(m["tasks"])}
@@ -527,7 +530,7 @@ def _verdict(s: dict, exp: dict) -> str:
     first, second = rule["first"], rule["second"]
     return {
         "collecting": f"none yet. {pairs} of the {first} decided pairs needed for the first look.",
-        "continue": f"continue. B won {wins} of the first {first}. The rule waits for {second} decided pairs.",
+        "continue": f"continue. B won {wins} of {pairs} decided pairs so far. The rule waits for {second} decided pairs.",
         "no-difference": f"too few decided pairs to test: {pairs} of {rule['max_trials']} trials were decided, and the "
                          f"rule needs {first}. The sign test above only describes them.",
         "stop": f"not adopted. B won {wins} of {pairs} decided pairs, short of the rule. That means no large effect "

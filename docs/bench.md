@@ -91,7 +91,9 @@ Asking to execute a candidate with controls missing starts neither arm.
 Complete all six ordinary controls in the same pool under their own
 approval. Inspect the actual failure for each missing-decision task.
 If fewer than two misses could be corrected by obtaining that decision,
-stop and review coverage. A failed attempt is not a completed miss.
+stop and review coverage. The ordinary preview and end-of-run report
+list eligible task IDs when enough misses exist. Failed attempts and
+checks with changed or unverified protected files cannot qualify.
 Otherwise repeat `--reviewed-miss ID` on the candidate preview for every
 verified miss, using the ordinary task IDs. Duplicate or ineligible IDs
 cannot raise the count. These are human attestations of relevance.

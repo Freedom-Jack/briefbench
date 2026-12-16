@@ -106,6 +106,15 @@ EXPERIMENT = {"name": "fx", "a": {"spec": "original"}, "b": {"spec": "brief"}, "
               "worker": {"agent": "claude-code", "model": "m1"}, "judge": {"agent": "codex"}}
 
 
+def test_second_look_progress_uses_all_decided_pairs_and_separates_missing_task_types():
+    entries = [trial(w) for w in "b"*13 + "a"*7 + "b"*8]
+    entries[0]["task"] = {"type": "unknown"}
+    assert "B won 21 of 28 decided pairs so far" in score.report(EXPERIMENT, entries)
+    scope = score.summary(EXPERIMENT, entries)["scope"]
+    assert scope["task_types"] == {"unknown": 1} and scope["untyped_tasks"] == 27
+    assert score.summary(EXPERIMENT, entries[1:])["scope"]["task_types"] == {"unknown": 0}
+
+
 def test_score_matches_hand_computed_results_on_a_fixture_log():
     lines = score.report(EXPERIMENT, fixture_log()).splitlines()
     assert lines[1:] == [
@@ -696,6 +705,23 @@ def linked_example():
         growth=dict(candidate="b"*64,incumbent="original"), materials=dict(seed_source="fixture", tasks=[s["sha256"] for s in sources],
             cases=[s["case_sha256"] for s in sources], case_strata=[s["stratum"] for s in sources]))
     return study, rows
+
+
+def test_linked_schedule_distinguishes_stopping_from_missing_or_out_of_order_cases():
+    from briefbench import cli
+    from briefbench.errors import ConfigError
+    study, rows = linked_example()
+    failed = rows[0] | dict(kind="failed", stage="run", id="failed")
+    with pytest.raises(ConfigError, match="No matching reserve"):
+        cli.next_task(study, [failed, failed | dict(id="again"), *rows[1:]])
+    with pytest.raises(ConfigError, match="frozen order"):
+        cli.next_task(study, [rows[1]])
+    with pytest.raises(ConfigError, match="No frozen case groups"):
+        cli.next_task(study | dict(materials={}), [])
+    assert "All 41" in cli.next_task(study, rows)[1]
+    study["rule"]["futility_at"] = 1
+    rows[0]["decision"]["winner"] = "a"
+    assert "halfway" in cli.next_task(study, rows[:1])[1]
 
 
 def test_linked_first_test_rechecks_frozen_cases_and_their_conditions():

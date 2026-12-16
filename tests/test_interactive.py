@@ -20,12 +20,17 @@ def test_gap_panel_requires_distinct_relevant_misses_before_candidate():
     cases = [dict(id=f"t{i}", sha256=str(i), commit="starter", checker_sha256="check",
                   stratum="gap" if i < 3 else "no-gap") for i in range(6)]
     keys = [(interactive.task_key(t), "A1") for t in cases]
-    complete = {k: dict(resolved=i != 0 and i < 3) for i,k in enumerate(keys)}
+    complete = {k: dict(resolved=i != 0 and i < 3, protected_changed=False) for i,k in enumerate(keys)}
     reviewed = {"t0", "t1"}
     assert "At most 0 of 2" in bench.gap_hold(cases, complete | {keys[0]: dict(resolved=True)}, reviewed, 2)
     assert "At most 1 of 2" in bench.gap_hold(cases, complete, reviewed, 2)
     complete[keys[1]] = dict(resolved=False)
-    assert "--reviewed-miss" in bench.gap_hold(cases, complete, {"t0"}, 2)
+    assert "At most 1 of 2" in bench.gap_hold(cases, complete, reviewed, 2)
+    complete[keys[1]]["protected_changed"] = False
+    note = bench.gap_hold(cases, complete, {"t0"}, 2)
+    assert "--reviewed-miss" in note and "t0, t1" in note and "t3" not in note
+    modified = {keys[0]: dict(resolved=False, protected_changed=True)}
+    assert "At most 1 of 2" in bench.gap_hold(cases, complete | modified, reviewed, 2)
     assert "--reviewed-miss" in bench.gap_hold(cases, complete, {"t0", "t3"}, 2)
     assert "--reviewed-miss" in bench.gap_hold(cases, complete, {"t0", "t2"}, 2)
     assert bench.gap_hold(cases, complete, reviewed, 2) is None
@@ -149,6 +154,7 @@ def test_ordinary_worker_asks_and_finishes_in_the_same_session(screen, monkeypat
     assert first["pid"] == last["pid"] and first["cwd"] != requester["cwd"]
     assert "Only April." in last["prompt"] and "Undisclosed" not in last["prompt"]
     assert results(records)[0]["questions"] == 1
+    assert results(records)[0]["protected_changed"] is False
     charged = log.workflow_calls(records())
     worker, answerer = turn_tokens(screen)
     assert [(r["role"], r["tokens"]) for r in charged] == [("worker", worker), ("requester", answerer), ("worker", worker)]

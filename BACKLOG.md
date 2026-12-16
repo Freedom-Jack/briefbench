@@ -10,6 +10,30 @@ The five-article set comes from [More case studies: famous practitioners](docs/r
 
 ## Resume here
 
+**16 December 2026 · Review of the consolidated offline return.**
+The [dd6bee0 return](https://github.com/Freedom-Jack/briefbench/blob/1e831fbf48c7f55bc76f2c3db829a32ec8000cd3/orders/20261216-052756-1460/RESULT.md)
+is reviewed and retained. Reuse the 86 verification rows across 14 groups
+and the 72 supplemental notes as drafts. Each reported offline suite passed
+1,038 tests with two platform skips. The 41 + 41 trial example exercised
+private staging on synthetic data. It supplies no efficacy evidence.
+The [12 histories](https://github.com/Freedom-Jack/briefbench/blob/1e831fbf48c7f55bc76f2c3db829a32ec8000cd3/orders/20261216-052756-1460/artifacts/lineage.csv)
+mix shared controls across entries with reuse between stages. Before
+acceptance, resolve that distinction from existing records only. Keep
+unknown overlap unknown. B04 and N24 contain repeated material. N27
+shares input history. N24's estimated list price fell while tokens rose.
+F03, N17 and N34 share evidence and an amended rule. N32 changed grading.
+N21 and N35 lacked confirmation. Keep all ten repeated directions at
+development level and Brief at 0.2.1.
+
+Verify the linked-study stop reasons, original control manifest binding,
+historical task counts, two-step denominator, host checks and the six-case
+gate together on the next pinned revision. Include only the necessary
+metric, missing-count and evidence wording fixes as a separate reviewable
+patch in that assignment. No repeat of the 72 notes or historical trials.
+For real Brief performance, the first unrun step is still a separate
+ordinary-only plan and approval. Preserve the four requester decisions,
+Round 2 human review, H/U usage locks and closed I panel.
+
 **16 December 2026 · Ordinary controls before a Brief candidate.**
 Accepted the [14e7911 offline return](https://github.com/Freedom-Jack/briefbench/blob/74ad17150dedfcefda5c1e4113e7406375eac441/orders/20261216-033635-1911/RESULT.md)
 after checking all six groups and resolving the two design questions below.

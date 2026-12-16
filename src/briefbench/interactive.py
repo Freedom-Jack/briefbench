@@ -301,7 +301,7 @@ class Study(paired_session.Study):
                                       if isinstance(reported, dict) and type(reported.get(k)) is bool}
             if task.get("strict_check_metrics") and set(stats["check_metrics"]) != set(metrics):
                 raise AgentError("The independent task check omitted a required metric.")
-        stats["resolved"] = done.code == 0 and not modified
+        stats.update(resolved=done.code == 0 and not modified, protected_changed=bool(modified))
 
 def report(rows):
     """All assignments and attempts stay visible, including ones interrupted before their result."""
@@ -319,7 +319,7 @@ def report(rows):
         for row in results:
             print(f"  {row['task']['source']['id']} attempt {row['attempt']}: {row['status']}, "
                   f"path {row['path']}, activation (self-report) {row['activated']}, "
-                  f"questions {row['questions']}, resolved {row['resolved']}")
+                  f"questions {row['questions']}, resolved {row['resolved']}, protected edits {row.get('protected_changed', 'unknown')}")
         for role in dict.fromkeys(r["role"] for r in own if r["kind"] == "workflow-turn-start"):
             calls = log.workflow_calls([r for r in own if r.get("role") == role])
             seconds = sum(r["seconds"] for r in own if r["kind"] == "workflow-turn-finish" and r["role"] == role)

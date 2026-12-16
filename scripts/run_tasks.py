@@ -28,6 +28,8 @@ def main(argv=None) -> int:
     parser.add_argument("--limit", type=int, default=0, help="stop after this many trials (default: no limit)")
     parser.add_argument("--aa", action="store_true", help="noise checks: treatment A in both arms")
     args = parser.parse_args(argv)
+    if args.limit < 0:
+        parser.error("--limit must be nonnegative")
     try:
         maintenance.require_review(os.environ)
     except ConfigError as e:
@@ -38,22 +40,20 @@ def main(argv=None) -> int:
     tasks = read_list(args.tasks)
     if (frozen := exp.get("materials")) and [t["sha256"] for t in tasks] != frozen["tasks"]:
         return stop(f"{args.tasks} must list the frozen task files for {exp['name']} in order.")
-    linked = not args.aa and score.linked_study(exp)
     ran, planned = 0, None if args.aa else exp["rule"].get("trials")
-    records = lines(exp)
-    for task in tasks:
-        if planned:
-            trials, _, stopped = score._used(exp, records)
-            if stopped or len(trials) >= planned:
-                print("The halfway look stopped the test." if stopped else f"All {planned} trials the rule tests are in.")
-                break
-        if linked:
-            if not (assigned := score.assignment(exp, records)) or not assigned[0]:
-                return stop("Check frozen order and remaining reserves for each group.")
-            if assigned[0] != task["sha256"]:
-                continue
-        elif finished(records, task["sha256"], args.aa):
-            continue
+    records, queue = lines(exp), iter(tasks)
+    by_hash = {task["sha256"]: task for task in tasks}
+    while not args.limit or ran < args.limit:
+        try:
+            key, reason = cli.next_task(exp, records) if planned else (None, None)
+        except ConfigError as error:
+            return stop(str(error), error.exit_code)
+        if reason:
+            print(reason)
+            break
+        task = by_hash[key] if key else next((t for t in queue if not finished(records, t["sha256"], args.aa)), None)
+        if task is None:
+            break
         print(f"Task {task['id']} ({ran + 1}{f' of {args.limit}' if args.limit else ''})...", flush=True)
         argv = ["ab", "--task", task["file"], "--experiment", exp["name"]] + (["--aa"] if args.aa else [])
         code = cli.run(argv, stdin=io.StringIO(""))
@@ -65,11 +65,6 @@ def main(argv=None) -> int:
         newest = records[-1]
         if any(newest["arms"][side].get("looked_outside") for side in "ab"):
             return stop(f"Task {task['id']} names a forbidden folder. Review {newest['output']} before continuing.", 1)
-        if args.limit and ran >= args.limit:
-            break
-    else:
-        if linked and len(score._used(exp, records)[0]) < planned:
-            return stop("No matching reserve remains. Preserve missing outcomes for review.")
     follow = f"review --experiment {exp['name']}" if score._policy(exp) and not args.aa else f"score {exp['name']}"
     print(f"Ran {ran} trial{'s' if ran != 1 else ''}. Next, use briefbench {follow}.")
     return 0

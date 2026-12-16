@@ -123,6 +123,31 @@ def test_session_turn_guardrail_is_an_incomplete_comparison(agents, repo, tmp_pa
     assert not any(c["role"] in ("worker", "rewriter") for c in agents())
 
 
+def test_frozen_roles_share_one_host_check_but_keep_individual_commands(monkeypatch):
+    from briefbench.errors import ConfigError
+    calls = []
+    def ready(name, env):
+        calls.append(("login", name))
+        return cli.AGENTS[name], name
+    def version(name, env):
+        calls.append(("version", name))
+        return "1"
+    monkeypatch.setattr(cli, "_ready", ready)
+    monkeypatch.setattr(cli, "_version", version)
+    name = "claude-code"
+    roles = ("worker", "rewriter", "asker", "answerer")
+    study = dict(name="test", scoring="check", pin_versions=True)
+    for role in roles:
+        study[role] = dict(agent=name, version="1", model="m",
+                           argv=cli._template(cli.AGENTS[name], name, cli._role(role, "check"), "m"))
+    _, versions = cli._frozen_agents(study, {})
+    assert calls == [("login", name), ("version", name)] and versions == dict.fromkeys(roles, "1")
+    study["answerer"]["argv"].append("changed")
+    with pytest.raises(ConfigError, match="answerer command differs"):
+        cli._frozen_agents(study, {})
+    assert len(calls) == 4
+
+
 def test_pinned_versions_refuse_drift_before_model_calls(agents, repo, tmp_path, tip, monkeypatch):
     init(repo, f"snippet:{tip}", *CHECK, "--pin-versions")
     monkeypatch.setenv("FAKE_VERSION", "2.0")

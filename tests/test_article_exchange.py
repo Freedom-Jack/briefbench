@@ -264,6 +264,10 @@ def test_growth_uses_only_the_approved_incumbent_and_matching_local_pool(monkeyp
     monkeypatch.setattr(maintenance, "ROOT", root)
     source = dict(kind="clarification",candidate="a"*64,source="b"*64,evidence="c"*64)
     manifest, control = _growth_fixture(screen, home, source, sha, registered)
+    control_file = control/"experiment.json"
+    original_control = control_file.read_bytes()
+    if packaged:
+        manifest["control_manifest_sha256"] = screen["paired_session"].digest(json.loads(original_control))
     args = SimpleNamespace(condition="the choice is open", instruction="New reviewed rule.", approve="fixture")
     manifest["growth_sha256"] = treatments.files_sha256(screen["brief_drafts"](root,args,manifest)["growth"])
     (home/"experiment.json").write_bytes(json.dumps(manifest).encode())
@@ -278,6 +282,10 @@ def test_growth_uses_only_the_approved_incumbent_and_matching_local_pool(monkeyp
     assert receipt["incumbent"] == sha == treatments.parse(a,os.environ,root)["sha256"]
     assert receipt["candidate"] == treatments.parse(b,os.environ,root)["sha256"]
     if packaged:
+        control_file.write_bytes(json.dumps(json.loads(original_control) | {"limit": 9999}).encode())
+        with pytest.raises(UsageError, match="unchanged"):
+            cli._screen_pair(pool, os.environ)
+        control_file.write_bytes(original_control)
         for package in (home/"growth", home/"incumbent"):
             policy = package/presets.BRIEF_INTERFACE
             assert policy.read_bytes() == interface.read_bytes()

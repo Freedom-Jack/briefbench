@@ -17,7 +17,7 @@ from pathlib import Path
 from statistics import median
 
 from briefbench import cli, experiment, interactive, maintenance, native_guide, native_review, runner, score, settings_policy, treatments
-from briefbench.errors import BriefbenchError
+from briefbench.errors import BriefbenchError, ConfigError
 from briefbench.log import data_dir, exclusive, prepare, workflow_calls
 from briefbench.tasks import load, require_check
 
@@ -34,6 +34,9 @@ RETAIL_GRADER_WITHOUT_VENV = "1d9b1b8ccbdcfdf1feec4d5cbcc8f19efed7932ad81c80ed14
 RETAIL_GRADER_WITH_VENV = "aef1f4530322a01f54f0015fa5f6dc1509d08dce019e86705ec1869bae6ccf9f"
 
 # ----------------------------------------------------------------------------- the recipe, the tricks, the tasks
+
+def load_script(name):
+    return runpy.run_path(str(ROOT / "scripts" / name))
 
 def read(path: Path) -> dict:
     return json.loads(Path(path).read_bytes())
@@ -195,13 +198,10 @@ def can_ask(treatment: dict) -> bool:
     return treatment["kind"] in ("skill", "clarified")
 
 def selected(recipe, trick, treatment, tasks, full=False):
-    """A completed screen: the source's whole task family, plus fixed complete-task regression sentinels.
-    Selection depends only on the recipe and task identity, never on results. A wider sweep is explicit."""
+    """Select from frozen scope, task identity and fixed sentinels only, never from results."""
     on = {k["id"]: k for k in kinds(recipe)}
     eligible = [t for t in tasks if can_ask(treatment) or not on[kind_of(t)]["needs_answers"]]
-    if (recipe.get("screen") or {}).get("selection") == "declared-kinds":
-        return eligible
-    if full or not recipe.get("screen"):
+    if full or not recipe.get("screen") or recipe["screen"].get("selection") == "declared-kinds":
         return eligible
     if "scope" in trick:
         wanted, sentinels = set(trick["scope"]), set(trick.get("sentinel_ids", []))
@@ -218,32 +218,14 @@ def selected(recipe, trick, treatment, tasks, full=False):
     return own + [t for t in sentinels if t][:recipe["screen"]["sentinels"]]
 
 def current_worker(exp):
-    """Check all execution settings before creating missing controls or spending any model usage."""
-    if not exp:
-        return True
-    if exp.get("worker_policy"):
-        settings_policy.check_unchanged(exp["worker_policy"]["definition"])
-    if exp.get("native_review") and exp["native_review"]["renderer_sha256"] != native_review.sha256():
+    """Apply the same preflight as ab, with mandatory version matching for shared controls."""
+    try:
+        if exp:
+            cli._check_protocol(exp)
+            cli._frozen_agents(exp | {"pin_versions": True}, os.environ)
+    except ConfigError as error:
+        print(error, file=sys.stderr)
         return False
-    templates = exp.get("templates") or {}
-    if ((templates.get("render") and templates["render"] != treatments.templates_sha256())
-            or (templates.get("answerer") and templates["answerer"] != treatments.answers_sha256())):
-        return False
-    roles = [(role, exp.get(role)) for role in ("worker", "rewriter", "asker", "answerer", "selector", "reviewer")]
-    roles += [("worker", settings) for settings in exp.get("workers", {}).values()]
-    roles += [("worker", settings) for settings in (exp.get("worker_policy") or {}).get("workers", {}).values()]
-    for role, settings in roles:
-        if settings:
-            agent, executable = cli._ready(settings["agent"], os.environ)
-            if role == "asker" and exp.get("interview") == "session" and settings.get("session_version", "") != agent.session_version:
-                return False
-            template = ("task-rewriter" if role == "selector" else
-                        "task-reviewer" if role == "reviewer" else
-                        "task-interviewer" if role == "asker" and exp.get("interview") == "session" else cli._role(role, "check"))
-            if (cli._version(executable, os.environ) != settings["version"]
-                    or cli._template(agent, executable, template, settings["model"] or "",
-                                     settings.get("effort", ""))[1:] != settings["argv"][1:]):
-                return False
     return True
 
 def usage(found):
@@ -379,8 +361,7 @@ def write_packet(recipe, trick, tasks):
 # ----------------------------------------------------------------------------- plain and run
 
 def freeze(name: str, recipe: dict, spec: str, tasks: int, skill: bool, settings=None) -> dict:
-    """The experiment the runs are logged under, frozen with the recipe's worker and no judge. Its rule isn't used:
-    the board compares runs, and `briefbench score` reads trials."""
+    """Freeze a judge-free check worker. The board compares single runs, so the trial rule is unused."""
     worker = recipe["worker"]
     argv = ["init", name, "--a", "original", "--b", spec, "--worker", worker["agent"], "--worker-model",
             worker["model"], "--judge", "none", "--cap", "100", "--timeout", str(recipe["timeout_minutes"]),
@@ -439,8 +420,7 @@ def matching_environment(exp, recipe):
     return exp is None or (exp.get("worker_environment"), exp.get("native_guide")) == (wanted, guide)
 
 def comparable(exp: dict | None, plain_exp: dict | None) -> bool:
-    """Whether a trick's runs can be compared with the plain prompt's: the same worker, model, worker command (its
-    executable's path aside), worker environment and time limit."""
+    """Match worker, model, version, flags, environment, guide and timeout, ignoring executable paths."""
     def settings(e):
         worker = (e.get("workers") or {}).get("a") or e.get("worker") or {}
         return (worker.get("agent"), worker.get("model"), worker.get("version"), (worker.get("argv") or [])[1:],
@@ -448,8 +428,7 @@ def comparable(exp: dict | None, plain_exp: dict | None) -> bool:
     return bool(exp and plain_exp) and settings(exp) == settings(plain_exp)
 
 def stored(recipe: dict, treatment: dict) -> str:
-    """The spec of a copy of the treatment kept with the bench's tasks, so that its experiment doesn't depend on the
-    checkout that froze it, which may be a worktree removed later. The copy has the treatment's hash."""
+    """Copy a treatment into the bank so the working tree can move independently."""
     if treatment["kind"] not in ("snippet", "skill", "packet", "system"):
         return treatment["spec"]
     source = Path(treatment["path"])
@@ -518,10 +497,9 @@ def comparison_identity(recipe, trick, treatment, tasks):
 def control_review_digest(recipe, trick, treatment, tasks, found):
     """Bind a retrospective stop to the exact comparison and its complete, reviewed control receipts."""
     if trick.get("reviewed_stop", {}).get("recovery") == "retail-grader-import":
-        recovery = runpy.run_path(str(ROOT / "scripts/recover_retail_controls.py"))
         rows = lines(frozen(plain_name(recipe)), found)
         identity = comparison_identity(recipe, trick, treatment, tasks)
-        return recovery["review"](identity, tasks, rows)
+        return load_script("recover_retail_controls.py")["review"](identity, tasks, rows)
     hashes = {task["sha256"] for task in tasks}
     rows = [row for row in lines(frozen(plain_name(recipe)), found) if row.get("kind") == "aa" and sha(row) in hashes]
     if not hashes or len(rows) != len(hashes) or {sha(row) for row in rows} != hashes:
@@ -627,17 +605,14 @@ def run(recipe: dict, tricks: dict, args) -> int:
               + ", ".join(t["id"] for t in tricks["tricks"]), file=sys.stderr)
         return 2
     if recipe.get("human_review") in RETAIL_REVIEWS and trick.get("workflow") == recipe["human_review"]:
-        screen = runpy.run_path(str(ROOT / "scripts/retail_review_screen.py"))
-        return screen["run"](recipe, bench_tasks(recipe), args, os.environ, agreed, GUESS["tokens"])
+        return load_script("retail_review_screen.py")["run"](recipe, bench_tasks(recipe), args, os.environ, agreed, GUESS["tokens"])
     if trick.get("workflow") == "paired-session":
-        paired = runpy.run_path(str(ROOT / "scripts/paired_screen.py"))
-        return paired["run"](recipe, bench_tasks(recipe), args, os.environ, agreed, usage, GUESS["tokens"])
+        return load_script("paired_screen.py")["run"](recipe, bench_tasks(recipe), args, os.environ, agreed, usage, GUESS["tokens"])
     integration_workflows = {"staged-checkpoints": "staged_screen.py", "fresh-review": "review_screen.py"}
     if script := integration_workflows.get(trick.get("workflow")):
-        workflow = runpy.run_path(str(ROOT / "scripts" / script))
         regressions = read(ROOT / "bench/article-regressions-1-codex.json")
         public_contracts = read(ROOT / "bench/settings-policy-1-codex.json")
-        return workflow["run"](recipe, bench_tasks(public_contracts), bench_tasks(regressions), args, os.environ,
+        return load_script(script)["run"](recipe, bench_tasks(public_contracts), bench_tasks(regressions), args, os.environ,
                                 agreed, usage, GUESS["tokens"])
     treatment = treatment_of(trick, recipe)
     if not treatment:
@@ -784,8 +759,7 @@ def baseline(recipe: dict, found: list[dict]) -> dict[str, list[dict]]:
     return runs
 
 def trick_lines(recipe: dict, trick: dict, found: list[dict]) -> tuple[dict | None, dict, dict]:
-    """The experiment of the trick's current treatment, its run on each task file by the file's sha256, as its log
-    line, and its failed runs on each task file, as their stages: none while it has no treatment here."""
+    """Return the current experiment, runs and failure stages indexed by task digest."""
     treatment = treatment_of(trick, recipe)
     exp = frozen(trick_name(recipe, trick, treatment)) if treatment else None
     runs, failed = {}, {}
@@ -821,8 +795,7 @@ def probe_note(maximum):
     return f"mechanism probe: at most {maximum} net wins; the development threshold is {WORTH}."
 
 def compare(tasks: list[dict], plains: dict, runs: dict) -> dict:
-    """The trick against the plain prompt on some tasks: its passes, and the tasks it gained (it passed, the plain
-    prompt failed both runs) and lost (it failed, the plain prompt passed both)."""
+    """Count gains and losses only against two agreeing controls on the same task."""
     have = [t for t in tasks if t["sha256"] in runs]
     mine = {t["sha256"]: passed(runs[t["sha256"]]["arms"]["b"]) for t in have}
     both = {t["sha256"]: [passed(a) for a in plains.get(t["sha256"], [])] for t in have}
@@ -834,8 +807,7 @@ def compare(tasks: list[dict], plains: dict, runs: dict) -> dict:
             "split": sum(any(p) and not all(p) for p in both.values())}
 
 def extra_cost(tasks: list[dict], plains: dict, runs: dict, key: str) -> float | None:
-    """The trick's median extra tokens or time over the plain prompt's mean on the same task, in percent; a skill
-    version's questions and rewrite count, the stand-in's answers don't."""
+    """Median extra cost over task-matched control means. Include rewriting but exclude requester answers."""
     changes = []
     for t in tasks:
         run, mine = runs.get(t["sha256"]), [a.get(key) for a in plains.get(t["sha256"], [])]
@@ -936,8 +908,7 @@ def reading(trick: dict, treatment: dict, tasks: list[dict], plains: dict, runs:
 def board(recipe: dict, tricks: dict) -> str:
     if recipe.get("support_chat") or recipe.get("human_review") in RETAIL_REVIEWS:
         backend = "support_chat_screen.py" if recipe.get("support_chat") else "retail_review_screen.py"
-        screen = runpy.run_path(str(ROOT / "scripts" / backend))
-        report = screen["board"](recipe, bench_tasks(recipe, archive=True), os.environ, usage)
+        report = load_script(backend)["board"](recipe, bench_tasks(recipe, archive=True), os.environ, usage)
         if any(row.get("experiment", "").startswith(recipe["name"] + ".")
                and str(row.get("reviewer", "")).startswith("ai:") for row in entries()):
             report = report.replace("No room on the human source-task grades", "No room on the reviewed source-task grades")
@@ -1153,12 +1124,10 @@ def board(recipe: dict, tricks: dict) -> str:
         out.append(f"| {name} | " + " | ".join(f"{v:,}" for v in spent["usage"].values())
                    + f" | {spent['undetailed']} |")
     if any(row.get("kind") == "workflow-arm" or row.get("kind") == "workflow-turn-start" for row in spending):
-        paired = runpy.run_path(str(ROOT / "scripts/paired_screen.py"))
-        out.append(paired["report"](recipe, spending, usage).rstrip())
+        out.append(load_script("paired_screen.py")["report"](recipe, spending, usage).rstrip())
     for name, script in integration_workflows.items():
         if any(row.get("experiment") == name for row in spending):
-            workflow = runpy.run_path(str(ROOT / "scripts" / script))
-            out.append(workflow["report"](spending, usage).rstrip())
+            out.append(load_script(script)["report"](spending, usage).rstrip())
     out.append("")
     return "\n".join(out)
 
@@ -1253,22 +1222,22 @@ def campaign_batch(recipes, found):
                 unavailable.append(name)
                 continue
             if chat:
-                screen = runpy.run_path(str(ROOT / "scripts/support_chat_screen.py"))
+                screen = load_script("support_chat_screen.py")
                 study = screen["Study"](recipe, tasks, os.environ)
                 contrasts = recipe.get("chat_contrasts", screen["PRIOR_CONTRASTS"])
                 stage, plain, treatments, tokens = study.counts(contrasts, price)
                 states.update({(name, key): stage[key] for key in contrasts})
             elif recipe.get("worktree_review"):
-                study = runpy.run_path(str(ROOT / "scripts/worktree_screen.py"))["Study"](data_dir(os.environ))
+                study = load_script("worktree_screen.py")["Study"](data_dir(os.environ))
                 plain, treatments, tokens = study.remaining(price)
                 states[name, "F12"] = study.state()["stage"]
             elif recipe.get("retail_signal"):
-                screen = runpy.run_path(str(ROOT / "scripts/retail_signal.py"))
+                screen = load_script("retail_signal.py")
                 evaluation = screen["Evaluation"](data_dir(os.environ))
                 plain, treatments, tokens = screen["remaining"](evaluation, price)
                 states[name, "R09"] = evaluation.status()["stage"]
             elif retail:
-                screen = runpy.run_path(str(ROOT / "scripts/retail_review_screen.py"))
+                screen = load_script("retail_review_screen.py")
                 depth = bool(recipe.get("depth_only"))
                 state, plain, treatments, tokens = screen["counts"](recipe, tasks, os.environ, price, depth=depth)
                 states[name, screen["label"](recipe, depth=depth)] = state
@@ -1435,12 +1404,12 @@ def replay_study(args, parser):
             parser.error("--history belongs to the retail-lead replay")
         families = read(ROOT / "bench/public-evidence.json")["model_choice_by_family"]
         cases = {(family,): workers for family, workers in families.items()}
-        replay = runpy.run_path(str(ROOT / "scripts/model_selection_replay.py"))["replay"]
+        replay = load_script("model_selection_replay.py")["replay"]
         result = {metric: replay(cases, metric) for metric in ("seconds", "tokens")}
     else:
         if not args.history:
             parser.error("retail-lead requires --history with a normalized historical retail CSV")
-        study = runpy.run_path(str(ROOT / "scripts/retail_lead_replay.py"))
+        study = load_script("retail_lead_replay.py")
         try:
             history = study["load"](args.history)
             result = [study["replay"](history, lead) for lead in (1, 7)]
@@ -1454,11 +1423,13 @@ def gap_hold(tasks, completed, reviewed, minimum):
     controls = [(t, completed.get((interactive.task_key(t), "A1"))) for t in tasks]
     if not all(r for _, r in controls):
         return "Complete the ordinary panel first. Plan without a candidate."
-    misses = {t["id"] for t, r in controls if t["stratum"] == "gap" and r["resolved"] is False}
+    misses = {t["id"] for t, r in controls if t["stratum"] == "gap" and r["resolved"] is False
+              and r.get("protected_changed") is False}
     if len(misses) < minimum:
-        return f"At most {len(misses)} of {minimum} required gains are possible. Review coverage."
+        return f"At most {len(misses)} of {minimum} gains qualify. Review coverage and protected edits."
     if not reviewed <= misses or len(reviewed) < minimum:
-        return f"Inspect ordinary failures. Repeat --reviewed-miss ID for at least {minimum} distinct misses caused by the missing decision."
+        return (f"Inspect {', '.join(sorted(misses))}. Repeat --reviewed-miss ID for at least {minimum} "
+                "distinct failures caused by the missing decision.")
 
 def interactive_screen(recipe, tasks, args):
     """Share each ordinary interactive control with every candidate on that frozen task."""
@@ -1489,7 +1460,7 @@ def interactive_screen(recipe, tasks, args):
     limit = args.max_tokens or recipe["max_tokens"]
     if limit > recipe["max_tokens"]:
         raise BriefbenchError("The interactive ceiling may only lower the bank's token ceiling.")
-    launch = runpy.run_path(str(ROOT / "scripts/paired_screen.py"))
+    launch = load_script("paired_screen.py")
     agent = cli.AGENTS[recipe["worker"]["agent"]]
     if not (executable := agent.find()):
         raise BriefbenchError("The configured session worker is unavailable.")
@@ -1497,20 +1468,21 @@ def interactive_screen(recipe, tasks, args):
     rules = recipe.get("interactive_handoffs", {})
     pool = args.pool or plain_name(recipe).removesuffix(".plain") + ".interactive"
     study = interactive.Study(pool, worker, limit, os.environ)
-    caps = [r["token_ceiling"] for r in study.records() if r["kind"] == "interactive-assigned"]
+    rows = study.records()
+    caps = [r["token_ceiling"] for r in rows if r["kind"] == "interactive-assigned"]
     if args.max_tokens is None and caps:
         study.limit = limit = min(caps[-1], limit)
     study.freeze(create=False)
-    pairs = {interactive.task_key(t) for t in cases}
-    def selected():
-        return [r for r in study.records() if r["pair"] in pairs and r["side"] in arms]
     permissions = {(interactive.task_key(task), side): interactive.allowed_handoff(
         rules.get(task["sha256"], {}), task, worker, skill) for task in cases for side, skill in arms.items()}
+    def selected():
+        return [r for r in rows if (r["pair"], r["side"]) in permissions]
     if any(r["kind"] == "interactive-assigned" and r["allowed_handoff"] != permissions[r["pair"], r["side"]]
            for r in selected()):
         raise BriefbenchError("The frozen handoff eligibility for a selected arm changed.")
-    complete = {(r["pair"], r["side"]): r for r in study.records()
-                if r["kind"] == "interactive-result" and r["status"] == "complete"}
+    def completed():
+        return {(r["pair"], r["side"]): r for r in rows if r["kind"] == "interactive-result" and r["status"] == "complete"}
+    complete = completed()
     todo = [(t, side) for t in cases for side in arms if (interactive.task_key(t), side) not in complete]
     estimate = sum(GUESS["tokens"] + BRIEFING["tokens"] // 2 + BRIEFING["tokens"] * side.startswith("B1-")
                    for _, side in todo)
@@ -1520,9 +1492,10 @@ def interactive_screen(recipe, tasks, args):
     for task in cases:
         print(f"  {task['id']} {kind_of(task)} task {task['sha256'][:12]} starter {task['commit'][:12]}")
     minimum = recipe.get("minimum_gap_wins")
-    hold = minimum and len(arms) > 1 and gap_hold(tasks, complete, set(args.reviewed_miss), minimum)
-    if hold:
-        print("Candidate held. This request starts no arms.", hold)
+    note = minimum and gap_hold(tasks, complete, set(args.reviewed_miss), minimum)
+    hold = note and len(arms) > 1
+    if note:
+        print("Candidate held. This request starts no arms." if hold else "Before a candidate:", note)
     if not args.yes or not todo or hold:
         interactive.report(selected())
         return 2 if hold and args.yes and todo else 0
@@ -1536,13 +1509,16 @@ def interactive_screen(recipe, tasks, args):
             study.run_arm(task, side, arms[side], factory, checked, retry=args.retry,
                           allowed=permissions[interactive.task_key(task), side])
     finally:
+        rows = study.records()
         interactive.report(selected())
+        if minimum and len(arms) == 1:
+            print("Before a candidate:", gap_hold(tasks, completed(), set(), minimum))
     return 0
 
 def main(argv=None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     if argv and argv[0] in ("preview", "screen", "article", "receive"):
-        return runpy.run_path(str(ROOT / "scripts/screen.py"))["main"](argv, ROOT, public_labels)
+        return load_script("screen.py")["main"](argv, ROOT, public_labels)
     def execution_options(command, plan, yes, required=False):
         mode = command.add_mutually_exclusive_group(required=required)
         mode.add_argument("--plan", action="store_true", help=plan)
@@ -1647,15 +1623,13 @@ def main(argv=None) -> int:
         parser.error("approve-rubric, record, record-tools and record-fidelity each require --file")
     if args.command == "retail-signal" and (args.action == "approve") != bool(args.file):
         parser.error("retail-signal approve requires --file")
-    forecast_capture = args.command == "retail-signal" and args.action == "capture"
-    worktree_capture = args.command == "worktree-review" and args.action == "capture"
-    chat_capture = args.command == "chat" and args.action == "capture"
-    if args.command == "retail-signal" and not forecast_capture and (args.plan or args.yes):
+    capture = args.command in ("retail-signal", "worktree-review", "chat") and args.action == "capture"
+    if args.command == "retail-signal" and not capture and (args.plan or args.yes):
         parser.error("only retail-signal capture uses --plan or --yes")
     if args.command == "worktree-review":
         if (args.action == "record") != bool(args.file) or (args.patch and args.action != "record"):
             parser.error("worktree-review record requires --file and can take --patch")
-        if (args.plan or args.yes) and not worktree_capture or (args.write and args.action != "board"):
+        if (args.plan or args.yes) and not capture or (args.write and args.action != "board"):
             parser.error("use --plan or --yes with worktree-review capture, and --write with board")
     if args.command == "chat":
         if (args.action in ("approve", "record")) != bool(args.file):
@@ -1664,7 +1638,7 @@ def main(argv=None) -> int:
             parser.error("choose a single contrast for chat packet and record")
         if args.phase and not (args.action in ("packet", "record") and args.contrast in ("X01", "L01")):
             parser.error("chat --phase controls belongs to X01 or L01 packet or record")
-        if (args.plan or args.yes) and not chat_capture or chat_capture and not args.plan and args.contrast == "all":
+        if (args.plan or args.yes) and not capture or capture and not args.plan and args.contrast == "all":
             parser.error("chat capture can plan all contrasts. Choose one contrast for execution.")
     if getattr(args, "max_tokens", None) is not None and args.max_tokens <= 0:
         parser.error("--max-tokens must be positive")
@@ -1675,11 +1649,10 @@ def main(argv=None) -> int:
         parser.error("This bank needs matched interactive controls. Use interactive --case @panel --plan.")
     tricks = read(ROOT / recipe["tricks"]) if recipe.get("tricks") else read(TRICKS)
     try:
-        if (args.command in {"plain", "run", "review-packet"} or forecast_capture or worktree_capture or chat_capture) and not args.plan:
+        if (args.command in {"plain", "run", "review-packet"} or capture) and not args.plan:
             maintenance.require_review(os.environ)
-        else:
-            if message := maintenance.notice(maintenance.check(os.environ)):
-                print(message, file=sys.stderr)
+        elif message := maintenance.notice(maintenance.check(os.environ)):
+            print(message, file=sys.stderr)
         if args.command == "interactive":
             with exclusive_bank(recipe) if args.yes else nullcontext():
                 return interactive_screen(recipe, bench_tasks(recipe, verbatim=True), args)
@@ -1693,7 +1666,7 @@ def main(argv=None) -> int:
             return 0
         if args.command == "review-packet":
             request = read(args.file)
-            reviewer = runpy.run_path(str(ROOT / "scripts/packet_reviewer.py"))["review_request"]
+            reviewer = load_script("packet_reviewer.py")["review_request"]
             if args.plan:
                 reviewer(request, os.environ, execute=False)
             else:
@@ -1706,22 +1679,19 @@ def main(argv=None) -> int:
         if args.command in ("retail-signal", "worktree-review"):
             worktree = args.command == "worktree-review"
             script = "worktree_screen.py" if worktree else "retail_signal.py"
-            screen = runpy.run_path(str(ROOT / "scripts" / script))
-            write = (forecast_capture or worktree_capture) and not args.plan or worktree and args.action == "record"
+            write = capture and not args.plan or worktree and args.action == "record"
             lock = exclusive_bank({"name": "article-f12-codex" if worktree else "article-r09-codex"})
             board_path = [ROOT / "bench/board-article-f12.md"] if worktree else []
             with lock if write else nullcontext():
-                return screen["run"](args, os.environ, agreed, GUESS["tokens"], *board_path)
+                return load_script(script)["run"](args, os.environ, agreed, GUESS["tokens"], *board_path)
         if args.command == "review":
             if recipe.get("human_review") not in RETAIL_REVIEWS:
                 raise BriefbenchError("This recipe has no separate human-review workflow.")
-            screen = runpy.run_path(str(ROOT / "scripts/retail_review_screen.py"))
             with exclusive_bank(recipe):
-                return screen["human_action"](recipe, bench_tasks(recipe), args, os.environ)
+                return load_script("retail_review_screen.py")["human_action"](recipe, bench_tasks(recipe), args, os.environ)
         if args.command == "chat":
-            screen = runpy.run_path(str(ROOT / "scripts/support_chat_screen.py"))
             with nullcontext() if args.plan or args.action == "rubric" else exclusive_bank(recipe):
-                return screen["run"](recipe, bench_tasks(recipe), args, os.environ, agreed, GUESS["tokens"])
+                return load_script("support_chat_screen.py")["run"](recipe, bench_tasks(recipe), args, os.environ, agreed, GUESS["tokens"])
         if args.command in {"plain", "run"}:
             with nullcontext() if args.plan else exclusive_bank(recipe):
                 return plain(recipe, args) if args.command == "plain" else run(recipe, tricks, args)
