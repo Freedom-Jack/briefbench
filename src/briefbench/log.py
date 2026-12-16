@@ -88,15 +88,6 @@ def keep(path, content, create):
             stream.write(content)
     return path.is_file() and path.read_bytes() == content
 
-def keep_skill(folder, content, create):
-    if len(content.splitlines()) > 150 or any(os.path.lexists(p/".git") for p in folder.resolve().parents):
-        return False
-    new = create and not os.path.lexists(folder)
-    if new:
-        folder.mkdir(mode=0o700)
-    path = folder/"SKILL.md"
-    return keep(path, content, new) and list(folder.iterdir()) == [path]
-
 @contextmanager
 def exclusive(path, *, wait=True):
     """A process-owned lock. Close releases it even on failure or abrupt exit."""

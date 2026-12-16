@@ -114,7 +114,7 @@ def build_parser(secrets=()) -> argparse.ArgumentParser:
     s.add_argument("--json", action="store_true", help="every number in the report, as JSON")
     delivery = s.add_mutually_exclusive_group()
     delivery.add_argument("--brief-report", action="store_true", help="aggregate Brief rounds for the local Leaderboard (JSON)")
-    delivery.add_argument("--stage-brief", action="store_true", help="stage an eligible single-file skill privately for review")
+    delivery.add_argument("--stage-brief", action="store_true", help="stage an eligible Brief package privately for review")
     commands.add_parser("clean", allow_abbrev=False, help="remove finished trials' worktrees; diffs and logs stay")
     m = commands.add_parser("maintenance", allow_abbrev=False, help="check due reviews, find overlaps, or record review completion")
     action = m.add_mutually_exclusive_group()
@@ -242,6 +242,7 @@ def _screen_pair(pool, environ):
         frozen, ledger = replay(entrypoints.ROOT, home, record["article"])
         last = maintenance.incumbent(maintenance.ROOT, frozen)
         if (last is None or record["pool"] != pool or record["incumbent"] != last.get("treatment_sha256","original")
+                or last and treatments.files_sha256(treatments.brief_files(maintenance.ROOT/"skills/brief")) != record["incumbent"]
                 or frozen["name"] != pool or frozen.get("growth_sha256") != record["candidate"]
                 or frozen["host"]["source"] == "mock" or frozen["worker"]["version"].startswith("fake-")
                 or record["article"] != frozen["article"] or record["manifest"] != maintenance.digest(frozen)
@@ -249,9 +250,8 @@ def _screen_pair(pool, environ):
             raise ValueError
         a = "original" if record["incumbent"] == "original" else "skill:"+str(home/"incumbent")
         for kind,key in (("incumbent","incumbent"), ("growth","candidate")):
-            folder = home/kind
-            if record[key] != "original" and (log.linked(folder) or log.linked(folder/"SKILL.md")
-                    or list(folder.iterdir()) != [folder/"SKILL.md"] or treatments.folder_sha256(folder) != record[key]):
+            if record[key] != "original" and (not (files := treatments.brief_files(home/kind))
+                    or treatments.files_sha256(files) != record[key]):
                 raise ValueError
         return a, "skill:"+str(home/"growth"), record
     except (OSError, KeyError, ValueError, AttributeError, TypeError, ConfigError):
@@ -322,6 +322,8 @@ def cmd_init(args, con, environ, cwd, secrets) -> int:
             raise UsageError("These workflow settings are incompatible with this Brief comparison.")
         if inventory:
             stage["materials"]["cases"] = [_case(t) for t in inventory]
+            if formal:
+                stage["materials"]["case_strata"] = [t["stratum"] for t in inventory]
         if args.cap is not None:
             study["cap_percent"] = args.cap
         first, entries = _previous(args.replicates, environ) if args.replicates else (None, [])
@@ -873,9 +875,7 @@ def _task_file(args, exp) -> dict | None:
         raise UsageError(f"{task['file']} comes from another generator than experiment {exp['name']}.")
     if materials and task["sha256"] not in materials["tasks"]:
         raise UsageError(f"the task file {task['file']} isn't in the task list frozen with experiment {exp['name']}.")
-    if materials and "cases" in materials and (not isinstance(materials["cases"],list)
-            or len(materials["cases"]) != len(materials["tasks"])
-            or _case(task) != materials["cases"][materials["tasks"].index(task["sha256"])]):
+    if materials and "cases" in materials and not score.planned_cases(exp, [task | {"case_sha256":_case(task)}], set()):
         raise ConfigError("Task content differs from the frozen case. Restore its original starter and files.")
     if materials and task.get("handoff") and materials.get("handoff_observer_sha256") != task["handoff_observer_sha256"]:
         raise ConfigError("The handoff observer changed since the task list was frozen.")
@@ -1422,21 +1422,23 @@ def cmd_score(args, con, environ, cwd, secrets) -> int:
     path = data_dir(environ) / "log.jsonl"
     first, entries = _previous(exp.get("replicates") if exp["b"].get("kind") == "skill" else None, environ)
     result = score.summary(exp, entries, first=first)
-    if (args.brief_report or args.stage_brief) and (growth := exp.get("growth")) and _screen_pair(growth["pool"], environ)[2] != growth:
-        raise ConfigError("The original private article records changed.")
-    if args.brief_report:
+    if args.brief_report or args.stage_brief:
+        if (growth := exp.get("growth")) and _screen_pair(growth["pool"], environ)[2] != growth:
+            raise ConfigError("The original private article records changed.")
         for study in (first, exp):
-            if study and score._policy(study) and any(score.review_queue(study, entries)):
-                raise UsageError(f"Complete briefbench review --experiment {study['name']} before exporting outcomes.")
+            if study and score._policy(study):
+                queue, why = score.review_queue(study, entries)
+                if why or queue:
+                    raise UsageError(why or f"Complete briefbench review --experiment {study['name']} before exporting outcomes.")
         if not result.get("brief"):
             raise UsageError("A Brief report needs a candidate skill in arm B.")
-        result = score.brief_report(result, first, entries)
-        for r in result["rounds"]:
+        report = score.brief_report(result, first, entries)
+        for r in report["rounds"]:
             b = r["brief"]
             if not re.fullmatch("[0-9a-f]{64}", b["candidate"] or "") or not re.fullmatch("original|[0-9a-f]{64}", b["baseline"]):
                 raise UsageError("Brief reports require a frozen skill candidate and an original or hashed baseline.")
     if args.stage_brief:
-        route = result.get("brief", {})
+        route = result["brief"]
         if route.get("action") != "review":
             raise UsageError("No eligible Brief comparison. Check the stage, baseline and score blockers.")
         for side in "ab":
@@ -1444,27 +1446,30 @@ def cmd_score(args, con, environ, cwd, secrets) -> int:
         folder = Path(exp["b"]["path"])
         target = path.parent / ("brief-review-" + route["candidate"])
         try:
-            draft = (folder/"SKILL.md").read_bytes()
-            if treatments.single_skill_sha256(draft) != route["candidate"]:
-                raise UsageError("Expected one versioned SKILL.md of at most 150 lines matching the frozen folder.")
+            draft = treatments.brief_files(folder)
+            if not draft or treatments.files_sha256(draft) != route["candidate"]:
+                raise UsageError("Expected the frozen SKILL.md (up to 150 lines) and only the optional shipped interface.")
             prepare(environ)
-            if not log.keep_skill(target, draft, True):
-                raise ConfigError("Keep the matching single-file review copy outside version control, within 150 lines.")
+            if not treatments.keep_skill(target, draft, True):
+                raise ConfigError("Keep the matching Brief review package outside version control. Check for local edits.")
             studies = [dict(name=s["name"], stage=s["stage"], plan=s["plan"]["commit"], frozen=maintenance.digest(s),
                             records=maintenance.digest(score._lines(s, entries))) for s in (first,exp) if s]
-            receipt = dict(format=1, studies=studies, rollback=route["baseline"], **route)
+            receipt = dict(format=1, studies=studies, rollback=route["baseline"], report=report, **route)
             if growth:
                 receipt["growth"] = growth
             record = path.parent / ("brief-evidence-" + maintenance.digest(receipt) + ".json")
-            if not log.keep(record, json.dumps(receipt, sort_keys=True, indent=2).encode(), True):
+            if not log.keep(record, json.dumps(receipt, sort_keys=True).encode(), True):
                 raise ConfigError("Private evidence file differs. Preserve it and review the conflict.")
             route["evidence"] = record.name
         except OSError as error:
             raise ConfigError("Cannot stage the frozen candidate in private storage.") from error
         route["private_review"] = target.name
-    text = json.dumps(result, indent=2, ensure_ascii=False) if args.json or args.brief_report else score.report(exp, entries, result=result)
+    if args.json or args.brief_report:
+        text = json.dumps(report if args.brief_report else result, indent=2, ensure_ascii=False)
+    else:
+        text = score.report(exp, entries, result=result)
     if args.stage_brief and not args.json:
-        text += f"\nPrivate review copy · {target.name} · {record.name} · compare against {route['baseline']}. Nothing installed."
+        text += f"\nOpen {record.name} in the offline Brief view. Check {target.name} against {route['baseline']}. Nothing installed."
     con.stdout.write(strip_controls(scrub(text, secrets)) + "\n")
     return 0
 

@@ -5,11 +5,13 @@ import hashlib
 import json
 import os
 import re
+from contextlib import ExitStack
 from pathlib import Path
 from typing import Callable, Mapping
 
+from . import log
 from .errors import AgentError, ConfigError, UsageError
-from .presets import SKILL_DIRS
+from .presets import BRIEF_INTERFACE, BRIEF_INTERFACE_SHA256, SKILL_DIRS
 
 _SKIPPED = {".git", "__pycache__", ".DS_Store"}
 _VERSION = re.compile(r"^metadata:\s*\n(?:[ \t]+\S.*\n)*?[ \t]+version:\s*[\"']?([^\"'\n]+)", re.M)
@@ -183,16 +185,49 @@ def _skill(spec: str, folder: Path) -> dict:
     return {"spec": spec, "kind": "skill", "path": str(folder), "sha256": folder_sha256(folder),
             "version": found.group(1).strip() if found else None}
 
-def single_skill_sha256(draft: bytes) -> str:
-    return _sha256(b"SKILL.md\0" + draft + b"\0")
+def files_sha256(files: Mapping[str, bytes | Path]) -> str:
+    digest = hashlib.sha256()
+    for name, item in sorted(files.items(), key=lambda pair: pair[0].split("/")):
+        data = item if isinstance(item, bytes) else item.read_bytes()
+        digest.update(name.encode() + b"\0" + data + b"\0")
+    return digest.hexdigest()
 
 def folder_sha256(folder: Path) -> str:
     """Hash sorted relative paths and bytes, excluding version control and cache files."""
-    digest = hashlib.sha256()
-    found = [(p.relative_to(folder).parts, p) for p in folder.rglob("*") if p.is_file()]
-    for parts, path in sorted((f for f in found if not _SKIPPED & set(f[0])), key=lambda f: f[0]):
-        digest.update("/".join(parts).encode() + b"\0" + path.read_bytes() + b"\0")
-    return digest.hexdigest()
+    paths = ((p.relative_to(folder), p) for p in folder.rglob("*") if p.is_file())
+    return files_sha256({rel.as_posix(): p for rel,p in paths if not _SKIPPED.intersection(rel.parts)})
+
+def brief_files(folder: Path) -> dict[str, bytes]:
+    """Read only a standalone brief or the exact manual-invocation package layout."""
+    skill, interface = folder/"SKILL.md", folder/BRIEF_INTERFACE
+    if log.linked(folder) or not folder.is_dir() or log.linked(skill) or not skill.is_file():
+        return {}
+    names = {p.name for p in folder.iterdir()}
+    files = {skill.name: skill.read_bytes()}
+    if names == {skill.name, interface.parent.name}:
+        if (log.linked(interface.parent) or not interface.parent.is_dir() or log.linked(interface)
+                or not interface.is_file() or [p.name for p in interface.parent.iterdir()] != [interface.name]):
+            return {}
+        files[BRIEF_INTERFACE] = interface.read_bytes()
+        if _sha256(files[BRIEF_INTERFACE]) != BRIEF_INTERFACE_SHA256:
+            return {}
+    elif names != {skill.name}:
+        return {}
+    return files if len(files[skill.name].splitlines()) <= 150 else {}
+
+def keep_skill(folder, files, create):
+    """Never complete or overwrite a partial review copy."""
+    if not files or any(os.path.lexists(p/".git") for p in folder.resolve().parents):
+        return False
+    if create and not os.path.lexists(folder):
+        folder.mkdir(mode=0o700)
+        with ExitStack() as stack:
+            log.pin(stack, folder)
+            if BRIEF_INTERFACE in files:
+                (folder/BRIEF_INTERFACE).parent.mkdir(mode=0o700)
+            if not all(log.keep(folder/k, files[k], True) for k in ("SKILL.md", BRIEF_INTERFACE) if k in files):
+                return False
+    return brief_files(folder) == files
 
 def _sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()

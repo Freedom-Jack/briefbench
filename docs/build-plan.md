@@ -40,6 +40,29 @@ Freeze the host, model, effort, tools, initial context, requester facts and answ
 
 The requester still owns four [real-use acceptance cases](skill-acceptance.md#interactive-captures-on-26-november). Round 2 ran all 121 planned trials and stays unscored until the maintainer reads the local final-answer table, as the [Round 2 plan](../claims/plans/questions-first-2.md) requires before the verdict. These checks remain open alongside the automated study. Defer the F22 self/fresh review (about 2M tokens with repairs), F14/F24 inline/native campaign, dynamic I01 router, third host, memory/compaction suites and Docker/API-key frameworks.
 
+### Package identity and requester workflow · 15 December 2026
+
+The [9eabea1 return](https://github.com/Freedom-Jack/briefbench/blob/4fb6f3bafc570421a1fe083fdeabced86104cf4e/orders/20261216-000310-1462/RESULT.md)
+cleared both offline suites on that revision. The next revision fixes
+the check-scored confidence label and shows the actual reason when a
+blind sample is unavailable. Two Windows share-mode checks were exercised
+locally. Full regression of the new revision belongs to the next handoff.
+
+The distributed folder and the old single-file candidate had different
+hashes even with identical instructions. Planning, saving, replay and
+staging now bind the original layout. The ZIP reader hashes uncompressed
+paths and bytes with the same algorithm. The first linked test and the
+replication check each frozen case and its group. The [private index](data-formats.md#staged-brief-packages-and-private-indexes)
+retains the separate reports. The offline page checks the selected
+packages before displaying changes. No step installs a candidate.
+
+The [Brief workspace](paired-screen.md#use-brief-and-check-a-rewrite)
+keeps the initial draft separate from later answers and lets the requester
+locate literal changes. A fixed-sample illustration is separate from
+real scores. Local synthetic checks covered paired cases, stale indexes,
+package edits and narrow-screen use. These checks leave human judgments,
+real host behavior, efficacy, subscription percentages and release open.
+
 ### From a screen to a reviewable Brief · 15 December 2026
 
 The [offline workspace](paired-screen.md#use-brief-and-check-a-rewrite)

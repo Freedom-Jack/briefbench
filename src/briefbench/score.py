@@ -295,9 +295,9 @@ def summary(exp: dict, entries: list[dict], *, first=None) -> dict:
                      if exp.get("native_review") else {}),
                   "task_types": {k: sum((t.get("task") or {}).get("type") == k for t in used)
                                  for k in sorted({(t.get("task") or {}).get("type") or "unknown" for t in used})},
-                  "materials": _materials(used),
+                  "materials": dict(Counter((s.get("set") or "unnamed") if s else "interactive" for s in _sources(used))),
                   "stage": exp.get("stage"), "replicates": exp.get("replicates"), "plan": exp.get("plan"),
-                  "materials_frozen": {k: v for k, v in m.items() if k not in ("tasks","cases")} | {"task_files": len(m["tasks"])}
+                  "materials_frozen": {k: v for k, v in m.items() if k not in ("tasks","cases","case_strata")} | {"task_files": len(m["tasks"])}
                   if (m := exp.get("materials")) else None,
                   "first_trial": min((t.get("ts") for t in used if t.get("ts")), default=None),
                   "last_trial": max((t.get("ts") for t in used if t.get("ts")), default=None)},
@@ -330,6 +330,8 @@ def summary(exp: dict, entries: list[dict], *, first=None) -> dict:
         if (growth := exp.get("growth")) and (not strata or growth.get("candidate") != exp["b"].get("sha256")
                 or growth.get("incumbent") != (exp["a"].get("sha256") or exp["a"]["spec"])):
             missing.append("screened pair and applicable and harm strata required")
+        if growth and exp.get("stage") == "test" and not planned_cases(exp, _sources(used), set()):
+            missing.append("missing, repeated or unplanned task content")
         if any(exp.get(role) and exp[role].get("version") != v for t in used for role,v in (t.get("versions") or {}).items()):
             missing.append("role version drift")
         replica = exp.get("stage") == "replication"
@@ -340,6 +342,25 @@ def summary(exp: dict, entries: list[dict], *, first=None) -> dict:
                                version=exp["b"].get("version"), linked=bool(exp.get("growth")),
                                candidate=exp["b"].get("sha256"), baseline=exp["a"].get("sha256") or exp["a"]["spec"])
     return result
+
+def planned_cases(study, sources, seen):
+    """Bind trial content and condition to the same frozen task, at most once per comparison."""
+    m = study.get("materials") or {}
+    tasks, cases, groups = m.get("tasks", []), m.get("cases"), m.get("case_strata")
+    if study.get("growth") and not (cases and groups and (m.get("seed_source") or "").strip()):
+        return False
+    positions = {key:i for i,key in enumerate(tasks)}
+    if any(k in m and (not isinstance(m[k],list) or len(m[k]) != len(tasks)) for k in ("cases","case_strata")):
+        return False
+    if len(positions) != len(tasks) or cases and len(set(cases)) != len(tasks):
+        return False
+    for source in sources:
+        case, i = source.get("case_sha256"), positions.pop(source.get("sha256"), None)
+        if (not case or case in seen or i is None or cases and case != cases[i]
+                or groups and source.get("stratum") != groups[i]):
+            return False
+        seen.add(case)
+    return True
 
 def _replication(exp, first, entries, result=None):
     """Link two named, separately scored rounds. Never pool their trials or attest human checks."""
@@ -364,30 +385,18 @@ def _replication(exp, first, entries, result=None):
     if any(not m.get(k) for m in (a,b) for k in ("tasks","set","generator_sha256","checker_sha256","seed_source")):
         yield "two frozen task populations and seed sources required"
         return
-    if any("cases" in m and (not isinstance(m["cases"],list) or len(m["cases"]) != len(m["tasks"])
-                             or len(set(m["cases"])) != len(m["cases"])) for m in (a,b)):
-        yield "incomplete or duplicated frozen cases"
-        return
-    if any(a.get(k) != b.get(k) for k in a.keys() | b.keys() if k not in ("tasks","tasks_sha256","seed_source","cases")):
+    if any(a.get(k) != b.get(k) for k in a.keys() | b.keys() if k not in ("tasks","tasks_sha256","seed_source","cases","case_strata")):
         yield "material set, generator or checker changed"
     if a["seed_source"].strip() == b["seed_source"].strip() or set(a["tasks"]).intersection(b["tasks"]):
         yield "reused seed source or task files"
+    seen = set(b.get("cases") or ()) if result is None else set()
+    for study in (first,exp):
+        used = _used(study, _lines(study, entries))[1] if result or study is first else []
+        if not planned_cases(study, _sources(used), seen):
+            yield "missing, repeated or unplanned task content"
+            return
     if set(a.get("cases", ())) & set(b.get("cases", ())):
         yield "repeated case in the frozen task lists"
-    seen = set(b.get("cases", ())) if result is None else set()
-    for study, materials in ((first,a), (exp,b)):
-        allowed = set(materials["tasks"])
-        if result is None and study is exp:
-            break
-        for row in _used(study, _lines(study, entries))[1]:
-            source = (row.get("task") or {}).get("source") or {}
-            case = source.get("case_sha256")
-            if (not case or case in seen or source.get("sha256") not in allowed or "cases" in materials
-                    and case != materials["cases"][materials["tasks"].index(source["sha256"])]):
-                yield "missing, repeated or unplanned task content"
-                return
-            seen.add(case)
-            allowed.remove(source["sha256"])
 
 def brief_plan(study, inventory, first, entries):
     """Check the scheduled cases before reserves. The all-ties scenario is not a power calculation."""
@@ -437,9 +446,8 @@ def brief_report(result, first, entries):
         "stage":r["scope"]["stage"], "harm_bound":r["verdict"]["harm_bound"],
         "state":r["verdict"]["state"]} for r in [*rounds,result]])
 
-def _materials(trials) -> dict:
-    sources = ((t.get("task") or {}).get("source") for t in trials)
-    return dict(Counter((s.get("set") or "unnamed") if s else "interactive" for s in sources))
+def _sources(trials):
+    return ((t.get("task") or {}).get("source") or {} for t in trials)
 
 def _settings(role: dict | None) -> dict | None:
     return {k: role.get(k) for k in ("agent", "vendor", "model", "version")} if role else None

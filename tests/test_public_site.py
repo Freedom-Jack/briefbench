@@ -402,20 +402,64 @@ def test_brief_view_reads_the_real_plan_and_aggregates_but_never_adopts(tmp_path
                      [row | {"decision":{"winner":"tie","by":"check","check_tie":"both_failed"}} for row in trials[:5]])
     assert stopped["rounds"][0]["interval_note"] and limited["rounds"][0]["resource_pairs"]["tokens"]["unavailable"] == 1
     (tmp_path/"reports.json").write_bytes(json.dumps([plan,first,interim,limited,stopped]).encode())
+    from briefbench import maintenance, stats
+    scenarios = [[w,l,t,n,stats.sign_test(w,l),(w-l)/(w+l+t),stats.tango_interval(0,0,n)[0]]
+                 for w,l,t,n in [(3,0,0,3),(6,0,0,35),(5,1,0,34),(0,0,10,20),(8,2,7,80),(460,500,20,20)]]
+    (tmp_path/"scenarios.json").write_bytes(json.dumps(scenarios).encode())
+    route = first["rounds"][0]["brief"]
+    receipt = dict(format=1, report=first, studies=[dict(stage="test", plan="a"*40, frozen="b"*64, records="c"*64)],
+                   rollback=route["baseline"], **route)
+    index = tmp_path / ("brief-evidence-" + maintenance.digest(receipt) + ".json")
+    index.write_bytes(json.dumps(receipt, sort_keys=True).encode())
+    for key in ("SKILL.md","agents/openai.yaml"):
+        target = tmp_path / key
+        target.parent.mkdir(exist_ok=True)
+        shutil.copy(ROOT/"skills/brief"/key,target)
     shutil.copy(SITE/"app.js", tmp_path/"app.mjs")
     script = """
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { literalChanges, readBriefStudy as read } from "./app.mjs";
+import { createHash, webcrypto } from "node:crypto";
+import { briefScenario, briefEffect, briefDiff, readBriefEvidence, readBriefFolder, literalChanges, readBriefStudy as read } from "./app.mjs";
+if (!globalThis.crypto) globalThis.crypto = webcrypto;
+for (const [w,l,t,n,p,d,bound] of JSON.parse(readFileSync("scenarios.json"))) {
+  const example = briefScenario(w,l,t,n);
+  assert.ok(Math.abs(example.p-p)<1e-12 && example.difference === d && Math.abs(example.lower-bound)<1e-12);
+}
+for (const counts of [[1,0,0,0],[0,0,0,1],[999,0,0,2],[3,1.1,0,2],[-1,3,0,2]]) assert.equal(briefScenario(...counts),null);
 assert.deepEqual(literalChanges("保留 10% 和 src/old.py", "保留 110% 和 src/new.py"),
   {missing:["10%","src/old.py"],added:["110%","src/new.py"]});
 assert.deepEqual(literalChanges("use a paired t-test", "use a t-test", ["paired t-test"]),
   {missing:["paired t-test"],added:[]});
 const [plan, first, ...held] = JSON.parse(readFileSync("reports.json"));
+const name = process.argv[1], bytes = readFileSync(name);
+const proof = await readBriefEvidence(bytes,name);
+assert.deepEqual(proof.report,first);
+await assert.rejects(readBriefEvidence(Buffer.concat([bytes,Buffer.from(" ")]),name));
+const changed = Buffer.from(JSON.stringify({...proof,rollback:"9".repeat(64)}));
+await assert.rejects(readBriefEvidence(changed,"brief-evidence-"+createHash("sha256").update(changed).digest("hex")+".json"));
+const files = ["SKILL.md","agents/openai.yaml"].map(key => {
+  const src = readFileSync(key);
+  return {webkitRelativePath:"folder/"+key, size:src.length, arrayBuffer:async()=>src};
+});
+const candidate = await readBriefFolder([...files].reverse(), plan.candidate);
+assert.ok(candidate.packaged && candidate.lines[0] === "---");
+await assert.rejects(readBriefFolder([files[0]],plan.candidate));
+await assert.rejects(readBriefFolder([...files,files[0]],plan.candidate));
+await assert.rejects(readBriefFolder([files[0],{...files[1],arrayBuffer:async()=>Buffer.from("changed")}],plan.candidate));
+await assert.rejects(readBriefFolder([files[0],{...files[1],webkitRelativePath:"other/agents/openai.yaml"}],plan.candidate));
+assert.deepEqual(briefDiff(["old","A","B"],["new","A","rule","B"]),
+  [["-","old"],["+","new"],[" ","A"],["+","rule"],[" ","B"]]);
 for (const file of [plan, first, ...held]) assert.equal(read(file),file);
 assert.throws(() => read({...plan,model_calls:1}));
 assert.throws(() => read({...plan,subscription_share:0}));
 const [r] = first.rounds;
+const en = a => a, zh = (a,b) => b;
+assert.match(briefEffect(r,r,en), /^[+]100 pp · 95% CI .+ pp … .+ pp · p = /);
+assert.match(briefEffect(r,r,zh), /^[+]100 个百分点 · 95% 置信区间 .+ 个百分点 … .+ 个百分点 · p = /);
+assert.ok(briefEffect({...r,scoring:"pick"},r,en).startsWith("+100% · 95% CI "));
+assert.equal(briefEffect({...r,interim:true},r,en),"");
+assert.ok(!briefEffect({...r,interval_note:"descriptive"},r,en).includes("p ="));
 const fresh = {...r, stage:"replication", brief:{...r.brief,next:"maintainer review"}};
 const file = (...rounds) => ({...first, rounds});
 read(file(r,fresh));
@@ -427,4 +471,4 @@ for (const changes of [{wins_b:9},{ties:1},{interim:true},{subscription_share:.0
   assert.throws(() => read(file(r,{...fresh,...changes})));
 }
 """
-    subprocess.run([NODE, "--input-type=module", "-e", script], cwd=tmp_path, check=True)
+    subprocess.run([NODE, "--input-type=module", "-e", script, index.name], cwd=tmp_path, check=True)

@@ -46,17 +46,26 @@ Choose a new filename each time.
 uv run briefbench bench campaign --offline ../BriefBench.html
 ```
 
-Open the file in a browser. **Brief** shows the invocation for your host,
-an example, and the checkout's zero-call comparison plan. You can compare
-a rewrite against your draft locally and flag phrases to keep verbatim.
+Open the file in a browser. Choose **Brief** to prepare a draft, copy it
+with the invocation for your host, then check and edit the returned prompt.
+Keep answers in the separate comparison field. Select phrases to preserve
+and click a flagged change to find it. The page makes no model calls.
+Try the sample calculator before planning a study.
+
+点击 **中文界面** 可在新标签页使用中文的 Brief 工作台和比较界面。
+草稿与本地导入文件保留在原标签页。公开原始记录仍为英文。
+
 **Compare** lets you inspect public evidence or open a separate local return.
 The **public screening log** preserves the source history. The file includes
 no private experiments. [How to read a plan or report](docs/paired-screen.md#use-brief-and-check-a-rewrite)
 
 After a qualifying article screen, Bench prepares a private candidate.
 On the source machine, `init NAME --from-screen POOL` rechecks both ledgers
-and freezes the matching baseline and candidate. A replication is scored
-separately from its named first test. [Reviewing a candidate](docs/paired-screen.md#review-a-brief-candidate)
+and freezes the matching baseline and candidate, including the shipped
+manual-invocation settings. A replication is scored separately from its
+named first test. On the offline page, open a staged candidate's original
+`brief-evidence-*.json` and select the matching folders to inspect the exact
+changes. [Reviewing a candidate](docs/paired-screen.md#review-a-brief-candidate)
 explains the remaining checks before any change to the installed skill.
 
 The bench compares the advice with ordinary practice and records the outcome, including a tie or a stop when every relevant control already passes. A change to the daily skill must also preserve the requester’s intent, pass the published evidence and fidelity checks, and fit the skill’s job. A qualifying setting or command recommendation can appear as an optional note after the brief. The downstream agent chooses methods and executes the task. [Methodology](docs/METHODOLOGY.md) · [Adoption method](docs/design.md#a-method-for-public-results)

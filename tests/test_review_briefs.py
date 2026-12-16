@@ -75,9 +75,17 @@ def verdict():
     return score.summary(experiment.load("exp", os.environ), entries())
 
 
+def blocked_export(reason):
+    out, err = io.StringIO(), io.StringIO()
+    assert cli.run(["score", "exp", "--brief-report"], stdout=out, stderr=err) == 2
+    assert not out.getvalue() and reason in err.getvalue()
+    assert not any(token in err.getvalue() for token in ("wins_b", "BRIEF:", "winner"))
+
+
 def test_reviews_made_apart_from_the_outcomes_clear_the_wait(agents, repo, tmp_path):
     assert stand_in(repo)[0] == 0
     trials(tmp_path, repo, 3)
+    blocked_export("Complete briefbench review --experiment exp")
     assert "3 of the 3 briefs chosen for review have no fidelity review yet" in verdict()["verdict"]["blocked_by"]
     code, shown = reviewed("n\nn\nn\n" * 3)
     assert code == 0
@@ -112,6 +120,7 @@ def test_by_default_one_unfaithful_brief_blocks(agents, repo, tmp_path):
 def test_a_sample_is_drawn_from_the_experiment_once_all_trials_are_in(agents, repo, tmp_path):
     assert stand_in(repo, "--review-sample", "3")[0] == 0
     trials(tmp_path, repo, 2)
+    blocked_export("2 so far")
     code, _ = reviewed("")
     assert code == 2                                                       # not before all 10 trials are in
     trials(tmp_path, repo, 8)
@@ -166,4 +175,5 @@ def test_single_arm_reviews_do_not_reinterpret_a_paired_sampling_policy(agents, 
     trials(tmp_path, repo, 1, "--only", "b")
     queue, why = score.review_queue(experiment.load("exp", os.environ), entries())
     assert queue == [] and "paired-trial sampling policy" in why
+    blocked_export("paired-trial sampling policy")
     assert reviewed("")[0] == 2

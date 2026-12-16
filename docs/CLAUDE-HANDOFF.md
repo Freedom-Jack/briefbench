@@ -164,7 +164,9 @@ uv run briefbench bench article ../article.json --pick 1 --report --json
 
 用同一草稿、编号和 `--report --json` 检查 `brief.pool` 和 `brief.growth`。报告和接收回执都不能修复或生成私有文件。获得具体实验授权后，才能在原执行机用 `uv run briefbench init NAME --from-screen POOL` 冻结两组。Bench 会重新检查原文章和共享对照的两份账本。禁止上传草稿、提示、私有候选、原始账本或复核文件。
 
-正式比较要分别衡量适用任务和可能受损的任务。复验须用 `--stage replication --replicates FIRST_NAME` 指向首测，两轮分别评分。用 `uv run briefbench score NAME --json` 读取 `brief.action`、`brief.blocked_by` 和 `brief.next`。即使实验规则通过，`hold` 也不能进入产品复核。只有 `review` 且授权允许时才用 `--stage-brief` 暂存单文件候选与证据索引。核对样本独立性、人工验收、校准和回滚方案。任何结果都不能自动安装、合并或发布。详见[候选复核](paired-screen.md#review-a-brief-candidate)。
+正式比较要分别衡量适用任务和可能受损的任务。复验须用 `--stage replication --replicates FIRST_NAME` 指向首测，两轮分别评分。新的关联实验逐题冻结任务、内容和分组。按原方案完成盲审后，用 `uv run briefbench score NAME --json` 读取 `brief.action`、`brief.blocked_by` 和 `brief.next`。即使实验规则通过，`hold` 也不能进入产品复核。
+
+只有 `review` 且授权允许时才用 `--stage-brief` 暂存候选包与证据索引。正式目录中的 `agents/openai.yaml` 与 `SKILL.md` 一起冻结。不得给历史单文件研究补配文件。在原机的离线 Brief 页面打开原名 `brief-evidence-*.json`，核对候选目录和适用的基线目录。仅在本机审读差异、样本独立性、人工验收、校准和回滚方案。任何结果都不能自动安装、合并或发布。详见[候选复核](paired-screen.md#review-a-brief-candidate)。
 
 在原授权内连续推进。先核对来源条件、范围、用户意图和限制。用原版对照和新材料验证候选，同时检查不适用场景、伤害、忠实度和成本。多个合格候选还要检查组合效果。设置、原生命令和工作流需要各自的真实验证路径，执行方法不得直接写进 Brief。只把有依据的条件式建议送审。必要审批或人审缺失时集中列出阻塞。保留原版直到通过正式确认、复验和最终采纳审查。禁止自动安装或发布。
 

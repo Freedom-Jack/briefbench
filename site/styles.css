@@ -602,7 +602,7 @@ tbody th { font-weight: 400; }
 .brief-tools input[readonly] { font: .95rem var(--mono); background: var(--surface-2); max-width: 9rem; }
 .brief-button { cursor: pointer; font-weight: 600; background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .brief-button:hover { text-decoration: underline; }
-#brief-file:focus-visible + label { outline: 2px solid var(--focus); outline-offset: 3px; }
+#brief-view input[type=file]:focus-visible + label { outline: 2px solid var(--focus); outline-offset: 3px; }
 .brief-hint { font-size: .86rem; color: var(--ink-2); }
 .brief-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .65rem; }
 .brief-pair > div { background: var(--surface-2); border-radius: var(--radius-sm); padding: .7rem .95rem; }
@@ -619,12 +619,29 @@ tbody th { font-weight: 400; }
   border: 1px solid var(--line-strong); border-radius: var(--radius-sm); font: 1rem/1.5 var(--font);
   color: var(--ink); background: var(--page); min-height: 8rem;
 }
-.brief-check .brief-tools { margin: .5rem -.4rem; }
+.brief-check textarea[hidden] { display: none; }
+.brief-check .brief-tools { margin: .65rem 0; }
+.brief-check .brief-grid > div { min-width: 0; }
+.brief-check .brief-answers { margin-bottom: .6rem; }
+.brief-answers textarea { min-height: 4rem; max-height: 12rem; }
+.brief-check .brief-button:disabled { opacity: .55; text-decoration: none; cursor: default; }
+.brief-changes button {
+  border: 1px solid var(--line); border-radius: var(--radius-sm); padding: .3rem .6rem;
+  font: .86rem var(--mono); background: var(--surface-2); color: var(--ink); cursor: pointer;
+}
+.brief-changes button:hover { border-color: var(--accent); color: var(--accent); }
+.scenario-inputs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .8rem; margin-block: .7rem; }
+.scenario-inputs input {
+  display: block; margin-top: .3rem; width: 100%; padding: .5rem .65rem; color: var(--ink); background: var(--page);
+  font: 1rem var(--font); border: 1px solid var(--line-strong); border-radius: var(--radius-sm);
+}
+.sample-plan .brief-pair { margin-top: .75rem; }
+@media (max-width: 620px) { .scenario-inputs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .brief-check .text-button:disabled { color: var(--ink-3); text-decoration: none; cursor: default; }
 .marked-text, .brief-changes, .brief-changes div div { display: flex; flex-wrap: wrap; gap: .55rem; min-width: 0; }
 .marked-text button { cursor: pointer; font-size: .9rem; border: 1px solid var(--line); background: var(--surface-2); padding: .4rem .8rem; border-radius: var(--radius-sm); }
 .brief-changes > div { flex: 1 1 18rem; min-width: 0; border-left: 3px solid var(--o-mixed); padding-left: .7rem; }
-.brief-changes code, .marked-text button { max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; }
+.brief-changes :is(button,code), .marked-text button { max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; }
 .brief-changes strong { display: block; margin-bottom: .5rem; font-size: .86rem; }
 .brief-status { border-inline-start: 3px solid var(--accent); color: var(--ink); padding-inline-start: .75rem; font-weight: 650; }
 .brief-facts { margin: .6rem 0; }
@@ -634,6 +651,20 @@ tbody th { font-weight: 400; }
 .brief-stat small { font-size: .9rem; color: var(--ink-2); font-weight: 400; }
 .brief-note { border-left: 3px solid var(--o-mixed); padding-left: .9rem; }
 .brief-note ul { padding-left: 1rem; margin-top: .3rem; }
+.staged-brief { margin-bottom: 1rem; }
+.staged-brief summary { cursor: pointer; color: var(--accent); font-weight: 600; }
+.staged-brief .brief-tools { min-width: 0; }
+.staged-brief .brief-tools .brief-hint { flex: 1 1 9rem; }
+.staged-brief code { overflow-wrap: anywhere; white-space: normal; }
+.brief-diff:not(:empty) { border-top: 1px solid var(--line); margin-top: 1rem; padding-top: 1rem; }
+.brief-diff pre {
+  max-height: 26rem; overflow: auto; white-space: pre-wrap; tab-size: 2;
+  background: var(--surface-2); border-radius: var(--radius-sm); padding-block: .65rem;
+  font: .85rem/1.6 var(--mono); color: var(--ink); margin: .65rem 0 0;
+}
+.brief-diff pre span { display: block; padding-inline: .75rem; border-inline-start: 3px solid transparent; }
+.brief-diff pre .add { border-color: var(--o-gain); background: color-mix(in srgb, var(--o-gain) 10%, transparent); }
+.brief-diff pre .remove { border-color: var(--o-loss); background: color-mix(in srgb, var(--o-loss) 10%, transparent); }
 @media (max-width: 520px) {
   .switcher { gap: .85rem; font-size: .87rem; }
   .brief-tools select { flex-basis: 100%; }

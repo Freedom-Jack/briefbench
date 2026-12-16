@@ -103,7 +103,7 @@ def test_private_brief_followup(tmp_path):
     import hashlib
     import runpy
     from types import SimpleNamespace
-    from briefbench.treatments import folder_sha256
+    from briefbench.treatments import files_sha256, folder_sha256
 
     screen = runpy.run_path(str(ROOT/"scripts/screen.py"))
     follow = screen["brief_followup"]
@@ -112,8 +112,7 @@ def test_private_brief_followup(tmp_path):
     source = {"kind":"wording", "candidate":"a"*64, "source":"b"*64, "evidence":"c"*64}
     manifest = {"skills":{"B1-copy":original_hash}, "article":source, "lineage":maintenance.digest([])}
     args = SimpleNamespace(condition="the user has omitted the rule", instruction=ADVICE, approve="approved")
-    from briefbench.treatments import single_skill_sha256
-    manifest["growth_sha256"] = single_skill_sha256(screen["brief_drafts"](ROOT,args,manifest)["growth"])
+    manifest["growth_sha256"] = files_sha256(screen["brief_drafts"](ROOT,args,manifest)["growth"])
     local = (ROOT,tmp_path,args,manifest)
     clean = dict(study="article",simulated=False,state="complete",adopted=False,article=source,
                  comparisons={"advice vs A1":{"signal":True}})
@@ -140,6 +139,9 @@ def test_private_brief_followup(tmp_path):
     assert ADVICE in draft.read_text(encoding="utf-8") and args.condition in draft.read_text(encoding="utf-8")
     assert ADVICE not in json.dumps(clean) and not clean["adopted"]
     growth = tmp_path/"growth"
+    for package in (growth, draft.parent):
+        assert (package/presets.BRIEF_INTERFACE).read_bytes() == (skill/presets.BRIEF_INTERFACE).read_bytes()
+    assert folder_sha256(growth) == manifest["growth_sha256"]
     text = (growth/"SKILL.md").read_text(encoding="utf-8")
     assert ADVICE in text and args.condition in text and "## Improve the instructions" not in text
     assert clean["brief"]["growth"] == {"a":"original", "b":"skill:growth", "sha256":folder_sha256(growth)}
@@ -151,6 +153,29 @@ def test_private_brief_followup(tmp_path):
     report = clean.copy()
     follow(report,local)
     assert clean["brief"] == report["brief"]
+    # An older approval on the packaged checkout froze only the two standalone drafts.
+    legacy = tmp_path/"historical"
+    legacy.mkdir()
+    for kind in ("brief-candidate","growth"):
+        (legacy/kind).mkdir()
+        (legacy/kind/"SKILL.md").write_bytes((tmp_path/kind/"SKILL.md").read_bytes())
+    old_hash = folder_sha256(legacy/"growth")
+    old_manifest = manifest | {"growth_sha256":old_hash}
+    old_record = dict(pool=legacy.name,article=source,incumbent="original",candidate=old_hash,
+                      manifest=maintenance.digest(old_manifest),ledger=maintenance.digest([]))
+    (legacy/"growth.json").write_bytes(json.dumps(old_record,sort_keys=True).encode())
+    follow(report,(ROOT,legacy,args,old_manifest))
+    assert report["brief"]["growth"]["sha256"] == old_hash
+    assert not (legacy/"growth/agents").exists()
+    follow(report,(ROOT,legacy,args,manifest))
+    assert "growth" not in report["brief"] and not (legacy/"growth/agents").exists()
+    interface = growth/presets.BRIEF_INTERFACE
+    interface.unlink()
+    follow(report, local)
+    assert "growth" not in report["brief"] and not interface.exists()
+    args.approve = "approved"
+    follow(report, local)
+    assert "growth" not in report["brief"] and not interface.exists()
     draft.write_bytes(b"edited")
     follow(report,local)
     assert "private_draft" not in report["brief"] and draft.read_bytes()==b"edited"
@@ -196,7 +221,8 @@ def _growth_fixture(screen, home, source, sha, registry):
     return manifest, control
 
 
-def test_growth_uses_only_the_approved_incumbent_and_matching_local_pool(monkeypatch, tmp_path, agents):
+@pytest.mark.parametrize("packaged", [False, True])
+def test_growth_uses_only_the_approved_incumbent_and_matching_local_pool(monkeypatch, tmp_path, agents, packaged):
     import runpy
     from types import SimpleNamespace
     from briefbench import treatments
@@ -213,13 +239,18 @@ def test_growth_uses_only_the_approved_incumbent_and_matching_local_pool(monkeyp
     template = (ROOT/"bench/brief-growth.md").read_text(encoding="utf-8")
     approved = template.replace("{candidate-version}", "prev").replace("## Return", "Prior approved rule.\n\n## Return")
     (baseline/"SKILL.md").write_bytes(approved.encode())
+    if packaged:
+        interface = baseline/presets.BRIEF_INTERFACE
+        interface.parent.mkdir()
+        interface.write_bytes((ROOT/"skills/brief"/presets.BRIEF_INTERFACE).read_bytes())
     sha = treatments.folder_sha256(baseline)
     registered = [dict(id="earlier",state="active",adopted="2026-01-01",treatment_sha256=sha,version="0.0.0-study.prev")]
     monkeypatch.setattr(maintenance, "registry", lambda root: ({"instructions":registered},{},{}))
+    monkeypatch.setattr(maintenance, "ROOT", root)
     source = dict(kind="clarification",candidate="a"*64,source="b"*64,evidence="c"*64)
     manifest, control = _growth_fixture(screen, home, source, sha, registered)
     args = SimpleNamespace(condition="the choice is open", instruction="New reviewed rule.", approve="fixture")
-    manifest["growth_sha256"] = treatments.single_skill_sha256(screen["brief_drafts"](root,args,manifest)["growth"])
+    manifest["growth_sha256"] = treatments.files_sha256(screen["brief_drafts"](root,args,manifest)["growth"])
     (home/"experiment.json").write_bytes(json.dumps(manifest).encode())
     result = dict(study="article",simulated=False,state="complete",article=source,
                   comparisons={"advice vs A1":{"signal":True}})
@@ -231,6 +262,20 @@ def test_growth_uses_only_the_approved_incumbent_and_matching_local_pool(monkeyp
     a,b,receipt = cli._screen_pair(pool,os.environ)
     assert receipt["incumbent"] == sha == treatments.parse(a,os.environ,root)["sha256"]
     assert receipt["candidate"] == treatments.parse(b,os.environ,root)["sha256"]
+    if packaged:
+        for package in (home/"growth", home/"incumbent"):
+            policy = package/presets.BRIEF_INTERFACE
+            assert policy.read_bytes() == interface.read_bytes()
+            policy.write_bytes(interface.read_bytes().replace(b"false", b"true"))
+            with pytest.raises(UsageError):
+                cli._screen_pair(pool,os.environ)
+            policy.write_bytes(interface.read_bytes())
+        saved_interface = interface.read_bytes()
+        interface.write_bytes(b"changed")
+        assert not screen["brief_drafts"](root,args,manifest)
+        with pytest.raises(UsageError):
+            cli._screen_pair(pool,os.environ)
+        interface.write_bytes(saved_interface)
     text = (home/"growth/SKILL.md").read_text(encoding="utf-8")
     assert text.count("Prior approved rule.") == text.count(args.instruction) == 1
     assert "New reviewed rule" not in json.dumps(receipt)

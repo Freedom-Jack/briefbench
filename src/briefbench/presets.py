@@ -1,16 +1,4 @@
-"""Vendor-specific settings: the only module that names vendors, their agent CLIs, the folders those CLIs use or
-their key variables. The rest of briefbench runs an agent CLI through an `Agent`, without knowing which one.
-
-Flags were checked on 2026-11-03 against Claude Code 2.1.309 and Codex 0.166 (docs/design.md, "Sources"). The
-asker role, added on 2026-11-05, reuses the rewriter's read-only tools and the judge's schema flags. On 2026-11-06 a task-worker
-role was added, checked against Claude Code 2.1.317: the worker of experiments scored by the check alone, confined so
-it can't read the answer key, the records or the other arm. Its stream-json output ends with the same result object
-that json prints, so one parser reads both. On 2026-11-09 each arm got its own temporary folder, checked live against
-2.1.317: before, both arms' sandboxes used the one temporary folder that every Claude Code session on the machine
-shares, and in one pilot trial an arm ran a script the other had just written there. On 2026-11-10 came the stand-in
-requester (answerer), which answers a skill's questions from a task file's facts, and confined forms of the skill's
-two headless calls for task files (task-asker, task-rewriter).
-"""
+"""Vendor-specific CLI, skill and account settings. See docs/design.md, Sources, for dated host checks."""
 from __future__ import annotations
 
 import glob
@@ -46,6 +34,9 @@ _ROUTING = ("ANTHROPIC_BASE_URL", "OPENAI_BASE_URL", "CLAUDECODE", "OPENAI_API_B
 _KEEP = ("CLAUDE_CODE_OAUTH_TOKEN",)
 HOST_HOME = ("CODEX_HOME",)
 SKILL_DIRS = ("~/.claude/skills/brief", "~/.agents/skills/brief")    # where `brief` looks, in order
+# Only the shipped, manual-invocation interface may travel with a study draft.
+BRIEF_INTERFACE = "agents/openai.yaml"
+BRIEF_INTERFACE_SHA256 = "2ba262c1589fc43b1a068eb3b0e4a88d45f467c0a4e79f8cdef89ca3fe0891a6"
 # Where agent CLIs keep other sessions' transcripts and scratch files on this machine, which can hold a study's seed or
 # answers: an arm of a task-file trial may not read them. {uid} is your user id. /tmp/claude-{uid} is the temporary
 # folder that Claude Code sessions share; a task worker gets a folder of its own instead (Agent.temp_env).
@@ -110,11 +101,8 @@ class RetryReceipt:
 
 @dataclass(frozen=True)
 class Agent:
-    """One agent CLI. Role templates are arguments after the executable, with {prompt}, {model}, {check},
-    {schema} (a JSON Schema file), {schema_json} (its text), {deny} (a JSON list of folders the worker may not read)
-    and {deny_rules} (the same as permission rules) slots. An argument that starts with "?" is left out unless every
-    slot in it has a value. There is no shell, so nothing needs quoting. confines_reads says whether its task-worker
-    can be kept from reading the {deny} folders; one that can't doesn't run experiments scored by the check alone."""
+    """Role templates supply argv without a shell. A leading '?' drops an argument with an empty slot.
+    Check-scored workers must confine reads. The {deny} folder list also has a {deny_rules} form."""
 
     name: str
     vendor: str
@@ -254,11 +242,8 @@ def _stream_events(stdout):
         yield line, event if isinstance(event, dict) else None
 
 def _claude_actions(stdout: str) -> str:
-    """stream-json without what the CLI says of itself. Its start-up report goes (type system, subtype init): it lists
-    the session's own folders, among them its memory folder under ~/.claude/projects, before the agent has done
-    anything. So does the path in its notice that it saved a tool's large output in the session's own folder there:
-    in round 1 that notice flagged six trials, though no call opened the file (fixed 2026-11-14). The rest of the
-    notice stays, and the path still counts wherever else it appears, as when the agent reads the file."""
+    """Exclude CLI initialization and the auto-save notice's own path from stream-json.
+    Six Round 1 false flags led to the 2026-11-14 fix. Keep the rest of the notice and every later path use."""
     kept = []
     for line, event in _stream_events(stdout):
         if event is None:

@@ -244,14 +244,15 @@ def brief_drafts(root, args, manifest):
     folder, source = root/"skills/brief", manifest.get("article")
     last = maintenance.incumbent(root, manifest)
     if (not source or source.get("kind") not in ("wording","clarification") or last is None
-            or treatments.folder_sha256(folder) != manifest["skills"]["B1-copy"]):
+            or not (files := treatments.brief_files(folder))
+            or treatments.files_sha256(files) != manifest["skills"]["B1-copy"]):
         return {}
     rule = f"Only when this condition holds ({args.condition}), apply this advice. {args.instruction}"
-    reference = (folder/"SKILL.md").read_bytes()
+    reference = files["SKILL.md"]
     current = treatments.parse("skill:"+str(folder),os.environ,root)["version"]
-    if last and (last["version"] != current or treatments.single_skill_sha256(reference) != last["treatment_sha256"]):
+    if last and last["version"] != current:
         return {}
-    drafts = {"incumbent":reference} if last else {}
+    drafts = {"incumbent":files} if last else {}
     bases = {"growth":reference} if last else {"brief-candidate":reference, "growth":(root/"bench/brief-growth.md").read_bytes()}
     for kind, base in bases.items():
         version = paired_session.digest([hashlib.sha256(base).hexdigest(), rule, source])[:16]
@@ -263,7 +264,7 @@ def brief_drafts(root, args, manifest):
         draft = text.replace(original, f'version: "{before.split("-")[0]}-study.{version}"').replace(anchor,rule+"\n\n"+anchor)
         if len(draft.splitlines()) > 150:
             return {}
-        drafts[kind] = draft.encode()
+        drafts[kind] = files | {"SKILL.md":draft.encode()}
     return drafts
 
 def brief_followup(result, local=None):
@@ -278,18 +279,22 @@ def brief_followup(result, local=None):
         return
     root, home, args, manifest = local
     source, drafts = manifest.get("article"), brief_drafts(root, args, manifest)
+    if "brief-candidate" in drafts and not args.approve:
+        legacy = {k:{"SKILL.md":v["SKILL.md"]} for k,v in drafts.items()}
+        if treatments.files_sha256(legacy["growth"]) == manifest.get("growth_sha256"):
+            drafts = legacy
     if (not drafts or source != result.get("article")
-            or treatments.single_skill_sha256(drafts["growth"]) != manifest.get("growth_sha256")):
+            or (fingerprint := treatments.files_sha256(drafts["growth"])) != manifest.get("growth_sha256")):
         review["action"] = "check baseline, source or frozen candidate"
         return
     incumbent = manifest["skills"]["B1-copy"] if "incumbent" in drafts else "original"
     for kind, draft in drafts.items():
-        if not log.keep_skill(home/kind, draft, args.approve):
+        if not treatments.keep_skill(home/kind, draft, args.approve):
             review["action"] = "check private candidate"
             return
-        fingerprint = treatments.folder_sha256(home/kind)
         if kind=="brief-candidate":
-            review.update(private_draft="brief-candidate/SKILL.md", sha256=hashlib.sha256(draft).hexdigest(), folder_sha256=fingerprint)
+            review.update(private_draft="brief-candidate/SKILL.md", sha256=hashlib.sha256(draft["SKILL.md"]).hexdigest(),
+                          folder_sha256=treatments.files_sha256(draft))
     record = dict(pool=home.name, article=source, incumbent=incumbent, candidate=fingerprint, manifest=maintenance.digest(manifest),
                   ledger=maintenance.digest(records(home/"log.jsonl")))
     if not log.keep(home/"growth.json", json.dumps(record,sort_keys=True).encode(), args.approve):
@@ -928,7 +933,7 @@ def session(args, root, recipe, spec, directory):
             study.manifest.update(article=recipe["article"],controls=paired_session.digest(args.shared),
                                   lineage=maintenance.digest(maintenance.registry(root)[0]["instructions"]))
             if drafts := brief_drafts(root, args, study.manifest):
-                study.manifest["growth_sha256"] = treatments.single_skill_sha256(drafts["growth"])
+                study.manifest["growth_sha256"] = treatments.files_sha256(drafts["growth"])
         if result["state"] == "pending" or args.approve:
             study.freeze(create=False)
             plan = [args.study,study.manifest]

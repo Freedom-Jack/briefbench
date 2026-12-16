@@ -87,20 +87,36 @@ does no inference. The earlier examples and the historical question study
 describe 0.2.0 and a component derived from it. They do not measure the
 current reference skill.
 
-On the offline file or a loopback preview, expand **Check a rewrite against
-the draft**. Paste the original with any answers on the left and the
-rewrite on the right. Select a requirement on the left to mark the exact
-wording. Compare any missing phrases and changes to numbers, simple paths
-or inline code. The comparison is literal, so it can miss a changed meaning
-or flag a harmless formatting difference. Review omitted constraints,
-invented requirements and changes to authority yourself. **Clear both**
-removes the text and marks. This does not submit a formal judgment.
-Hosted pages restrict this feature to a read-only example.
+On the offline file or a loopback preview, select **Prepare a draft here**.
+The draft button copies the selected invocation and the draft together.
+Paste that into the host when ready. Use **Add answers for comparison**
+for later clarifications. They stay out of the copied request. On the right,
+paste the returned prompt, edit it and copy the final text on its own.
+Copying uses your system clipboard. If copying is blocked, use the selected
+text to copy manually. Hosted pages show a read-only example.
+
+Select a phrase in the draft or an answer and mark it to keep verbatim.
+Click a flagged change to locate the first occurrence. This literal check
+covers phrases, numbers, simple paths and inline code. A wording change can
+be harmless. Check meaning, constraints and authority yourself. **Clear all
+text** removes the inputs, fallback copy and marks in this tab. It leaves
+the clipboard alone. The page records no formal judgments.
+
+**What can a small sample tell me?** uses hypothetical independent pairs.
+Try the six-case example, then six wins and 35 ties outside the condition.
+Change one win to a loss. The two-sided sign-test p-value rises from
+0.03125 to 0.21875. The first group includes ties in the rate difference
+only. The second group assumes all ties and shows the lower end of a 95%
+Tango interval against a 10 percentage point loss margin. These examples
+use a 5% test and fixed counts. Studies need calibration and a frozen rule
+before the first trial. The examples never change that rule or read study
+results. A total under 10 is below the fixed study minimum.
 
 Under **My Brief comparison**, load a UTF-8 JSON file up to 4 MiB. Keep
 it outside Git. The browser reads it in memory. A rejected import leaves
 the previous display in place. Clear it before handing the device to
-another person. A file describes a decision made by the local scorer.
+another person. The language link opens another tab with a fresh workspace.
+A file describes a decision made by the local scorer.
 The page cannot certify the evidence or authorize any next step.
 
 ## Review a Brief candidate
@@ -116,6 +132,13 @@ without the frozen hash as history. With an empty adoption registry the comparat
 The candidate contains one conditional suggestion and the delivery rules.
 The separate `brief-candidate/SKILL.md` tests interaction with the hand-written
 reference. It is outside the growth pair.
+
+The draft, its approval digest and every subsequent comparison use the
+same folder layout. The packaged reference contributes its exact
+`agents/openai.yaml` manual-invocation settings alongside `SKILL.md`.
+Standalone studies can still use a single `SKILL.md`. Never add metadata
+to an old study or drop it to make a hash match. Unexpected files,
+links, changed settings and partial copies require investigation.
 
 After an adoption, the latest registry decision must identify a unique active
 incumbent and match the checked-in skill's version and folder hash. Preserve
@@ -189,7 +212,9 @@ before reviewing. A sampled review waits until the planned stopping point.
 Export with `uv run briefbench score NAME --brief-report` after the blind
 review. Save stdout as a private JSON file and open it in **Brief**. This
 export refuses unfinished stand-in reviews and rechecks a linked source
-pool. It includes the named first test and replication separately when
+pool. A pending sample reports how many trials are in. A single-arm run
+cannot use paired sampling. Only an available queue requests review.
+It includes the named first test and replication separately when
 available. Compare the conditional win, loss and tie counts, change in
 pass rate, harm bound, interview frequency, costs and unresolved failures.
 Fixed studies withhold tests during collection. An early futility stop
@@ -208,12 +233,33 @@ For a skill B, `verdict.adopted` retains the experiment rule's historical
 meaning. The separate `brief.action` holds development runs, incomplete
 usage and other blockers. A formal qualifying comparison opens **review**.
 Use `uv run briefbench score NAME --stage-brief --json` to recheck the arms
-and copy the tested single-file variant to the reported directory under
+and copy the tested package to the reported directory under
 the private data root. The candidate hash identifies its contents. Retain
 the baseline and plan for rollback and audit. The separate content-addressed
 `brief-evidence-*.json` records the plans, experiment and ledger digests,
 candidate and rollback reference. Changed copies are never overwritten.
-This operation never edits the checkout, installs a skill or approves publication.
+The index also includes the separate aggregate reports. This operation
+never edits the checkout, installs a skill or approves publication.
+
+### Inspect the tested change
+
+1. In the offline or loopback **Brief** view, open the original private
+   `brief-evidence-*.json` under **My Brief comparison**. Keep its original
+   filename and bytes. The page checks the index digest, candidate,
+   rollback reference, stages and embedded reports. The file identifies
+   experiments and can contain private labels. Keep it on the study machine.
+2. Choose the reported `brief-review-…` folder and, for a skill baseline,
+   its frozen folder. A linked study keeps that copy in `incumbent/` under
+   the original pool. Select the folder containing `SKILL.md` itself. Use
+   a browser with folder selection and Web Crypto. The viewer accepts up
+   to 1 MiB per file. It reads selected files locally and checks the exact
+   names and bytes, including the interface when present.
+3. With an original-prompt baseline the page shows the full proposed skill.
+   With two matching packages it shows line changes to `SKILL.md` and flags
+   an interface change. Choosing a mismatched folder clears that comparison.
+   The text stays inert. A digest detects changed files. It cannot prove
+   authorship, authenticate a trial, or check files the browser omitted.
+   Recheck both ledgers and the original decision before acting.
 
 `brief.next` distinguishes resolving blockers, independent replication and
 maintainer review. The latter requires two separate positive scores. The

@@ -10,6 +10,27 @@ The five-article set comes from [More case studies: famous practitioners](docs/r
 
 ## Resume here
 
+**15 December 2026 · Packaged Brief and private evidence review.**
+Accepted the [9eabea1 offline assessment](https://github.com/Freedom-Jack/briefbench/blob/4fb6f3bafc570421a1fe083fdeabced86104cf4e/orders/20261216-000310-1462/RESULT.md)
+after checking the [35 observations](https://github.com/Freedom-Jack/briefbench/blob/4fb6f3bafc570421a1fe083fdeabced86104cf4e/orders/20261216-000310-1462/artifacts/verification.csv)
+and [limitations](https://github.com/Freedom-Jack/briefbench/blob/4fb6f3bafc570421a1fe083fdeabced86104cf4e/orders/20261216-000310-1462/artifacts/observations.md).
+Both offline environments passed 1,033 tests with two native Windows
+skips each. D1 and O2 cleared on that pin. The returned D2 interval
+label and O5 review guidance were corrected in the following change.
+O6 also blocked incremental adoption. A hash covering only `SKILL.md`
+cannot identify the installed two-file layout. Keep the exact manual
+interface with the candidate and verify the current incumbent at reuse.
+
+Next, review the new pinned offline handoff once it returns. Check a
+packaged incumbent through a second candidate, frozen case assignments,
+the private evidence index and [offline review](docs/paired-screen.md#inspect-the-tested-change).
+No unscreened rule enters the installed skill. Keep Brief 0.2.1 and
+the existing 102-entry disposition. The 12 development signals include
+10 directional repeats. None has cleared the formal gates. Preserve the
+four requester decisions and the human reading of the Round 2 answer
+table before its verdict. The six-case coding panel remains unrun.
+H/U stay locked and I stays closed. Continue independent work below.
+
 **15 December 2026 · Offline review and Brief workspace.** Accepted the
 [six-checkpoint return for ef38da4](https://github.com/Freedom-Jack/briefbench/blob/e98f4544a9fc44055692c7750de48d2e86a844b0/orders/20261215-210436-1058/RESULT.md)
 and checked its [observations](https://github.com/Freedom-Jack/briefbench/blob/e98f4544a9fc44055692c7750de48d2e86a844b0/orders/20261215-210436-1058/artifacts/observations.md).

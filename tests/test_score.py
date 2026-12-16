@@ -612,15 +612,21 @@ def test_the_summary_is_plain_json():
     assert (s["wins_b"], s["wins_a"], s["ties"], s["trials"], s["beyond_plan"]) == (16, 4, 0, 20, 3)
     assert s["judge"] == {"judged": 10, "agreed": 8, "interval": list(interval(8, 10))}
 
-def test_formal_brief_review_requires_verified_costs_fidelity_and_frozen_bytes(tmp_path):
+@pytest.mark.parametrize("packaged", [False, True])
+def test_formal_brief_review_requires_verified_costs_fidelity_and_frozen_bytes(tmp_path, packaged):
     import io
     import os
-    from briefbench import cli, experiment, log, treatments
+    from pathlib import Path
+    from briefbench import cli, experiment, log, presets, treatments
 
     home = log.prepare(os.environ).parent
     source = tmp_path / "growth"
     source.mkdir()
     skill = source / "SKILL.md"
+    if packaged:
+        interface = source / presets.BRIEF_INTERFACE
+        interface.parent.mkdir()
+        interface.write_bytes((Path(__file__).resolve().parents[1]/"skills/brief"/presets.BRIEF_INTERFACE).read_bytes())
     skill.write_bytes(b'---\nname: brief\nmetadata:\n  version: "0.0.0-study"\n---\nPreserve the request.')
     exp = EXPERIMENT | dict(format=1, a=treatments.parse("original", {}, tmp_path),
                             b=treatments.parse("skill:growth", {}, tmp_path), stage="test",
@@ -652,15 +658,53 @@ def test_formal_brief_review_requires_verified_costs_fidelity_and_frozen_bytes(t
     route = json.loads(report)["brief"]
     target = home / route["private_review"]
     assert route["baseline"] == "original" and not route["adopted"]
-    proof = json.loads((home / route["evidence"]).read_bytes())
+    import hashlib
+    raw = (home / route["evidence"]).read_bytes()
+    assert route["evidence"] == f"brief-evidence-{hashlib.sha256(raw).hexdigest()}.json"
+    proof = json.loads(raw)
+    assert proof["report"]["rounds"][0]["brief"]["candidate"] == route["candidate"]
+    assert skill.read_bytes() not in raw and str(source).encode() not in raw
     assert proof["next"] == "independent replication" and proof["rollback"] == "original"
     assert [study["name"] for study in proof["studies"]] == ["fx"]
     assert treatments.folder_sha256(target) == exp["b"]["sha256"]
     assert stage()[0] == 0
+    if packaged:
+        copy = target / presets.BRIEF_INTERFACE
+        assert copy.read_bytes() == interface.read_bytes()
+        copy.write_bytes(b"manual change")
+        assert stage()[0] != 0 and copy.read_bytes() == b"manual change"
+        copy.write_bytes(interface.read_bytes())
+    extra = target / ".DS_Store"
+    extra.touch()
+    assert stage()[0] != 0
+    extra.unlink()
     (target / "SKILL.md").write_bytes(b"local edit")
     assert stage()[0] != 0 and (target / "SKILL.md").read_bytes() == b"local edit"
     skill.write_bytes(b"changed")
     assert stage()[0] != 0
+
+
+def test_linked_first_test_rechecks_frozen_cases_and_their_conditions():
+    from briefbench.maintenance import digest
+    rows = by_kind((6,0,0,0), (0,0,35,0))
+    for i,row in enumerate(rows):
+        row.update(id=str(i), fidelity={"b":dict(added=False,changed=False,dropped=False)})
+        row["task"]["source"].update(sha256=digest(["file",i]), case_sha256=digest(["case",i]))
+    sources = [row["task"]["source"] for row in rows]
+    study = STRATA | dict(stage="test", plan={"commit":"c"*40}, rule=fixed_rule(len(rows),net_min=0),
+        a=dict(kind="original", spec="original"), b=dict(kind="skill", spec="brief", sha256="b"*64,version="study"),
+        growth=dict(candidate="b"*64,incumbent="original"), materials=dict(seed_source="fixture", tasks=[s["sha256"] for s in sources],
+            cases=[s["case_sha256"] for s in sources], case_strata=[s["stratum"] for s in sources]))
+    actual = score.summary(study, rows)
+    assert actual["brief"]["action"] == "review" and not actual["brief"]["adopted"]
+    assert "case_strata" not in actual["scope"]["materials_frozen"]
+    assert score.summary(study | {"materials":None}, rows)["brief"]["action"] == "hold"
+    for key, value in (("sha256", sources[1]["sha256"]), ("case_sha256", "0"*64), ("stratum", "elsewhere")):
+        saved = sources[2][key]
+        sources[2][key] = value
+        assert "missing, repeated or unplanned task content" in score.summary(study, rows)["brief"]["blocked_by"]
+        sources[2][key] = saved
+    assert score.summary(study,rows)["brief"]["action"] == "review"
 
 
 def test_replication_links_two_positive_studies_without_pooling_or_adopting(tmp_path):
@@ -718,6 +762,7 @@ def test_replication_links_two_positive_studies_without_pooling_or_adopting(tmp_
     assert cli.run(["score","fresh","--brief-report"], stdout=out, stderr=io.StringIO()) == 0
     local = json.loads(out.getvalue())
     assert local["format"] == "brief-report/1"
+    assert proof["report"] == local
     assert [r["stage"] for r in local["rounds"]] == ["test","replication"]
     assert [r["trials"] for r in local["rounds"]] == [20,20]
     assert all(r["difference_interval"][0] > 0 and r["sign_test_p"] < .05 for r in local["rounds"])

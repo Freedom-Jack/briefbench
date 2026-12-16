@@ -455,7 +455,7 @@ the approval, raw events and private source on the execution machine.
 ## Local Brief plans and aggregate reports
 
 - The original article approval manifest can carry `growth_sha256`, the
-  folder digest of the exact single-file variant rendered before approval.
+  folder digest of the exact variant rendered before approval.
   Automatic follow-up requires this digest, the original lineage and both
   ledgers. The portable article receipt stays unchanged. A formal linked
   experiment also freezes `materials.cases`, parallel to `materials.tasks`
@@ -476,3 +476,26 @@ the approval, raw events and private source on the execution machine.
   paths and prompts. Stratum and version labels can still be private.
   These files are display inputs only. Never import them as signed receipts
   or use them as authority to run, install or publish anything.
+
+## Staged Brief packages and private indexes
+
+- The existing folder hash covers sorted relative path components joined
+  with `/`, a zero byte, file bytes, and another zero byte for every file.
+  Use SHA-256 on this sequence without normalizing line endings. A private
+  study can hold a single `SKILL.md` or the shipped layout with
+  `agents/openai.yaml`. Only the exact pinned manual-invocation interface
+  travels with a packaged draft. No files are added to prior studies.
+- New formal `--from-screen` plans store `materials.case_strata` alongside
+  `tasks` and `cases` in the same order, reserves included. The linked first
+  test and replication require a seed source, a unique mapping and a match
+  between each used task, its case and its frozen group. Earlier scores
+  remain readable. A linked study without the mapping needs separate review.
+- Format 1 private evidence indexes now add `report` containing the
+  `brief-report/1` rounds. Their filenames are
+  `brief-evidence-<sha256>.json`. New files store the exact serialization
+  used by `maintenance.digest` (`json.dumps(index, sort_keys=True).encode()`).
+  A browser can compare the original bytes directly to the filename.
+  Original indexes without the report may be indented. Keep them intact.
+  They cannot be opened as a new index. Use the separate aggregate report
+  for these studies. Preserve the source folder, both ledgers and private
+  copies for independent review. No raw brief is embedded in the index.
