@@ -162,8 +162,10 @@ You need Python 3.11 or later, [uv](https://docs.astral.sh/uv/), git, and Claude
 | `briefbench clean` | Removes finished trial worktrees |
 
 **How a tested change reaches your daily Brief.** For an eligible local article,
-run `briefbench init daily-study --from-screen POOL --daily --preview` to
-see what would change without calling a model. Bench builds the next
+use the preview printed by the article report. Its command,
+`briefbench init daily-CANDIDATE --from-screen POOL --daily --preview`,
+names the study after the first 12 hex digits of the frozen candidate
+and shows the change without calling a model. Bench builds the next
 conditional rule on the version selected by `brief`, including compatible
 local edits. Without a local copy it starts from the shipped Brief.
 If two rules were screened together, preview the second pool again after

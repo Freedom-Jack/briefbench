@@ -116,12 +116,25 @@ For an independently approved run, supply the same reviewed IDs again.
 The candidate still faces **all six** tasks, including the regression
 cases. Review fidelity, questions, authority and losses separately.
 
+A pool frozen under another protocol, worker or settings is never mixed
+with new arms, in a plan or a run. The preview still refuses it, leaves
+its records unchanged and makes no model call, but it names the frozen
+fields that differ, or says that the records or manifest are missing or
+damaged, and shows the cold estimate for the requested arms. A new
+`--pool NAME` starts a separate study that needs its own approval; it
+never resumes a pool stopped by its ceiling or by unknown usage.
+
 For B1, a line such as `questions 2 (Brief 1, worker 1)` means the two
-sessions used two of their three shared questions. Inspect the private
-answer references against the missing decision and the final work.
-A cited fact alone cannot show that the brief conveyed it correctly.
-If only the downstream worker obtained it, credit that recovery to the
-worker. Preserve unknown attribution on older attempts.
+sessions used two of their three shared questions. A failed arm adds
+`attempted, answered N, skipped S`. Count every attempted question,
+including any over the cap. N counts replies that supplied a fact and
+S counts explicit skips. Older rows without answer records show
+`answered unknown`. An unanswered over-cap question belongs to neither count.
+Inspect the private answer references against the missing decision
+and the final work. A cited fact alone cannot show that the brief
+conveyed it correctly. If only the downstream worker obtained it,
+credit that recovery to the worker. Preserve unknown attribution on
+older attempts.
 
 The generator retains the original starter, decision facts and hidden check.
 The new set and prompt bytes have distinct identities. The saved wrapper,

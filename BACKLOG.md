@@ -10,6 +10,27 @@ The five-article set comes from [More case studies: famous practitioners](docs/r
 
 ## Resume here
 
+**16 December 2026 · Daily selection and review.** Accepted the
+[repair return for 3e79e87](https://github.com/Freedom-Jack/briefbench/blob/4f8765cf1b5b56968e37efaba0710e669313daba/orders/20261216-183747-1566/RESULT.md)
+at `011dd02`. Both returned suites had 1,052 passes and two failures
+from the same obsolete metadata expectation. A regular, singly linked
+`.DS_Store` may remain in place at either package level. It is never
+copied. Extra content, links, local edits and changed evidence still
+block approval. Both staging layouts and consecutive private increments
+passed focused synthetic checks after integration on top of `ba332f2`.
+The complete suite has not run on the integrated version.
+
+Preview names now identify the frozen candidate. A missing daily pair
+in a new approval is disclosed. Preserve incompatible pools for reporting
+on their original revision and never spend to work around a prior stop.
+Check the current baseline before prompting and again under the approval
+lock. A competing update during confirmation still invalidates the second
+approval. The unsupported requester transport remains untested.
+
+**Next.** Distinguish downstream recovery from a contribution by Brief.
+Review the separate first-response and offline consent orders on their
+original pins when returned. No added assignment, model run or release.
+
 **16 December 2026 · Select checks from the source condition.** The
 [article path](docs/bench.md#article-coverage-before-running-controls)
 now resolves reviewed effects against a shared, versioned index.

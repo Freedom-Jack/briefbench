@@ -284,7 +284,7 @@ def test_fresh_pool_starts_cleanly_beside_a_locked_pool(screen, monkeypatch):
     assert results(records)[-1]["status"] == "complete" and results(records)[-1]["resolved"]
 
 
-def test_copy_and_worker_cannot_each_spend_the_full_question_cap(screen, monkeypatch):
+def test_copy_and_worker_cannot_each_spend_the_full_question_cap(screen, monkeypatch, capsys):
     _, _, run, records, calls = screen
     assert run("--yes") == 0
     monkeypatch.setenv("FAKE_ASKER", "two")
@@ -292,7 +292,56 @@ def test_copy_and_worker_cannot_each_spend_the_full_question_cap(screen, monkeyp
     assert run("--copy-brief", "--yes") == 4
     copy = results(records)[-1]
     assert copy["questions"] == 4 and copy["invoked"] and not copy["resolved"]
+    assert f"questions 4 (Brief 2, worker 2) attempted, answered {sum(map(bool,copy['fact_ids']))}," in capsys.readouterr().out
     assert sum(c["role"] == "answerer" for c in calls()) == 3
+
+
+def test_failed_arm_reports_attempted_and_answered_questions(screen, monkeypatch, capsys):
+    _, _, run, records, _ = screen
+    monkeypatch.setenv("FAKE_INTERACTIVE", "endless")
+    assert run("--yes") == 4
+    failed, = results(records)
+    assert failed["questions"] == 4 and len(failed["fact_ids"]) == 3
+    assert "questions 4 attempted, answered " in capsys.readouterr().out
+    interactive.report([r | {"fact_ids":[[1],[],[2]]} if "fact_ids" in r else r for r in records()])
+    assert "questions 4 attempted, answered 2, skipped 1," in capsys.readouterr().out
+    interactive.report([{k: v for k, v in r.items() if k != "fact_ids"} for r in records()])
+    assert "questions 4 attempted, answered unknown," in capsys.readouterr().out
+    monkeypatch.setenv("FAKE_INTERACTIVE", "done")
+    assert run("--yes", "--retry") == 0
+    assert "attempt 2: complete, path A, activation (self-report) None, questions 0, resolved" in capsys.readouterr().out
+
+
+def test_incompatible_frozen_pool_explains_refusal_without_calls(screen, capsys):
+    _, _, run, records, calls = screen
+    assert run("--yes") == 0
+    path = Path(os.environ["BRIEFBENCH_HOME"]) / "bench" / "interactive" / "test-interactive.interactive" / "experiment.json"
+    saved, before, made = path.read_bytes(), records(), len(calls())
+    old = json.loads(saved)
+    old["protocol_sha256"], old["worker"]["version"] = "0" * 64, "earlier"
+    path.write_text(json.dumps(old))
+    capsys.readouterr()
+    for extra, arms, tokens in [((), 1, "180,000"), (("--copy-brief",), 2, "420,000")]:
+        for mode in ("--plan", "--yes"):
+            assert run(*extra, mode) == 3
+            err = capsys.readouterr().err
+            assert "frozen under a different protocol: protocol_sha256, worker.version." in err
+            assert f"these {arms} arms is estimated at {tokens} processed tokens" in err and "--pool" in err
+    assert records() == before and len(calls()) == made and json.loads(path.read_bytes()) == old
+    broken = dict(old, **{"private field for testing": "private value for testing"})
+    path.write_text(json.dumps(broken))
+    assert run("--plan") == 3
+    err = capsys.readouterr().err
+    assert "damaged records or manifest" in err and "private field" not in err and "private value" not in err
+    for damage, cause in [(b"{", "missing or damaged records or manifest: Expecting"),
+                          (None, "missing or damaged records or manifest: paired session records exist without")]:
+        path.unlink() if damage is None else path.write_bytes(damage)
+        assert run("--plan") == 3 and cause in capsys.readouterr().err
+    path.write_bytes(saved)
+    assert run("--plan") == 0 and "0 missing arms" in capsys.readouterr().out
+    assert run("--pool", "test-interactive.fresh", "--plan") == 0
+    assert "1 missing arms, estimated 180,000 processed tokens" in capsys.readouterr().out
+    assert records() == before and len(calls()) == made and path.read_bytes() == saved
 
 
 def test_launch_failure_reserves_unknown_call_and_blocks_retry(screen, monkeypatch, capsys):

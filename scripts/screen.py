@@ -225,20 +225,18 @@ def article(args, root, recipe):
     frozen = None
     if args.report or args.export or args.record_quiet:
         pool = log.data_dir(os.environ)/"bench"/"interactive"/(recipe["name"]+".article-"+item["candidate"][:32])
-        if any(map(log.linked,(pool,*pool.parents[:3],pool/"experiment.json"))):
-            raise ConfigError("Use the original private pool without links.")
-        if (pool/"experiment.json").is_file():
-            frozen = read(pool/"experiment.json")["article"]
+        ConfigError.reject_if(any(map(log.linked,(pool,*pool.parents[:3],pool/"experiment.json"))), "Use the original private pool without links.")
+        frozen = read(pool/"experiment.json")["article"] if (pool/"experiment.json").is_file() else None
     if frozen is not None:
         require(descriptor == {k:frozen[k] for k in descriptor}, "Use the exact original private draft for this report.")
         descriptor = frozen
+    elif reason := fit.get("hold"):
+        require(args.approve is None, reason)
+        info = dict(state=fit.get("state","coverage gap"), decision=reason, model_calls=0, approved=False,
+                    coverage=fit, brief=dict(action="defer", adopted=False), effects=sorted(bank["active"]))
+        print(json.dumps(info) if args.json else "Coverage review · 0 calls · " + reason)
+        return None
     else:
-        if reason := fit.get("hold"):
-            require(args.approve is None, reason)
-            info = dict(state=fit.get("state","coverage gap"), decision=reason, model_calls=0, approved=False,
-                        coverage=fit, brief=dict(action="defer", adopted=False), effects=sorted(bank["active"]))
-            print(json.dumps(info) if args.json else "Coverage review · 0 calls · " + reason)
-            return None
         descriptor["scope"] = fit["scope"]
     args.base = article_recipe(recipe,descriptor,True)
     return article_recipe(recipe,descriptor)
@@ -396,8 +394,9 @@ def brief_followup(result, local=None):
     if draft := drafts.get("brief-candidate"):
         review.update(private_draft="brief-candidate/SKILL.md", sha256=hashlib.sha256(draft["SKILL.md"]).hexdigest(),
                       folder_sha256=treatments.files_sha256(draft))
-    if daily:
-        review["daily"] = manifest["daily"] | {"preview":f"briefbench init daily-study --from-screen {home.name} --daily --preview"}
+    if "daily" in manifest:
+        pair = manifest["daily"]
+        review["daily"] = pair and pair | {"preview":f"briefbench init daily-{pair['candidate'][:12]} --from-screen {home.name} --daily --preview"}
     review.update(pool=home.name,growth=dict(a="skill:incumbent" if "incumbent" in drafts else "original", b="skill:growth", sha256=fingerprint))
 
 def receive(parser, argv, root):
@@ -651,19 +650,16 @@ def saved_pool(home, recipe):
     rows = records(ledger)
     if manifest.exists() and (not isinstance(known,dict) or not {"recipe","limit","weekly_cap"} <= known.keys()):
         raise ConfigError("The pool manifest is incomplete. Preserve its files for review.")
-    if known and known.get("recipe") != paired_session.digest(recipe):
-        raise ConfigError("This pool uses a different recipe. Read it with its original version.")
+    ConfigError.reject_if(known and known["recipe"] != paired_session.digest(recipe), "Different pool recipe. Read it with its original version.")
     if (known or ledger.exists() or marker.exists()) and not (known and rows and marker.is_file()):
         raise ConfigError("Frozen pool lost its manifest, start marker or ledger. Preserve its artifacts and inspect.")
     return known, rows
 
 def article_controls(home, base, known):
     control, prior = saved_pool(home.parent/(base["name"]+"."+base["studies"]["ordinary"]["pool"]), base)
-    if prior and summary(base,"ordinary",prior)["state"]=="locked":
-        raise ConfigError("Original control ledger locked. Review its receipts before any comparison.")
+    ConfigError.reject_if(prior and summary(base,"ordinary",prior)["state"]=="locked", "Original control ledger locked. Review its receipts first.")
     shared = [r for r in prior if r.get("side")=="A1" or r.get("study")=="ordinary"]
-    if known and known["controls"] != paired_session.digest(shared):
-        raise ConfigError("Control receipts changed since the comparison was frozen.")
+    ConfigError.reject_if(known and known["controls"] != paired_session.digest(shared), "Control receipts changed since the comparison was frozen.")
     if "control_manifest_sha256" in known and known["control_manifest_sha256"] != paired_session.digest(control):
         raise ConfigError("The frozen control manifest changed. Check the original controls and their approved limits.")
     return control, shared
@@ -712,9 +708,7 @@ def render(result, structured):
         except (ValueError, TypeError, OverflowError, OSError):
             return "unknown"
     def points(v):
-        if isinstance(v, list):
-            return f"{v[0]:g}–{v[1]:g} pp"
-        return f"{v:g} pp" if v is not None else "unknown"
+        return f"{v[0]:g}–{v[1]:g} pp" if isinstance(v, list) else f"{v:g} pp" if v is not None else "unknown"
     def usage(cost):
         duration = "duration unknown" if cost["seconds"] is None else f"{cost['seconds']:g}s"
         return "{calls} turns, {known_tokens:,} confirmed tokens, {unknown} missing receipts, ".format(**cost) + duration
@@ -728,6 +722,8 @@ def render(result, structured):
             print("After review and separate approval · briefbench init NAME --from-screen", brief["pool"])
         if daily := brief.get("daily"):
             print("Daily Brief · no-call preview ·", daily["preview"])
+        elif "daily" in brief:
+            print("Daily Brief · not frozen for this pool · only the research pair above is available")
     for label,c in result["comparisons"].items():
         counts = ", ".join(f"{name} {n}" for name,n in c["counts"].items())
         signal = {True:"follow up", False:"no signal", None:"unassessed"}[c["signal"]]
@@ -814,8 +810,7 @@ def screen(parser, argv, root, from_article=False):
     parser.add_argument("--tokens", type=int, help="lower pool ceiling, retained across resumes")
     parser.add_argument("--limit", type=int, help="pause after this many new assignments")
     args = parser.parse_args(argv)
-    if not recipe and args.pick is not None:
-        raise ConfigError("Plan from the installed checkout. This workspace can only preview public evidence.")
+    ConfigError.reject_if(not recipe and args.pick is not None, "Plan from the installed checkout. This workspace can only preview public evidence.")
     if recipe and args.worker == presets.ARTICLE_WORKER:
         recipe["worker"].update(agent=args.worker, model=presets.AGENTS[args.worker].default_model)
     if not from_article and args.panel is not None:

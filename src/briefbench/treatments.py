@@ -111,8 +111,7 @@ def packet_text(treatment, task, *, render=False):
         data = Path(treatment["path"]).read_bytes()
     except OSError as exc:
         raise ConfigError("Could not read the frozen prompt packet.") from exc
-    if _sha256(data) != treatment["sha256"]:
-        raise ConfigError("The frozen prompt packet changed. Start a new experiment.")
+    ConfigError.reject_if(_sha256(data) != treatment["sha256"], "The frozen prompt packet changed. Start a new experiment.")
     packet = _packet(data)
     entries = packet["tasks"]
     require(task and task["sha256"] in entries, "The frozen prompt packet has no entry for this exact task.")
@@ -144,23 +143,24 @@ def folder_sha256(folder: Path) -> str:
     paths = ((p.relative_to(folder), p) for p in folder.rglob("*") if p.is_file())
     return files_sha256({rel.as_posix(): p for rel,p in paths if not _SKIPPED.intersection(rel.parts)})
 
+def _names(folder):
+    return {p.name for p in folder.iterdir()
+            if p.name != ".DS_Store" or log.linked(p) or not p.is_file() or p.stat().st_nlink != 1}
+
 def brief_files(folder: Path) -> dict[str, bytes]:
     """Read only a standalone brief or the exact manual-invocation package layout."""
     skill, interface = folder/"SKILL.md", folder/BRIEF_INTERFACE
     if log.linked(folder) or not folder.is_dir() or log.linked(skill) or not skill.is_file():
         return {}
-    names = {p.name for p in folder.iterdir()}
     files = {skill.name: skill.read_bytes()}
-    if names == {skill.name, interface.parent.name}:
+    if (names := _names(folder)) == {skill.name, interface.parent.name}:
         if (log.linked(interface.parent) or not interface.parent.is_dir() or log.linked(interface)
-                or not interface.is_file() or [p.name for p in interface.parent.iterdir()] != [interface.name]):
+                or not interface.is_file() or _names(interface.parent) != {interface.name}):
             return {}
         files[BRIEF_INTERFACE] = interface.read_bytes()
         if _sha256(files[BRIEF_INTERFACE]) != BRIEF_INTERFACE_SHA256:
             return {}
-    elif names != {skill.name}:
-        return {}
-    return files if len(files[skill.name].splitlines()) <= 150 else {}
+    return files if (BRIEF_INTERFACE in files or names == {skill.name}) and len(files[skill.name].splitlines()) <= 150 else {}
 
 def keep_skill(folder, files, create):
     """Never complete or overwrite a partial review copy."""
@@ -257,8 +257,7 @@ def stand_in_answers(reply: str, asked: list[str], facts: list[str]) -> list[tup
                   for item in json.loads(reply)["answers"]]
     except (ValueError, KeyError, TypeError):
         chosen = None
-    if chosen is None or len(chosen) != len(asked):
-        raise AgentError("the stand-in requester didn't answer each question. Check the saved JSON.")
+    AgentError.reject_if(chosen is None or len(chosen) != len(asked), "the stand-in requester didn't answer each question. Check the saved JSON.")
     return [(" ".join(facts[n - 1] for n in numbers), numbers) for numbers in chosen]
 
 def answers_sha256() -> str:

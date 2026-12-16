@@ -699,7 +699,11 @@ def test_formal_brief_review_requires_verified_costs_fidelity_and_frozen_bytes(t
         copy.write_bytes(b"manual change")
         assert stage()[0] != 0 and copy.read_bytes() == b"manual change"
         copy.write_bytes(interface.read_bytes())
-    extra = target / ".DS_Store"
+    meta = target / ".DS_Store"
+    meta.write_bytes(b"Finder metadata")
+    assert stage()[0] == 0 and meta.read_bytes() == b"Finder metadata"
+    assert (home / route["evidence"]).read_bytes() == raw
+    extra = target / "notes.txt"
     extra.touch()
     assert stage()[0] != 0
     extra.unlink()

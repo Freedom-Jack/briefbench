@@ -1,0 +1,156 @@
+"""Focused daily-handoff regressions: Finder metadata, unfrozen daily pairs and legacy reports. Offline, no agents."""
+import hashlib
+import json
+import os
+import runpy
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from briefbench import log, maintenance, treatments
+from test_article_exchange import ADVICE, ROOT, _growth_fixture
+
+META = b"\0\0\0\1Bud1"
+CONDITION = "the user omitted a choice"
+
+
+def _put(path, kind):
+    if kind == "dir":
+        path.mkdir()
+    elif kind == "link":
+        try:
+            path.symlink_to(path.parent/"SKILL.md" if (path.parent/"SKILL.md").exists() else path.parent/"openai.yaml")
+        except OSError:
+            pytest.skip("links unavailable")
+    else:
+        path.write_bytes(META)
+
+
+def _drop(path):
+    path.rmdir() if path.is_dir() and not path.is_symlink() else path.unlink()
+
+
+def test_linked_metadata_cannot_hide_a_second_package_entry(tmp_path):
+    package = tmp_path/"standalone"
+    assert treatments.keep_skill(package, {"SKILL.md": b"skill"}, True)
+    try:
+        (package/".DS_Store").hardlink_to(package/"SKILL.md")
+    except OSError:
+        pytest.skip("hard links unavailable")
+    assert treatments.brief_files(package) == {}
+
+
+def test_only_an_ordinary_metadata_file_is_ignored_and_never_copied(tmp_path):
+    shipped = treatments.brief_files(ROOT/"skills/brief")
+    standalone = {"SKILL.md": shipped["SKILL.md"]}
+    assert treatments.BRIEF_INTERFACE in shipped
+    package, single = tmp_path/"package", tmp_path/"single"
+    assert treatments.keep_skill(package, shipped, True) and treatments.keep_skill(single, standalone, True)
+    digest = treatments.folder_sha256(package)
+    for folder in (package, package/"agents", single):
+        _put(folder/".DS_Store", "file")
+    assert treatments.brief_files(package) == shipped and treatments.brief_files(single) == standalone
+    assert treatments.folder_sha256(package) == digest
+    copy = tmp_path/"copy"
+    assert treatments.keep_skill(copy, treatments.brief_files(package), True) and not list(copy.rglob(".DS_Store"))
+    assert treatments.keep_skill(package, shipped, False) and (package/".DS_Store").read_bytes() == META
+    for folder in (package, package/"agents", single):
+        _drop(folder/".DS_Store")
+        for name, kind in [(".DS_Store", "dir"), (".DS_Store", "link"), (".ds_store", "file"), ("._SKILL.md", "file"),
+                           (".DS_Store.bak", "file")]:
+            _put(folder/name, kind)
+            assert treatments.brief_files(package if folder != single else single) == {}, (folder.name, name, kind)
+            _drop(folder/name)
+        _put(folder/".DS_Store", "file")
+    assert treatments.brief_files(package) == shipped and treatments.brief_files(single) == standalone
+
+
+def test_metadata_keeps_shipped_installed_and_approved_selection(tmp_path):
+    shipped = treatments.brief_files(ROOT/"skills/brief")
+    root = tmp_path/"checkout"
+    (root/"skills").mkdir(parents=True)
+    assert treatments.keep_skill(root/"skills/brief", shipped, True)
+    for folder in (root/"skills/brief", root/"skills/brief/agents"):
+        _put(folder/".DS_Store", "file")
+    assert treatments.daily_base(root, os.environ) == shipped
+    installed = Path(os.environ["HOME"])/".agents/skills/brief"
+    installed.parent.mkdir(parents=True)
+    custom = shipped | {"SKILL.md": shipped["SKILL.md"] + b"\nLocal line.\n"}
+    assert treatments.keep_skill(installed, custom, True)
+    for folder in (installed, installed/"agents"):
+        _put(folder/".DS_Store", "file")
+    assert treatments.daily_base(root, os.environ) == custom
+    assert treatments.parse("brief", os.environ, root)["sha256"] == treatments.files_sha256(custom)
+    candidate = custom | {"SKILL.md": custom["SKILL.md"] + b"Approved line.\n"}
+    key = treatments.files_sha256(candidate)
+    proof = json.dumps(dict(candidate=key, growth=dict(daily=True), next="maintainer review",
+                            studies=[dict(stage="test"), dict(stage="replication")])).encode()   # constructed evidence shape
+    evidence = f"brief-evidence-{hashlib.sha256(proof).hexdigest()}.json"
+    assert log.keep(log.prepare(os.environ).parent/evidence, proof, True)
+    treatments.adopt_daily(root, os.environ, candidate, {"baseline": treatments.files_sha256(custom), "candidate": key}, evidence)
+    active = log.data_dir(os.environ)/"brief"
+    assert not list(active.rglob(".DS_Store"))
+    for folder in (active, active/"agents"):
+        _put(folder/".DS_Store", "file")
+    assert treatments.daily_base(root, os.environ) == candidate == treatments.brief_files(active)
+    assert treatments.parse("brief", os.environ, root)["sha256"] == key
+    assert treatments.require_daily(root, os.environ, key) == candidate
+    _drop(active/".DS_Store")
+    _put(active/".DS_Store", "link")
+    with pytest.raises(treatments.ConfigError, match="Daily Brief or its approval changed"):
+        treatments.parse("brief", os.environ, root)
+    assert (active/".DS_Store").is_symlink() and treatments.brief_files(installed) == custom
+
+
+def _report(screen, brief, capsys):
+    capsys.readouterr()
+    usage = dict(calls=0, known_tokens=0, unknown=0, seconds=None)
+    result = dict(study="article", level="development", state="complete", decision="fixture", ceiling=1, pool=usage,
+                  own=usage, next_reserve=0, brief=brief, comparisons={}, week_cap=None, sampled_at=None,
+                  allowance=dict(weekly="unknown", five_hour="unknown", basis="fixture", windows={}), window_change={},
+                  comparison="fixture", check="fixture", plan_tier=None, reading_source=None, turn_timeout_s=1,
+                  worker=dict(agent="fixture", version=None, model="fixture", effort="medium", speed="standard"),
+                  with_controls=0, historical_shared=dict(known_tokens=0), new_tokens=0, max_new_calls=0, pending=[],
+                  estimate_basis="fixture", failed=0, interrupted=0, excluded=0)
+    assert screen["render"](result, False) == 0
+    return capsys.readouterr().out
+
+
+@pytest.mark.parametrize("case", ["incompatible", "full", "duplicate", "legacy"])
+def test_unfrozen_daily_pair_is_disclosed_and_legacy_stays_silent(monkeypatch, capsys, case):
+    screen = runpy.run_path(str(ROOT/"scripts/screen.py"))
+    monkeypatch.setattr(maintenance, "ROOT", ROOT)
+    monkeypatch.setattr(maintenance, "check", lambda env: [])
+    base = treatments.daily_base(ROOT, os.environ)
+    text = base["SKILL.md"].decode()
+    rule = f"Only when this condition holds ({CONDITION}), apply this advice. {ADVICE}"
+    daily = {"incompatible": {}, "legacy": None, "full": base | {"SKILL.md": (text + "\n" * (150 - len(text.splitlines()))).encode()},
+             "duplicate": base | {"SKILL.md": text.replace("## Return the brief", rule + "\n\n## Return the brief").encode()}}[case]
+    pool = log.data_dir(os.environ)/"bench/interactive"/("paired-1.article-" + "e"*32)
+    pool.mkdir(parents=True)
+    article = dict(kind="wording", candidate="e"*64, source="b"*64, evidence="c"*64)
+    manifest, _ = _growth_fixture(screen, pool, article, treatments.folder_sha256(ROOT/"skills/brief"), [])
+    args = SimpleNamespace(condition=CONDITION, instruction=ADVICE, approve="fixture")
+    drafts = screen["brief_drafts"](ROOT, args, manifest, daily)
+    manifest["growth_sha256"] = treatments.files_sha256(drafts["growth"])
+    if case != "legacy":
+        manifest["daily"] = screen["daily_pair"](drafts)
+        assert manifest["daily"] is None
+    (pool/"experiment.json").write_bytes(json.dumps(manifest).encode())
+    reports = []
+    for approve in ("fixture", None, None):
+        result = dict(study="article", simulated=False, state="complete", article=article,
+                      comparisons={"advice vs A1": {"signal": True}})
+        screen["brief_followup"](result, (ROOT, pool, SimpleNamespace(**vars(args) | {"approve": approve}), manifest))
+        reports.append((result["brief"], sorted(p.relative_to(pool) for p in pool.rglob("*"))))
+    brief = reports[0][0]
+    assert brief["action"] == "confirm" and reports[1] == reports[2] and reports[0][1] == reports[1][1]
+    assert ADVICE not in json.dumps(brief)
+    output = _report(screen, brief, capsys)
+    assert "no-call preview" not in output and "skill:growth" in output
+    if case == "legacy":
+        assert "daily" not in brief and "Daily Brief" not in output
+    else:
+        assert brief["daily"] is None
+        assert "Daily Brief · not frozen for this pool · only the research pair above is available" in output

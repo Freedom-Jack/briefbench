@@ -336,9 +336,17 @@ will send their contents to the rewriter. A different installed body
 cannot be silently replaced by the checkout. The shared article control
 and the research growth pair continue to use their original baselines.
 
+An ordinary `.DS_Store` in the package root or `agents/` stays in place.
+Bench excludes it from the digest and never copies it into a new package.
+A link or directory with that name still blocks review, as does unexpected
+content. Keep the original copies and evidence when investigating a refusal.
+
 1. On the original machine, use the preview printed by a qualifying article.
-   `uv run briefbench init daily-study --from-screen POOL --daily --preview`
-   reads the private pair without running agents. Keep `--daily` for each
+   `uv run briefbench init daily-CANDIDATE --from-screen POOL --daily --preview`
+   reads the private pair without running agents. The printed name uses the
+   first 12 hexadecimal digits of the frozen candidate, so each increment
+   gets its own study name. When a new pool froze no daily pair, the report
+   says so and offers only the research pair. Keep `--daily` for each
    separately approved study. The same plan, calibration, matched settings,
    applicable and harm groups, fidelity and replication rules above apply.
    An older approval lacking the pair cannot establish this comparison.

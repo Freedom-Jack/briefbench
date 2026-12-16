@@ -256,6 +256,8 @@ def test_two_reviewed_daily_rounds_activate_only_the_tested_increment(monkeypatc
     original = original.replace("## Return the brief", "### Return the brief") + "\n" + example
     custom = shipped | {"SKILL.md": original.encode()}
     assert treatments.keep_skill(installed, custom, True)
+    for folder in (installed, installed/"agents"):
+        (folder/".DS_Store").write_bytes(b"Finder metadata")
     assert treatments.daily_base(ROOT, os.environ) == custom
     assert treatments.parse("brief", os.environ, ROOT)["sha256"] == treatments.files_sha256(custom)
 
@@ -295,6 +297,7 @@ def test_two_reviewed_daily_rounds_activate_only_the_tested_increment(monkeypatc
         screen["brief_followup"](result, (ROOT, pool, args, manifest))
         daily = result["brief"]["daily"]
         assert daily["incumbent"] == sha and daily["candidate"] != manifest["growth_sha256"]
+        assert daily["preview"].startswith(f"briefbench init daily-{daily['candidate'][:12]} --from-screen {pool.name} ")
         assert instruction not in json.dumps(result)
         assert "Local instruction" not in json.dumps(result)
         assert b"Local instruction" not in drafts["growth"]["SKILL.md"]
@@ -371,6 +374,8 @@ def test_two_reviewed_daily_rounds_activate_only_the_tested_increment(monkeypatc
             (installed/"SKILL.md").write_bytes(custom["SKILL.md"])
         approved = command(*activate,answer="adopt\n")["brief"]
         assert approved["daily"]=="brief" and not approved["adopted"]
+        for folder in (active, pool/"daily-base", pool/"brief-candidate", pool/"growth", *home.rglob("brief-review-*")):
+            (folder/".DS_Store").write_bytes(b"Finder metadata")
         assert treatments.brief_files(active) == target == treatments.daily_base(ROOT,os.environ)
         assert treatments.parse("brief",os.environ,ROOT)["sha256"] == link["candidate"]
         assert treatments.brief_files(pool/"daily-base") == custom
@@ -384,6 +389,7 @@ def test_two_reviewed_daily_rounds_activate_only_the_tested_increment(monkeypatc
 
     second_advice = "A second fixture rule."
     queue = screen_one("a", ADVICE), screen_one("d", second_advice)
+    assert len({item[4]["preview"].split()[2] for item in queue}) == 2
     first, second = (exercise(*item) for item in queue)
     current = treatments.daily_base(ROOT, os.environ)
     assert all(current["SKILL.md"].count(text.encode()) == 1 for text in (ADVICE,second_advice,"Local instruction"))

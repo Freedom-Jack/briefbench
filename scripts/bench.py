@@ -1398,21 +1398,33 @@ def gap_hold(tasks, completed, reviewed, minimum):
     controls = [(t, completed.get((interactive.task_key(t), "A1"))) for t in tasks]
     if not all(r for _, r in controls):
         return "Complete the ordinary panel first. Plan without a candidate."
-    misses = {t["id"] for t, r in controls if t["stratum"] == "gap" and r["resolved"] is False
-              and r.get("protected_changed") is False}
+    misses = {t["id"] for t, r in controls if t["stratum"] == "gap" and r["resolved"] is False and r.get("protected_changed") is False}
     if len(misses) < minimum:
         return f"At most {len(misses)} of {minimum} gains qualify. Review coverage and protected edits."
     if not reviewed <= misses or len(reviewed) < minimum:
         return (f"Inspect {', '.join(sorted(misses))}. Repeat --reviewed-miss ID for at least {minimum} "
                 "distinct failures caused by the missing decision.")
 
+def arm_tokens(todo):
+    return sum(GUESS["tokens"] + BRIEFING["tokens"] // 2 + BRIEFING["tokens"] * side.startswith("B1-") for _, side in todo)
+
+def pool_refusal(study, error, cold):
+    """Show only recognized field names. Never echo local manifest data."""
+    path = study.home / "experiment.json"
+    old = read(path) if isinstance(error, ConfigError) and not interactive.log.linked(path) and path.is_file() else None
+    a, b = ({f"{k}.{s}".rstrip("."): v for k, d in m.items() for s, v in (d.items() if isinstance(d, dict) else [("", d)])}
+            for m in (old if isinstance(old, dict) else {}, study.manifest))
+    fields = ", ".join(sorted(k for k in b if a[k] != b[k])) if a.keys() == b.keys() else ""
+    return (f"Pool {study.name} " + (f"was frozen under a different protocol: {fields}." if fields else f"has missing or "
+            f"damaged records or manifest: {error}.") + f" Nothing ran. A fresh pool for these {len(cold)} arms is estimated at "
+            f"{arm_tokens(cold):,} processed tokens. Another --pool requires separate approval. Keep existing stops.")
+
 def interactive_screen(recipe, tasks, args):
     """Share each ordinary interactive control with every candidate on that frozen task."""
     cases = list(tasks) if recipe.get("interactive_only") and args.case == ["@panel"] else []
     for selector in ([] if cases else args.case):
         case = next((t for t in tasks if selector in (kind_of(t), t["id"])), None)
-        if case is None:
-            raise BriefbenchError(f"No frozen task matches {selector!r}. Make the shared bank first.")
+        BriefbenchError.reject_if(case is None, f"No frozen task matches {selector!r}. Make the shared bank first.")
         if case not in cases:
             cases.append(case)
     require_check(cases)
@@ -1421,12 +1433,9 @@ def interactive_screen(recipe, tasks, args):
     if recipe["worker"].get("environment") or recipe.get("native_guide"):
         raise BriefbenchError("This session transport cannot verify the requested worker configuration.")
     arms = {"A1": None}
-    for side, spec, base in (("B2", args.variant, Path.cwd()), ("B1", args.copy_brief and "skill:skills/brief", ROOT)):
-        if not spec:
-            continue
+    for side, spec, base in (a for a in (("B2", args.variant, Path.cwd()), ("B1", args.copy_brief and "skill:skills/brief", ROOT)) if a[1]):
         skill = treatments.parse(spec, os.environ, base)
-        if skill["kind"] != "skill":
-            raise BriefbenchError("Use skill:<folder> for a same-session candidate.")
+        BriefbenchError.reject_if(skill["kind"] != "skill", "Use skill:<folder> for a same-session candidate.")
         if side == "B2":
             interactive.skill_text(skill)
         elif skill["sha256"] != B1_SHA256:
@@ -1434,21 +1443,21 @@ def interactive_screen(recipe, tasks, args):
         print("Against ordinary A1:", "B1 copied Brief 0.2.1" if side == "B1" else "B2 same-session workflow", skill["sha256"])
         arms[side + "-" + skill["sha256"]] = skill
     limit = args.max_tokens or recipe["max_tokens"]
-    if limit > recipe["max_tokens"]:
-        raise BriefbenchError("The interactive ceiling may only lower the bank's token ceiling.")
+    BriefbenchError.reject_if(limit > recipe["max_tokens"], "The interactive ceiling may only lower the bank's token ceiling.")
     launch, agent = load_script("paired_screen.py"), cli.AGENTS[recipe["worker"]["agent"]]
-    if not (executable := agent.find()):
-        raise BriefbenchError("The configured session worker is unavailable.")
+    BriefbenchError.reject_if(not (executable := agent.find()), "The configured session worker is unavailable.")
     worker = launch["worker_settings"](recipe, agent, executable, os.environ, interactive=True)
-    rules = recipe.get("interactive_handoffs", {})
     study = interactive.Study(args.pool or plain_name(recipe).removesuffix(".plain") + ".interactive", worker, limit, os.environ)
     rows = study.records()
     caps = (r["token_ceiling"] for r in reversed(rows) if r["kind"] == "interactive-assigned")
     if args.max_tokens is None:
         study.limit = limit = min(limit, next(caps, limit))
-    study.freeze(create=False)
+    try:
+        study.freeze(create=False)
+    except (ConfigError, ValueError) as exc:
+        raise ConfigError(pool_refusal(study, exc, [(task, side) for task in cases for side in arms])) from exc
     permissions = {(interactive.task_key(task), side): interactive.allowed_handoff(
-        rules.get(task["sha256"], {}), task, worker, skill) for task in cases for side, skill in arms.items()}
+        recipe.get("interactive_handoffs", {}).get(task["sha256"], {}), task, worker, skill) for task in cases for side, skill in arms.items()}
     def selected():
         return [r for r in rows if (r["pair"], r["side"]) in permissions]
     if any(r["kind"] == "interactive-assigned" and r["allowed_handoff"] != permissions[r["pair"], r["side"]]
@@ -1458,9 +1467,7 @@ def interactive_screen(recipe, tasks, args):
         return {(r["pair"], r["side"]): r for r in rows if r["kind"] == "interactive-result" and r["status"] == "complete"}
     complete = completed()
     todo = [(t, side) for t in cases for side in arms if (interactive.task_key(t), side) not in complete]
-    estimate = sum(GUESS["tokens"] + BRIEFING["tokens"] // 2 + BRIEFING["tokens"] * side.startswith("B1-")
-                   for _, side in todo)
-    print(f"Interactive: {len(todo)} missing arms, estimated {estimate:,} processed tokens, "
+    print(f"Interactive: {len(todo)} missing arms, estimated {arm_tokens(todo):,} processed tokens, "
           f"pool ceiling {limit:,}. Three questions per arm, including copy preparation.")
     print(f"Worker {worker['version']}, {worker['model']}, effort {worker['effort']}.")
     for task in cases:

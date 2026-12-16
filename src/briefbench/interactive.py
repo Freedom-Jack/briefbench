@@ -263,8 +263,7 @@ class Study(paired_session.Study):
                         stats["verified_handoff"] = False
                 return
             if reply["action"] == "handoff":
-                if not text or runner.changed(session.workspace):
-                    raise AgentError("Only an unedited same-session candidate may stop for handoff.")
+                AgentError.reject_if(not text or runner.changed(session.workspace), "Only an unedited same-session candidate may stop for handoff.")
                 stats.update(path="B", handoff=handoff(reply, allowed))
                 return
             stats["path"] = "copy" if copy else "A"
@@ -295,17 +294,18 @@ def report(rows):
         print(f"{side} (interactive): {len(tasks)} assigned tasks, {len(assigned)} attempts; "
               f"invoked {sum(r['invoked'] for r in results)}/{len(assigned)} attempts, "
               f"resolved {len({r['pair'] for r in results if r['resolved']})}/{len(tasks)} tasks.")
-        first = [r for r in results if r["attempt"] == 1]
-        print(f"  First-attempt resolutions {sum(r['resolved'] for r in first)}/{len(tasks)}; "
+        print(f"  First-attempt resolutions {sum(r['resolved'] for r in results if r['attempt']==1)}/{len(tasks)}; "
               f"{sum(r['status'] == 'failed' for r in results)} failed, {len(assigned) - len(results)} interrupted.")
         for row in results:
-            prep = row.get("preparation_questions")
-            split = f" (Brief {prep}, worker {row['questions'] - prep})" if prep is not None else ""
+            prep, asked, replies = row.get("preparation_questions"), row["questions"], row.get("fact_ids")
+            split = f" (Brief {prep}, worker {asked - prep})" if prep is not None else ""
+            if row["status"] == "failed" and asked:
+                split += " attempted, answered " + (f"{sum(map(bool,replies))}, skipped {replies.count([])}" if replies is not None else "unknown")
             print(f"  {row['task']['source']['id']} attempt {row['attempt']}: {row['status']}, "
                   f"path {row['path']}, activation (self-report) {row['activated']}, "
-                  f"questions {row['questions']}{split}, resolved {row['resolved']}, protected edits {row.get('protected_changed', 'unknown')}")
+                  f"questions {asked}{split}, resolved {row['resolved']}, protected edits {row.get('protected_changed', 'unknown')}")
         for role in dict.fromkeys(r["role"] for r in own if r["kind"] == "workflow-turn-start"):
             calls = log.workflow_calls([r for r in own if r.get("role") == role])
             seconds = sum(r["seconds"] for r in own if r["kind"] == "workflow-turn-finish" and r["role"] == role)
             print(f"  {role}: {len(calls)} turns, {sum(c.get('tokens') or 0 for c in calls)} known tokens, "
-                  f"{sum(c.get('tokens') is None for c in calls)} unknown, " f"{seconds:.2f}s recorded")
+                  f"{sum(c.get('tokens') is None for c in calls)} unknown, {seconds:.2f}s recorded")
