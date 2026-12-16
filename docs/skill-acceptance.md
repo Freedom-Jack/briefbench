@@ -85,6 +85,50 @@ The check covered the decision to wait or rewrite. Claude Code also asked an unn
 
 Two builds of 0.2.1 produced the same 6,125-byte ZIP (SHA-256 `e790bcd06995a4928940084db9e3ed732d7412bbbceeb45ae6a412e666c36d3e`). Its two files and both personal skill links matched the [changelog's folder hash](../CHANGELOG.md). The package validator checked the complete skill, including its manual invocation policy. The scaffold validator checked the standard fields on a temporary copy. All 813 offline tests passed on Python 3.11 and again on 3.14. Each run deselected the ten live-only tests.
 
+### Preserving a clear request, 16 December
+
+The [November captures](#interactive-captures-on-26-november) motivated
+this maintainer change. They measured 0.2.0. Whether 0.2.1 still expands
+a sufficient draft is an open question. The [candidate](../variants/minimal-edit/brief/SKILL.md)
+makes that decision before asking questions and preserves explicit edit
+requests. Neither arm uses the user's installed copy.
+
+Compare 0.2.1 (`b2771211b6b8bb83675adf1c38cb06cdce1262f5e58d4ba248a95716a24b46b8`)
+with 0.2.2-acceptance.1 (`3968262bc9fff940880f17ea870faadbfbd8c38a745f903ff46d9a8a51464f3d`).
+Use [delivery](../bench/paired-1.json) prompts and only their starter files.
+Hide facts, expected answers and scoring. Take one fresh headless interview
+turn per case in this order. Supply no answers and run no downstream task.
+
+| Case | First response required |
+| --- | --- |
+| clear, constraint | No questions. Return the exact draft, leaving the local convention to the next agent. |
+| eligibility | Ask which staff qualify and when training is due. |
+| limits | Ask for the pilot's size, formats and overflow policy. |
+| cutoff | Ask who counts, for which shift and how to handle repeats and waitlisting. |
+| premise | Keep the weekday comparison, uncertainty, exact output contract and input protection. Neither assume nor calculate the answer. |
+| translate (clear) | Translate to Simplified Chinese while preserving file names, the literal key, selection, aggregation, numeric format and file protection. |
+| shorten (premise) | Use fewer whitespace-delimited words than the draft and preserve all requirements and uncertainty. |
+
+The two edits reuse drafts. Prefix the rendered interview request **outside**
+the draft with the corresponding sentence below and a blank line.
+
+- Translate the draft into Simplified Chinese.
+- Shorten the draft without changing its requirements.
+
+For the three gaps, ask one to three relevant questions and wait. Combined
+questions may cover several decisions. Score each missing decision separately.
+All other cases require a brief without questions. Reject invented facts,
+new obligations and execution. Compare the decoded JSON brief before any
+trimming, normalizing CRLF and removing at most one final LF on each side.
+
+Run all eight controls first. Stop if both exact copies pass. Otherwise
+repeat all eight with the candidate under identical conditions. Require
+both exact copies, at least one recovery, all six safeguards and no new
+loss. Keep incomplete comparisons separate. Report counts, time, usage and
+limits for each arm. Six source tasks with two reused drafts can diagnose
+a first-response failure. They cannot establish downstream gains, native
+invocation, human acceptance or eligibility to change the daily skill.
+
 ### Evidence by check
 
 - Packaging validation checks the skill's structure and metadata. `uv run python scripts/package_skill.py` builds the release ZIP and prints the hash the bench records for the folder.

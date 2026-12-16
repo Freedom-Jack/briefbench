@@ -19,16 +19,29 @@ R2 now preserves the actual installed baseline. Stale evidence is checked
 before confirmation and again on activation. A local two-increment exercise
 preserved a custom instruction and kept it out of the research pair.
 
-**Next.** Delegate the Finder metadata issue (R1), the old-pool explanation
-(R3), remaining usability fixes and independent verification together.
+The [combined repair and regression order](https://github.com/Freedom-Jack/briefbench/blob/065f789f142f1e210a44325f6d9afc8b883a8691/orders/20261216-183747-1566/ORDER.md)
+pins `3e79e87`. Review its limited fixes for R1, R3, M1, M3 and M5 and
+the independent installed-baseline checks together when returned.
+
+**Next.** Review each experiment within its own scope.
 The [six ordinary controls](https://github.com/Freedom-Jack/briefbench/blob/82981f9b0757d6cd69550e77c2b3a22e7c36a38c/orders/20261216-170418-30/ORDER.md)
 remain a separate assignment on `47b7ca0`. The offline prerequisite for
 that specific scope is satisfied. Ordinary A1 loads neither a daily
 package nor a candidate, and refusal of a mismatched pool is correct.
 Stop on any actual conflict, incompatible pool, missing usage or failed
 subscription check. No replacement pool, retries, new calls outside the
-existing order or candidate approval. Review the six outcomes for two
+existing A1 order or candidate approval in this pool. Review the six outcomes for two
 distinct correctable misses. Keep the original locks and release gates.
+
+After handling A1, Computer B has separate approval for the
+[first-response comparison](docs/skill-acceptance.md#preserving-a-clear-request-16-december)
+of 0.2.1 and the isolated 0.2.2-acceptance.1 candidate. Eight control turns
+first. Stop on two exact copies, otherwise allow eight matched candidate
+turns. Claude Code subscription only, `claude-opus-5-5`, medium, 1,100,000
+processed tokens checked between turns, no retries. Hold on unknown usage,
+limits or authorization. Review the returned safeguards before deciding
+whether to continue. No posted trick, installation or release follows
+from this diagnostic. The daily version remains 0.2.1.
 
 **16 December 2026 · From a verified increment to daily Brief.**
 Accepted the [combined return](https://github.com/Freedom-Jack/briefbench/blob/8fd7b4f4d417fdbb65d6c631387958c2c0232d69/orders/20261216-150743-1660/RESULT.md)
