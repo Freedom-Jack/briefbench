@@ -317,7 +317,8 @@ def test_leaderboard_separates_returned_observations_from_public_evidence(tmp_pa
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { createHash, webcrypto } from "node:crypto";
-import { reviewSnapshot, publicSnapshot, checkedSnapshot, countOrigin, sharesRuns, buildModel } from "./app.mjs";
+import { reviewSnapshot, publicSnapshot, checkedSnapshot, countOrigin, sharesRuns, buildModel, failureCount,
+  verifiedMeasure, measureText, briefFooter } from "./app.mjs";
 globalThis.crypto ??= webcrypto;
 const [a, b, data] = JSON.parse(readFileSync("cases.json"));
 const model = buildModel(data);
@@ -380,6 +381,32 @@ assert.deepEqual(changed.recovered,[]);
 assert.equal(countOrigin(changed.entries[0], english), "");
 assert.equal((await checkedSnapshot(a,b)).entries[0].review, undefined);
 assert.equal(publicSnapshot(model).entries.some(e => e.review), false);
+// Only integers and explicit empty lists are failure counts.
+assert.deepEqual([0, 3, [], ["x"], [0], -1, 1.5, "0", null, undefined, {}].map(failureCount),
+  [0, 3, 0, null, null, null, null, null, null, null, null]);
+// A repeated direction never borrows a measure from notes, IDs, counts or labels.
+const chinese = (en, zh) => zh, unspecified = /^Measure unspecified\. .*cannot establish quality/;
+assert.match(measureText(annotated.entries[0], english), unspecified);
+assert.match(measureText(annotated.entries[0], chinese), /^指标未注明。.*不能证明质量/);
+assert.equal(verifiedMeasure(annotated.entries[0]), undefined);
+assert.equal(annotated.entries[0].review.metric, "time");
+assert.equal(measureText({...annotated.entries[2], review:{metric:"time"}}, english), "Reviewed metric · time");
+assert.equal(measureText({id:"N9", key:"repeated wins", label:"Inconclusive", kind:"setting"}, english), "setting");
+const pub = publicSnapshot(model).entries[0];
+assert.equal(measureText(pub, english), pub.metric);
+const verified = {comparisons:{one:{primary_metric:"hidden-check pass", counts:{ties:4}}}};
+const signed = b.replace('confirmed,development (confirmation),,', 'confirmed,development (confirmation),,public record sha256:'
+  + digest('{"counts":{"ties":4},"primary_metric":"hidden-check pass"}').slice(0,16));
+const measured = await checkedSnapshot(a, signed, undefined, verified);
+assert.equal(measured.entries[0].label, "Repeated signal");
+assert.equal(measureText(measured.entries[0], english), "hidden-check pass");
+assert.equal(measured.entries[0].primary.recovered, undefined);
+verified.comparisons.one.primary_metric = "time";
+assert.match(measureText((await checkedSnapshot(a, signed, undefined, verified)).entries[0], english), unspecified);
+// Exported reports: the producer computes the statistics; the page checks consistency only.
+assert.match(briefFooter(true, english), /^Statistical values are reported by the file's producer\. This page checks their consistency only\. /);
+assert.match(briefFooter(true, chinese), /^统计值由生成文件的程序报告，本页只核对一致性/);
+assert.doesNotMatch(briefFooter(false, english), /producer/);
 """
     subprocess.run([NODE, "--input-type=module", "-e", script], cwd=tmp_path, check=True)
 

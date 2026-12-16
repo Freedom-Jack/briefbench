@@ -802,13 +802,13 @@ export async function checkedSnapshot(coverage, comparisons, review, published) 
     }
     snapshot.review = { source, groups, usage };
   }
-  const damaged = [...new Set(snapshot.entries.flatMap((e) => e.runs).filter((r) => !r.values))];
-  for (const run of damaged) {
+  const runs = [...new Set(snapshot.entries.flatMap((e) => e.runs))], damaged = runs.filter((r) => !r.values);
+  for (const run of runs) {
     const record = published?.comparisons?.[run.comparison];
-    if (!globalThis.crypto?.subtle || !record?.counts || !/^public record sha256:[0-9a-f]{16}$/.test(run.fingerprint)) continue;
-    if (run.fingerprint === "public record sha256:" + (await sha256(canonical(record))).slice(0, 16)) {
-      run.recovered = record.counts;
-    }
+    if (!globalThis.crypto?.subtle || !record || !/^public record sha256:[0-9a-f]{16}$/.test(run.fingerprint) ||
+        run.fingerprint !== "public record sha256:" + (await sha256(canonical(record))).slice(0, 16)) continue;
+    if (typeof record.primary_metric === "string" && record.primary_metric.trim()) run.metric = record.primary_metric;
+    if (!run.values && record.counts) run.recovered = record.counts;
   }
   snapshot.recovered = damaged.filter((run) => run.recovered).map((run) => run.slots);
   snapshot.unreadable = damaged.filter((run) => !run.recovered).map((run) => run.slots);
@@ -838,6 +838,32 @@ export function countOrigin(entry, translate = caption) {
   if (entry.runs.some((run) => run.recovered))
     return translate("Earlier counts from public record", "历史计数从公开记录补读");
   return "";
+}
+
+// Only a nonnegative integer or an explicit empty list is a count. Anything else stays unknown.
+export function failureCount(value) {
+  return Number.isSafeInteger(value) && value >= 0 ? value : Array.isArray(value) && !value.length ? 0 : null;
+}
+
+// A measure comes from the public record only. IDs, counts, labels and local notes never supply one.
+export function verifiedMeasure(entry) {
+  return entry.public ? entry.metric : entry.primary?.metric;
+}
+
+const unspecified = (t) => t("Measure unspecified. A repeated direction cannot establish quality, token savings or subscription share.",
+  "指标未注明。方向一致不能证明质量、Token 节省或订阅额度。");
+
+export function measureText(entry, translate = caption) {
+  return verifiedMeasure(entry) || (entry.label === "Repeated signal" ? unspecified(translate) :
+    entry.review?.metric ? translate("Reviewed metric · ", "复核指标 · ") + entry.review.metric : entry.kind);
+}
+
+// Exported reports carry the producer's statistics. This page checks consistency and recomputes nothing.
+export function briefFooter(report, translate = caption) {
+  return (report ? translate("Statistical values are reported by the file's producer. This page checks their consistency only. ",
+    "统计值由生成文件的程序报告，本页只核对一致性，不重新计算。") : "") +
+    translate("Subscription share is unknown. Rounds stay separate. The file cannot authorize a run, change Brief or establish adoption.",
+      "订阅额度占比未知。各轮单独判断，导入文件不能授权执行、修改 Brief 或完成采纳。");
 }
 
 export function publicSnapshot(model) {
@@ -906,7 +932,7 @@ function studyRounds(e) {
   const t = caption;
   const row = (run, phase) => {
     const v = run.values || run.recovered;
-    const count = (n) => Number.isSafeInteger(n) && n >= 0 ? n : "?";
+    const count = (n) => failureCount(n) ?? "?";
     return h("li", {}, h("strong", {}, phase), " · ", run.comparison,
       h("div", { class: "board-numbers" }, outcomeText(run)),
       h("div", { class: "view-note" }, t("Failed / excluded ", "失败 / 排除 "), count(v?.failed), " / ", count(v?.excluded),
@@ -932,12 +958,13 @@ function reviewDetail(e, { pinned = false } = {}) {
     !pinned && studyRounds(e),
     h("dl", {}, e.review && line(t("Original advice", "原建议"), e.advice),
       line(t("Source", "来源"), e.source), line(t("Reference", "出处"), e.reference), line(t("Scope", "范围"), e.evidence),
-      line(t("Metric", "指标"), e.review?.metric || e.metric), line(t("Reading", "原判断"), e.disposition || e.note),
+      line(t("Metric", "指标"), verifiedMeasure(e) || (e.label === "Repeated signal" && unspecified(t))),
+      line(t("Reviewed metric", "复核指标"), e.review?.metric), line(t("Reading", "原判断"), e.disposition || e.note),
       line(t("Limits", "限制"), !e.public && e.note), line(e.public ? t("Brief fit", "Brief 适用性") :
         t("Worker follow-up", "原建议后续"), e.action),
       line(t("Comparison", "比较"), e.key), line(t("Also uses runs from", "部分运行与以下条目共用"), e.shared && [...e.shared].join(", ")),
       line(t("Advice arm", "建议所在组"), e.arm),
-      line(t("Failed / excluded", "失败 / 排除"), e.failures?.map((n) => n ?? "unknown").join(" / "))),
+      line(t("Failed / excluded", "失败 / 排除"), e.failures?.map((n) => failureCount(n) ?? t("unknown", "未知")).join(" / "))),
     e.public && h("a", { href: "#" + e.id.toLowerCase() }, t("Inspect the public record →", "查看公开记录 →")),
     e.runs.map((run) => h("details", { open: run === e.primary },
       h("summary", {}, run.comparison, " · ", run.outcome),
@@ -1030,7 +1057,7 @@ function buildLeaderboard(initial) {
       h("div", { class: "compare-grid" }, pinned.map((e) =>
         h("article", {}, h("strong", {}, e.id + " · " + (e.review?.title || e.advice)), badge(e),
           h("div", { class: "board-numbers" }, numbers(e)),
-          h("p", {}, reading(e)), h("strong", {}, cost(e)), h("p", { class: "view-note" }, costScope(e), " · ", e.review?.metric || e.metric || e.kind),
+          h("p", {}, reading(e)), h("strong", {}, cost(e)), h("p", { class: "view-note" }, costScope(e), " · ", measureText(e)),
           studyRounds(e),
           h("details", {}, h("summary", {}, t("Conditions and evidence", "条件与证据")), reviewDetail(e, { pinned: true })),
           button(t("Remove ", "移除 ") + e.id, () => { selected.delete(e.id); draw(); })))));
@@ -1047,7 +1074,7 @@ function buildLeaderboard(initial) {
           } });
         const row = h("details", {}, h("summary", {},
           h("span", { class: "board-title" }, h("strong", {}, e.id), "  ", e.review?.title || e.advice,
-            h("small", {}, e.review?.metric || e.metric || e.kind, e.arm === "control" ? t(" · advice is the control", " · 建议在对照组") : ""),
+            h("small", {}, measureText(e), e.arm === "control" ? t(" · advice is the control", " · 建议在对照组") : ""),
             e.review && h("small", { class: "review-note" }, e.review.reading)),
           h("span", { class: "board-result" }, badge(e), h("small", {}, numbers(e))),
           h("span", { class: "board-cost" }, cost(e), h("small", {}, costScope(e))),
@@ -1909,9 +1936,8 @@ function buildBriefView(initial) {
     const file = readBriefStudy(data);
     const cards = file.rounds ? file.rounds.map(roundCard) : [planCard(file)];
     const panel = h("div", {class:"brief-grid"}, cards);
-    result.replaceChildren(...(index ? [stagedBrief(index), panel] : [panel]), h("p", {class:"brief-hint"},
-      t("Subscription share is unknown. Rounds stay separate. The file cannot authorize a run, change Brief or establish adoption.",
-        "订阅额度占比未知。各轮单独判断，导入文件不能授权执行、修改 Brief 或完成采纳。")));
+    result.replaceChildren(...(index ? [stagedBrief(index), panel] : [panel]),
+      h("p", {class:"brief-hint"}, briefFooter(Boolean(file.rounds))));
     clear.hidden = false;
     status.textContent = bundled ? t("Included snapshot", "随附快照") : t("Local file loaded", "已在本地读取");
   }
