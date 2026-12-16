@@ -279,6 +279,11 @@ def brief_followup(result, local=None):
         return
     root, home, args, manifest = local
     source, drafts = manifest.get("article"), brief_drafts(root, args, manifest)
+    try:
+        _, ledger = replay_article(root, home, source, manifest)
+    except (OSError, KeyError, ValueError, AttributeError, TypeError, ConfigError, UsageError):
+        review["action"] = "check original article and control records"
+        return
     if "brief-candidate" in drafts and not args.approve:
         legacy = {k:{"SKILL.md":v["SKILL.md"]} for k,v in drafts.items()}
         if treatments.files_sha256(legacy["growth"]) == manifest.get("growth_sha256"):
@@ -292,14 +297,14 @@ def brief_followup(result, local=None):
         if not treatments.keep_skill(home/kind, draft, args.approve):
             review["action"] = "check private candidate"
             return
-        if kind=="brief-candidate":
-            review.update(private_draft="brief-candidate/SKILL.md", sha256=hashlib.sha256(draft["SKILL.md"]).hexdigest(),
-                          folder_sha256=treatments.files_sha256(draft))
     record = dict(pool=home.name, article=source, incumbent=incumbent, candidate=fingerprint, manifest=maintenance.digest(manifest),
-                  ledger=maintenance.digest(records(home/"log.jsonl")))
+                  ledger=maintenance.digest(ledger))
     if not log.keep(home/"growth.json", json.dumps(record,sort_keys=True).encode(), args.approve):
         review["action"] = "check private study record"
         return
+    if draft := drafts.get("brief-candidate"):
+        review.update(private_draft="brief-candidate/SKILL.md", sha256=hashlib.sha256(draft["SKILL.md"]).hexdigest(),
+                      folder_sha256=treatments.files_sha256(draft))
     review.update(pool=home.name,growth=dict(a="skill:incumbent" if "incumbent" in drafts else "original", b="skill:growth", sha256=fingerprint))
 
 def receive(parser, argv, root):
@@ -563,7 +568,7 @@ def article_controls(home, base, known):
         raise ConfigError("Control receipts changed since the comparison was frozen.")
     return control, shared
 
-def replay_article(root, home, article):
+def replay_article(root, home, article, expected=None):
     """Recheck both original ledgers with the exchange validator without writing or running an arm."""
     validator = exchange(root)
     base = validator.base
@@ -571,7 +576,10 @@ def replay_article(root, home, article):
     recipe = article_recipe(base, article)
     known, rows = saved_pool(home, recipe)
     control, shared = article_controls(home, base, known)
-    if any(known[k]!=control[k] for k in ("host","code","control_identity","answerer","skills")):
+    if (expected is not None and expected != known or known["name"] != home.name
+            or known["article"] != article or known["host"]["source"] == "mock"
+            or known["worker"]["version"].startswith("fake-")
+            or any(known[k]!=control[k] for k in ("host","code","control_identity","answerer","skills"))):
         raise ValueError
     result = summary(recipe,"article",rows,shared=shared)
     if result["state"]!="complete" or not result["comparisons"]["advice vs A1"]["signal"]:
@@ -613,10 +621,10 @@ def render(result, structured):
         return "{calls} turns, {known_tokens:,} confirmed tokens, {unknown} missing receipts, ".format(**cost) + duration
     print("{study} · {level} · {state} · {decision}".format(**result))
     if brief := result.get("brief"):
-        print("Brief ·", brief["action"], brief.get("private_draft", ""))
+        print("Brief ·", brief["action"], "· not adopted", brief.get("private_draft", ""))
         if growth := brief.get("growth"):
             print("Fresh study ·", growth["a"], "vs skill:growth ·", growth["sha256"], "· approval required")
-            print("Use init NAME --from-screen", brief["pool"], "with the reviewed study settings.")
+            print("After review and separate approval · briefbench init NAME --from-screen", brief["pool"])
     for label,c in result["comparisons"].items():
         counts = ", ".join(f"{name} {n}" for name,n in c["counts"].items())
         signal = {True:"follow up", False:"no signal", None:"unassessed"}[c["signal"]]
@@ -662,10 +670,6 @@ def render(result, structured):
                   f"· {selected['new_tokens']:,} estimated tokens, up to {selected['max_new_calls']} role turns")
     if result.get("approval"):
         print("Plan ID ·", result["approval"], "· requires explicit subscription-only approval")
-    if brief := result.get("brief"):
-        print("Brief ·", brief["action"], "· not adopted")
-        if "growth" in brief:
-            print("After review and separate approval · briefbench init NAME --from-screen", brief["pool"])
     return 0
 
 def screen(parser, argv, root, from_article=False):

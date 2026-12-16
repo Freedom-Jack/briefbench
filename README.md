@@ -48,12 +48,15 @@ uv run briefbench bench campaign --offline ../BriefBench.html
 
 Open the file in a browser. Choose **Brief** to prepare a draft, copy it
 with the invocation for your host, then check and edit the returned prompt.
-Keep answers in the separate comparison field. Select phrases to preserve
-and click a flagged change to find it. The page makes no model calls.
+Keep answers in the separate comparison field. Mark phrases to preserve.
+Step through changes in context, restore a passage or undo the last
+restoration. Check which requirement each number belongs to, even when
+all the same numbers are present. The page makes no model calls.
 Try the sample calculator before planning a study.
 
 点击 **中文界面** 可在新标签页使用中文的 Brief 工作台和比较界面。
-草稿与本地导入文件保留在原标签页。公开原始记录仍为英文。
+草稿与本地导入文件保留在原标签页。可逐处对照原文、恢复一段、撤销刚才的恢复。
+比较本地复核结果时，初筛和复查分别列出，公开原始记录仍为英文。
 
 **Compare** lets you inspect public evidence or open a separate local return.
 The **public screening log** preserves the source history. The file includes

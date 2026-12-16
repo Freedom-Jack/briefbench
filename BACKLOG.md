@@ -10,6 +10,28 @@ The five-article set comes from [More case studies: famous practitioners](docs/r
 
 ## Resume here
 
+**16 December 2026 · Linked studies and everyday Brief use.**
+The [14e7911 return](https://github.com/Freedom-Jack/briefbench/blob/ce60dfdfb506b2fbc861459b83f76b91a4e3ac42/orders/20261216-033635-1911/RESULT.md)
+and [32 verification rows](https://github.com/Freedom-Jack/briefbench/blob/ce60dfdfb506b2fbc861459b83f76b91a4e3ac42/orders/20261216-033635-1911/artifacts/verification.csv)
+confirm D2, O5 and O6 on that revision. Each offline suite passed 1,036
+checks and skipped two Windows-only checks. The browser used a simulated
+clipboard. No live or human acceptance follows. The [observations](https://github.com/Freedom-Jack/briefbench/blob/ce60dfdfb506b2fbc861459b83f76b91a4e3ac42/orders/20261216-033635-1911/artifacts/observations.md)
+prompted two changes. O10 now replays both ledgers before offering a
+candidate and again before running a linked trial. O12 enforces the
+frozen order, one retry and same-group reserves. Two sensitivity
+recounts preserve missing outcomes. Semantic manifest identity (O7)
+continues to tolerate whitespace.
+
+Next, check the consolidated offline return against its pinned revision.
+Prioritize the path from the screened package to replication, [draft
+editing](docs/paired-screen.md#use-brief-and-check-a-rewrite) and separate
+screen and follow-up rows. Review the remaining 72 proposed Chinese
+annotations and the independence of the 12 signals before adding any
+interpretation to the local comparison. Reuse the 102 existing entries.
+Ten directions repeated in development. No rule has cleared adoption.
+Keep Brief 0.2.1, H/U locked, I closed, the four requester decisions and
+the Round 2 human review pending. Continue independent work below.
+
 **15 December 2026 · Packaged Brief and private evidence review.**
 Accepted the [9eabea1 offline assessment](https://github.com/Freedom-Jack/briefbench/blob/4fb6f3bafc570421a1fe083fdeabced86104cf4e/orders/20261216-000310-1462/RESULT.md)
 after checking the [35 observations](https://github.com/Freedom-Jack/briefbench/blob/4fb6f3bafc570421a1fe083fdeabced86104cf4e/orders/20261216-000310-1462/artifacts/verification.csv)

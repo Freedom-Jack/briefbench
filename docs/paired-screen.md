@@ -54,6 +54,12 @@ documents and runtime paths at the evidence revision pinned in
 [app.js](../site/app.js). Check that revision and the links when updating
 the evidence. A local preview does not establish publication.
 
+Expand a local result or select it for comparison to see its screen
+and follow-up together. Only explicitly named screen rows are paired
+with follow-ups. Check the task population, metric and exclusions on
+each row. A follow-up can reuse tasks or controls, and a resource
+gain can coexist with all ties on correctness. Never sum row usage.
+
 For a single ID, use
 `uv run briefbench bench preview ID --history --coverage PATH_TO_COVERAGE_CSV`.
 The CLI lists the local disposition separately from any public finding. It
@@ -87,7 +93,7 @@ does no inference. The earlier examples and the historical question study
 describe 0.2.0 and a component derived from it. They do not measure the
 current reference skill.
 
-On the offline file or a loopback preview, select **Prepare a draft here**.
+On the offline file or a loopback preview, the draft fields open first.
 The draft button copies the selected invocation and the draft together.
 Paste that into the host when ready. Use **Add answers for comparison**
 for later clarifications. They stay out of the copied request. On the right,
@@ -98,7 +104,15 @@ text to copy manually. Hosted pages show a read-only example.
 Select a phrase in the draft or an answer and mark it to keep verbatim.
 Click a flagged change to locate the first occurrence. This literal check
 covers phrases, numbers, simple paths and inline code. A wording change can
-be harmless. Check meaning, constraints and authority yourself. **Clear all
+be harmless. The separate change viewer compares the draft to the
+rewrite in order. Use **Previous** and **Next** to inspect both contexts,
+including changed assignments such as two deadlines traded between tasks.
+Click a side to select the exact passage. Restore only the passage you
+choose. **Undo last edit** reverses that restoration until the next
+manual edit. Later answers may explain additions. They remain outside
+the original text. For long or substantially different inputs, use the
+literal check and read both texts in full. Check meaning, constraints
+and authority yourself. **Clear all
 text** removes the inputs, fallback copy and marks in this tab. It leaves
 the clipboard alone. The page records no formal judgments.
 
@@ -199,6 +213,15 @@ the harm margin, a warning remains visible. A nonzero difference can still
 clear the bound. The harm interval stays at 95% even if the sign-test level
 changes. Freeze and run only after the required review and approval.
 
+In a linked first test or replication, run the scheduled cases in order.
+Before agent discovery, the trial checks the private source pair again.
+Stop and inspect a failure before retrying the same task once. Only two
+recorded failed paired attempts permit moving past that case. Finish
+the scheduled cases, then take the first unused reserve in each group
+that is still short. A noise check or a single arm never earns a reserve.
+Keep missing outcomes on the record even when reserves fill the target.
+Do not improvise another task if no matching reserve remains.
+
 ### Read a comparison without losing the blind review
 
 For a check-scored candidate with stand-in answers, complete the chosen
@@ -217,6 +240,11 @@ cannot use paired sampling. Only an available queue requests review.
 It includes the named first test and replication separately when
 available. Compare the conditional win, loss and tie counts, change in
 pass rate, harm bound, interview frequency, costs and unresolved failures.
+For a complete fixed sample with exhausted cases, inspect the two
+recounts. They assign one outcome per missing case to the incumbent
+or to the candidate, in the original group. A changed study label
+or harm decision flags an incomplete result. Even an unchanged label
+leaves unresolved failures visible and blocks private staging.
 Fixed studies withhold tests during collection. An early futility stop
 leaves descriptive intervals only. A standalone skill study alone does
 not qualify a posted tip.

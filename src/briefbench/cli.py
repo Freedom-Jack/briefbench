@@ -63,8 +63,7 @@ def build_parser(secrets=()) -> argparse.ArgumentParser:
     i.add_argument("name")
     i.add_argument("--preview", action="store_true", help="print a Brief study plan as JSON without discovering agents or saving")
     i.add_argument("--from-screen", metavar="POOL", help="freeze both arms from a reviewed local article candidate")
-    i.add_argument("--a", metavar="TREATMENT",
-                   help="original, clarified, brief, skill:<folder>, snippet:<file> or packet:<file> (default: original)")
+    i.add_argument("--a", metavar="TREATMENT", help="original (default), clarified, brief, skill:, snippet: or packet:")
     i.add_argument("--b", metavar="TREATMENT", help="the newcomer (default: brief)")
     for role, what in (("worker", "does the task in both arms"), ("rewriter", "runs a skill headless"),
                        ("judge", "rules after your blind pick, from a third vendor; or none")):
@@ -81,19 +80,16 @@ def build_parser(secrets=()) -> argparse.ArgumentParser:
         i.add_argument(f"--{side}-worker-effort", metavar="EFFORT", help=f"explicit effort for arm {side.upper()}")
     i.add_argument("--cap", type=_number, metavar="PERCENT", help="maximum extra median time and tokens vs A")
     i.add_argument("--timeout", type=_number, default=30.0, metavar="MINUTES", help="per arm (default: 30)")
-    i.add_argument("--interview", choices=("fresh", "session"), default="fresh",
-                   help="session: reuse one confined CLI process through questions and the finished brief")
+    i.add_argument("--interview", choices=("fresh","session"), default="fresh", help="reuse a confined process in session mode")
     i.add_argument("--pin-versions", action="store_true", help="refuse runs after an agent CLI version changes")
     i.add_argument("--rule", type=_rule, default="two-step", metavar="RULE", help="two-step (default) or fixed:N")
     i.add_argument("--net-min", type=_fraction, metavar="X", help="fixed rule net preference (default 0.15)")
     i.add_argument("--alpha", type=_fraction, metavar="P", help="two-sided fixed-rule level (default 0.05)")
     i.add_argument("--futility-at", type=int, metavar="K", help="stop a fixed study unless B leads after K applicable trials")
-    i.add_argument("--scoring", choices=experiment.SCORINGS, default="pick",
-                   help="pick (default) breaks check ties by blind choice. Use check alone with an answer key")
+    i.add_argument("--scoring", choices=experiment.SCORINGS, default="pick", help="blind pick (default) or check alone")
     i.add_argument("--strata", metavar="HELP,HARM", help="check-scored benefit and harm groups")
     i.add_argument("--margin", type=_fraction, metavar="M", help="maximum harm-stratum loss (default 0.10)")
-    i.add_argument("--stage", choices=experiment.STAGES, default="development",
-                   help="development (default), calibration, first test or named replication")
+    i.add_argument("--stage", choices=experiment.STAGES, default="development", help="study stage (default development)")
     i.add_argument("--replicates", metavar="NAME", help="with --stage replication: the experiment it tests again")
     i.add_argument("--plan-commit", metavar="SHA", help="plan published before task creation")
     i.add_argument("--plan-url", metavar="URL", help="with --plan-commit: where the plan can be read")
@@ -182,22 +178,20 @@ class Console:
             self.say(f"Please answer {', '.join(repr(o) for o in options if o)}.")
 
 def run(argv, *, stdin=None, stdout=None, stderr=None, environ=None, cwd=None) -> int:
+    cwd = Path(cwd or os.getcwd())
     environ = dict(os.environ) if environ is None else environ
     secrets = secret_values(environ)
     con = Console(stdin or sys.stdin or io.StringIO(), stdout or sys.stdout or io.StringIO(),
                   stderr or sys.stderr or io.StringIO(), secrets)
     try:
         if argv and argv[0] in entrypoints.COMMANDS:
-            return entrypoints.run(argv[0], argv[1:], con, environ, Path(cwd or os.getcwd()))
+            return entrypoints.run(argv[0], argv[1:], con, environ, cwd)
         args = build_parser(secrets).parse_args(argv)
-        if args.command == "maintenance":
-            return cmd_maintenance(args, con, environ, Path(cwd or os.getcwd()), secrets)
         if args.command == "ab" or args.command == "init" and not args.preview:
             maintenance.require_review(environ)
-        elif args.command == "score":
-            if message := maintenance.notice(maintenance.check(environ)):
-                con.say(message)
-        return COMMANDS[args.command](args, con, environ, Path(cwd or os.getcwd()), secrets)
+        elif args.command == "score" and (message := maintenance.notice(maintenance.check(environ))):
+            con.say(message)
+        return COMMANDS[args.command](args, con, environ, cwd, secrets)
     except SystemExit as e:                      # help and usage errors, including delegated workflows
         return e.code if isinstance(e.code, int) else 2
     except KeyboardInterrupt:
@@ -243,9 +237,7 @@ def _screen_pair(pool, environ):
         last = maintenance.incumbent(maintenance.ROOT, frozen)
         if (last is None or record["pool"] != pool or record["incumbent"] != last.get("treatment_sha256","original")
                 or last and treatments.files_sha256(treatments.brief_files(maintenance.ROOT/"skills/brief")) != record["incumbent"]
-                or frozen["name"] != pool or frozen.get("growth_sha256") != record["candidate"]
-                or frozen["host"]["source"] == "mock" or frozen["worker"]["version"].startswith("fake-")
-                or record["article"] != frozen["article"] or record["manifest"] != maintenance.digest(frozen)
+                or frozen.get("growth_sha256") != record["candidate"] or record["manifest"] != maintenance.digest(frozen)
                 or record["ledger"] != maintenance.digest(ledger)):
             raise ValueError
         a = "original" if record["incumbent"] == "original" else "skill:"+str(home/"incumbent")
@@ -371,15 +363,15 @@ def cmd_init(args, con, environ, cwd, secrets) -> int:
                               for name, p in definition["content"]["profiles"].items()}}
         roles["selector"] = _worker_variant(roles["worker"], None, args.worker_effort, "task-rewriter")
         roles["selector"]["timeout_s"] = TIMEOUT_S["rewriter"]
-    roles["rewriter"] = None
-    if "skill" in (sides["a"]["kind"], sides["b"]["kind"]):
-        name = args.rewriter or con.pick("Rewriter: the agent CLI that runs the skill headless", names,
-                                         roles["worker"]["agent"])
+    roles["asker"] = roles["rewriter"] = roles["answerer"] = None
+    if any(side["kind"] == "skill" for side in sides.values()):
+        name = args.rewriter or con.pick("Rewriter: the agent CLI that runs the skill headless", names, roles["worker"]["agent"])
         if args.scoring == "check" and not AGENTS[name].confines_reads:
             raise UsageError(f"{name} can't yet be kept from reading other folders. Choose another rewriter.")
-        roles["rewriter"] = _agent_settings(name, "rewriter", args.rewriter_model, con, environ,
-                                            template_role=_role("rewriter", args.scoring))
-    roles["asker"] = _asker(roles["rewriter"], args.scoring) if roles["rewriter"] else None
+        writer = roles["rewriter"] = _agent_settings(name, "rewriter", args.rewriter_model, con, environ, _role("rewriter", args.scoring))
+        for role in ("asker", "answerer") if args.scoring == "check" else ("asker",):
+            argv = _template(AGENTS[name], writer["argv"][0], _role(role, args.scoring), writer["model"] or "")
+            roles[role] = writer | {"argv": argv}
     if args.interview == "session":
         if not roles["asker"] or args.scoring != "check":
             raise UsageError("a session interview requires a skill treatment and --scoring check.")
@@ -389,8 +381,6 @@ def cmd_init(args, con, environ, cwd, secrets) -> int:
         roles["asker"]["argv"] = _template(agent, roles["asker"]["argv"][0], "task-interviewer",
                                            roles["asker"]["model"] or "")
         roles["asker"]["session_version"] = agent.session_version
-    # Task files have nobody to answer the skill's questions: the stand-in requester answers from each one's facts.
-    roles["answerer"] = _answerer(roles["rewriter"]) if roles["rewriter"] and args.scoring == "check" else None
     judge_name = args.judge or con.pick("Judge: an agent CLI from a third vendor, or none", names + ["none"], "none")
     roles["judge"] = None
     if judge_name != "none":
@@ -477,7 +467,7 @@ def _stage(args, strata, cwd: Path, inventory) -> dict:
         raise UsageError("--plan-url goes with --plan-commit, and starts with https://.")
     if (args.tasks or args.seed_source) and not (args.tasks and args.scoring == "check"):
         raise UsageError("Use --tasks with --scoring check. Only a frozen list can take --seed-source.")
-    if public and args.scoring == "check" and not (args.tasks and args.seed_source):
+    if public and args.scoring == "check" and not (args.tasks and (args.seed_source or "").strip()):
         raise UsageError(f"A check-scored {args.stage} needs --tasks and --seed-source.")
     materials = (tasks.freeze(Path(cwd, os.path.expanduser(args.tasks)), strata and (strata["help"], strata["harm"]), inventory=inventory)
                  if args.tasks else None)
@@ -561,19 +551,8 @@ def _names(text: str, places: list[str], tokens: list[str], environ) -> bool:
             or any(re.search(before + re.escape(t) + after, text) for t in tokens))
 
 def _role(role: str, scoring: str) -> str:
-    """The template a role runs with. Scored by the check alone, from task files, the worker may run any command,
-    confined, and never the check itself; the skill's two headless calls are confined like it."""
+    """Use confined presets for check-scored work and rewriting."""
     return f"task-{role}" if scoring == "check" and role in ("worker", "asker", "rewriter") else role
-
-def _asker(rewriter: dict, scoring: str = "pick") -> dict:
-    """The rewriter's agent and model, held to a schema: it lists the questions the skill would ask."""
-    return rewriter | {"argv": _template(AGENTS[rewriter["agent"]], rewriter["argv"][0], _role("asker", scoring),
-                                         rewriter["model"] or "")}
-
-def _answerer(rewriter: dict) -> dict:
-    """The stand-in requester: the rewriter's agent and model, with no tools, held to a schema."""
-    return rewriter | {"argv": _template(AGENTS[rewriter["agent"]], rewriter["argv"][0], "answerer",
-                                         rewriter["model"] or "")}
 
 def _version(executable: str, environ) -> str:
     return subprocess.run([executable, "--version"], capture_output=True, text=True, stdin=subprocess.DEVNULL,
@@ -629,6 +608,13 @@ def cmd_ab(args, con, environ, cwd, secrets) -> int:
         if frozen.get(name) and frozen[name] != now:
             raise ConfigError(f"The {labels[name]} differ from those frozen in experiment {exp['name']}. Start a new experiment.")
     task_file = _task_file(args, exp)
+    if task_file and score.linked_study(exp) and not (args.aa or args.only):
+        mine = score._lines(exp, _previous(None, environ)[1])
+        assigned = score.assignment(exp, mine)
+        if not assigned or assigned[0] != task_file["sha256"] or score._used(exp, mine)[2]:
+            raise UsageError("Use the next frozen task in order. A matching reserve requires two failed attempts.")
+    if (growth := exp.get("growth")) and _screen_pair(growth["pool"], environ)[2] != growth:
+        raise ConfigError("The original private article records changed.")
     if exp["b"]["kind"] == "system":
         flag = AGENTS[exp["worker"]["agent"]].system_append_flag
         if not flag or flag != exp.get("system_append_flag"):
@@ -1523,4 +1509,4 @@ def _alive(pid: int) -> bool:
     return True
 
 
-COMMANDS = {"init": cmd_init, "ab": cmd_ab, "score": cmd_score, "clean": cmd_clean}
+COMMANDS = {"init": cmd_init, "ab": cmd_ab, "score": cmd_score, "clean": cmd_clean, "maintenance": cmd_maintenance}

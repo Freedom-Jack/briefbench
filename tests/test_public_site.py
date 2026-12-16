@@ -328,6 +328,13 @@ assert.deepEqual(snapshot.invalid, ["N01 N02"]);
 const [one, two] = snapshot.entries;
 assert.deepEqual([one.label, two.label], ["Repeated signal", "Did not repeat"]);
 assert.equal(one.runs[0], two.runs[0]);
+assert.deepEqual(one.screens, [one.runs[0]]);
+assert.deepEqual(one.checks, [one.primary]);
+const missing = reviewSnapshot(a.replaceAll("first","absent"), b).entries[0];
+assert.equal(missing.label, "Inconclusive");
+assert.equal(missing.screens.length, 0);
+assert.equal(missing.checks.length, 1);
+assert.equal(reviewSnapshot(a.replaceAll("first","one"), b).entries[0].label, "Inconclusive");
 assert.equal(one.primary.values.ties, 4);
 assert.equal(two.advice, "<b>text</b>");
 assert.equal(publicSnapshot(model).entries.length, 60);
@@ -401,7 +408,16 @@ def test_brief_view_reads_the_real_plan_and_aggregates_but_never_adopts(tmp_path
     stopped = export(study | {"rule":study["rule"] | {"futility_at":5}},
                      [row | {"decision":{"winner":"tie","by":"check","check_tie":"both_failed"}} for row in trials[:5]])
     assert stopped["rounds"][0]["interval_note"] and limited["rounds"][0]["resource_pairs"]["tokens"]["unavailable"] == 1
-    (tmp_path/"reports.json").write_bytes(json.dumps([plan,first,interim,limited,stopped]).encode())
+    sources = [dict(case_sha256=f"case-{i}",sha256=f"file-{i}",stratum="gap" if i<6 or i==10 else "clear")
+               for i in range(11)]
+    linked = study | dict(growth=dict(candidate=plan["candidate"],incumbent="original"),
+        strata=dict(help="gap",harm="clear",margin=0.6),
+        materials=dict(seed_source="fixture",cases=[s["case_sha256"] for s in sources],
+                       tasks=[s["sha256"] for s in sources],case_strata=[s["stratum"] for s in sources]))
+    failed = dict(experiment="fx",kind="failed",stage="run",task={"source":sources[0]})
+    missing = export(linked, [failed | {"id":"one"}, failed | {"id":"two"},
+        *(row | dict(task={"source":src}) for row,src in zip(trials,sources[1:]))])
+    (tmp_path/"reports.json").write_bytes(json.dumps([plan,first,interim,limited,stopped,missing]).encode())
     from briefbench import maintenance, stats
     scenarios = [[w,l,t,n,stats.sign_test(w,l),(w-l)/(w+l+t),stats.tango_interval(0,0,n)[0]]
                  for w,l,t,n in [(3,0,0,3),(6,0,0,35),(5,1,0,34),(0,0,10,20),(8,2,7,80),(460,500,20,20)]]
@@ -420,7 +436,7 @@ def test_brief_view_reads_the_real_plan_and_aggregates_but_never_adopts(tmp_path
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createHash, webcrypto } from "node:crypto";
-import { briefScenario, briefEffect, briefDiff, readBriefEvidence, readBriefFolder, literalChanges, readBriefStudy as read } from "./app.mjs";
+import { briefScenario, briefEffect, briefDiff, readBriefEvidence, readBriefFolder, literalChanges, rewriteChanges, readBriefStudy as read } from "./app.mjs";
 if (!globalThis.crypto) globalThis.crypto = webcrypto;
 for (const [w,l,t,n,p,d,bound] of JSON.parse(readFileSync("scenarios.json"))) {
   const example = briefScenario(w,l,t,n);
@@ -431,6 +447,20 @@ assert.deepEqual(literalChanges("保留 10% 和 src/old.py", "保留 110% 和 sr
   {missing:["10%","src/old.py"],added:["110%","src/new.py"]});
 assert.deepEqual(literalChanges("use a paired t-test", "use a t-test", ["paired t-test"]),
   {missing:["paired t-test"],added:[]});
+for (const [draft, rewrite] of [["先做 A，再做 B。","先做 B，再做 A。"], ["One. Two. One.", "One. Two."],
+    ["👩🏽‍💻不要发布", "👩🏽‍💻发布"], ["<x> original","<img> rewrite"], ["", "extra"], ["line\\n", ""]]) {
+  let exact = rewrite;
+  const changes = rewriteChanges(draft,rewrite);
+  for (const {from,at,before,after} of changes.reverse()) {
+    assert.equal(draft.slice(from,from+before.length),before);
+    assert.equal(rewrite.slice(at,at+after.length),after);
+    exact = exact.slice(0,at) + before + exact.slice(at+after.length);
+  }
+  assert.equal(exact,draft);
+}
+assert.deepEqual(rewriteChanges("same","same"),[]);
+assert.equal(rewriteChanges("x".repeat(12001),"y"),null);
+assert.equal(rewriteChanges("x ".repeat(1500),"y ".repeat(1500)),null);
 const [plan, first, ...held] = JSON.parse(readFileSync("reports.json"));
 const name = process.argv[1], bytes = readFileSync(name);
 const proof = await readBriefEvidence(bytes,name);
@@ -451,6 +481,14 @@ await assert.rejects(readBriefFolder([files[0],{...files[1],webkitRelativePath:"
 assert.deepEqual(briefDiff(["old","A","B"],["new","A","rule","B"]),
   [["-","old"],["+","new"],[" ","A"],["+","rule"],[" ","B"]]);
 for (const file of [plan, first, ...held]) assert.equal(read(file),file);
+const lost = held.at(-1).rounds[0].failed;
+assert.equal(lost.sensitivity.incomplete,true);
+for (const changes of [{missing_cases:{gap:2}}, {sensitivity:{...lost.sensitivity,incomplete:false}},
+    {sensitivity:null}, {missing_cases:{other:1}}]) {
+  const invalid = structuredClone(held.at(-1));
+  Object.assign(invalid.rounds[0].failed, changes);
+  assert.throws(() => read(invalid));
+}
 assert.throws(() => read({...plan,model_calls:1}));
 assert.throws(() => read({...plan,subscription_share:0}));
 const [r] = first.rounds;

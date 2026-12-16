@@ -513,6 +513,12 @@ tbody th { font-weight: 400; }
 .board-label[data-outcome="Loss"], .board-label[data-outcome="Did not repeat"] {
   background: color-mix(in srgb, var(--o-loss) 13%, var(--surface)); }
 .board-cost, .board-result, .board-numbers { font-variant-numeric: tabular-nums; }
+.study-rounds { margin-block: .85rem; font-size: .9rem; overflow-wrap: anywhere; }
+.study-rounds ol { list-style: none; padding: 0; margin: .4rem 0; display: grid; gap: .45rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); }
+.study-rounds li { padding: .45rem .7rem; border-inline-start: 2px solid var(--accent); background: var(--surface-2); }
+.study-rounds .board-numbers { margin-block: .3rem; }
+.study-rounds .view-note { font-size: .84rem; margin: 0; }
 .counts-origin { display: block; color: var(--ink-2); margin-top: .2rem; font-size: .8rem; font-weight: 500; }
 .board-cost { font-size: .9rem; }
 .board-reading { font-weight: 500; }
@@ -622,6 +628,38 @@ tbody th { font-weight: 400; }
 .brief-check textarea[hidden] { display: none; }
 .brief-check .brief-tools { margin: .65rem 0; }
 .brief-check .brief-grid > div { min-width: 0; }
+.using-brief .hero .meta:last-child { display: none; }
+.using-brief .hero .lede { font-size: 1rem; }
+.using-brief #brief-view { padding-top: .25rem; }
+.brief-check .install-tools { margin-top: .2rem; }
+.install-tools select { max-width: 17rem; }
+.install-tools a { margin-left: auto; font-size: .9rem; }
+.install-tools .brief-hint:empty { display: none; }
+.brief-check .brief-button:disabled { background: var(--surface-2); color: var(--ink-2); border-color: var(--line); cursor: default; text-decoration: none; }
+.brief-check textarea:focus { outline: 2px solid var(--focus); outline-offset: 2px; }
+.brief-guide > .brief-grid { margin-top: .8rem; }
+.rewrite-review:not(:empty) { border-top: 1px solid var(--line); padding-top: .8rem; margin-top: .8rem; }
+.rewrite-review .brief-head { margin-top: 0; }
+.rewrite-review .brief-head .brief-tools { margin: 0; gap: 1rem; }
+.rewrite-review .brief-grid { margin: .65rem 0; }
+.rewrite-review .brief-grid > div {
+  padding: .75rem 1rem; border-radius: var(--radius-sm); background: var(--surface-2);
+}
+.edit-context { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.7; margin-top: .35rem; max-height: 11rem; overflow-y: auto; }
+.edit-context ins, .edit-context del {
+  font-weight: 600; border-radius: 3px; background: color-mix(in srgb, var(--o-gain) 16%, transparent);
+  outline: 2px solid color-mix(in srgb, var(--o-gain) 22%, transparent); text-decoration-thickness: 1px;
+}
+.edit-context del { background: color-mix(in srgb, var(--o-loss) 15%, transparent); outline-color: color-mix(in srgb, var(--o-loss) 20%, transparent); }
+.edit-point { color: var(--ink-2); }
+.rewrite-review .undo-edit { margin-inline-start: .6rem; }
+@media (max-width: 620px) {
+  .install-tools select { max-width: none; }
+  .brief-check { padding: .75rem; }
+  .brief-check .brief-grid { gap: .65rem; }
+  .brief-check .brief-tools { gap: .65rem; }
+  .brief-check .brief-button { font-size: .94rem; }
+}
 .brief-check .brief-answers { margin-bottom: .6rem; }
 .brief-answers textarea { min-height: 4rem; max-height: 12rem; }
 .brief-check .brief-button:disabled { opacity: .55; text-decoration: none; cursor: default; }

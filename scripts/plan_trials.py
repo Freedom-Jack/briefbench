@@ -1,8 +1,7 @@
 """Plan fixed paired trials from calibration counts (experiment protocol, sections 4 and 8)."""
-from __future__ import annotations
-
 import argparse
 import sys
+from bisect import bisect_left
 from math import exp, lgamma, log, log1p
 
 from briefbench.stats import interval, tango_interval
@@ -59,13 +58,8 @@ def harm_trials(d: float, margin: float, power: float, alpha: float) -> tuple[in
         for decided in range(n + 1):
             if (weight := pmf(decided, n, d)) < 1e-12:
                 continue
-            low, high = 0, decided + 1                  # the fewest wins for B that show the bound
-            while low < high:
-                middle = (low + high) // 2
-                if tango_interval(middle, decided - middle, n, 1 - alpha)[0] > -margin:
-                    high = middle
-                else:
-                    low = middle + 1
+            low = bisect_left(range(decided + 1), True,
+                              key=lambda w: tango_interval(w, decided-w, n, 1-alpha)[0] > -margin)
             total += weight * sum(pmf(w, decided, 0.5) for w in range(low, decided + 1))
         return total
     n = first_staying(chance, power)
@@ -126,7 +120,7 @@ def main(argv=None) -> int:
               "points\" when the trick does no harm (the lower end of Tango's 95% interval).")
         total += harm_n
     print(f"In all: {total} trials, {2 * total} runs. With 10% reserves generate {round(total * 1.1)} tasks.")
-    print("Use reserves only after two failures. A replication needs a new set of the same size.")
+    print("Freeze reserves for each group. Use a matching reserve only after two failures. Replicate with fresh tasks.")
     return 0
 
 if __name__ == "__main__":

@@ -471,8 +471,14 @@ the approval, raw events and private source on the execution machine.
   Each round retains its rule, stage, counts, tie types, failures,
   exclusions, interval and stopping information, strata, harm assessment,
   fidelity, interview and resource summaries, and the skill's `brief`
-  decision. The new `brief.linked` flag records a link to an original
-  article pool. The report omits raw work, task and experiment IDs,
+  decision. The `brief.linked` flag records a link to an original
+  article pool. For valid linked schedules, optional `failed.missing_cases`
+  counts exhausted tasks by stratum, separately from failed attempts.
+  At the fixed horizon `failed.sensitivity` gives `a` and `b` scenarios
+  with the stratum decision `state`, target sign-test `p`, outside
+  lower bound `lower` and harm guard `shown`. `incomplete` means either
+  scenario changed that decision or guard. No interim or early-stop
+  sensitivity result is inferred. The report omits raw work, task and experiment IDs,
   paths and prompts. Stratum and version labels can still be private.
   These files are display inputs only. Never import them as signed receipts
   or use them as authority to run, install or publish anything.

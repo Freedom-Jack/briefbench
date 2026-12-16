@@ -726,18 +726,20 @@ export function reviewSnapshot(coverage, comparisons) {
     const checks = runs.filter((r) => /^development \(confirmation\b/i.test(r.evidence_level));
     const repeated = checks.filter((r) => /^confirmed\b/i.test(r.outcome));
     const contrary = checks.some((r) => /^not confirmed\b/i.test(r.outcome));
-    const screen = runs.filter((r) => e.canonical_comparison.split("; ").includes(r.comparison)).at(-1)
-      || runs.at(-1);
+    const named = new Set(e.canonical_comparison.split(/;\s*/));
+    const screens = runs.filter((r) => named.has(r.comparison) && !checks.includes(r));
     let label = groupFor(e.disposition);
-    if (label === "Screen gain" && contrary) label = "Did not repeat";
+    if (label === "Screen gain" && checks.length && !screens.length) label = "Inconclusive";
+    else if (label === "Screen gain" && contrary) label = "Did not repeat";
     else if (label === "Screen gain" && repeated.length && repeated.length === checks.length &&
              repeated.every(({ values: v }) => v && [v.wins, v.losses, v.ties].every((n) => Number.isInteger(n) && n >= 0)
                && v.wins + v.losses + v.ties > 1)) label = "Repeated signal";
     if (!runs.length && !["Outside scope", "Duplicate", "Blocked"].includes(label)) {
       throw new Error("Missing comparison rows. Select both files from the same return.");
     }
-    const primary = checks.at(-1) || screen;
+    const primary = checks.at(-1) || screens.at(-1) || runs.at(-1);
     return { id: e.id, advice: e.advice_brief, kind: e.kind, source: e.source_group, label, runs,
+      screens, checks,
       key: e.canonical_comparison, primary, note: e.blocker, action: e.next_action, disposition: e.disposition,
       reference: e.source_ref, evidence: e.evidence, cost: primary?.cost_tokens || "Unknown" };
   });
@@ -881,6 +883,15 @@ function outcomeText(run) {
 const views = { compare: "leaderboard", brief: "brief-view", log: "source-log" };
 function showView(selected) {
   closeDetail();
+  const writing = selected === "brief";
+  document.body.classList.toggle("using-brief", writing);
+  const title = document.querySelector(".hero h1"), intro = document.querySelector(".hero .lede");
+  title.dataset.original ??= title.textContent;
+  intro.dataset.original ??= intro.textContent;
+  title.textContent = writing ? caption("Rewrite a prompt with Brief", "用 Brief 改写提示词") : title.dataset.original;
+  intro.textContent = writing ? caption("Prepare a draft here, ask your installed skill to rewrite it, then check the result.",
+    "准备草稿，交给已安装的 Skill 改写，再回到这里核对原意和要求。") : intro.dataset.original;
+  document.title = title.textContent + " · BriefBench";
   const language = document.getElementById("other-language");
   if (language) language.href = "?lang=" + caption("zh", "en") + "#" + selected;
   for (const [key, id] of Object.entries(views)) {
@@ -890,13 +901,35 @@ function showView(selected) {
   measureToolbar();
 }
 
-function reviewDetail(e) {
+function studyRounds(e) {
+  if (!e.checks?.length) return null;
+  const t = caption;
+  const row = (run, phase) => {
+    const v = run.values || run.recovered;
+    const count = (n) => Number.isSafeInteger(n) && n >= 0 ? n : "?";
+    return h("li", {}, h("strong", {}, phase), " · ", run.comparison,
+      h("div", { class: "board-numbers" }, outcomeText(run)),
+      h("div", { class: "view-note" }, t("Failed / excluded ", "失败 / 排除 "), count(v?.failed), " / ", count(v?.excluded),
+        " · ", t("Row usage ", "行用量 "), run.cost_tokens || t("unknown", "未知")),
+      run.recovered && h("div", { class: "counts-origin" }, countOrigin({ primary: run })));
+  };
+  return h("section", { class: "study-rounds" },
+    h("strong", {}, t("Screen and follow-up", "初筛与复查")),
+    h("ol", {}, e.screens.length ? e.screens.map((run) => row(run, t("Screen", "初筛"))) :
+      h("li", {}, t("No matching screen row. Check the two input files.", "找不到对应的初筛行，请核对两份输入文件。")),
+      e.checks.map((run) => row(run, t("Follow-up", "复查")))),
+    h("p", { class: "view-note" }, t("Rows can share tasks or controls. Read each separately. A question mark means unreported.",
+      "不同轮次可能复用任务或对照，请分开读数。问号表示没有可用记录。")));
+}
+
+function reviewDetail(e, { pinned = false } = {}) {
   const t = caption;
   const line = (key, text) => text && text !== "-" && h("div", {}, h("dt", {}, key), h("dd", {}, text));
   const fieldText = (v) => Object.entries(v).filter(([key]) => e.public || key !== "tasks")
     .map(([key, val]) => key.replaceAll("_", " ") + " " + JSON.stringify(val)).join(" · ") ||
     t("No scored pairs", "没有评分配对");
   return h("div", { class: "record" },
+    !pinned && studyRounds(e),
     h("dl", {}, e.review && line(t("Original advice", "原建议"), e.advice),
       line(t("Source", "来源"), e.source), line(t("Reference", "出处"), e.reference), line(t("Scope", "范围"), e.evidence),
       line(t("Metric", "指标"), e.review?.metric || e.metric), line(t("Reading", "原判断"), e.disposition || e.note),
@@ -998,7 +1031,8 @@ function buildLeaderboard(initial) {
         h("article", {}, h("strong", {}, e.id + " · " + (e.review?.title || e.advice)), badge(e),
           h("div", { class: "board-numbers" }, numbers(e)),
           h("p", {}, reading(e)), h("strong", {}, cost(e)), h("p", { class: "view-note" }, costScope(e), " · ", e.review?.metric || e.metric || e.kind),
-          h("details", {}, h("summary", {}, t("Conditions and evidence", "条件与证据")), reviewDetail(e)),
+          studyRounds(e),
+          h("details", {}, h("summary", {}, t("Conditions and evidence", "条件与证据")), reviewDetail(e, { pinned: true })),
           button(t("Remove ", "移除 ") + e.id, () => { selected.delete(e.id); draw(); })))));
     }
     lists.replaceChildren(h("p", { role: "status", class: "view-count" },
@@ -1179,6 +1213,22 @@ export function readBriefStudy(data) {
     if (bound !== null) check(!r.interim && bound.stratum === r.strata.harm && bound.margin === r.strata.margin &&
       bound.lower === (r.by_stratum[r.strata.harm]?.difference_interval?.[0] ?? -1) &&
       Number.isFinite(bound.lower) && Math.abs(bound.lower) <= 1 && bound.shown === (bound.lower > -bound.margin));
+    const missing = r.failed.missing_cases, recount = r.failed.sensitivity;
+    if (missing !== undefined || recount !== undefined) {
+      check(b.linked && b.action === "hold" && r.strata && r.rule.kind === "fixed" && record(missing) &&
+        Object.keys(missing).length && Object.entries(missing).every(([key, n]) =>
+          [r.strata.help, r.strata.harm].includes(key) && count(n) && n > 0) &&
+        2 * Object.values(missing).reduce((a, n) => a + n, 0) <= r.failed.trials - r.failed.rerun);
+      if (r.interim || r.interval_note) check(recount === undefined);
+      else {
+        check(bound && record(recount) && r.trials === r.rule.trials);
+        const scenarios = [recount.a, recount.b];
+        for (const v of scenarios) check(record(v) && ["harm", "benefit", "below-threshold", "no-difference"].includes(v.state) &&
+          Number.isFinite(v.p) && v.p >= 0 && v.p <= 1 && Number.isFinite(v.lower) && Math.abs(v.lower) <= 1 &&
+          v.shown === (v.lower > -bound.margin));
+        check(recount.incomplete === scenarios.some(v => v.state !== r.state || v.shown !== bound.shown));
+      }
+    }
     if (q !== null) check([q.chosen, q.waiting, q.unfaithful, q.policy.max_unfaithful].every(count) &&
       q.chosen <= r.trials && q.waiting + q.unfaithful <= q.chosen);
     if (i) check([i.started, i.capped, i.trials, i.questions].every(count) && i.started <= i.trials &&
@@ -1274,7 +1324,8 @@ function briefNotes(b) {
     ["original test unavailable", "找不到指定首测，或阶段、名称不匹配。"],
     ["original test did not clear review checks", "首测尚未通过复核条件。"],
     ["different protocol or agent settings", "两轮的实验方案或模型设置不一致。"],
-    ["missing, repeated or unplanned task content", "任务记录缺失、重复，或样本及其分组与冻结清单不符。"],
+    ["missing, repeated or unplanned task content", "任务记录缺失、重复，或内容、分组、顺序及备用题使用与冻结方案不符。"],
+    ["missing outcomes after the permitted retry", "重试后仍有缺失结果。用同组备用题补齐样本量，也需要保留原来的失败记录。"],
     ["screened pair and applicable and harm strata required", "需要与筛选记录一致的两组 Skill 或原始请求，并分别验证适用和条件外任务。"]
   ]);
   const explain = msg => t(msg, guidance.has(msg) ? h("span", {title:msg}, guidance.get(msg)) : msg);
@@ -1324,7 +1375,11 @@ function roundCard(r) {
   const labels = {adopt:t("Rule cleared", "规则通过"), benefit:t("Benefit", "有增益"), collecting:t("Collecting", "收集中"),
     continue:t("Continue", "需要更多样本"), stop:t("Stopped", "提前停止"), harm:t("Harm", "有损失"),
     "below-threshold":t("Below threshold", "未达阈值"), "no-difference":t("No demonstrated difference", "未确认差异")};
-  return h("article", {class:"brief-card"}, h("p", {class:"brief-status"}, next, " · ", labels[r.state] || r.state),
+  const missing = r.failed.missing_cases, recount = r.failed.sensitivity;
+  const outcome = recount?.incomplete ? t("Incomplete evidence", "证据不完整") :
+    b.blocked_by.includes("missing, repeated or unplanned task content") ? t("Check sample assignment", "请核对样本分配") :
+    labels[r.state] || r.state;
+  return h("article", {class:"brief-card"}, h("p", {class:"brief-status"}, next, " · ", outcome),
     briefProtocol(r, b), h("p", {class:"brief-stat"}, wlt(r), " ", h("small", {}, t("candidate wins / losses / ties", "候选胜 / 负 / 平"))),
     r.interval_note && h("p", {class:"brief-note"}, t("Futility stop. Intervals are descriptive only.",
       "因未达到中期条件提前停止，区间仅作描述。")),
@@ -1337,13 +1392,28 @@ function roundCard(r) {
           bound.shown ? t(" · cleared", " · 通过") : t(" · unresolved", " · 未排除风险"))),
       lineItem(t("Exceptions", "异常"), t(`${r.failed.trials} failed · ${r.failed.rerun} rerun · ${r.excluded} excluded · ${r.beyond_plan} extra`,
         `失败 ${r.failed.trials} · 已重跑 ${r.failed.rerun} · 排除 ${r.excluded} · 计划外 ${r.beyond_plan}`)),
+      missing && lineItem(t("Missing after retry", "重试后仍缺结果"), Object.entries(missing)
+        .map(([key, n]) => group(key) + " × " + n).join(" · ")),
+      recount && ["a", "b"].map(side => {
+        const v = recount[side];
+        return lineItem(side === "a" ? t("If baseline wins all missing cases", "假设缺失题全由基线获胜") :
+          t("If candidate wins all missing cases", "假设缺失题全由候选获胜"),
+          labels[v.state] + t(" · applicable p = ", " · 适用组 p = ") + Number(v.p.toPrecision(3)) +
+          t(" · outside 95% lower bound ", " · 条件外 95% 下界 ") + points(v.lower) +
+          (v.shown ? t(" · cleared", " · 通过") : t(" · unresolved", " · 未排除风险")));
+      }),
       lineItem(t("Fidelity", "保真度"), q ?
         t(`Sample ${q.chosen} · ${q.waiting} pending · ${q.unfaithful} failed`,
           `抽取 ${q.chosen} · 待审 ${q.waiting} · 未通过 ${q.unfaithful}`) :
         t(`${f.reviewed} reviewed · ${f.failed} failed`, `已审 ${f.reviewed} · 未通过 ${f.failed}`)),
       lineItem(t("Clarification", "追问"), i ? t(`${i.started}/${i.trials} started · ${i.questions} questions · ${i.capped} capped`,
         `${i.started}/${i.trials} 发起 · ${i.questions} 个问题 · ${i.capped} 次触顶`) : t("Not recorded", "未记录")),
-      costs("time"), costs("tokens")), briefNotes(b));
+      costs("time"), costs("tokens")),
+    recount && h("p", {class:"brief-note"}, recount.incomplete ?
+      t("The conclusion depends on missing results. The observed pairs alone cannot settle it.",
+        "缺失题的结果会改变判断。仅凭已完成的配对无法下结论。") :
+      t("Both recounts agree with the observed pairs. The missing cases still require review.",
+        "两种假设与已观察结果一致。仍需核查缺失原因。")), briefNotes(b));
 }
 
 function briefLauncher() {
@@ -1367,19 +1437,13 @@ function briefLauncher() {
       alert.textContent = t("Select Copy on your device.", "已选中，请用系统复制。");
     }
   }}, t("Copy", "复制"));
-  const open = h("button", {type:"button", class:"text-button", onclick:() => {
-    const check = document.querySelector("#brief-view .brief-check");
-    check.open = true;
-    check.scrollIntoView({block:"start"});
-    check.querySelector("#draft-text").focus({preventScroll:true});
-  }}, t("Prepare a draft here", "在这里整理草稿"));
+  const tools = h("div", {class:"brief-tools install-tools"}, host, invocation, copy, alert,
+    h("a", {href:RECORDS + "/README.md#install"}, t("Install Brief", "安装 Brief")));
   const card = h("article", {class:"brief-card"},
     h("p", {class:"brief-phase"}, "Brief ", data.brief_version, " · ", t("Reference skill", "实验性参考版本")),
-    h("h2", {}, t("Turn a draft into one usable prompt", "把草稿改成可直接用的提示词")),
-    h("p", {}, t("Choose your installed skill and call it in your host with a draft or a clear reference to a previous message.",
-      "选择已安装的版本，在宿主里调用它，附上草稿或明确指向前一条消息。")),
-    h("div", {class:"brief-tools"}, host, invocation, copy), alert,
-    localBrief() && open,
+    h("h2", {}, t("Use Brief directly in your host", "在宿主里直接使用 Brief")),
+    h("p", {}, t("Put the command before a draft or clearly identify a previous request. Return here only if you want to compare.",
+      "在草稿前加上调用方式，也可以明确指向上一条请求。想核对变化时再回到这里。")),
     h("p", {}, t("Brief keeps requirements, asks up to three questions when they matter and leaves a clear prompt unchanged. It never runs the task.",
       "Brief 保留原要求，只在答案会改变结果时追问，最多三个问题。足够清楚的提示词可以原样返回。它不会执行任务。")),
     h("p", {class:"brief-hint"}, h("a", {href:RECORDS + "/README.md#install"}, t("Installation", "安装指南")), " · ",
@@ -1391,7 +1455,7 @@ function briefLauncher() {
       h("blockquote", {}, "Write up the results of the two-week caching experiment for the platform team.",
         h("br"), "Purpose: On Friday the platform team will decide whether to turn the cache on in production. The write-up should help them make that decision."),
       h("a", {href:RECORDS + "/examples/README.md"}, t("Read all three demonstrations", "查看三个完整示例"))));
-  return {card, host};
+  return {card, host, tools};
 }
 
 function briefEvidence() {
@@ -1430,17 +1494,48 @@ export function literalChanges(source, brief, selected = []) {
 
 const localBrief = () => location.protocol === "file:" || ["localhost","127.0.0.1","[::1]"].includes(location.hostname);
 
-function briefCheck(host) {
+// Use text offsets for selection and undo. Never treat a change as a semantic verdict.
+export function rewriteChanges(draft, rewrite) {
+  if (draft === rewrite) return [];
+  if (Math.max(draft.length, rewrite.length) > 12000) return null;
+  const segmenter = typeof Intl.Segmenter === "function" && new Intl.Segmenter("zh", {granularity:"word"});
+  const split = s => segmenter ? Array.from(segmenter.segment(s), v => v.segment) :
+    s.match(/\s+|[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]|[\p{Script=Latin}\p{N}_]+|./gsu) || [];
+  const a = split(draft), b = split(rewrite);
+  let start = 0, i = a.length, j = b.length, from = 0;
+  while (start < i && a[start] === b[start]) from += a[start++].length;
+  while (i > start && j > start && a[i-1] === b[j-1]) { i--; j--; }
+  if ((i - start) * (j - start) > 1200000) return null;
+  const rows = briefDiff(a.slice(start,i), b.slice(start,j)), edits = [];
+  let at = from, edit;
+  for (const [kind, text] of rows) {
+    if (kind === " ") edit = null;
+    else {
+      if (!edit) {
+        edit = {from, at, before:"", after:""};
+        edits.push(edit);
+      }
+      if (kind === "-") edit.before += text;
+      else edit.after += text;
+    }
+    if (kind !== "+") from += text.length;
+    if (kind !== "-") at += text.length;
+  }
+  return edits;
+}
+
+function briefCheck(host, tools) {
   const local = localBrief();
   const t = caption, keep = new Set();
   const field = id => h("textarea", {id, rows:6, autocomplete:"off", spellcheck:"false", autocorrect:"off",
     autocapitalize:"off", translate:"no", readonly:!local, oninput:refresh});
   const source = field("draft-text"), answers = field("answer-text"), brief = field("rewrite-text");
-  let selected = source, revision = 0;
+  let selected = source, revision = 0, cursor = 0, undo = null;
   for (const input of [source, answers]) input.addEventListener("focus", () => { selected = input; });
   const reply = h("details", {class:"brief-answers"}, h("summary", {}, t("Add answers for comparison", "补充追问后的回答")),
     h("label", {}, t("Only used in this comparison. Excluded from the draft you copy.", "只用于本页核对，不随草稿复制。"), answers));
   const changes = h("div", {class:"brief-changes"}), saved = h("div", {class:"marked-text"});
+  const inspector = h("section", {class:"rewrite-review", "aria-label":t("Check changes", "逐处核对")});
   const hint = h("p", {role:"status", class:"brief-hint"});
   const copied = h("span", {role:"status", class:"brief-hint"});
   const fallback = h("textarea", {readonly:true, hidden:true, autocomplete:"off", spellcheck:"false", translate:"no",
@@ -1494,7 +1589,66 @@ function briefCheck(host) {
     keep.clear();
     refresh();
   }
-  function refresh() {
+  function inspect(edits) {
+    const control = (text, onclick, disabled = false) => h("button", {type:"button", class:"text-button", onclick, disabled}, text);
+    const draw = (index, focus = "") => {
+      cursor = Math.max(0, Math.min(index, edits.length-1));
+      const item = edits[cursor];
+      const previous = control(t("Previous", "上一处"), () => draw(cursor-1, "back"), cursor === 0);
+      const next = control(t("Next", "下一处"), () => draw(cursor+1, "next"), cursor === edits.length-1);
+      const revert = () => {
+        if (brief.value.slice(item.at, item.at+item.after.length) !== item.after) return;
+        undo = {value:brief.value, cursor};
+        brief.setRangeText(item.before, item.at, item.at + item.after.length, "select");
+        refresh("edit");
+        inspector.querySelector(".undo-edit")?.focus({preventScroll:true});
+      };
+      const restore = undo && h("button", {type:"button", class:"text-button undo-edit", onclick:() => {
+        brief.value = undo.value;
+        cursor = undo.cursor;
+        undo = null;
+        refresh("edit");
+        inspector.querySelector(".revert-edit")?.focus({preventScroll:true});
+      }}, t("Undo last edit", "撤销刚才的恢复"));
+      if (!item) {
+        inspector.replaceChildren(h("strong", {}, t("The rewrite matches your draft exactly.", "改写与草稿逐字一致。")));
+        if (restore) inspector.append(restore);
+        return;
+      }
+      const preview = (input, offset, word, remove) => {
+        const before = input.value.slice(0,offset), after = input.value.slice(offset+word.length);
+        const locate = () => {
+          input.focus();
+          input.setSelectionRange(offset, offset+word.length);
+        };
+        const label = remove ? t("Draft", "原草稿") : t("Rewrite", "改写后");
+        return h("div", {}, h("button", {type:"button", class:"text-button", onclick:locate}, label, " ↗"),
+          h("div", {class:"edit-context", dir:"auto"},
+            before.length > 64 ? "…" + Array.from(before).slice(-54).join("") : before,
+            h(remove ? "del" : "ins", {}, word || h("span", {class:"edit-point", "aria-label":t("Position", "对应位置")}, "▏")),
+            after.length > 64 ? Array.from(after).slice(0,54).join("") + "…" : after));
+      };
+      const supplement = item.after.trim();
+      inspector.replaceChildren(h("div", {class:"brief-head"},
+        h("strong", {"aria-live":"polite"}, t("Review change ", "逐处核对 "), cursor+1, " / ", edits.length),
+        h("div", {class:"brief-tools"}, previous, next)),
+        h("div", {class:"brief-grid"}, preview(source, item.from, item.before, true), preview(brief, item.at, item.after, false)),
+        ...(supplement.length > 1 && answers.value.includes(supplement) ?
+          [h("p", {class:"brief-hint"}, t("The highlighted wording also appears in your answers.", "补充回答里也有这段文字。"))] : []),
+        h("div", {class:"brief-tools"}, h("button", {type:"button", class:"text-button revert-edit", onclick:revert},
+          t("Restore this change from draft", "这一处恢复原文")), restore,
+          h("span", {class:"brief-hint"}, t("Only the rewrite changes. Check meaning and punctuation.",
+            "只改动改写结果。请核对语义和标点。"))));
+      if (focus) (previous.disabled || (focus === "next" && !next.disabled) ? next : previous).focus({preventScroll:true});
+    };
+    draw(cursor);
+  }
+  function refresh(reason) {
+    if (reason !== "edit") {
+      cursor = 0;
+      undo = null;
+    }
+    inspector.replaceChildren();
     revision++;
     copied.textContent = fallback.value = "";
     fallback.hidden = true;
@@ -1509,7 +1663,7 @@ function briefCheck(host) {
       title:t("Remove mark", "取消标记"), onclick:() => { keep.delete(text); refresh(); }},
       text, b ? (b.includes(text) ? t(" · present", " · 找到原文") : t(" · check", " · 需核对")) : "", local && " ×")));
     changes.replaceChildren();
-    if (!source.value.trim() || !b.trim()) {
+    if (!source.value.trim() || (!b.trim() && !undo)) {
       hint.textContent = t("Add the draft and paste the host's rewrite to compare them.", "填入草稿和宿主返回的改写即可对照。");
       return;
     }
@@ -1518,6 +1672,12 @@ function briefCheck(host) {
       return;
     }
     const {missing, added} = literalChanges(a, b, keep);
+    if (local) {
+      const edits = rewriteChanges(source.value, b);
+      if (edits) inspect(edits);
+      else inspector.append(h("p", {class:"brief-hint"}, t("Compare a shorter section to inspect individual edits. Literal checks remain available.",
+        "文字较长或改动较多，请分段逐处核对。下方仍会检查原文细节。")));
+    }
     const locate = (text, input) => local && input ? h("button", {type:"button", title:t("Locate in text", "定位到原文"), onclick:() => {
       if (input === answers) reply.open = true;
       const start = input.value.indexOf(text);
@@ -1531,25 +1691,26 @@ function briefCheck(host) {
     if (added.length) changes.append(list(t("New in the rewrite", "改写中新增"), added, [brief]));
     hint.textContent = missing.length || added.length ?
       t("Review these details against your answers.", "请结合你的补充回答核对这些变化。") :
-      t("No literal changes flagged. Meaning still needs review.", "未标出字面变化，仍需核对含义。");
+      source.value === b ? "" : t("The same details can refer to different things. Check the surrounding text.",
+        "相同的数字或名称也可能对应不同对象，请结合上下文核对。");
   }
   if (local) {
     reset();
     host.addEventListener("change", refresh);
     window.addEventListener("pagehide", reset);
   } else demo();
-  return h("details", {class:"brief-check"}, h("summary", {}, t("Prepare and check a rewrite", "整理草稿，检查改写有没有走样")),
-    h("p", {class:"brief-hint"}, local ? t("BriefBench keeps text in this tab. Copying uses your system clipboard. Select wording to keep, or click a flagged detail to find it.",
-      "BriefBench 只在当前页处理文字。复制会使用系统剪贴板。可选中需要保留的原文，点击变化项可定位。") :
+  return h("section", {class:"brief-check"}, tools,
+    h("p", {class:"brief-hint"}, local ? t("Select your installed skill. This tab makes no model calls. Copying uses the system clipboard. Calling the skill in the host uses its allowance.",
+      "请选已安装的 Skill。文字留在本页，复制使用系统剪贴板。只有在宿主调用 Skill 时才会使用其额度。") :
       t("Read-only demonstration. Use the offline or loopback page for your own drafts.", "只读示例。请在离线文件或本机页面核对自己的草稿。")),
     h("div", {class:"brief-grid"},
       h("div", {}, h("label", {}, t("1 · Draft for the host", "1 · 交给宿主的草稿"), source),
         local && h("div", {class:"brief-tools"}, draftCopy, mark), local && reply),
       h("div", {}, h("label", {}, t("2 · Review and edit the rewrite", "2 · 核对并编辑改写结果"), brief),
         local && h("div", {class:"brief-tools"}, rewriteCopy, example, clear))),
-    local && [copied, fallback], saved, hint, changes, note,
-    h("p", {class:"brief-hint"}, t("Checks selected text, numbers, simple paths and inline code. Look for lost constraints, changed meaning or extra work. This cannot record a fidelity vote.",
-      "只提示选中片段、数字、简单路径和行内代码的变化。请另行核对是否漏掉约束、改变原意或增加任务。这里不会记入正式保真审核。")));
+    local && [copied, fallback], saved, inspector, hint, changes, note,
+    h("p", {class:"brief-hint"}, t("The comparison uses your draft. Answers help check selected text, numbers, simple paths and inline code. Verify meaning and scope yourself. No fidelity vote is recorded.",
+      "逐处核对以原草稿为准。选中片段、数字、简单路径和行内代码还会对照补充回答。请另行判断含义和范围。这里不会记入正式保真审核。")));
 }
 
 // The file name covers the exact JSON bytes. This catches edits, not a forged study.
@@ -1790,7 +1951,9 @@ function buildBriefView(initial) {
       "已有暂存候选时，在此打开原始 brief-evidence-….json，再选择对应的候选目录和适用的基线目录。")));
   const view = document.getElementById("brief-view");
   const launcher = briefLauncher();
-  view.replaceChildren(h("div", {class:"brief-grid"}, launcher.card, briefEvidence()), briefCheck(launcher.host), samplePlanner(),
+  view.replaceChildren(briefCheck(launcher.host, launcher.tools),
+    h("details", {class:"brief-guide"}, h("summary", {}, t("Examples and evidence for Brief", "查看用法示例与验证结果")),
+      h("div", {class:"brief-grid"}, launcher.card, briefEvidence())), samplePlanner(),
     h("div", {class:"brief-head"}, h("h2", {}, t("My Brief comparison", "我的 Brief 对照实验")),
       h("div", {class:"brief-tools"}, picker, h("label", {for:"brief-file", class:"brief-button"},
         t("Open local JSON", "打开本地 JSON")), clear, status)),

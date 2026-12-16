@@ -110,9 +110,12 @@ def test_private_brief_followup(tmp_path):
     skill = ROOT/"skills/brief"
     original_hash = folder_sha256(skill)
     source = {"kind":"wording", "candidate":"a"*64, "source":"b"*64, "evidence":"c"*64}
-    manifest = {"skills":{"B1-copy":original_hash}, "article":source, "lineage":maintenance.digest([])}
+    tmp_path = tmp_path / ("paired-1.article-" + source["candidate"][:32])
+    manifest, control = _growth_fixture(screen, tmp_path, source, original_hash, [])
     args = SimpleNamespace(condition="the user has omitted the rule", instruction=ADVICE, approve="approved")
     manifest["growth_sha256"] = files_sha256(screen["brief_drafts"](ROOT,args,manifest)["growth"])
+    frozen = tmp_path/"experiment.json"
+    frozen.write_bytes(json.dumps(manifest).encode())
     local = (ROOT,tmp_path,args,manifest)
     clean = dict(study="article",simulated=False,state="complete",adopted=False,article=source,
                  comparisons={"advice vs A1":{"signal":True}})
@@ -133,6 +136,14 @@ def test_private_brief_followup(tmp_path):
     assert stale["brief"]["action"] != "confirm" and not (tmp_path/"growth").exists()
     draft = tmp_path/"brief-candidate"/"SKILL.md"
     assert not draft.exists()
+    for path, change in [(control/"log.jsonl", lambda raw: raw+b"{}\n"),
+                         (frozen, lambda _: json.dumps(manifest | {"limit":12345}).encode())]:
+        saved = path.read_bytes()
+        path.write_bytes(change(saved))
+        follow(stale, local)
+        assert stale["brief"] == dict(action="check original article and control records", adopted=False)
+        assert not any((tmp_path/p).exists() for p in ("growth","brief-candidate","growth.json"))
+        path.write_bytes(saved)
     follow(clean,local)
     assert draft.is_file() and (tmp_path/clean["brief"]["private_draft"]) == draft
     assert clean["brief"]["sha256"] == hashlib.sha256(draft.read_bytes()).hexdigest()
@@ -154,15 +165,18 @@ def test_private_brief_followup(tmp_path):
     follow(report,local)
     assert clean["brief"] == report["brief"]
     # An older approval on the packaged checkout froze only the two standalone drafts.
-    legacy = tmp_path/"historical"
+    legacy = tmp_path.parent/"historical"
     legacy.mkdir()
     for kind in ("brief-candidate","growth"):
         (legacy/kind).mkdir()
         (legacy/kind/"SKILL.md").write_bytes((tmp_path/kind/"SKILL.md").read_bytes())
     old_hash = folder_sha256(legacy/"growth")
-    old_manifest = manifest | {"growth_sha256":old_hash}
+    old_manifest = manifest | {"name":legacy.name,"growth_sha256":old_hash}
+    (legacy/"experiment.json").write_bytes(json.dumps(old_manifest).encode())
+    (legacy/"started").touch()
+    (legacy/"log.jsonl").write_bytes((tmp_path/"log.jsonl").read_bytes())
     old_record = dict(pool=legacy.name,article=source,incumbent="original",candidate=old_hash,
-                      manifest=maintenance.digest(old_manifest),ledger=maintenance.digest([]))
+                      manifest=maintenance.digest(old_manifest),ledger=maintenance.digest(screen["records"](legacy/"log.jsonl")))
     (legacy/"growth.json").write_bytes(json.dumps(old_record,sort_keys=True).encode())
     follow(report,(ROOT,legacy,args,old_manifest))
     assert report["brief"]["growth"]["sha256"] == old_hash
@@ -234,6 +248,7 @@ def test_growth_uses_only_the_approved_incumbent_and_matching_local_pool(monkeyp
     home = log.data_dir(os.environ)/"bench"/"interactive"/pool
     home.mkdir(parents=True)
     root = tmp_path/"fixture"
+    monkeypatch.setitem(follow.__globals__, "exchange", lambda _: screen["exchange"](ROOT))
     baseline = root/"skills/brief"
     baseline.mkdir(parents=True)
     template = (ROOT/"bench/brief-growth.md").read_text(encoding="utf-8")
@@ -305,6 +320,8 @@ def test_growth_uses_only_the_approved_incumbent_and_matching_local_pool(monkeyp
     for target in (home/"growth/SKILL.md",home/"incumbent/SKILL.md",ledger,home/"experiment.json",control/"log.jsonl"):
         saved = target.read_bytes()
         target.write_bytes(saved+b"broken")
+        follow(result, (root,home,args,manifest))
+        assert "growth" not in result["brief"] and target.read_bytes() == saved+b"broken"
         with pytest.raises(UsageError):
             cli._screen_pair(pool,os.environ)
         target.write_bytes(saved)

@@ -345,6 +345,46 @@ def test_formal_skill_case_ignores_task_name_and_path(agents, repo, tmp_path):
     assert saved["case_sha256"] != saved["sha256"]
 
 
+def test_linked_order_blocks_skipped_tasks_before_discovery_and_resumes_the_matching_reserve(repo, tmp_path, monkeypatch):
+    from briefbench import experiment, log, tasks, treatments
+    from scripts import run_tasks
+
+    task_list = listed(tmp_path, repo, count=12, facts=FACTS)
+    for i in range(12):
+        path = task_list.parent/f"t{i}.json"
+        path.write_text(json.dumps(json.loads(path.read_bytes()) | {
+            "prompt":f"Case {i}", "stratum":"gap" if i < 6 or i == 11 else "full"}))
+    inventory = []
+    m = tasks.freeze(task_list, ("gap","full"), inventory=inventory)
+    m.update(seed_source="fixture", cases=[cli._case(t) for t in inventory], case_strata=[t["stratum"] for t in inventory])
+    exp = dict(name="exp",format=experiment.FORMAT,stage="test",growth={"pool":"local"},scoring="check",
+               a=treatments.parse("original",{},tmp_path), b=treatments.parse(f"skill:{SKILL}",{},tmp_path),
+               rule=experiment.fixed_rule(10),render=experiment.RENDER_STAND_IN,materials=m,
+               strata=dict(help="gap",harm="full",margin=0.1))
+    experiment.save(exp, os.environ)
+    monkeypatch.setattr(cli, "_ready", lambda *a: pytest.fail("an unplanned task reached agent discovery"))
+    for i in (1,10,11):
+        status, err = bench(["ab","--experiment","exp","--task",str(inventory[i]["file"])])
+        assert status == 2 and "next frozen task" in err
+    status, err = bench(["ab","--experiment","exp","--task",str(inventory[0]["file"])])
+    assert status == 2 and "unchanged, completed local article pool" in err
+    assert entries() == []
+    rows = []
+    for i in [0, *range(10)]:
+        source = dict(sha256=m["tasks"][i],case_sha256=m["cases"][i],stratum=m["case_strata"][i])
+        rows.append(dict(id=str(len(rows)), experiment="exp",kind="failed" if not i else "trial", task=dict(source=source)))
+    for row in rows:
+        log.append(log.data_dir(os.environ)/"log.jsonl", row, [])
+    seen = []
+    def capture(args, **_):
+        if args[0] == "ab":
+            seen.append(Path(args[2]).name)
+            return 4
+    monkeypatch.setattr(cli,"run",capture)
+    assert run_tasks.main([str(task_list), "--experiment", "exp"]) == 4
+    assert seen == ["t11.json"]
+
+
 def test_brief_preview_checks_the_scheduled_cases_before_discovery_or_writes(repo, tmp_path, monkeypatch):
     from briefbench import log
     monkeypatch.setattr(cli, "_ready", lambda *a: pytest.fail("preview discovered an agent"))

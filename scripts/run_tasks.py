@@ -1,6 +1,4 @@
 """Resume ordered trials or noise checks. Retry failed tasks at most once (experiment protocol §7)."""
-from __future__ import annotations
-
 import argparse
 import io
 import os
@@ -9,12 +7,14 @@ from pathlib import Path
 
 from briefbench import cli, experiment, maintenance, score
 from briefbench.errors import ConfigError
-from briefbench.log import data_dir, read_entries
 from briefbench.tasks import read_list
 
 def lines(exp):
-    path = data_dir(os.environ) / "log.jsonl"
-    return score._lines(exp, read_entries(path) if path.exists() else [])
+    return score._lines(exp, cli._previous(None, os.environ)[1])
+
+def stop(reason, code=2):
+    print(reason, file=sys.stderr)
+    return code
 
 def finished(entries, sha, aa):
     same = [r for r in entries if ((r.get("task") or {}).get("source") or {}).get("sha256") == sha]
@@ -31,45 +31,45 @@ def main(argv=None) -> int:
     try:
         maintenance.require_review(os.environ)
     except ConfigError as e:
-        print(str(e), file=sys.stderr)
-        return e.exit_code
+        return stop(str(e), e.exit_code)
     exp = experiment.load(args.experiment, os.environ)
-    if exp.get("scoring", "pick") != "check":
-        print("Task files need an experiment with --scoring check.", file=sys.stderr)
-        return 2
+    if exp.get("scoring") != "check":
+        return stop("Task files need an experiment with --scoring check.")
     tasks = read_list(args.tasks)
     if (frozen := exp.get("materials")) and [t["sha256"] for t in tasks] != frozen["tasks"]:
-        print(f"{args.tasks} doesn't list the task files frozen with experiment {exp['name']}, in their order.",
-              file=sys.stderr)
-        return 2
+        return stop(f"{args.tasks} must list the frozen task files for {exp['name']} in order.")
+    linked = not args.aa and score.linked_study(exp)
     ran, planned = 0, None if args.aa else exp["rule"].get("trials")
+    records = lines(exp)
     for task in tasks:
-        records = lines(exp)
         if planned:
             trials, _, stopped = score._used(exp, records)
             if stopped or len(trials) >= planned:
                 print("The halfway look stopped the test." if stopped else f"All {planned} trials the rule tests are in.")
                 break
-        if finished(records, task["sha256"], args.aa):
+        if linked:
+            if not (assigned := score.assignment(exp, records)) or not assigned[0]:
+                return stop("Check frozen order and remaining reserves for each group.")
+            if assigned[0] != task["sha256"]:
+                continue
+        elif finished(records, task["sha256"], args.aa):
             continue
         print(f"Task {task['id']} ({ran + 1}{f' of {args.limit}' if args.limit else ''})...", flush=True)
         argv = ["ab", "--task", task["file"], "--experiment", exp["name"]] + (["--aa"] if args.aa else [])
         code = cli.run(argv, stdin=io.StringIO(""))
         cli.run(["clean"], stdin=io.StringIO(""), stderr=io.StringIO())
-        if code == 4:
-            print(f"Task {task['id']} failed. Check its log before resuming. One retry allowed.", file=sys.stderr)
-            return 4
-        if code != 0:
-            print(f"Stopped at task {task['id']}: briefbench exited with {code}.", file=sys.stderr)
-            return code
+        if code:
+            return stop(f"Stopped at task {task['id']} (exit {code}). Check its log before resuming. At most one retry.", code)
         ran += 1
-        newest = lines(exp)[-1]
+        records = lines(exp)
+        newest = records[-1]
         if any(newest["arms"][side].get("looked_outside") for side in "ab"):
-            print(f"Stopped: an arm's output in task {task['id']}'s trial names a folder it must not read. Read its "
-                  f"log in {newest['output']} before going on.", file=sys.stderr)
-            return 1
+            return stop(f"Task {task['id']} names a forbidden folder. Review {newest['output']} before continuing.", 1)
         if args.limit and ran >= args.limit:
             break
+    else:
+        if linked and len(score._used(exp, records)[0]) < planned:
+            return stop("No matching reserve remains. Preserve missing outcomes for review.")
     follow = f"review --experiment {exp['name']}" if score._policy(exp) and not args.aa else f"score {exp['name']}"
     print(f"Ran {ran} trial{'s' if ran != 1 else ''}. Next, use briefbench {follow}.")
     return 0

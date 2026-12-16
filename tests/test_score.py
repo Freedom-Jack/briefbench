@@ -684,7 +684,7 @@ def test_formal_brief_review_requires_verified_costs_fidelity_and_frozen_bytes(t
     assert stage()[0] != 0
 
 
-def test_linked_first_test_rechecks_frozen_cases_and_their_conditions():
+def linked_example():
     from briefbench.maintenance import digest
     rows = by_kind((6,0,0,0), (0,0,35,0))
     for i,row in enumerate(rows):
@@ -695,6 +695,12 @@ def test_linked_first_test_rechecks_frozen_cases_and_their_conditions():
         a=dict(kind="original", spec="original"), b=dict(kind="skill", spec="brief", sha256="b"*64,version="study"),
         growth=dict(candidate="b"*64,incumbent="original"), materials=dict(seed_source="fixture", tasks=[s["sha256"] for s in sources],
             cases=[s["case_sha256"] for s in sources], case_strata=[s["stratum"] for s in sources]))
+    return study, rows
+
+
+def test_linked_first_test_rechecks_frozen_cases_and_their_conditions():
+    study, rows = linked_example()
+    sources = [row["task"]["source"] for row in rows]
     actual = score.summary(study, rows)
     assert actual["brief"]["action"] == "review" and not actual["brief"]["adopted"]
     assert "case_strata" not in actual["scope"]["materials_frozen"]
@@ -705,6 +711,50 @@ def test_linked_first_test_rechecks_frozen_cases_and_their_conditions():
         assert "missing, repeated or unplanned task content" in score.summary(study, rows)["brief"]["blocked_by"]
         sources[2][key] = saved
     assert score.summary(study,rows)["brief"]["action"] == "review"
+
+
+def test_reserve_requires_two_paired_failures_and_does_not_erase_the_missing_outcome():
+    from copy import deepcopy
+    from briefbench.maintenance import digest
+    study, rows = linked_example()
+    first, other = rows[:2]
+    reserves = []
+    for n, template in enumerate((other, first, first)):
+        row = deepcopy(template)
+        row["id"] = f"reserve-{n}"
+        src = row["task"]["source"]
+        src.update(sha256=digest(["reserve", n]), case_sha256=digest(["replacement", n]))
+        for name, key in [("tasks", "sha256"), ("cases", "case_sha256"), ("case_strata", "stratum")]:
+            study["materials"][name].append(src[key])
+        reserves.append(row)
+    wrong, right, later = reserves
+    failed = first | dict(kind="failed", stage="run", id="failure-1")
+    again = failed | dict(id="failure-2")
+    replacement = [*rows[1:], right]
+    expected = first["task"]["source"]["sha256"]
+    assert score.assignment(study, [failed])[0] == expected
+    assert score.assignment(study, [failed, *rows]) == ("", {})
+    assert score.summary(study, [failed, *rows])["brief"]["action"] == "review"
+    for changed in (replacement, [failed,*replacement], [again,again,*replacement],
+                    [failed,again | {"aa":True}, *replacement], [failed,again | {"only":"a"}, *replacement],
+                    [failed,again, *rows], [other,first,*rows[2:]], [*replacement,failed,again],
+                    [failed,again,*rows[1:],wrong], [failed,again,*rows[1:],later]):
+        assert score.assignment(study, changed) is None
+        assert "missing, repeated or unplanned task content" in score.summary(study, changed)["brief"]["blocked_by"]
+    before = [failed, again, *rows[1:]]
+    assert score.assignment(study, before)[0] == right["task"]["source"]["sha256"]
+    assert "sensitivity" not in score.summary(study, before)["failed"]
+    complete = [*before, right]
+    result = score.summary(study, complete)
+    assert result["trials"] == 41 and result["brief"]["action"] == "hold"
+    assert result["failed"]["missing_cases"] == {study["strata"]["help"]:1}
+    counts = result["failed"]["sensitivity"]
+    assert counts["incomplete"] and counts["a"]["p"] == 0.125 and counts["b"]["p"] == 0.015625
+    assert counts["a"]["state"] == "no-difference" and counts["b"]["state"] == "benefit"
+    assert "incomplete" in score.report(study,complete)
+    exported = score.brief_report(result, None, complete)["rounds"][0]
+    assert exported["failed"]["sensitivity"] == counts
+    assert "reserve-" not in str(exported)
 
 
 def test_replication_links_two_positive_studies_without_pooling_or_adopting(tmp_path):
