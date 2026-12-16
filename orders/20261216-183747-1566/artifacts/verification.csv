@@ -1,0 +1,83 @@
+group,case,method,expected,observed,status,evidence
+apply,pins and ancestry,git,both pins resolve; baseline is an ancestor of source,3e79e87 and 47b7ca0 resolve; ancestor; 3 commits apart,pass,independent
+apply,clean application,git apply on a clean export of 3e79e87,applies without fuzz,--check passes; applies,pass,independent
+apply,tested bytes reproduced,byte comparison,all patched files equal the tested copy,9 of 9 identical,pass,independent
+apply,encoding and paths,static,"UTF-8, LF, permitted paths only, new file included",UTF-8; 0 CR; ends LF; 9 permitted paths,pass,independent
+apply,Python line budget,line count as the budget test counts,"at most 20625, budget unchanged","20615 before, 20623 after; budget 20625",pass,independent; test_code_lines_stay_within_budget
+apply,patch builds,byte comparison of code and tests,returned build differs from probed build only in docs,only docs/bench.md differs,pass,independent
+apply,targeted before,pytest new and changed tests on source plus tests only,new tests fail before the fix,"10 failed, 2 passed",pass,synthetic
+apply,targeted after,pytest touched and related files,all pass,176 passed,pass,synthetic
+R1,metadata at root and in agents,test_daily_handoff,same files and digest as without it,"same map and digest, package and standalone",pass,synthetic
+R1,unexpected entries rejected,test_daily_handoff,"directory, link, .ds_store, ._SKILL.md, .DS_Store.bak give an empty map",all five give an empty map,pass,synthetic
+R1,metadata never copied,test_daily_handoff,new packages hold no metadata; source metadata kept,nothing copied; metadata kept,pass,synthetic
+R1,"shipped, installed and approved selection",test_daily_handoff,selection unchanged by ordinary metadata,"shipped, installed and approved copies selected",pass,synthetic
+R1,linked metadata in active folder,test_daily_handoff,refused,Daily Brief or its approval changed,pass,synthetic
+R1,"review, frozen and growth copies",two-round daily test with metadata in every private copy,both rounds complete,pass; two distinct preview names,pass,synthetic
+R1,CLI after approval,probe through the CLI,selection keeps the approved digest; next pool gets a daily pair; preview runs,exit 0; daily pair present; preview exit 0; next increment approved; checkout unchanged,pass,synthetic; independent
+R1,metadata in shipped folder,separate source copy,daily and ordinary previews work,"daily 0, ordinary 0; earlier record failed closed",pass,synthetic; changed from inherited record
+R3,protocol mismatch plan,test_interactive both transports,exit 3; fields named; cold estimate; no calls; records unchanged,"exit 3; protocol_sha256, worker.version; 180000 for 1 arm, 420000 with copy",pass,synthetic
+R3,protocol mismatch execution,test_interactive --yes,"same refusal, no calls",exit 3; no calls; records unchanged,pass,synthetic
+R3,missing or damaged manifest,test_interactive,distinguished from mismatch,missing or damaged records or manifest,pass,synthetic
+R3,restored manifest and fresh pool,test_interactive,0 missing arms; fresh pool estimate equals fresh plan,0 missing arms; fresh pool 180000,pass,synthetic
+R3,old pin against new,"pool run under 47b7ca0, planned under patch",refused with estimate; no calls; ledger unchanged,"A1 plan, A1+B1 plan, A1 run exit 3; 1080000 for 6, 2520000 for 12; 0 calls",pass,synthetic; independent
+R3,same pin,rerun under the freezing pin,nothing to run,run 0; replan 0 missing arms,pass,synthetic; independent
+M1,preview name,probe and two-round test,"valid name from 12 hex of the frozen candidate, distinct per increment",daily- plus 12 hex; names differ; second preview exit 0,pass,synthetic
+M3,daily null disclosed,"test_daily_handoff incompatible, full, duplicate",one disclosure line; no reason guessed,not frozen for this pool; only the research pair,pass,synthetic
+M3,legacy manifest silent,test_daily_handoff legacy,no daily line,silent,pass,synthetic
+M3,repeat reports,test_daily_handoff,identical output; no new files or drafts,identical; no new files,pass,synthetic
+M3,duplicate rule,probe through the CLI,daily null; manual daily preview refused,exit 2; did not freeze a daily Brief comparison,pass,synthetic; independent
+M3,portable exports,code order and existing export tests,unchanged,export runs before the follow-up; export tests pass,pass,independent
+M5,failed ordinary arm,test_interactive both transports,attempted and answered counts,"questions 4 attempted, answered 3",pass,synthetic
+M5,legacy rows,test_interactive,unknown preserved,answered unknown,pass,synthetic
+M5,copy and worker split,test_interactive both transports,split kept with answered count,"questions 4 (Brief 2, worker 2) attempted, answered N",pass,synthetic
+M5,retry after failure,test_interactive,retry completes; metering unchanged,attempt 2 complete; questions 0,pass,synthetic
+R2,installed differs from checkout,probe,"selected, daily base and pool incumbent are the same bytes","selected, base and incumbent equal",pass,synthetic; independent
+R2,two installed locations,probe,"selected, daily base and pool incumbent are the same bytes",first location wins,pass,synthetic; independent
+R2,second location only,probe,"selected, daily base and pool incumbent are the same bytes",second location selected,pass,synthetic; independent
+R2,standalone package,probe,"selected, daily base and pool incumbent are the same bytes",package selected,pass,synthetic; independent
+R2,supported linked installation,probe,"selected, daily base and pool incumbent are the same bytes",selected through the link,pass,synthetic; independent
+R2,unsupported layout,probe,no daily base; no fallback to shipped,daily base null; follow-up offers no daily pair,pass,synthetic; independent
+R2,research reference,probe,research incumbent shipped; growth base never local,true in all layouts,pass,synthetic; independent
+R2,explicit skill path,probe,that folder is selected,selected,pass,synthetic; independent
+R2,installed copy untouched,digest before and after,unchanged,unchanged,pass,synthetic; independent
+stale,new installation before approval,probe through the CLI,refused; nothing active,exit 2 Daily Brief has moved; no active folder,pass,synthetic; independent
+stale,bytes change during confirmation,function-level probe,refused; no marker; no leftovers,"moved; no active folder, marker or temporary files",pass,synthetic; independent
+stale,approval after restore,probe through the CLI,approval succeeds; history readable,exit 0; both reports exit 0,pass,synthetic; independent
+stale,older approval after newer,earlier probe rerun,refused,exit 2 Daily Brief has moved,pass,synthetic; inherited behaviour of 3e79e87
+approval,competing approvals in two processes,"two processes, one baseline",one winner; no partial files,codes 0 and 2; 1 marker; only SKILL.md and agents/openai.yaml; no temporary files,pass,synthetic; independent
+approval,changed decision marker,probe through the CLI,refused; restore recovers,exit 3; restored exit 0,pass,synthetic; independent
+approval,restore earlier exact package,probe through the CLI,earlier copy selected,earlier digest selected,pass,synthetic; independent
+approval,partial review files,probe through the CLI,staging refused; nothing completed,exit 3; 0 of 3 completed,pass,synthetic; independent
+approval,private wording stays private,static scan of the data folder,no rule text outside SKILL.md copies,none found,pass,synthetic
+panel,hold with 0 reviewed misses,"actual six-task panel, synthetic rows",held; no calls,exit 2; 0 calls; 0 rows,pass,synthetic
+panel,hold with 1 reviewed miss,actual panel,held,held,pass,synthetic
+panel,complete-request or unknown ID,actual panel,does not raise the count,held,pass,synthetic
+panel,2 reviewed misses,actual panel,candidate plan; no new A1,12 arms; 2520000; 0 new A1 assignments,pass,synthetic
+panel,cold plans,actual panel,estimates with no calls,6/12/12/18 arms; 1080000/2520000/2160000/3600000; 0 calls,pass,synthetic
+panel,repeat request reuse,actual panel,0 arms; rows unchanged,0 arms; unchanged,pass,synthetic
+panel,protected and missing status,gap rule with synthetic rows,protected edit and missing status do not qualify,neither qualifies,pass,synthetic
+panel,changed interface,actual panel,copy refused; ordinary allowed; no calls,copy exit 1; ordinary 0; 0 calls,pass,synthetic
+attribution,skipped answer,stand-in session,skip costs a question; empty answer list,"questions 2 (Brief 1, worker 1); empty lists",pass,synthetic
+attribution,multi-question turns,stand-in session,split per role,"questions 3 (Brief 1, worker 2) and (Brief 2, worker 1)",pass,synthetic
+attribution,over-cap copy turn,stand-in session,failed; over-cap turn unanswered,"questions 4 (Brief 2, worker 2); 2 answers recorded",pass,synthetic
+attribution,both worker transports,focused tests parametrized per transport,same behaviour,pass on both,pass,synthetic
+attribution,requester-session form,not run,would need an unsupported requester role,not run by order rule,not-run,limit
+cli,help,"help for bench, bench interactive, init, score",exit 0; options listed,exit 0; all listed,pass,independent
+docs,changed commands and links,comparison with help,commands valid; no broken links,commands match help; no links added,pass,independent
+docs,README preview name,static,outside permitted paths,README still shows daily-study,observed,inherited; question for Computer A
+interface,manual interface digest,digest,matches pinned value,matches on all three trees,pass,independent
+evidence,daily evidence shape,probe,fields and stages unchanged,growth.daily true; test then replication; next maintainer review,pass,synthetic
+fingerprint,answers and requests,digest on three trees,unchanged,86d7d4a365e0 and 7ff3a18e74a7 on all three,pass,independent
+fingerprint,protocol,digest on three trees,changes where code changes,"17d515dcd10b, e96d7601afc7, 5f5605dc0cd5",observed,independent
+conflict,existing six-control pool,read-only fingerprint comparison,identify any conflict,pool matches 47b7ca0; 3e79e87 and patch refuse it,observed,inherited
+inherited,shipped Brief differs from frozen copy,same case on unpatched source,refused without calls,exit 2 with generic pool message from cli._screen_pair; same unpatched,observed,inherited from 3e79e87
+inherited,earlier probes rerun,earlier probes on patched copy,differences explained,"22 functions pass, 1 not run; 2 of 44 group-B rows differ from old expectations (R1 accepted; inherited message)",pass,inherited record; independent rerun
+impact,M2 competing confirmation,probe,report impact,loser refused after typing adopt; no partial state,observed,synthetic
+impact,M4 trimmed confirmation,inherited record,report impact,surrounding spaces approve; other answers refuse,observed,inherited
+impact,M6 build backend range,offline sync,report impact,warning; integrated backend; sync succeeds,observed,independent
+suite,full offline suite Python 3.11,"uv run pytest, isolated",all pass,"1052 passed, 2 failed, 2 skipped, 10 deselected; 920 s",fail,independent
+suite,full offline suite Python 3.14,"uv run pytest, isolated",all pass,"1052 passed, 2 failed, 2 skipped, 10 deselected; 978 s",fail,independent
+suite,existing review-copy check against R1,"full suite, both interpreters",existing tests pass,tests/test_score.py formal review test fails in both cases: metadata in the review copy no longer refuses staging,fail,independent; caused by R1 scope
+suite,same check on unpatched source,targeted pytest on the source pin,passes,2 passed,pass,independent
+suite,companion test change,"scratch copy of patched tree, not in the patch",both cases pass with unexpected entries still refused,2 passed,pass,independent; outside permitted paths
+privacy,return files,privacy scan and manual reading,no private content,clean,pass,independent
