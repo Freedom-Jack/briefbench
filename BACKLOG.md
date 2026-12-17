@@ -10,7 +10,20 @@ The five-article set comes from [More case studies: famous practitioners](docs/r
 
 ## Resume here
 
-**17 December 2026 · [Report projects](PROJECT_HANDOFF.md).**
+**17 December 2026 · [Integrated offline checks](PROJECT_HANDOFF.md).**
+On `7a8b8d8`, Python 3.11.17 and 3.14.8 each passed 1,264 offline
+tests, skipped two Windows checks and deselected ten live tests.
+On `063bc15`, both passed 1,245. Independent review of that revision
+covered accounting, private ledgers, interactive reporting and task loading.
+
+A clean install and a source archive reproduced the same offline page
+and skill package. Single lookups agreed with all 60 public entries,
+58 comparisons and 42 usage groups. These groups can overlap.
+The 15 entries with no eligible miss map to 14 comparisons. F01
+and F13 share the same six controls.
+The public snapshot, daily skill and adoption decisions are unchanged.
+
+**Integration history.**
 Both Python versions identified the same seven integration failures on
 `1417c64`. Revision `1a5b9ca` passed 285 targeted checks, including
 the card list, the older daily report and the damaged-manifest refusal.
@@ -45,9 +58,17 @@ shared usage groups can be checked without loading a private ledger.
 The [article lookup](docs/bench.md#article-coverage-before-running-controls)
 groups the two report suggestions under one cold control estimate.
 
-**Next.** Finish offline validation of these routes on the integrated version.
-Real controls require separate authorization. Preview with
-`bench screen ordinary --worker claude-code --panel reports-1 --plan`.
+**Next.** Review the [four open requests](docs/skill-acceptance.md#interactive-captures-on-26-november)
+with their requester. Under the [second-round plan](claims/plans/questions-first-2.md),
+a person must check both final answers against the planted rate for
+each decided pair before reading the verdict. Both local answer sheets
+list those pairs in ledger order. The human check is still open.
+The 16 first-response rows still have no model results.
+
+The [project context](claims/ask-questions-first.md#missing-project-context-16-december-2026)
+and report comparisons need separate approval for real controls.
+Preview the four controls shared by N15 and N16 with
+`uv run --locked briefbench bench screen ordinary --worker claude-code --panel reports-1 --plan`.
 Allow for 720,000 processed tokens and up to 16 worker turns. Verify
 a relevant gap on compatible controls before considering either
 follow-up. Preserve the six- and eight-control stops, missing usage
