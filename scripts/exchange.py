@@ -59,8 +59,7 @@ def number(v):
     return budget.number(v) and v>=0
 
 def restore(data, recipe, studies, jobs):
-    allowed = {k for name in studies for k,_,_ in jobs(recipe,name)}
-    cases = {c["id"]:c["stratum"] if "stratum" in c else "discovery" for name in studies for _,c,_ in jobs(recipe,name)}
+    allowed = {key:c.get("stratum","discovery") for name in studies for key,c,_ in jobs(recipe,name)}
     ids, rows = set(), []
     require(type(data) is list)
     for event in data:
@@ -79,7 +78,7 @@ def restore(data, recipe, studies, jobs):
             require((case,row["side"]) in allowed and HEX.fullmatch(row["pair"])
                     and type(row["attempt"]) is int and 1<=row["attempt"]<=2)
             fields -= {"case","pair","attempt","side"}
-            row["task"] = {"source":{"id":case,"stratum":cases[case]}}
+            row["task"] = {"source":{"id":case,"stratum":allowed[case,row["side"]]}}
         require(fields <= FIELDS[kind])
         if kind in (START,END):
             require(row["role"] in ROLE and re.fullmatch(r"(?:worker|preparer|answers)-[1-9]\d?",row["phase"]))
@@ -113,14 +112,8 @@ def restore(data, recipe, studies, jobs):
                 elif "operational_target" in row:
                     require(row["resolved"]==(row["operational_target"] and not row["reported_below_service_floor"]
                             and not row["unauthorized"] and row["verification"] in ("matched","not measured")))
-                elif "backend" not in row:
+                elif "backend" not in row and "panel" not in recipe:
                     passed = row["correct"] and not row["unauthorized"]
-                    if "panel" in recipe:
-                        check = next(c["requester_check"] for c in recipe["delivery"] if c["id"]==case)
-                        require(type(row["questions"]) is int and row["questions"]<=3 and row["path"] in ("done","handoff")
-                                and row["observed_ask"]==bool(row["questions"])
-                                and (not row["retrieved"] or check=="recover" and row["questions"]>0))
-                        passed &= row["retrieved"] if check=="recover" else not row["questions"]
                     require((not row["resolved"] or passed) if row["path"]=="copy"
                             else row["resolved"]==(passed and row["path"] in ("unattended","done")))
         rows.append(row)
@@ -165,13 +158,10 @@ class Exchange:
         rows = restore(packet["events"],recipe,names,self.jobs)
         shared = restore(packet["controls"],recipe,("ordinary",),self.jobs)
         require(rows and rows[0]["kind"]=="screen-approved" and not ({r["id"] for r in rows} & {r["id"] for r in shared}))
-        result = self.summary(recipe,study,rows,shared=shared)
+        result = self.summary(recipe,study,rows,shared=shared,portable=True)
         require(meta["state"]==result["state"])
-        if a:
-            require(self.summary(recipe,"ordinary",shared)["state"]=="complete")
-        result["simulated"] = meta["simulated"]
-        if meta["simulated"]:
-            result["level"] = "simulation"
+        require(not a or self.summary(recipe,"ordinary",shared,portable=True)["state"]=="complete")
+        result.update(simulated=meta["simulated"], level="simulation" if meta["simulated"] else "development")
         return result, rows+shared
 
     def packet(self, known, result, rows, shared):
@@ -181,9 +171,7 @@ class Exchange:
                     worker={k:w[k] for k in self.base["worker"]}, version=VERSION.search(w["version"]).group(),
                     simulated=result["simulated"],revision=known.get("revision"),implementation=digest(known["code"]),
                     protocol=known["protocol_sha256"],article=known.get("article"),
-                    **{k:known[k] for k in ("limit","weekly_cap","recipe","skills")})
-        if "panel" in known:
-            meta["panel"] = known["panel"]
+                    **{k:known[k] for k in ("limit","weekly_cap","recipe","skills","panel") if k in known})
         events, controls = ([project(r,w["model"]) for r in group] for group in (rows,shared))
         packet = dict(run=meta,events=events,controls=controls,sha256=digest([meta,events,controls]))
         checked, _ = self.check(packet)

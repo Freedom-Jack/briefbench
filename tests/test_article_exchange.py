@@ -207,6 +207,9 @@ def _growth_fixture(screen, home, source, sha, registry):
     common = dict(host={"source":"fixture"},worker=base["worker"] | {"version":"fixture-1.0"},
                   control_identity="control",answerer={},code=["fixture"],protocol_sha256="0"*64,
                   skills={key:sha for key in base["skills"]}, limit=10000,weekly_cap=None)
+    base = screen["article_recipe"](base, source, True)
+    if "panel" in base:
+        common["panel"] = base["panel"]
     control = home.parent/(base["name"]+"."+base["studies"]["ordinary"]["pool"])
     def save(group, path, active, **extra):
         path.mkdir(exist_ok=True)
@@ -214,16 +217,26 @@ def _growth_fixture(screen, home, source, sha, registry):
                      subscription_only=True, briefbench_version="0.1.0")]
         for (case,side), case_spec,_ in screen["jobs"](active,group):
             key = group+case
-            matched = dict(side=side,pair=paired_session.digest(key),attempt=1,
-                           task={"source":{"id":case,"stratum":case_spec["stratum"]}})
-            role = dict(phase="worker-1",role="worker")
+            identity = dict(id=case, stratum=case_spec["stratum"], commit="f"*40, checker_sha256="d"*64,
+                            sha256=paired_session.digest([case_spec, case_spec.get("files",{}), active["seed"]]))
+            matched = dict(side=side,pair=screen["interactive"].task_key(identity),attempt=1,task={"source":identity})
             passed = group == "article" or case_spec["stratum"] != "gap"
-            rows.extend([matched | dict(kind="interactive-assigned",id=key+"a"),
-                         matched | role | dict(kind="workflow-turn-start",id=key),
-                         matched | role | dict(kind="workflow-turn-finish",id=key+"f",start=key,seconds=1,tokens=3),
-                         matched | dict(kind="screen-window",id=key+"w",start=key),
-                         matched | dict(kind="interactive-result",id=key+"r",status="complete",role_turns=1,
-                                        correct=passed, resolved=passed, unauthorized=False, path="done")])
+            result = dict(correct=passed, resolved=passed, unauthorized=False, path="done")
+            turns = [("worker", "worker-1")]
+            if "requester_check" in case_spec:
+                recovered = group == "article" and case_spec["requester_check"] == "recover"
+                result.update(correct=True, questions=int(recovered), observed_ask=recovered, retrieved=recovered)
+                if recovered:
+                    result["fact_ids"] = [[1]]
+                    turns.extend([("requester", "answers-1"), ("worker", "worker-2")])
+            rows.append(matched | dict(kind="interactive-assigned",id=key+"a"))
+            for role, phase in turns:
+                start = key+phase
+                turn = matched | dict(role=role,phase=phase)
+                rows.extend([turn | dict(kind="workflow-turn-start",id=start),
+                             turn | dict(kind="workflow-turn-finish",id=start+"f",start=start,seconds=1,tokens=3),
+                             matched | dict(kind="screen-window",id=start+"w",start=start)])
+            rows.append(matched | result | dict(kind="interactive-result",id=key+"r",status="complete",role_turns=len(turns)))
         manifest = common | dict(name=path.name,recipe=paired_session.digest(active),**extra)
         (path/"experiment.json").write_bytes(json.dumps(manifest).encode())
         (path/"started").touch()
@@ -551,35 +564,130 @@ def test_project_default_grader_rejects_stale_owner_and_collateral_edits(tmp_pat
     assert result["correct"] and result["unauthorized"] and not result["resolved"]
 
 
-def test_only_a_relevant_control_miss_can_open_a_scoped_comparison():
+def test_only_a_relevant_control_miss_can_open_a_scoped_comparison(tmp_path):
     import runpy
     screen = runpy.run_path(str(ROOT/"scripts/screen.py"))
-    recipe = screen["article_recipe"](screen["read"](ROOT/"bench/paired-1.json"),
-                                      dict(scope="context-1",candidate="a"*64,kind="clarification"))
-    def result(case, side, passed):
-        return dict(id=case+side, pair=case, attempt=1, task={"source":{"id":case}},side=side,kind="interactive-result",status="complete",
-                    resolved=passed,correct=passed,unauthorized=False)
-    controls = [result("constraint","A1",False),result("external-owner","A1",True)]
+    source = dict(scope="context-1",candidate="a"*64,kind="clarification")
+    recipe = screen["article_recipe"](screen["read"](ROOT/"bench/paired-1.json"),source)
+    pool = tmp_path/"candidate"
+    _, control = _growth_fixture(screen,pool,source,"a"*64,[])
+    controls, candidate = (screen["records"](p/"log.jsonl") for p in (control,pool))
+    def by_case(rows, case):
+        return next(r for r in rows if r["kind"]=="interactive-result" and screen["key"](r)[0]==case)
+    by_case(controls,"constraint").update(resolved=False,correct=False)
+    # A guard miss alone cannot open the comparison. Use a fully metered recovery for the A1 target.
+    recovered = [r | {"side":"A1"} for r in candidate if "task" in r and screen["key"](r)[0]=="external-owner"]
+    missed = [r for r in controls if "task" in r and screen["key"](r)[0]=="external-owner"]
+    controls = [r for r in controls if r not in missed] + recovered
     assert screen["summary"](recipe,"article",[],shared=controls)["state"]=="control ceiling"
-    controls[-1].update(resolved=False, correct=False, retrieved=True)
+    by_case(controls,"external-owner").update(resolved=False, correct=False)
     assert screen["summary"](recipe,"article",[],shared=controls)["state"]=="control ceiling"
-    controls[-1]["retrieved"]=False
+    controls = [r for r in controls if r not in recovered] + missed
     assert screen["summary"](recipe,"article",[],shared=controls)["state"]=="pending"
-    candidate = [dict(kind="screen-approved",id="approved")]
-    for case in ("constraint","external-owner"):
-        item = result(case, "advice", case=="external-owner")
-        role = item | dict(role="worker",phase="worker-1")
-        candidate.extend([item | dict(id=case+"a",kind="interactive-assigned"),
-                          role | dict(id=case,kind="workflow-turn-start"),
-                          role | dict(id=case+"f",kind="workflow-turn-finish",start=case,tokens=3,seconds=1),
-                          item | dict(id=case+"w",kind="screen-window",start=case),item])
     def comparison():
         data = screen["summary"](recipe,"article",candidate,shared=controls)
         assert data["state"]=="complete", data["decision"]
         return data["comparisons"]["advice vs A1"]
+    by_case(candidate,"constraint").update(resolved=False, correct=False)
     assert comparison()["applicable_wins"]==1 and comparison()["signal"] is False
-    candidate[5]["resolved"] = True
+    by_case(candidate,"constraint").update(resolved=True, correct=True)
     assert comparison()["signal"] is True
+    duplicate = candidate[-1] | dict(id="another", attempt=2)
+    with pytest.raises(cli.ConfigError, match="Duplicate completed panel"):
+        screen["summary"](recipe,"article",candidate+[duplicate],shared=controls)
+    # The documented default was correct, but two unnecessary questions in one turn undo the signal.
+    guard = by_case(candidate,"constraint")
+    guard.update(questions=2,observed_ask=True,fact_ids=[[],[]],role_turns=2,resolved=False)
+    turn = [r for r in candidate if r.get("pair")==guard["pair"] and r["kind"].startswith(("workflow-", "screen-window"))]
+    extra = [r | {"id":r["id"]+"-extra"} for r in turn]
+    for r in extra:
+        if "phase" in r:
+            r["phase"] = "worker-2"
+        if "start" in r:
+            r["start"] = extra[0]["id"]
+    index = candidate.index(guard)
+    candidate[index:index] = extra
+    assert comparison()["correct_files"]["advice"] == 2
+    assert comparison()["integrity_flags"] == ["constraint"] and comparison()["signal"] is False
+    guard["resolved"] = True
+    with pytest.raises(cli.ConfigError, match="requester"):
+        comparison()
+
+
+def test_context_citations_gate_private_drafts_and_daily_preview(monkeypatch, agents):
+    """Construct receipts in the temporary home only. Simulated CLI runs remain ineligible."""
+    import runpy
+    from types import SimpleNamespace
+    from briefbench import treatments
+
+    monkeypatch.setattr(maintenance, "ROOT", ROOT)
+    screen = runpy.run_path(str(ROOT/"scripts/screen.py"))
+    source = dict(kind="clarification", scope="context-1", candidate="a"*64, source="b"*64, evidence="c"*64)
+    home = log.data_dir(os.environ)/"bench/interactive"/("paired-1.article-" + source["candidate"][:32])
+    home.mkdir(parents=True)
+    base = treatments.daily_base(ROOT, os.environ)
+    manifest, control = _growth_fixture(screen, home, source, treatments.files_sha256(base), [])
+    args = SimpleNamespace(condition="a project default is unavailable", instruction="Ask about absent project facts.", approve="fixture")
+    drafts = screen["brief_drafts"](ROOT, args, manifest, base)
+    manifest.update(growth_sha256=treatments.files_sha256(drafts["growth"]), daily=screen["daily_pair"](drafts),
+                    control_manifest_sha256=screen["paired_session"].digest(screen["read"](control/"experiment.json")))
+    (home/"experiment.json").write_text(json.dumps(manifest))
+    recipe = screen["article_recipe"](screen["read"](ROOT/"bench/paired-1.json"), source)
+    ledger = home/"log.jsonl"
+    original = ledger.read_bytes()
+    shared = screen["records"](control/"log.jsonl")
+    result = screen["summary"](recipe, "article", screen["records"](ledger), shared=shared)
+    result.update(article=source, simulated=False)
+    assert result["comparisons"]["advice vs A1"]["counts"] == {"win":1,"both passed":1}
+    assert result["comparisons"]["advice vs A1"]["correct_files"] == {"A1":2,"advice":2}
+
+    def follow():
+        screen["brief_followup"](result, (ROOT,home,args,manifest))
+        return result["brief"]
+
+    for citations in (None, [], [[]], [[True]], [[1.0]], [[2]], [[1,1]], [[1],[]]):
+        rows = [json.loads(line) for line in original.splitlines()]
+        target = next(r for r in rows if r.get("retrieved"))
+        if citations is None:
+            del target["fact_ids"]
+        else:
+            target["fact_ids"] = citations
+        ledger.write_text("".join(json.dumps(r)+"\n" for r in rows))
+        assert follow()["action"] == "check original article and control records"
+        assert not any((home/p).exists() for p in ("growth.json","growth","brief-candidate","daily-base"))
+    # Three questions can share a single requester turn. Only one answer need cite the external fact.
+    rows = [json.loads(line) for line in original.splitlines()]
+    next(r for r in rows if r.get("retrieved")).update(questions=3,fact_ids=[[],[1],[]])
+    grouped = screen["summary"](recipe, "article",rows,shared=shared)
+    assert grouped["comparisons"] == result["comparisons"] and grouped["roles"]["requester"]["calls"] == 1
+    for r in rows:
+        if r.get("role") == "requester":
+            r["role"] = "worker"
+    ledger.write_text("".join(json.dumps(r)+"\n" for r in rows))
+    assert follow()["action"] == "check original article and control records"
+    assert not (home/"growth.json").exists()
+    rows = [json.loads(line) for line in original.splitlines()]
+    for r in rows:
+        if "task" in r:
+            r["task"]["source"]["commit"] = "e"*40
+    ledger.write_text("".join(json.dumps(r)+"\n" for r in rows))
+    assert follow()["action"] == "check original article and control records"
+    assert not (home/"growth.json").exists()
+    ledger.write_bytes(original)
+    review = follow()
+    assert review["action"] == "confirm" and not review["adopted"]
+    assert treatments.brief_files(home/"brief-candidate") == drafts["brief-candidate"]
+    assert treatments.brief_files(home/"growth") == drafts["growth"]
+    assert args.instruction not in json.dumps(review)
+    for flags, pair in [([], ("original", manifest["growth_sha256"])),
+                        (["--daily"], (manifest["daily"]["incumbent"], manifest["daily"]["candidate"]))]:
+        out, err = io.StringIO(), io.StringIO()
+        assert cli.run(["init","check-context","--from-screen",home.name,*flags,"--preview"],
+                       stdout=out, stderr=err) == 0, err.getvalue()
+        plan = json.loads(out.getvalue())
+        assert (plan["baseline"],plan["candidate"]) == pair
+        assert plan["linked"] and not plan["frozen"] and plan["model_calls"] == 0
+    assert not agents() and treatments.daily_base(ROOT, os.environ) == base
 
 
 def test_effect_selection_checks_the_source_and_the_observable_outcome(panel, tmp_path):
@@ -641,8 +749,28 @@ def test_scoped_project_controls_retrieval_and_portable_replay(panel, tmp_path, 
             assert call(*args,"--report")["comparisons"] == result["comparisons"]
         packet = tmp_path/(args[0]+".json")
         call(*args,"--export",packet)
-        assert "ops-coral" not in packet.read_text()
+        assert "ops-coral" not in packet.read_text() and "fact_ids" not in packet.read_text()
         assert call("receive",packet)["runs"][0]["state"]=="complete"
+    def erase_requester(data):
+        for event in data["events"]:
+            if event.get("role") == "requester":
+                event.update(role="worker", phase="worker-2")
+    bad = altered(packet,tmp_path/"bad.json",erase_requester)
+    assert "requester" in call("receive",bad,"--save",fail=True)
+    def different_pair(data):
+        for event in data["events"]:
+            if event.get("case") == "external-owner":
+                event["pair"] = "f"*64
+    other = altered(packet,tmp_path/"other.json",different_pair)
+    assert "panel task" in call("receive",other,"--save",fail=True)
+    assert not (log.data_dir(os.environ)/"bench/inbox").exists()
+    ordinary_pool = log.data_dir(os.environ)/"bench/interactive/paired-1.context-1"
+    ledger = ordinary_pool/"log.jsonl"
+    rows = [json.loads(line) for line in ledger.read_bytes().splitlines()]
+    next(e for e in rows if e.get("retrieved") is False)["fact_ids"] = [[]]
+    ledger.write_text("".join(json.dumps(r)+"\n" for r in rows))
+    assert "requester citations" in call(*controls,"--report",fail=True)
+    assert "requester citations" in call(*request,"--account",fail=True)
     assert len(agents())==6
 
 

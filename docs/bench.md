@@ -218,6 +218,11 @@ For project context, the report counts correct files separately from
 recovery of the missing fact and unnecessary questions. If the requester
 already supplied the required fact but the worker wrote an incorrect
 file, that error cannot open a comparison of clarification instructions.
+Before offering a private draft, replay both arms. Check the citations
+against the questions and the recorded worker and requester turns. Several
+questions can interrupt the worker once. Asking about a documented default
+still counts even when there is no hidden fact and no requester call.
+Portable reports check the turn sequence but cannot verify private citations.
 
 | Example | What can be measured | Next action |
 | --- | --- | --- |

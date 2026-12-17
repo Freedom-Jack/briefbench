@@ -163,8 +163,9 @@ that exact skill in `incumbent/` and add one condition to a private copy.
 A suspension, conflicting date, changed registry or missing insertion point
 requires maintainer review. Do not fall back to the empty baseline.
 
-The treatment screened in an article was appended to a request. A rewrite
-through the generated variant is a different intervention. Review its
+An article screen places advice directly in the request, usually at the
+end. The project context panel puts it first, before the coding request.
+A rewrite through the generated variant is a different intervention. Review its
 source, condition and boundaries before any new study. Freeze the exact
 `skill:<folder>` and folder hash, including the study version. Use fresh
 materials, equal information and applicable and out-of-condition tasks.

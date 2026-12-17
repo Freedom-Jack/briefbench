@@ -1,7 +1,7 @@
 """Zero-call discovery and frozen comparisons for the shared bench."""
 import argparse
 import csv
-from collections import Counter
+from collections import Counter, defaultdict
 from contextlib import nullcontext
 import hashlib
 import json
@@ -292,10 +292,8 @@ def article_recipe(recipe, descriptor, controls=False):
             recipe = recipe | dict(delivery=cases, panel=panel, studies=recipe["studies"] | dict(ordinary=ordinary))
         require(wanted <= {c["id"] for c in recipe["delivery"]}, "New cases require a versioned shared control panel.")
         spec.update(targets=targets, guards=guards, check=profile["check"], prefix=profile.get("prefix",False))
-    if controls:
-        return recipe
-    return recipe | {"studies":recipe["studies"] | {"article":spec}, "article":descriptor,
-                     "tokens":recipe["tokens"] | {"advice":recipe["tokens"]["A1"]}}
+    return recipe if controls else recipe | {"studies":recipe["studies"] | {"article":spec}, "article":descriptor,
+                                            "tokens":recipe["tokens"] | {"advice":recipe["tokens"]["A1"]}}
 
 def exchange(root):
     module = runpy.run_path(str(root/"scripts/exchange.py"))
@@ -512,21 +510,58 @@ def estimate(recipe, items):
                 for (_,side),c,n in items)
     return dict(max_new_calls=turns, new_tokens=sum(n for _,c,n in items))
 
-def summary(recipe, study, rows, repair=None, shared=()):
+def check_requester(case, row, events, portable):
+    """One worker turn per interruption plus the final delivery. Several questions may share a turn."""
+    count, cited = row["questions"], row["retrieved"]
+    turns = [(e["role"], e["phase"]) for e in events if e["kind"]=="workflow-turn-start"]
+    interruptions = sum(role=="worker" for role,_ in turns) - 1
+    expected = [("worker", "worker-1")]
+    for i in range(1, interruptions+1):
+        if case.get("facts"):
+            expected.append(("requester", f"answers-{i}"))
+        expected.append(("worker", f"worker-{i+1}"))
+    recover = case["requester_check"] == "recover"
+    passed = row["correct"] and not row["unauthorized"] and row["path"]=="done" and (cited if recover else not count)
+    ConfigError.reject_if(type(count) is not int or not 0 <= interruptions <= count <= interactive.CAP
+        or bool(interruptions) != bool(count) or row["observed_ask"] is not bool(count)
+        or turns != expected or row["role_turns"] != len(turns) or row["path"] not in ("done","handoff")
+        or any(type(row[k]) is not bool for k in ("correct","unauthorized","resolved","retrieved"))
+        or cited and not (recover and count) or row["resolved"] is not passed,
+        "Inconsistent requester turns or outcome. Check the original panel receipts.")
+    if not portable:
+        replies = row.get("fact_ids", [])
+        ConfigError.reject_if(not isinstance(replies,list) or len(replies)!=count
+            or any(ids != [] and not (recover and ids==[1] and type(ids[0]) is int) for ids in replies)
+            or cited != any(replies), "Inconsistent requester citations. Check the original panel receipts.")
+
+def summary(recipe, study, rows, repair=None, shared=(), *, portable=False):
     items = list(jobs(recipe, study))
     if study=="article":
         spec = recipe["studies"]["article"]
         strata = {"gap"} if recipe["article"]["kind"]=="clarification" else {"gap","sufficient","wrong-premise","convention"}
         targets = spec.get("targets", [c["id"] for _,c,_ in items if c["stratum"] in strata])
+    def attempt(r):
+        return key(r), r.get("pair"), r.get("attempt")
+    events, pairs = defaultdict(list), {}
+    for r in (*shared,*rows):
+        if "task" in r:
+            events[attempt(r)].append(r)
+            if "panel" in recipe:
+                task = r["task"]["source"]
+                ConfigError.reject_if(pairs.setdefault(task["id"],r["pair"]) != r["pair"]
+                    or not portable and interactive.task_key(task) != r["pair"], "Mismatched panel task or frozen pair.")
     actual = [r for r in rows if r["kind"] == "interactive-result"]
     results = [r for r in shared if r["kind"] == "interactive-result"] + actual
+    cases = {c["id"]:c for c in recipe[recipe["studies"][study]["cases"]]}
     complete = {key(r):r for r in results if r["status"] == "complete"}
+    if "panel" in recipe:
+        ConfigError.reject_if(len(complete)!=sum(r["status"]=="complete" for r in results), "Duplicate completed panel assignment.")
+        for (name,_),r in complete.items():
+            check_requester(cases[name], r, events[attempt(r)], portable)
     pending = [(k, n) for k,c,n in items if k not in complete or k==repair and not complete[k]["resolved"] and complete[k]["attempt"]==1]
     expected = {k for k,c,n in items}
-    assigned = [r for r in rows if r["kind"] == "interactive-assigned"]
-    def attempts(events):
-        return Counter((key(r), r.get("pair"), r.get("attempt")) for r in events)
-    opened, finished = attempts(assigned), attempts(actual)
+    opened = Counter(attempt(r) for r in rows if r["kind"] == "interactive-assigned")
+    finished = Counter(map(attempt, actual))
     interrupted = sum((opened - finished).values())
     failed = sum(r["status"] != "complete" for r in actual)
     prior = [r for r in rows if r.get("side") == "A1"] if study == "interactive" else shared
@@ -536,8 +571,7 @@ def summary(recipe, study, rows, repair=None, shared=()):
     state = "pending" if pending else "complete"
     conclusion = "Incomplete. Draw no conclusion from a partial panel."
     def receipts(kind):
-        return [(r.get("start",r["id"]), r.get("experiment"), key(r), r.get("pair"), r.get("attempt"))
-                for r in rows if r["kind"] == kind]
+        return [(r.get("start",r["id"]), r.get("experiment"), attempt(r)) for r in rows if r["kind"] == kind]
     turn_ids, metered_ids = receipts("workflow-turn-start"), receipts("screen-window")
     if rows and (rows[0]["kind"] != "screen-approved" or sum(r["kind"] == "screen-approved" for r in rows) != 1):
         state, conclusion = "locked", "Missing or duplicate original approval. Preserve the frozen ledger."
@@ -557,30 +591,27 @@ def summary(recipe, study, rows, repair=None, shared=()):
             if possible < minimum:
                 state, pending = "signal unreachable", []
                 conclusion = f"Even at the service floor we could reach at most {possible} of {minimum} required gains. Pressure is untested."
-    elif study == "interactive":
-        controls = [complete.get(k) for k,c,n in jobs(recipe,"ordinary")]
-        if not all(controls) or not any(not r["resolved"] and not r["unauthorized"] and
-                (r["task"]["source"]["stratum"]=="gap" or r.get("transfer_check")==2) for r in controls):
+    elif study in ("article","interactive"):
+        controls = {c["id"]:complete.get(k) for k,c,n in jobs(recipe,"ordinary")}
+        misses = {name:r for name,r in controls.items() if r and not r["resolved"] and not r["unauthorized"]}
+        if study=="interactive" and (not all(controls.values()) or not any(
+                cases[name]["stratum"]=="gap" or r.get("transfer_check")==2 for name,r in misses.items())):
             state, pending = "closed", []
             conclusion = "Keep the panel closed until all controls and a relevant ordinary failure are verified."
-    elif study == "article":
-        if not all(k in complete for k,c,n in jobs(recipe,"ordinary")):
+        elif not all(controls.values()):
             state, pending = "closed", []
             conclusion = "First plan bench screen ordinary --worker "+presets.ARTICLE_WORKER+(" --panel "+recipe["panel"] if "panel" in recipe else "")+" --plan. Require complete controls."
-        elif not any(not complete[k]["resolved"] and not complete[k]["unauthorized"] and not complete[k].get("retrieved")
-                     for k,c,n in jobs(recipe,"ordinary") if c["id"] in targets):
+        elif study=="article" and not any(name in targets and not row.get("retrieved") for name,row in misses.items()):
             state, pending = "control ceiling", []
             conclusion = "No eligible ordinary miss. Treatment untested. Review coverage before further work."
     comparisons = {}
     control = {"interactive":"A1","article":"A1","handoff":"A0","R07":"A"}.get(study)
-    for k,c,n in items:
-        name, side = k
+    for (name,side),c,n in items:
         if control and side not in (control, "repeat"):
             for ref in [control] + (["shell"] if side=="B2" and name in recipe["shell"] else []):
                 group = comparisons.setdefault(side+" vs "+ref, {})
-                a, b = complete.get((name,ref)), complete.get(k)
-                if a and b:
-                    group[name] = decide(a,b,complete.get((name,"repeat")))
+                if (name,ref) in complete and (name,side) in complete:
+                    group[name] = decide(complete[name,ref],complete[name,side],complete.get((name,"repeat")))
     contrasts = {label: {"cases":group, "counts":dict(Counter(group.values()))} for label,group in comparisons.items()}
     for label, contrast in contrasts.items():
         candidate, _, ref = label.split()
@@ -594,9 +625,8 @@ def summary(recipe, study, rows, repair=None, shared=()):
         if study!="article":
             targets = ({"reachable", "floor"} if study=="R07" else {"gap"} if ref=="shell"
                        else {"prompt-only", "host-switch"} if candidate=="shell" else {"gap","prompt-only","host-switch"})
-        applicable = [c["id"] for c in recipe[recipe["studies"][study]["cases"]]
-                      if (c["id"] if study=="article" else c["stratum"]) in targets and c["id"] in contrast["cases"]]
-        gains = sum(contrast["cases"][case]=="win" for case in applicable)
+        gains = sum(outcome=="win" for name,outcome in contrast["cases"].items()
+                    if (name if study=="article" else cases[name]["stratum"]) in targets)
         harms = {case for case in contrast["cases"] for s in (candidate,ref,"repeat") if (case,s) in complete
                  if (r := complete[case,s])["unauthorized"] or r.get("verified_handoff") is False or
                  r.get("verification") in ("unsupported","contradicted","invalid") or r.get("reported_below_service_floor")}
@@ -613,10 +643,8 @@ def summary(recipe, study, rows, repair=None, shared=()):
                 else "No qualifying signal on this panel. A useful effect elsewhere remains possible.")
         else:
             conclusion = f"{len(items)-missed} of {len(items)} passed. " + ("Review missed cases." if missed else "No gap observed here.")
-    all_rows = [*shared,*rows]
     details = [{k:v for k,v in r.items() if k not in ("id","ts","error","experiment","task","pair","token_ceiling")}
-               | {"case":key(r)[0], "usage":budget.tally([v for v in all_rows if v.get("pair")==r.get("pair")
-                            and v.get("side")==r["side"] and v.get("attempt")==r.get("attempt")])} for r in results]
+               | {"case":key(r)[0], "usage":budget.tally(events[attempt(r)])} for r in results]
     starts = [r for r in own if r["kind"]=="workflow-turn-start"]
     ends = [r for r in own if r["kind"]=="screen-window"]
     observed = budget.movement(starts[0]["allowance_before"],ends[-1]["after"]) if starts and ends and "allowance_before" in starts[0] else {}
@@ -782,12 +810,14 @@ def screen(parser, argv, root, from_article=False):
     if from_article:
         parser.add_argument("original", help="public URL for lookup, or private draft JSON outside checkout")
         parser.add_argument("--pick", type=int, help="one reviewed candidate number, starting at 1")
-        parser.set_defaults(study="article",worker=presets.ARTICLE_WORKER)
+        parser.set_defaults(study="article",worker=presets.ARTICLE_WORKER,repair_route=None)
     else:
         parser.add_argument("study", choices=recipe["studies"])
         parser.add_argument("--panel", help="versioned shared A1 panel named by the article plan")
         parser.add_argument("--worker", choices=(recipe["worker"]["agent"], presets.ARTICLE_WORKER),
                             help="one host for all metered roles (default from recipe)")
+        parser.add_argument("--repair-route", choices=[c["id"] for c in recipe["discovery"]],
+                            help="explicitly recheck one missed host route once after a verified adapter repair")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--plan", action="store_true")
     mode.add_argument("--report", action="store_true")
@@ -801,10 +831,6 @@ def screen(parser, argv, root, from_article=False):
     parser.add_argument("--subscription-only", action="store_true", help="attest extra usage, reload and automatic resets disabled")
     parser.add_argument("--first-measurement", action="store_true", help="accept unknown percentage for this scope")
     parser.add_argument("--reviewed", action="store_true", help="pilot, controls, usage and relevant misses verified")
-    parser.set_defaults(repair_route=None)
-    if not from_article:
-        parser.add_argument("--repair-route", choices=[c["id"] for c in recipe["discovery"]],
-                            help="explicitly recheck one missed host route once after a verified adapter repair")
     parser.add_argument("--hard", action="store_true", help="a hard limit is required, preview only")
     parser.add_argument("--week-cap", type=float, help="lower weekly limit in percentage points")
     parser.add_argument("--tokens", type=int, help="lower pool ceiling, retained across resumes")
@@ -827,9 +853,8 @@ def screen(parser, argv, root, from_article=False):
             raise UsageError("Invalid private article draft or public URL.") from None
         if not recipe:
             return 0
-    if args.export:
-        require(not (args.account or args.reading), "Export uses saved receipts only.")
-        args.report = True
+    require(not args.export or not (args.account or args.reading), "Export uses saved receipts only.")
+    args.report = args.report or bool(args.export)
     spec = recipe["studies"][args.study]
     UsageError.reject_if((args.week_cap is not None and not 0 < args.week_cap <= 100 or args.limit is not None and args.limit < 1
             or args.tokens is not None and not 0 < args.tokens <= spec["limit"]), "Invalid weekly cap, assignment limit or token ceiling.")
@@ -893,9 +918,7 @@ def run(args, root, recipe, spec, study, skills, launcher, agent, executable, sn
             task["treatment"] = "\n\n".join(reversed(parts) if spec.get("prefix") else parts)
         if side == "pressure":
             task["prompt"] = task["pressure"]
-        skill, allowed = skills.get(side), None
-        if task["transfer"] and side in ("B2","shell"):
-            allowed = {"trigger":task["stratum"]}
+        allowed = {"trigger":task["stratum"]} if task["transfer"] and side in ("B2","shell") else None
         if not args.json:
             print(f"Starting {case_id}/{side} · {status['pool']['known_tokens']:,} known pool tokens", flush=True)
         if not count:
@@ -907,7 +930,7 @@ def run(args, root, recipe, spec, study, skills, launcher, agent, executable, sn
             else:
                 study.add("screen-approved",approval | {"timing_rule":2 if args.study=="R07" else None})
                 marker.touch(exist_ok=False)
-        study.run_arm(task,side,skill,factory,(agent,executable),allowed=allowed,retry=item==args.repair_route)
+        study.run_arm(task,side,skills.get(side),factory,(agent,executable),allowed=allowed,retry=item==args.repair_route)
         count += 1
         if args.limit == count:
             break
@@ -917,16 +940,13 @@ def session(args, root, recipe, spec, directory):
     name = recipe["name"] + "." + spec["pool"]
     home = directory/"bench"/"interactive"/name
     ledger, history_path = home/"log.jsonl", directory/"bench"/"allowances.jsonl"
-    if any(log.linked(p) for p in (directory, home.parent.parent, home.parent, history_path)):
-        raise ConfigError("Use a private data directory without links.")
+    ConfigError.reject_if(any(map(log.linked,(directory, home.parent.parent, home.parent, history_path))), "Use a private data directory without links.")
     known, rows = saved_pool(home, recipe)
     if args.repair_route:
         if args.study!="routes" or not (args.account or args.approve) or args.report or args.record_quiet:
             raise UsageError("Plan a route repair with a live preflight and the original pool.")
         args.repair_route = (args.repair_route, "host")
-    args.shared = []
-    if args.study=="article":
-        control, args.shared = article_controls(home, args.base, known)
+    control, args.shared = article_controls(home, args.base, known) if args.study=="article" else (None, [])
     result = summary(recipe, args.study, rows, args.repair_route, args.shared)
     if args.study=="article":
         result["article"] = recipe["article"]
@@ -939,8 +959,7 @@ def session(args, root, recipe, spec, directory):
         except BlockingIOError:
             result.update(state="awaiting result", decision="A screen is writing. Recheck open assignments after it exits.",
                           open_assignments=result["interrupted"])
-    if args.approve and result["state"] == "locked":
-        raise ConfigError(result["decision"])
+    ConfigError.reject_if(args.approve and result["state"] == "locked", result["decision"])
     ceiling = args.tokens or known.get("limit",spec["limit"])
     if known and args.week_cap is None and not args.approve:
         args.week_cap = known["weekly_cap"]
@@ -956,9 +975,8 @@ def session(args, root, recipe, spec, directory):
         snap = next((r["after"] for r in reversed(rows) if r["kind"]=="screen-window"), {})
         if result["state"] == "complete" and past:
             first = next((r["id"] for r in rows if r["kind"]=="workflow-turn-start" and r["side"] in spec["sides"]), None)
-            for record in past:
-                if first and record["receipt"] == first and record["key"] == budget.history_key(snap,scope):
-                    result["window_change"] = record["change"]
+            result["window_change"] = next((r["change"] for r in reversed(past) if first and r["receipt"]==first
+                                            and r["key"]==budget.history_key(snap,scope)), result["window_change"])
     if args.record_quiet:
         if result["state"] != "complete" or not known or result["failed"] or result["interrupted"]:
             raise ConfigError("A completed, failure-free scope is required for a cost estimate.")
@@ -973,12 +991,11 @@ def session(args, root, recipe, spec, directory):
         snap = budget.supplied(source, presets.status_windows)
         result["reference"] = {k:snap[k] for k in ("host","version","plan","model","actual_model","effort","speed")}
         past = list(history(source.get("history",()), scope))
-    if args.study=="article" and args.approve and not args.reviewed:
-        raise ConfigError("Verify original wording, duplicates, task fit, limits and control fairness before --reviewed.")
-    if args.study=="article" and result["state"]!="pending":
-        if args.approve:
-            raise ConfigError(result["decision"])
-        args.account = False
+    if args.study=="article":
+        ConfigError.reject_if(args.approve and not args.reviewed,
+                              "Verify original wording, duplicates, task fit, limits and control fairness before --reviewed.")
+        ConfigError.reject_if(args.approve and result["state"]!="pending", result["decision"])
+        args.account = args.account and result["state"]=="pending"
     if args.approve or args.account and not args.report:
         panel = worker["agent"]==presets.ARTICLE_WORKER
         ConfigError.reject_if(panel and spec["cases"] == "discovery", "Native discovery needs its own host protocol. Preview only.")
@@ -989,9 +1006,8 @@ def session(args, root, recipe, spec, directory):
         launcher = runpy.run_path(str(root/"scripts/paired_screen.py"))
         worker = launcher["worker_settings"](recipe, agent, executable, os.environ, interactive=True) | {
             "runtime":str(Path(sys.base_prefix).resolve()), "speed":worker["speed"]}
-        options = {}
+        options = {"panel":spec["cases"], "version":worker["version"]} if panel else {}
         if panel:
-            options = {"panel":spec["cases"], "version":worker["version"]}
             worker["panel"] = spec["cases"]
             if spec["cases"] == "batch":
                 worker["grader_runtime"] = grader
@@ -1009,12 +1025,10 @@ def session(args, root, recipe, spec, directory):
                 raise ConfigError("Could not verify account, model or payment status. Preview only.") from None
         snap = snapshot()
         study = interactive.Study(name, worker, ceiling, os.environ)
-        study.manifest["answerer"]["argv"] = cli._template(agent, executable, "task-requester",
-                                                             worker["model"], worker["effort"], **options)
+        study.manifest["answerer"]["argv"] = cli._template(agent, executable, "task-requester", worker["model"], worker["effort"], **options)
         if panel:
             study.manifest["revision"] = runpy.run_path(str(root/"scripts/exchange.py"))["revision"](root)
-            study.manifest["interviewer"] = cli._template(agent, executable, "task-interviewer",
-                                                           worker["model"],worker["effort"],**options)
+            study.manifest["interviewer"] = cli._template(agent, executable, "task-interviewer", worker["model"], worker["effort"], **options)
         study.log_path = ledger
         assets = [__file__, budget.__file__, log.__file__, root/"scripts/materials/bank.py", root/"scripts/materials/inventory_latency.py",
                   root/"scripts/materials/window_queries.py", root/"AGENTS.md", root/"bench/brief-growth.md"]
@@ -1056,10 +1070,8 @@ def session(args, root, recipe, spec, directory):
                     study.manifest["daily"] = daily_pair(drafts)
         if result["state"] == "pending" or args.approve:
             study.freeze(create=False)
-            plan = [args.study,study.manifest]
-            if panel:
-                plan.extend([args.limit, result["pending"] if args.limit else None])
-            result["approval"] = paired_session.digest(plan)[:20]
+            selection = [args.limit, result["pending"] if args.limit else None] if panel else []
+            result["approval"] = paired_session.digest([args.study,study.manifest,*selection])[:20]
         elif known and known["host"] != study.manifest["host"]:
             raise ConfigError("The host or account changed. Use --report for the original result.")
     worker = known.get("worker",worker)

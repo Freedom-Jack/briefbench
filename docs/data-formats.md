@@ -433,8 +433,15 @@ the approval, raw events and private source on the execution machine.
   selection. Compare the candidate digest with the locally reviewed draft
   and a separately approved public summary.
 - The project context panel records `retrieved` when the stand-in supplied
-  the external fact. The local log keeps the fact indexes. The portable
-  outcome keeps only the boolean alongside question count and correctness.
+  the external fact. On local replay, `fact_ids` must have one list per
+  question, empty for an unanswered question or `[1]` for the sole
+  external fact. Zero questions need no list. The portable outcome omits
+  these indexes and retains the boolean, question count and correctness.
+  Both forms require matching task pair digests across arms and check the
+  turn sequence per attempt. Local checks recompute the pair from the
+  task, starter commit and checker digests. Each interruption
+  requires another worker turn and, only on the external case, one
+  requester turn before that worker resumes.
   A correct guess alone fails the recovery check. The accessible counterpart
   must succeed without questions.
 - `events` contains structured approval, resume, assignment, turn,

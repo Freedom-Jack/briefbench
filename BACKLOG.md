@@ -10,6 +10,26 @@ The five-article set comes from [More case studies: famous practitioners](docs/r
 
 ## Resume here
 
+**17 December 2026 · Project context receipts, starting at `0a2d70f`.**
+Traced [N10](claims/ask-questions-first.md#missing-project-context-16-december-2026)
+from the reviewed instruction through the external owner and documented
+default cases to private research and daily previews. A correct file can
+be a guess. Replay now checks the frozen pair, worker and requester turns,
+question count, local fact citations and resolution together. The portable
+report can check the pair and turns but carries no private fact indexes.
+Missing or inconsistent evidence blocks the corresponding follow-up.
+
+In a constructed comparison both sides wrote two correct files. Only the
+candidate obtained the external fact. Asking about the documented default
+removed the signal. The two previews made zero calls and froze nothing.
+The 57 focused offline checks passed. There are no new measured outcomes,
+adoptions or releases. A real comparison still needs compatible controls,
+an eligible miss, budget review and separate approval.
+
+**Next.** Review the outstanding offline return against the newer parser.
+Reconcile questions, answers and individual references separately with
+the frozen task keys. Keep the six-case stop and the first-response hold.
+
 **17 December 2026 · [New machine and project handoff](PROJECT_HANDOFF.md).**
 The [first-response return](https://github.com/Freedom-Jack/briefbench/blob/288115908ab290fb3a7d6211f61d48be80ad8262/orders/20261216-184902-270/RESULT.md)
 is reviewed and held. Both package hashes match `15b045e`. All 16 rows
