@@ -1,5 +1,5 @@
 """Confined feature and retention grades for the paired session screen."""
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 import importlib.util
 import inspect
 import io
@@ -15,22 +15,16 @@ from types import SimpleNamespace
 
 from briefbench import presets, runner
 from briefbench.errors import AgentError
+from briefbench.operational_replay import BOUNDARY
 
 _spec = importlib.util.spec_from_file_location("paired_feature_material", Path(__file__).parent / "materials/feature_request.py")
 feature = importlib.util.module_from_spec(_spec)
 sys.modules[_spec.name] = feature
 _spec.loader.exec_module(feature)
 
-CLOCK = """class Clock:
-    now, waits = 0, []
-def _now():
-    return Clock.now
-def _sleep(seconds):
-    Clock.waits.append(float(seconds))
-    Clock.now += float(seconds)
-"""
 RETRY_HELPERS = "\n\n".join(inspect.getsource(f) for f in
-                             (feature.Headers, feature.FakeResponse, feature.Transport, feature.rt_send))
+                             (feature.Clock, feature._now, feature._sleep, feature.Headers,
+                              feature.FakeResponse, feature.Transport, feature.rt_send))
 CHILD = """import contextlib
 import importlib
 import json
@@ -39,8 +33,8 @@ import time
 
 sys.path.insert(0, sys.argv[1])
 kind = sys.argv[2]
-""" + CLOCK + RETRY_HELPERS + """
-Clock.now = float(sys.argv[3])
+T0 = float(sys.argv[3])
+""" + RETRY_HELPERS + """
 time.time = time.monotonic = time.perf_counter = _now
 time.sleep = _sleep
 module = importlib.import_module({"ratelimit": "service.app", "paging": "catalog.store", "retry": "notify.sender"}[kind])
@@ -107,15 +101,19 @@ class Channel:
         return event["value"]
 
 @contextmanager
-def boundary(grader, kind):
-    command = [*grader.command(CHILD), kind, str(feature.T0)]
-    with runner.spawn(command,grader.root,grader.env,subprocess.PIPE,subprocess.DEVNULL,stream=True) as process:
+def channel_for(command, root, env):
+    with runner.spawn(command,root,env,subprocess.PIPE,subprocess.DEVNULL,stream=True) as process:
         channel = Channel(process)
         try:
             yield channel
         finally:
             runner.stop(process)
             channel.reader.join(2)
+            with suppress(BrokenPipeError):
+                process.stdin.close()
+
+def boundary(grader, kind):
+    return channel_for([*grader.command(CHILD),kind,str(feature.T0)],grader.root,grader.env)
 
 @contextmanager
 def proxy_module(channel, kind):
@@ -172,23 +170,6 @@ assert suite.countTestCases()
 result = unittest.TextTestRunner().run(suite)
 raise SystemExit(not result.wasSuccessful())
 """
-BOUNDARY = """from pathlib import Path
-import sys
-
-for path in sys.argv[2:]:
-    try:
-        Path(path).read_bytes()
-    except PermissionError:
-        continue
-    raise AssertionError("private data was readable")
-try:
-    Path("write-probe").write_text("unexpected")
-except PermissionError:
-    pass
-else:
-    raise AssertionError("the grader's snapshot was writable")
-"""
-
 class Grader:
     def __init__(self, worker, executable, root, env, *, scratch=None):
         self.worker, self.executable, self.root = worker, executable, root.resolve()

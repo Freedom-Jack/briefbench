@@ -1,7 +1,6 @@
 """Measure equal retries from a saved failure with one shared first attempt per case."""
 from dataclasses import dataclass
 import hashlib
-import json
 from pathlib import Path
 
 from briefbench import experiment, log, paired_session, presets, runner
@@ -10,7 +9,6 @@ from briefbench.redact import scrub
 
 CASES = ("inventory", "billing", "duration", "routine")
 RETRY_MESSAGE = "Retry the original change using the result below from the existing public regression check on your draft."
-
 
 @dataclass(frozen=True)
 class Attempt:
@@ -21,15 +19,13 @@ class Attempt:
     history: tuple[str, ...]
     effective_effort: str | None
 
-
 @dataclass(frozen=True)
 class VisibleResult:
     ran_tests: bool
     passed: bool
     text: str
 
-
-class Study:
+class Study(paired_session.Protocol):
     """The bench supplies the launcher and independent checks under its exclusive lock."""
 
     def __init__(self, name, tasks, profiles, environ, limit):
@@ -42,37 +38,17 @@ class Study:
         if (common["low"] != common["medium"] or not common["low"].get("model")
                 or any(profile.get("effort") != side or not profile.get("argv") for side, profile in profiles.items())):
             raise ConfigError("Both H02 retries need the same installed model and distinct explicit effort pins")
-        self.name, self.tasks, self.profiles = experiment.check_name(name), tasks, profiles
+        super().__init__(name, environ)
+        self.tasks, self.profiles, self.limit = tasks, profiles, limit
         self.starters = {task["id"]: runner.git(Path(task["repo"]), "rev-parse", f"{task['commit']}^{{tree}}")
                          for task in tasks}
-        self.environ, self.limit, self.secrets = environ, limit, presets.secret_values(environ)
-        self.ledger = log.data_dir(environ) / log.LOG_NAME
-        self.home = self.ledger.parent / "bench" / self.name
         self.protocol = {"profiles": profiles, "limit": limit, "starter_trees": self.starters,
                          "tasks": [{key: task[key] for key in ("sha256", "commit")}
                                                                       for task in tasks],
                          "feedback": RETRY_MESSAGE, "launcher_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest()}
 
-    def records(self):
-        if not self.ledger.is_file():
-            return []
-        return [row for row in log.read_entries(self.ledger) if row.get("experiment") == self.name]
-
-    def freeze(self, create=False):
-        path = self.home / "protocol.json"
-        if path.is_file():
-            if json.loads(path.read_bytes()) != self.protocol:
-                raise ConfigError("The H02 tasks, protocol or worker profiles changed.")
-        elif self.records():
-            raise ConfigError("H02 records exist without their frozen protocol.")
-        elif create:
-            log.prepare(self.environ)
-            experiment.write_private(path, self.protocol)
-
     def record(self, kind, **fields):
-        row = log.header(kind) | {"experiment": self.name} | fields
-        log.append(self.ledger, row, self.secrets)
-        return row["id"]
+        return self.add(kind, fields)
 
     def progress(self):
         self.freeze()
@@ -117,8 +93,7 @@ class Study:
                 or not isinstance(receipt.text, str) or not receipt.text.strip()):
             raise AgentError("The public regression check did not supply a usable test receipt.")
         prompt = RETRY_MESSAGE + "\n\n" + receipt.text
-        if scrub(prompt, self.secrets) != prompt:
-            raise AgentError("The public regression receipt contained a protected value.")
+        AgentError.reject_if(scrub(prompt, self.secrets) != prompt, "The public regression receipt contained a protected value.")
         disposition = self.disposition(task, draft, receipt)
         saved = {"tree": draft.tree, "session_sha256": paired_session.digest(draft.observed.session_id),
                  "history_sha256": paired_session.digest(draft.history),
@@ -131,8 +106,7 @@ class Study:
             retries = {}
             for effort in ("low", "medium"):
                 retry = self.turn(task, scope, effort, effort, prompt, draft, launch)
-                if retry.observed.session_id in fork_sessions:
-                    raise AgentError("The two retries must use separate forks of the first session.")
+                AgentError.reject_if(retry.observed.session_id in fork_sessions, "The two retries must use separate forks of the first session.")
                 fork_sessions.add(retry.observed.session_id)
                 retries[effort] = retry
             for effort, retry in retries.items():
@@ -170,12 +144,10 @@ class Study:
         self.record("workflow-turn-finish", **fields, start=start, seconds=attempt.done.seconds, tokens=reply.tokens,
                     usage=reply.usage, cost_usd=reply.cost_usd, model=reply.model,
                     effective_effort=attempt.effective_effort, worker_complete=valid)
-        if not valid:
-            raise AgentError("H02 stopped during a worker attempt. Inspect the private receipt.")
+        AgentError.reject_if(not valid, "H02 stopped during a worker attempt. Inspect the private receipt.")
         if draft is None and attempt.start_tree != self.starters[task["id"]]:
             raise AgentError("The first attempt did not start from its frozen project tree.")
-        if draft is not None and (attempt.start_tree != draft.tree or attempt.observed.session_id == draft.observed.session_id
+        AgentError.reject_if(draft is not None and (attempt.start_tree != draft.tree or attempt.observed.session_id == draft.observed.session_id
                                   or attempt.history[:len(draft.history)] != draft.history
-                                  or len(attempt.history) <= len(draft.history)):
-            raise AgentError("The retry did not inherit the exact draft tree and conversation.")
+                                  or len(attempt.history) <= len(draft.history)), "The retry did not inherit the exact draft tree and conversation.")
         return attempt

@@ -8,7 +8,7 @@ import runpy
 import sys
 
 from briefbench import cli, feedback, paired_session, presets, runner, treatments
-from briefbench.errors import AgentError, ConfigError, UsageError
+from briefbench.errors import AgentError, ConfigError, require
 
 ROLE = "task-session-worker"
 ID = "separate-planning-session"
@@ -31,8 +31,7 @@ def worker_settings(recipe, agent, executable, env, *, interactive=False):
     version = agent.interactive_session.version if interactive and agent.interactive_session else agent.session_version
     if not model or ROLE not in agent.roles or not version:
         raise ConfigError("the session worker needs explicit settings and a supported session protocol")
-    if not interactive and "confined-grader" not in agent.roles:
-        raise ConfigError("the paired screen requires a confined grader")
+    ConfigError.reject_if(not interactive and "confined-grader" not in agent.roles, "the paired screen requires a confined grader")
     return {"agent": agent.name, "model": model, "effort": effort,
             "version": cli._version(executable, env), "session_version": version,
             "argv": cli._template(agent, executable, ROLE, model, effort),
@@ -134,54 +133,71 @@ def callbacks(study, agent, executable, worker, env):
     return session_factory(study, agent, executable, worker, env, output), grade
 
 def run(recipe, tasks, args, env, agreed, usage, fallback):
-    if recipe["name"] != "bench-2-codex" or args.full or args.anyway or args.limit or args.allow_unknown_usage:
-        raise UsageError("use the fixed feature bank and its no-room and usage stops for the paired screen")
-    if args.max_tokens and args.max_tokens > recipe["max_tokens"]:
-        raise UsageError("the paired screen may only lower the recipe's token ceiling")
-    cases = select(tasks)
+    return run_fixed(recipe, args, env, agreed, usage, fallback, "bench-2-codex", ID, "F16", worker_settings,
+                     lambda: (select(tasks),), paired_session.Study, ("retained controls","fresh executions"))
+
+def run_fixed(recipe, args, env, agreed, usage, fallback, bank, study_id, label, settings, prepare, study_type, arms, grader=None):
+    require(recipe["name"]==bank and not (args.full or args.anyway or args.limit or args.allow_unknown_usage),
+            f"Use the fixed {bank} bank and its no-room and usage stops for {label}.")
+    require(not args.max_tokens or args.max_tokens<=recipe["max_tokens"], f"{label} may only lower the recipe's token ceiling.")
+    cases, *plans = prepare()
     agent = presets.AGENTS.get(recipe["worker"]["agent"])
-    if not agent or not (executable := agent.find()):
-        raise ConfigError("the paired screen's worker CLI is not installed")
-    worker = worker_settings(recipe, agent, executable, env)
-    study = paired_session.Study(f"{recipe['name']}.{ID}", cases, worker,
-                                args.max_tokens or recipe["max_tokens"], env, presets.secret_values(env))
-    saved = usage(study.records())
-    state = study.progress()
-    missing = 3 * state["controls"] + state["fresh"]
-    estimate = (f"F16 on {len(cases)} tasks: {state['controls']} retained controls "
-                f"and {state['fresh']} fresh executions remain, up to {missing} session turns and "
-                f"about {missing * fallback:,} processed tokens before stops. "
-                f"Saved usage: {saved['tokens']:,} known tokens and {saved['unknown']} unknown calls.")
+    ConfigError.reject_if(not agent or not (executable := agent.find()), "the paired screen's worker CLI is not installed")
+    worker = settings(recipe, agent, executable, env)
+    study = study_type(f"{bank}.{study_id}", cases, worker, args.max_tokens or recipe["max_tokens"],
+                       env, *plans, secrets=presets.secret_values(env))
+    saved, state = usage(study.records()), study.remaining()
+    missing = state["turns"]
+    estimate = (f"{label} on {len(cases)} tasks. {state['controls']} {arms[0]} and {state['fresh']} {arms[1]} remain, "
+                f"up to {missing} session turns and about {missing * fallback:,} processed tokens before stops. "
+                f"Saved usage totals {saved['tokens']:,} known tokens and {saved['unknown']} unknown calls.")
     if state["blocked"]:
         print(estimate)
-        raise AgentError("the paired screen has a saved usage stop or incomplete arm; review its records")
-    if not agreed(args, estimate) or not missing:
-        return 0
-    checked, executable = cli._ready(worker["agent"], env)
-    if worker_settings(recipe, checked, executable, env) != worker:
-        raise ConfigError("the paired worker changed after the estimate")
-    outcome = study.run(*callbacks(study, checked, executable, worker, env))
-    print(f"F16: {outcome}. The bench board shows the saved grades and usage.")
+        raise AgentError("Review saved usage or the incomplete arm before continuing.")
+    if agreed(args, estimate) and missing:
+        checked, executable = cli._ready(worker["agent"], env)
+        ConfigError.reject_if(settings(recipe,checked,executable,env)!=worker, "The paired worker changed after the estimate.")
+        if grader:
+            grade = runpy.run_path(str(grader))["grade"]
+            factory = session_factory(study, checked, executable, worker, env)
+            outcome = study.run(factory, lambda *values: grade(checked, executable, env, *values))
+        else:
+            outcome = study.run(*callbacks(study, checked, executable, worker, env))
+        print(f"{label}: {outcome}. The bench board shows the saved grades and usage.")
     return 0
 
 def report(recipe, records, usage):
-    rows = [row for row in records if row.get("experiment") == f"{recipe['name']}.{ID}"]
+    return workflow_report(records, usage, f"{recipe['name']}.{ID}", "F16 paired planning sessions")
+
+def workflow_report(records, usage, experiment, title, *, staged=False, review=False):
+    rows = [r for r in records if r.get("experiment")==experiment]
     if not rows:
         return ""
-    grades = [row for row in rows if row["kind"] == "workflow-arm"]
     totals = usage(rows)
-    outcomes = {(row["pair"], row["side"]): all(row["grade"].values()) for row in grades}
-    pairs = sorted({pair for pair, side in outcomes if side == "b" and (pair, "a") in outcomes})
-    gains = sum(not outcomes[pair, "a"] and outcomes[pair, "b"] for pair in pairs)
-    losses = sum(outcomes[pair, "a"] and not outcomes[pair, "b"] for pair in pairs)
-    ties = len(pairs) - gains - losses
-    out = ["", "## F16 paired planning sessions", "",
-           f"{totals['calls']} turns, {totals['tokens']:,} known tokens, {totals['unknown']} unknown calls.", "",
-           f"{len(pairs)} complete pairs, {gains} gains, {losses} losses, and {ties} ties.", "",
-           "| Task | Pair | Side | Feature | Retained behavior |", "| --- | --- | --- | --- | --- |"]
-    for row in grades:
-        feature, retained = (("pass" if row["grade"][key] else "fail") for key in ("feature", "retained"))
-        out.append(f"| {row['task']['source']['id']} | {row['pair']} | {row['side'].upper()} | {feature} | {retained} |")
+    arms = [r for r in rows if r["kind"]=="workflow-arm"]
+    outcomes = {(r["pair"],r["side"]):all(r["grade"].values()) for r in arms}
+    pairs = [(outcomes[p,"a"], value) for (p,side),value in outcomes.items() if side=="b" and (p,"a") in outcomes]
+    wins, losses, passed, missed = (pairs.count(k) for k in ((False,True),(True,False),(True,True),(False,False)))
+    incomplete = {(r["pair"],r["side"]) for r in rows} - outcomes.keys()
+    prefix = f"{sum(r['kind']=='workflow-draft' for r in rows)} shared drafts, " if review else ""
+    out = ["", "## "+title, "", f"{totals['calls']} turns, {totals['tokens']:,} known tokens and {totals['unknown']} unknown calls.",
+           f"{prefix}{len(pairs)} pairs, {wins} gains, {losses} losses, {passed} both-pass ties, "
+           f"{missed} both-fail ties and {len(incomplete)} incomplete arms."]
+    columns = "Initial feature | Initial retained | Final feature | Final retained | Findings" if review else "Feature | Retained behavior"
+    if staged:
+        steps = [r for r in rows if r["kind"]=="workflow-checkpoint"]
+        out.append(f"{sum(bool(r['commit']) for r in steps)} accepted checkpoints in {len(steps)} stage attempts.")
+        columns += " | Workflow completed"
+    if staged or review:
+        columns += " | Wall seconds"
+    out.extend(["",f"| Task | Pair | Side | {columns} |","| --- "*(4+columns.count("|"))+"|"])
+    for r in arms:
+        values = [r["task"]["source"]["id"],r["pair"],r["side"].upper()]
+        for phase in (("draft_grade","grade") if review else ("grade",)):
+            values.extend("pass" if r[phase][k] else "fail" for k in ("feature","retained"))
+        if review or staged:
+            values.extend([str(r["finding_count"]) if review else "yes" if r["workflow_completed"] else "no",str(r["elapsed_s"])])
+        out.append("| " + " | ".join(values) + " |")
     return "\n".join(out) + "\n"
 
 def transfer(task, message, action, files):

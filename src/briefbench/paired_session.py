@@ -5,7 +5,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from . import experiment, log
+from . import experiment, log, presets
 from .errors import AgentError, ConfigError
 from .redact import scrub
 
@@ -29,7 +29,46 @@ def response(text, key, *, required=False):
         raise AgentError(f"invalid {key} response from the worker session")
     return data[key]
 
-class Study:
+def read(path):
+    try:
+        return json.loads(path.read_bytes())
+    except (OSError, ValueError) as exc:
+        raise ConfigError(f"The private study file {path.name} is unavailable or invalid.") from exc
+
+class Ledger:
+    """Shared private storage. Reading an existing comparison never creates files."""
+    record_kinds = None
+
+    def __init__(self, name, environ, secrets=None):
+        self.name, self.environ = experiment.check_name(name), environ
+        self.secrets = presets.secret_values(environ) if secrets is None else secrets
+        self.log_path = log.data_dir(environ) / log.LOG_NAME
+        self.home = self.log_path.parent / "bench" / self.name
+
+    def records(self):
+        rows = log.read_entries(self.log_path) if self.log_path.exists() else ()
+        return [r for r in rows if r.get("experiment")==self.name and (self.record_kinds is None or r.get("kind") in self.record_kinds)]
+
+    def add(self, kind, fields):
+        row = log.header(kind) | {"experiment":self.name} | fields
+        log.append(self.log_path, row, self.secrets)
+        return row["id"]
+
+class Protocol(Ledger):
+    filename = "protocol.json"
+
+    def freeze(self, create=False):
+        path = self.home / self.filename
+        ConfigError.reject_if(log.linked(path), "Use the original frozen protocol without links.")
+        if path.exists():
+            ConfigError.reject_if(read(path)!=self.protocol, "The study differs from its frozen protocol.")
+        elif self.records():
+            raise ConfigError("Records exist without their frozen protocol.")
+        elif create:
+            log.prepare(self.environ)
+            experiment.write_private(path, self.protocol)
+
+class Study(Ledger):
     """Run under the bench's exclusive control-pool lock, using confined worker and grader callbacks."""
 
     record_kinds = ("workflow-turn-start", "workflow-turn-finish", "workflow-arm")
@@ -37,14 +76,12 @@ class Study:
     def __init__(self, name, tasks, worker, limit, environ, secrets=()):
         if not any(task["stratum"] == "gap" for task in tasks) or limit <= 0:
             raise ConfigError("paired sessions need a target task and a positive token ceiling")
-        if (not all(isinstance(worker.get(k), str) and worker[k] for k in
+        ConfigError.reject_if((not all(isinstance(worker.get(k), str) and worker[k] for k in
                     ("agent", "model", "effort", "version", "session_version"))
-                or not worker.get("argv")):
-            raise ConfigError("paired sessions need explicit worker, command and protocol settings")
-        self.name, self.tasks, self.limit, self.secrets = experiment.check_name(name), tasks, limit, secrets
-        self.environ = environ
-        self.log_path = log.data_dir(environ) / log.LOG_NAME
-        self.home = self.log_path.parent / "bench" / "paired" / self.name
+                or not worker.get("argv")), "paired sessions need explicit worker, command and protocol settings")
+        super().__init__(name, environ, secrets)
+        self.tasks, self.limit = tasks, limit
+        self.home = self.home.parent / "paired" / self.name
         self.manifest = {
             "name": name, "worker": worker, "limit": limit, "repeats": 2,
             "renderer_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
@@ -56,32 +93,18 @@ class Study:
             log.prepare(self.environ)
         repair = self.manifest.get("route_repair")
         path = self.home / ("route-repair.json" if repair else "experiment.json")
-        if log.linked(path):
-            raise ConfigError("Refusing a linked experiment manifest")
+        ConfigError.reject_if(log.linked(path), "Refusing a linked experiment manifest")
         if path.exists():
-            if json.loads(path.read_bytes()) != self.manifest:
-                raise ConfigError("paired session experiment changed since it was frozen")
+            ConfigError.reject_if(read(path) != self.manifest, "paired session experiment changed since it was frozen")
         elif self.records() and not repair:
             raise ConfigError("paired session records exist without their frozen experiment")
         elif create:
             experiment.write_private(path, self.manifest)
 
-    def records(self):
-        entries = log.read_entries(self.log_path) if self.log_path.exists() else []
-        return [row for row in entries if row.get("experiment") == self.name
-                and row.get("kind") in self.record_kinds]
-
-    def add(self, kind, fields):
-        row = log.header(kind) | {"experiment": self.name} | fields
-        log.append(self.log_path, row, self.secrets)
-        return row["id"]
-
     def available(self):
         calls = log.workflow_calls(self.records())
-        if any(call.get("tokens") is None for call in calls):
-            raise AgentError("paired workflow stopped for unknown usage")
-        if sum(call["tokens"] for call in calls) >= self.limit:
-            raise AgentError("paired workflow reached its token ceiling")
+        AgentError.reject_if(any(call.get("tokens") is None for call in calls), "paired workflow stopped for unknown usage")
+        AgentError.reject_if(sum(call["tokens"] for call in calls) >= self.limit, "paired workflow reached its token ceiling")
 
     def pairs(self):
         return [(f"{index}-{repeat}", task) for index, task in enumerate(self.tasks)
@@ -127,26 +150,32 @@ class Study:
             self.arm(pair, task, "b", factory, grade)
         return "paired"
 
+    def remaining(self):
+        state = self.progress()
+        return state | {"turns":3 * state["controls"] + state["fresh"]}
+
+    def begin_arm(self, pair, task, side):
+        rows = [r for r in self.records() if r["pair"]==pair]
+        completed = {r["side"]:r for r in rows if r["kind"]=="workflow-arm"}
+        if side not in completed:
+            self.available()
+            if any(r["side"]==side for r in rows):
+                raise AgentError(f"paired workflow has an incomplete arm {pair}/{side}; review its saved work")
+        source = {k:task[k] for k in ("id","sha256","stratum")}
+        return completed, {"pair":pair, "side":side, "task":{"source":source}}
+
     def arm(self, pair, task, side, factory, grade):
-        records = self.records()
-        completed = {(row["pair"], row["side"]): row for row in records if row["kind"] == "workflow-arm"}
-        if (pair, side) in completed:
-            return completed[pair, side]["grade"]
-        self.available()
-        if any(row["pair"] == pair and row["side"] == side for row in records):
-            raise AgentError(f"paired workflow has an incomplete arm {pair}/{side}; review its saved work")
-        scope = {"pair": pair, "side": side, "task": {"source": {
-            "id": task["id"], "sha256": task["sha256"], "stratum": task["stratum"]}}}
+        completed, scope = self.begin_arm(pair,task,side)
+        if side in completed:
+            return completed[side]["grade"]
         handoff_path = self.home / pair / "handoff.json"
         facts = {"request": task["prompt"], "clarifications": task["facts"]}
         if side == "b":
-            control = completed[pair, "a"]
+            control = completed["a"]
             handoff = json.loads(handoff_path.read_text()) if handoff_path.is_file() else None
-            if digest(handoff) != control["handoff_sha256"]:
-                raise ConfigError("saved planning handoff differs from the completed control")
+            ConfigError.reject_if(digest(handoff) != control["handoff_sha256"], "saved planning handoff differs from the completed control")
             prompt = request(EXECUTE, handoff)
-            if digest(prompt) != control["execution_sha256"]:
-                raise ConfigError("fresh execution differs from the retained execution request")
+            ConfigError.reject_if(digest(prompt) != control["execution_sha256"], "fresh execution differs from the retained execution request")
         with factory(task, pair, side) as agent:
             if side == "a":
                 response(self.turn(agent, scope, "questions", request(QUESTIONS, task["prompt"])), "questions")
@@ -154,8 +183,7 @@ class Study:
                 agent.assert_planning_unchanged()
                 handoff = facts | {"steps": steps}
                 text = json.dumps(handoff)
-                if scrub(text, self.secrets) != text:
-                    raise AgentError("planning handoff contained a protected value")
+                AgentError.reject_if(scrub(text, self.secrets) != text, "planning handoff contained a protected value")
                 experiment.write_private(handoff_path, handoff)
                 prompt = request(EXECUTE, handoff)
             self.turn(agent, scope, "execute", prompt)
