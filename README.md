@@ -4,9 +4,20 @@
 
 **briefbench** compares prompting advice on matched tasks using your existing Claude Code or Codex subscription. The bench removes API key variables from the agent environment. Before a run, verify that paid overflow, automatic purchases and extra resets are off. [Preview the cost and evidence](docs/paired-screen.md) without a model call. Each arm starts from the same commit in its own workspace. The grading goal and check stay out of both prompts.
 
-It ships with **`brief`**, a prompt-rewriting skill that serves as the reference treatment under test.
+**What gets tested?** A prompting technique, such as asking for missing
+context or stating how to check success. A skill qualifies when it
+rewrites a prompt or supplies a specific instruction we can compare.
+**`brief`** is the reference prompt editor. Tool performance and general
+skill rankings are outside the [scope](docs/design.md#research-scope-and-product-boundary).
 
 > **Development status, 17 Dec 2026.** `brief` 0.2.1 is the hand-written **experimental reference skill under test**. It passed the missing-input check in both hosts. Four real requests await their requester's judgment. The separate growth track starts empty and has adopted zero posted tricks through Tier 2. The public results snapshot is dated 9 Dec. New comparisons for project context, verification reports and scope are available for offline planning. No release has been published. [Skill checks](docs/skill-acceptance.md#required-input-29-november) · [Adoption bar](docs/design.md#the-skill-grows-from-empty)
+
+**Try the candidate without installing it.** [Brief 0.2.2-rc.1](variants/faithful-edit/brief/SKILL.md)
+keeps a ready request intact and preserves the difference between a
+suggestion, an obligation and permission to act. On four development
+cases, both reviewers agreed on one recovery. A second depended on how
+they judged an extra reporting duty. [Review the results and build the candidate](docs/skill-acceptance.md#faithful-editing-17-december-2026)
+or [see what the article comparisons can tell you](docs/METHODOLOGY.md#what-a-finding-means-for-brief).
 
 **Start here.** To rewrite a prompt, [install the skill](#install). To check a claim
 first, [read the screening log](bench/campaign.md) or try these commands from

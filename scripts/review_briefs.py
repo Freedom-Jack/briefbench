@@ -6,7 +6,7 @@ import os
 import sys
 
 from briefbench import experiment, score
-from briefbench.cli import Console, FIDELITY
+from briefbench.cli import Console, FIDELITY, FIDELITY_GUIDE
 from briefbench.errors import UsageError
 from briefbench.log import append, data_dir, header, read_entries
 from briefbench.presets import secret_values
@@ -42,7 +42,7 @@ def main(argv=None, stdin=None, stdout=None) -> int:
         print("Every brief chosen for review has its review.", file=stdout)
         return 0
     batch = queue[:args.limit]
-    print(f"{len(queue)} pending. Judge each as the requester would.", file=stdout)
+    print(f"{len(queue)} pending. Judge each as the requester would.\n{FIDELITY_GUIDE}", file=stdout)
     for n, trial in enumerate(batch, 1):
         print(f"\nBrief {n} of {len(batch)}.\n\n{shown(trial, exp['b']['spec'])}", file=stdout)
         try:

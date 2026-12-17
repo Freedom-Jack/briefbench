@@ -583,31 +583,31 @@
   "historical": {
     "outside-check": {
       "text": "Historical retired record: Outside validation; removed under the 18 Nov scope decision. See BACKLOG.md for provenance and the original record.",
-      "path": "https://github.com/Freedom-Jack/briefbench/blob/c893ab2/claims/outside-check.md"
+      "path": "https://github.com/Freedom-Jack/briefbench/blob/2cc154133a87a6e1e83cd9399f3dfd1b9d806877/claims/outside-check.md"
     },
     "karpathy-claude-md": {
       "text": "Historical retired record: Karpathy-inspired CLAUDE.md; removed under the 18 Nov scope decision. See BACKLOG.md for provenance and the original record.",
-      "path": "https://github.com/Freedom-Jack/briefbench/blob/c893ab2/claims/karpathy-claude-md.md"
+      "path": "https://github.com/Freedom-Jack/briefbench/blob/2cc154133a87a6e1e83cd9399f3dfd1b9d806877/claims/karpathy-claude-md.md"
     },
     "reason-prominent": {
       "text": "Historical retired record: Keep the user's reason prominent; removed under the 18 Nov scope decision. See BACKLOG.md for provenance and the original record.",
-      "path": "https://github.com/Freedom-Jack/briefbench/blob/c893ab2/claims/reason-prominent.md"
+      "path": "https://github.com/Freedom-Jack/briefbench/blob/2cc154133a87a6e1e83cd9399f3dfd1b9d806877/claims/reason-prominent.md"
     },
     "scope-boundary": {
       "text": "Historical retired record: State the supplied scope boundary; removed under the 18 Nov scope decision. See BACKLOG.md for provenance and the original record.",
-      "path": "https://github.com/Freedom-Jack/briefbench/blob/c893ab2/claims/scope-boundary.md"
+      "path": "https://github.com/Freedom-Jack/briefbench/blob/2cc154133a87a6e1e83cd9399f3dfd1b9d806877/claims/scope-boundary.md"
     },
     "autonomy-preference": {
       "text": "Historical retired record: Carry the user's autonomy preference; removed under the 18 Nov scope decision. See BACKLOG.md for provenance and the original record.",
-      "path": "https://github.com/Freedom-Jack/briefbench/blob/c893ab2/claims/autonomy-preference.md"
+      "path": "https://github.com/Freedom-Jack/briefbench/blob/2cc154133a87a6e1e83cd9399f3dfd1b9d806877/claims/autonomy-preference.md"
     },
     "short-briefs": {
       "text": "Historical retired record: Keep briefs short; removed under the 18 Nov scope decision. See BACKLOG.md for provenance and the original record.",
-      "path": "https://github.com/Freedom-Jack/briefbench/blob/c893ab2/claims/short-briefs.md"
+      "path": "https://github.com/Freedom-Jack/briefbench/blob/2cc154133a87a6e1e83cd9399f3dfd1b9d806877/claims/short-briefs.md"
     },
     "no-model-variants": {
       "text": "Historical retired record: Keep one vendor-neutral skill rather than model-specific versions; removed under the 18 Nov scope decision. See BACKLOG.md for provenance and the original record.",
-      "path": "https://github.com/Freedom-Jack/briefbench/blob/c893ab2/claims/no-model-variants.md"
+      "path": "https://github.com/Freedom-Jack/briefbench/blob/2cc154133a87a6e1e83cd9399f3dfd1b9d806877/claims/no-model-variants.md"
     }
   }
 }

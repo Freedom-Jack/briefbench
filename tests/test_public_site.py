@@ -312,15 +312,17 @@ def test_leaderboard_separates_returned_observations_from_public_evidence(tmp_pa
                        ["one", "N01", "p", "new", counts, "500", "confirmed", "development (confirmation)", "", ""],
                        ["two", "N02", "p", "new", counts, "700", "not confirmed", "development (confirmation)", "", ""])
     shutil.copy(SITE / "app.js", tmp_path / "app.mjs")
-    (tmp_path / "cases.json").write_text(json.dumps([coverage, comparisons, json.loads(EVIDENCE.read_bytes())]))
+    relations = json.loads((ROOT / "claims/lifecycle.json").read_bytes())["relations"]
+    (tmp_path / "cases.json").write_text(json.dumps([coverage, comparisons, json.loads(EVIDENCE.read_bytes()), relations]))
     script = r"""
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { createHash, webcrypto } from "node:crypto";
-import { reviewSnapshot, publicSnapshot, checkedSnapshot, countOrigin, sharesRuns, buildModel, failureCount,
+import { reviewSnapshot, publicSnapshot, checkedSnapshot, countOrigin, sharesRuns, comparisonNote, groupBySource, evidenceLinks,
+  buildModel, failureCount, techniqueLinks,
   verifiedMeasure, measureText, briefFooter, resultLabel } from "./app.mjs";
 globalThis.crypto ??= webcrypto;
-const [a, b, data] = JSON.parse(readFileSync("cases.json"));
+const [a, b, data, relations] = JSON.parse(readFileSync("cases.json"));
 const model = buildModel(data);
 const snapshot = reviewSnapshot(a, b);
 assert.equal(snapshot.entries.length, 3);
@@ -344,7 +346,56 @@ assert.equal(missing.checks.length, 1);
 assert.equal(reviewSnapshot(a.replaceAll("first","one"), b).entries[0].label, "Inconclusive");
 assert.equal(one.primary.values.ties, 4);
 assert.equal(two.advice, "<b>text</b>");
-assert.equal(publicSnapshot(model).entries.length, 60);
+const published = publicSnapshot(model).entries;
+assert.equal(published.length, 60);
+const groups = groupBySource(published);
+assert.deepEqual(groups.map(g => [g.source, g.links, g.total, g.hits.map(e => e.id)]),
+  data.articles.map(a => [a.title, a.sources, a.entries.length, a.entries.map(e => e.id)]));
+assert.deepEqual(groupBySource(published, e => e.label === "Screen gain").flatMap(g => g.hits.map(e => e.id)), ["B04"]);
+assert.deepEqual(groupBySource(published, () => false), []);
+// Non-contiguous local rows keep the source's original position. Imported names never become links.
+const local = reviewSnapshot(a.replace("source_group", "source").replaceAll("group", "__proto__")
+  .replace("__proto__,command", "<b>text</b>,command"), b).entries;
+assert.deepEqual(groupBySource(local, e => e !== local[0]).map(g => [g.source, g.links, g.total, g.hits[0].id]),
+  [["__proto__", [], 2, "N03"], ["<b>text</b>", [], 1, "N02"]]);
+assert.deepEqual(evidenceLinks(local[0], local).comparison, [local[1]]);
+const sharedCheck = reviewSnapshot(a,b.replace("N01 N02", "N01").replace("one,N01", "one,N01 N02")).entries;
+assert.deepEqual(evidenceLinks(sharedCheck[0], sharedCheck).comparison, [sharedCheck[1]]);
+assert.deepEqual(techniqueLinks({id:"F01"}, published).related, []);
+assert.throws(() => reviewSnapshot(a.replace("source_group", "unknown"), b));
+const separate = reviewSnapshot(a,b.replace("N01 N02", "N01").replace("one,N01", "first,N02")).entries;
+assert.deepEqual(evidenceLinks(separate[0], separate).comparison, []);
+assert.ok(!sharesRuns(separate.slice(0,2)));
+// Check each unordered pair against the raw control and observed groups, independently of buildModel.
+const cohorts = new Map(data.articles.flatMap(article => article.entries.map(row => {
+  const record = data.comparisons[row.comparison_id];
+  return [row.id, new Set([...(data.control_pools[record.control_pool_id] || []), ...(record.observed_groups || [])])];
+})));
+for (const [i, left] of published.entries()) {
+  assert.ok(!left.shared?.has(left.id));
+  const links = evidenceLinks(left, published);
+  for (const [kind, rows] of Object.entries(techniqueLinks(left, published))) {
+    const expected = published.filter(right => relations.some(r => r.relation === kind &&
+      ((r.from === left.id && r.to === right.id) || (r.to === left.id && r.from === right.id))));
+    assert.deepEqual(rows.map(r => r.id), expected.map(r => r.id), left.id + " " + kind);
+  }
+  for (const right of published.slice(i + 1)) {
+    const overlap = [...cohorts.get(left.id)].some(name => cohorts.get(right.id).has(name));
+    const pair = left.id + "/" + right.id;
+    const usage = data.comparisons[left.key].usage_id;
+    assert.equal(links.comparison.includes(right), left.key === right.key, pair);
+    assert.equal(links.runs.includes(right), left.key !== right.key && overlap, pair);
+    assert.equal(links.usage.includes(right),
+      !overlap && left.key !== right.key && !!usage && usage === data.comparisons[right.key].usage_id, pair);
+    assert.equal(!!left.shared?.has(right.id), overlap, pair);
+    assert.equal(!!right.shared?.has(left.id), overlap, pair);
+    assert.equal(sharesRuns([left, right]), overlap || left.key === right.key, pair);
+  }
+}
+const selected = (...ids) => published.filter(e => ids.includes(e.id));
+assert.match(comparisonNote(selected("F02", "B01"), en => en), /Count each run once/);
+assert.match(comparisonNote(selected("F09", "F19"), en => en), /^Count a shared usage group once/);
+assert.match(comparisonNote(selected("F07", "B03", "B04"), (_, zh) => zh), /运行记录.*用量组/);
 assert.throws(() => reviewSnapshot(a.replace("N02", "N01"), b));
 assert.throws(() => reviewSnapshot(a, b.replaceAll("N01", "X05")));
 assert.throws(() => reviewSnapshot(a, b + '"bad'));
@@ -359,6 +410,7 @@ assert.equal(annotated.entries[0].review.reading,"<em>text</em>");
 assert.equal(annotated.entries[0].review.label,undefined);
 assert.ok(sharesRuns(annotated.entries.slice(0,2)));
 assert.ok(sharesRuns([annotated.entries[0],annotated.entries[2]]));
+assert.deepEqual(evidenceLinks(annotated.entries[0], annotated.entries).runs, [annotated.entries[2]]);
 assert.ok(!sharesRuns([one,snapshot.entries[2]]));
 const fromPool = key => ({public:true, primary:{reuse:"pool"}, runs:[{comparison:key}]});
 assert.ok(sharesRuns([fromPool("a"),fromPool("b")]));
@@ -450,7 +502,10 @@ def test_brief_view_reads_the_real_plan_and_aggregates_but_never_adopts(tmp_path
     failed = dict(experiment="fx",kind="failed",stage="run",task={"source":sources[0]})
     missing = export(linked, [failed | {"id":"one"}, failed | {"id":"two"},
         *(row | dict(task={"source":src}) for row,src in zip(trials,sources[1:]))])
-    (tmp_path/"reports.json").write_bytes(json.dumps([plan,first,interim,limited,stopped,missing]).encode())
+    sampled = study | dict(render=experiment.RENDER_STAND_IN, fidelity_policy=dict(sample=1, max_unfaithful=1))
+    partial = export(sampled, [r | dict(fidelity={"b":dict(added=True,dropped=None,changed=False)}) for r in trials])
+    assert partial["rounds"][0]["fidelity_review"]["partial_failures"] == 1
+    (tmp_path/"reports.json").write_bytes(json.dumps([plan,first,partial,interim,limited,stopped,missing]).encode())
     from briefbench import maintenance, stats
     scenarios = [[w,l,t,n,stats.sign_test(w,l),(w-l)/(w+l+t),stats.tango_interval(0,0,n)[0]]
                  for w,l,t,n in [(3,0,0,3),(6,0,0,35),(5,1,0,34),(0,0,10,20),(8,2,7,80),(460,500,20,20)]]
@@ -521,6 +576,14 @@ await assert.rejects(readBriefFolder([files[0],{...files[1],webkitRelativePath:"
 assert.deepEqual(briefDiff(["old","A","B"],["new","A","rule","B"]),
   [["-","old"],["+","new"],[" ","A"],["+","rule"],[" ","B"]]);
 for (const file of [plan, first, ...held]) assert.equal(read(file),file);
+for (const partial_failures of [0, 2, null, 0.5]) {
+  const bad = structuredClone(held[0]);
+  bad.rounds[0].fidelity_review.partial_failures = partial_failures;
+  assert.throws(() => read(bad));
+}
+const invalidFidelity = structuredClone(first);
+invalidFidelity.rounds[0].fidelity.b.changed = 1;
+assert.throws(() => read(invalidFidelity));
 const lost = held.at(-1).rounds[0].failed;
 assert.equal(lost.sensitivity.incomplete,true);
 for (const changes of [{missing_cases:{gap:2}}, {sensitivity:{...lost.sensitivity,incomplete:false}},

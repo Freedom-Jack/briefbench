@@ -25,6 +25,8 @@ from .redact import scrub, strip_controls
 
 TIMEOUT_S = {"rewriter": 600, "asker": 600, "answerer": 600, "reviewer": 600, "setup": 900, "check": 900, "judge": 600}
 ELIGIBILITY, FIDELITY, ROLE_LABELS = (treatments.REQUEST_TEXT[k] for k in ("ELIGIBILITY","FIDELITY","ROLE_LABELS"))
+FIDELITY_GUIDE = ("Compare the goal, obligations and permissions separately. An optional suggestion leaves the choice open. "
+                  "Making it a required step or report adds an obligation. A reason can clarify a preference, never cancel a firm limit.")
 
 def main() -> None:
     if os.name == "nt":
@@ -54,8 +56,8 @@ def build_parser(secrets=()) -> argparse.ArgumentParser:
     i.add_argument("--from-screen", metavar="POOL", help="freeze both arms from a reviewed local article candidate")
     i.add_argument("--daily", action="store_true", help="with --from-screen, test the same change against your current daily Brief")
     i.add_argument("--a", metavar="TREATMENT", help="original (default), clarified, brief, skill:<folder>, snippet:<file> or packet:<file>")
-    i.add_argument("--b", metavar="TREATMENT", help="the newcomer (default: brief)")
-    for role, what in (("worker", "does the task in both arms"), ("rewriter", "runs a skill headless"),
+    i.add_argument("--b", metavar="TREATMENT", help="candidate (default: brief). Use skill:<folder> for prompt rewriting only")
+    for role, what in (("worker", "does the task in both arms"), ("rewriter", "edits the prompt using SKILL.md"),
                        ("judge", "rules after your blind pick, from a third vendor; or none")):
         i.add_argument(f"--{role}", choices=sorted(AGENTS) + (["none"] if role == "judge" else []), help=f"the agent CLI that {what}")
         i.add_argument(f"--{role}-model", metavar="MODEL")
@@ -1275,8 +1277,11 @@ def _fidelity(specs, prompts, out, con, ask=True) -> dict | None:
     """Record brief fidelity after the blind pick. Check-only studies defer review to avoid unblinding."""
     review = {}
     for s in specs:
-        if specs[s]["kind"] != "skill" or (s == "b" and "a" in specs and specs["b"]["spec"] == specs["a"]["spec"]):
-            continue                                 # in a noise check, both arms got the same brief
+        if specs[s]["kind"] != "skill":
+            continue
+        if s == "b" and "a" in review and specs[s]["spec"] == specs["a"]["spec"] and prompts[s] == prompts["a"]:
+            review[s] = review["a"].copy()
+            continue
         if not ask:
             con.say(f"Arm {s.upper()}'s brief ({specs[s]['spec']}) waits for your fidelity review, made apart from the "
                     "outcomes with briefbench review.")
@@ -1284,7 +1289,7 @@ def _fidelity(specs, prompts, out, con, ask=True) -> dict | None:
             continue
         con.say(f"\nNow check the brief that arm {s.upper()} got ({specs[s]['spec']}) against what you asked. It is "
                 f"also in {out / f'{s}.prompt.md'}. Answer y or n, or press Enter to skip a question.\n")
-        con.say("  " + prompts[s].rstrip().replace("\n", "\n  ") + "\n")
+        con.say("  " + prompts[s].rstrip().replace("\n", "\n  ") + "\n\n" + FIDELITY_GUIDE)
         review[s] = {key: {"y": True, "n": False, "": None}[con.pick(question, ("y", "n", ""), "")]
                      for key, question in FIDELITY}
     return review or None

@@ -10,6 +10,27 @@ The five-article set comes from [More case studies: famous practitioners](docs/r
 
 ## Resume here
 
+**17 December 2026 · [Brief 0.2.2-rc.1](docs/skill-acceptance.md#faithful-editing-17-december-2026).**
+The four-case development check finished all eight first responses
+(44,992 processed tokens, no retries). The candidate passed all four.
+Allowing the extra reporting duty in one baseline reply gives one win,
+zero losses and three both-pass ties. Disallowing it gives two wins
+and two both-pass ties. Neither reading has a both-fail tie, a failed
+call or an exclusion. The two-recovery follow-up rule depends on that
+disagreement. Stop here. Keep the installed 0.2.1 reference unchanged.
+
+**Next decision.** Review whether the disputed reporting duty was implied
+by the requested plan. Keep that decision separate from the four earlier
+owner judgments and the second-round human check below. No further
+inference is approved. Use the [read-only package comparison](docs/skill-acceptance.md#faithful-editing-17-december-2026)
+for handoff. The earlier 16-row study uses a different candidate.
+
+**Scope.** Start with a [prompting technique](docs/design.md#research-scope-and-product-boundary).
+A skill may supply instructions or rewrite the request. Attribute results
+to the tested change. Keep findings on settings and activation separate
+from wording. The comparison page links equivalent, related and potentially
+conflicting advice independently of shared runs and usage.
+
 **17 December 2026 · [Integrated offline checks](PROJECT_HANDOFF.md).**
 On `7a8b8d8`, Python 3.11.17 and 3.14.8 each passed 1,264 offline
 tests, skipped two Windows checks and deselected ten live tests.
@@ -708,13 +729,13 @@ These seven cards were removed by [the 18 Nov scope decision](https://github.com
 
 | Item | Origin / record |
 | --- | --- |
-| Outside validation | Public setup advice, overlapping R10; [retired card](https://github.com/Freedom-Jack/briefbench/blob/2cc1541/claims/outside-check.md) |
-| Karpathy-inspired CLAUDE.md | Third-party adaptation, not a file written by Karpathy; [retired card](https://github.com/Freedom-Jack/briefbench/blob/2cc1541/claims/karpathy-claude-md.md) |
-| Keep the user's reason prominent | Project research suggestion; [retired card](https://github.com/Freedom-Jack/briefbench/blob/2cc1541/claims/reason-prominent.md) |
-| State the supplied scope boundary | Project research suggestion; [retired card](https://github.com/Freedom-Jack/briefbench/blob/2cc1541/claims/scope-boundary.md) |
-| Carry the user's autonomy preference | Project research suggestion; [retired card](https://github.com/Freedom-Jack/briefbench/blob/2cc1541/claims/autonomy-preference.md) |
-| Keep briefs short | Project research suggestion; [retired card](https://github.com/Freedom-Jack/briefbench/blob/2cc1541/claims/short-briefs.md) |
-| Keep one vendor-neutral skill rather than model-specific versions | Project architecture suggestion/current design constraint; [retired card](https://github.com/Freedom-Jack/briefbench/blob/2cc1541/claims/no-model-variants.md) |
+| Outside validation | Public setup advice, overlapping R10; [retired card](https://github.com/Freedom-Jack/briefbench/blob/2cc154133a87a6e1e83cd9399f3dfd1b9d806877/claims/outside-check.md) |
+| Karpathy-inspired CLAUDE.md | Third-party adaptation, not a file written by Karpathy; [retired card](https://github.com/Freedom-Jack/briefbench/blob/2cc154133a87a6e1e83cd9399f3dfd1b9d806877/claims/karpathy-claude-md.md) |
+| Keep the user's reason prominent | Project research suggestion; [retired card](https://github.com/Freedom-Jack/briefbench/blob/2cc154133a87a6e1e83cd9399f3dfd1b9d806877/claims/reason-prominent.md) |
+| State the supplied scope boundary | Project research suggestion; [retired card](https://github.com/Freedom-Jack/briefbench/blob/2cc154133a87a6e1e83cd9399f3dfd1b9d806877/claims/scope-boundary.md) |
+| Carry the user's autonomy preference | Project research suggestion; [retired card](https://github.com/Freedom-Jack/briefbench/blob/2cc154133a87a6e1e83cd9399f3dfd1b9d806877/claims/autonomy-preference.md) |
+| Keep briefs short | Project research suggestion; [retired card](https://github.com/Freedom-Jack/briefbench/blob/2cc154133a87a6e1e83cd9399f3dfd1b9d806877/claims/short-briefs.md) |
+| Keep one vendor-neutral skill rather than model-specific versions | Project architecture suggestion/current design constraint; [retired card](https://github.com/Freedom-Jack/briefbench/blob/2cc154133a87a6e1e83cd9399f3dfd1b9d806877/claims/no-model-variants.md) |
 
 ## Source observations and other project records
 

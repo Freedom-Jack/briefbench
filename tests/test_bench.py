@@ -474,6 +474,18 @@ def test_arms_are_stopped_at_the_timeout(agents, repo, monkeypatch):
     assert t["arms"]["a"]["timed_out"] and t["arms"]["b"]["timed_out"] and t["arms"]["a"]["seconds"] < 30
 
 
+def test_only_identical_deliveries_of_the_same_skill_share_fidelity_answers(tmp_path):
+    specs = {s: {"kind":"skill", "spec":"brief"} for s in "ab"}
+    for same in (True, False):
+        prompts = dict(a="Rehearsal optional.", b="Rehearsal optional." if same else "Report your decision.")
+        out = io.StringIO()
+        con = cli.Console(io.StringIO("n\nn\nn\ny\nn\nn\n"),out,out,[])
+        review = cli._fidelity(specs, prompts, tmp_path, con)
+        assert out.getvalue().count(cli.FIDELITY_GUIDE) == (1 if same else 2)
+        assert review["b"] == dict(added=not same, dropped=False, changed=False)
+        assert review["a"] == dict(added=False, dropped=False, changed=False)
+
+
 def test_noise_check_runs_treatment_a_in_both_arms(agents, repo):
     init(repo)
     code, err = bench(["ab", "--aa", PROMPT], answers(goal="why", check="test -f result.txt", skill=None, after="2\n"),

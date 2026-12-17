@@ -32,6 +32,26 @@ def _drop(path):
     path.rmdir() if path.is_dir() and not path.is_symlink() else path.unlink()
 
 
+def test_daily_rules_rebase_on_the_review_candidate_without_inheriting_prior_evidence(agents):
+    screen = runpy.run_path(str(ROOT / "scripts" / "screen.py"))
+    original = treatments.manual_files(ROOT / "skills" / "brief")
+    rc = treatments.manual_files(ROOT / "variants" / "faithful-edit" / "brief")
+    rule = f"Only when this condition holds ({CONDITION}), apply this advice. {ADVICE}"
+    source = {"condition":CONDITION}
+    old = screen["increment"](original, rule, source)
+    new = screen["reapply"](original, old, rc, source)
+    assert new == screen["increment"](rc, rule, source)
+    assert new["SKILL.md"].count(rule.encode()) == 1
+    assert rule.encode() + b"\n\n## Deliver and stop" in new["SKILL.md"]
+    assert new[treatments.BRIEF_INTERFACE] == rc[treatments.BRIEF_INTERFACE]
+    assert len({treatments.files_sha256(files) for files in (original, old, rc, new)}) == 4
+    assert not screen["increment"](new, rule, source)
+    assert not screen["increment"](rc, rule + " ## Deliver and stop", source)
+    for suffix in (b"\n## Return the brief", b"\n## Deliver and stop"):
+        assert not screen["increment"](rc | {"SKILL.md":rc["SKILL.md"] + suffix}, rule, source)
+    assert not agents()
+
+
 def test_linked_metadata_cannot_hide_a_second_package_entry(tmp_path):
     package = tmp_path/"standalone"
     assert treatments.keep_skill(package, {"SKILL.md": b"skill"}, True)

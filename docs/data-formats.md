@@ -209,6 +209,23 @@ Each trial's output is in `trials/<id>/output/`: `meta.json`, each arm's prompt 
 
 Only log lines are scrubbed of key values. The files in a trial's output folder hold what the agent CLIs printed, as they printed it.
 
+## Reading partial reviews and delivery checks
+
+In a score report, `fidelity` keeps its per-arm count of briefs with at
+least one recorded answer. A positive decision requires all three
+answers on each required B review. On a stand-in sample, `fidelity_review`
+contains `chosen`, `waiting`, `unfaithful` and the new `partial_failures`
+count. The last counts briefs both pending and already failing. Subtract
+it once when counting their union. A missing field in older reports
+carries no separately reported overlap. The trial records stay unchanged.
+
+For the prompt-only and host-switch tasks, `transfer_check` identifies
+the wording check. Version 3 rejects some direct reversals that version 2
+accepted. The derived `transfer_review` list names tasks requiring a
+meaning and permissions review. A gain that depends on wording alone
+leaves `signal` null. `downstream_executed` remains false. No historical
+response is regraded when a report is opened.
+
 ## Compatibility
 
 - Lines are never rewritten or deleted.

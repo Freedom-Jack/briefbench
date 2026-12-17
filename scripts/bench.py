@@ -17,7 +17,7 @@ from pathlib import Path
 from statistics import median
 
 from briefbench import cli, experiment, interactive, maintenance, native_guide, native_review, runner, score, settings_policy, treatments
-from briefbench.errors import BriefbenchError, ConfigError
+from briefbench.errors import AgentError, BriefbenchError, ConfigError, UsageError, require
 from briefbench.log import TOKEN_FIELDS, data_dir, exclusive, linked, metered, prepare, workflow_calls
 from briefbench.tasks import load, require_check
 
@@ -243,9 +243,9 @@ def usage(found):
             "cost_usd": sum(c.get("cost_usd") or 0 for c in calls),
             "unpriced": sum(c.get("cost_usd") is None for c in calls), "calls": len(calls)}
 
-def guardrail(recipe, names, tasks, limit, allow_unknown=False):
+def guardrail(found, names, tasks, limit, allow_unknown=False):
     hashes = {t["sha256"] for t in tasks}
-    spent = usage([e for e in entries() if e.get("experiment") in names and sha(e) in hashes])
+    spent = usage([e for e in found if e.get("experiment") in names and sha(e) in hashes])
     if (spent["unknown"] and not allow_unknown) or spent["tokens"] >= limit:
         print(f"Comparison incomplete: usage guardrail stopped further work ({spent['tokens']:,} known tokens, "
               f"{spent['unknown']} calls without usage; ceiling {limit:,}). Review the saved work before overriding "
@@ -503,14 +503,17 @@ def archived_grader_issue(tasks, *, reject=False):
         BriefbenchError.reject_if(reject, issue)
         return issue
 
-def go(exp: dict, todo: list[dict], extra: list[str], kind: str, limit: int, before=None) -> int:
+def go(exp: dict, todo: list[dict], extra: list[str], kind: str, limit: int, before=None, stop=None) -> int:
     ran = 0
     for task in todo:
-        if done(exp, task, kind, entries()):
+        if done(exp, task, kind, found := entries()):
             continue
         archived_grader_issue([task], reject=True)
-        if before and not before():
+        if before and not before(found):
             return 3
+        if ran and stop and (reason := stop(found)):
+            print(f"Comparison incomplete. {reason[1]}")
+            return reason[0]
         print(f"Task {task['id']} ({kind_of(task)}), {ran + 1}{f' of {limit}' if limit else ''}...", flush=True)
         code = cli.run(["ab", "--task", task["file"], "--experiment", exp["name"], *extra], stdin=io.StringIO(""))
         cli.run(["clean"], stdin=io.StringIO(""), stderr=io.StringIO())
@@ -537,18 +540,13 @@ def plain(recipe: dict, args) -> int:
         print("Use `run TRICK` to create only its missing baselines. `plain --full` explicitly warms the whole bank.")
         return 0
     todo = bench_tasks(recipe)
-    if not todo:
-        print("The bench has no tasks yet: `uv run briefbench bench make` makes them.", file=sys.stderr)
-        return 2
+    require(todo, "The bench has no tasks yet. Run `uv run briefbench bench make`.")
     require_check(todo)
     exp = frozen(plain_name(recipe))
-    if not same_worker(exp, recipe):
-        print(f"{exp['name']} used different worker settings. Use a new bench recipe and name.", file=sys.stderr)
-        return 2
-    if recipe.get("screen") and not current_worker(exp):
-        print("The installed worker changed. Use a new bench name before creating more baselines.", file=sys.stderr)
-        return 2
-    left = [t for t in todo if not done(exp, t, "aa", entries())]
+    require(same_worker(exp, recipe), f"{plain_name(recipe)} used different worker settings. Use a new bench recipe and name.")
+    require(not recipe.get("screen") or current_worker(exp), "The installed worker changed. Use a new bench name before creating more baselines.")
+    found = entries()
+    left = [t for t in todo if not done(exp, t, "aa", found)]
     if not left:
         print("The plain prompt has run on every task of the bench.")
         return 0
@@ -556,9 +554,9 @@ def plain(recipe: dict, args) -> int:
     if not agreed(args, f"The plain prompt, twice on each of {len(left)} tasks: {estimate(recipe, left, 2, False)}."):
         return 0
     exp = exp or freeze(plain_name(recipe), recipe, "original", len(todo), False)
-    check = (lambda: guardrail(recipe, [exp["name"]], todo, args.max_tokens or recipe["max_tokens"],
-                               args.allow_unknown_usage)) if recipe.get("screen") else None
-    return go(exp, left, ["--aa"], "aa", args.limit, check)
+    def check(snapshot):
+        return guardrail(snapshot, [exp["name"]], todo, args.max_tokens or recipe["max_tokens"], args.allow_unknown_usage)
+    return go(exp, left, ["--aa"], "aa", args.limit, check if recipe.get("screen") else None)
 
 def treatment_stop(trick, own, plains, found, recipe, anyway, pending=False):
     focus = focus_controls(trick, own, plains) if trick.get("focus") else []
@@ -572,15 +570,13 @@ def treatment_stop(trick, own, plains, found, recipe, anyway, pending=False):
         if len(own) >= WORTH:
             maximum = max_net_wins(trick, own, plains, trick_lines(recipe, trick, found)[1])
             if maximum < WORTH:
-                return 0, probe_note(maximum) + " Treatment skipped."
+                return 0, probe_note(maximum) + " No further treatment runs."
 
 def run(recipe: dict, tricks: dict, args) -> int:
     maintenance.runnable(args.trick)
     trick = next((t for t in tricks["tricks"] if t["id"] == args.trick), None)
     if not trick:
-        print(f"No trick {args.trick!r} in the trick list ({TRICKS.name}). It lists: "
-              + ", ".join(t["id"] for t in tricks["tricks"]), file=sys.stderr)
-        return 2
+        raise UsageError(f"No trick {args.trick!r} in {TRICKS.name}. Available tricks include " + ", ".join(t["id"] for t in tricks["tricks"]))
     if recipe.get("human_review") in RETAIL_REVIEWS and trick.get("workflow") == recipe["human_review"]:
         return load_script("retail_review_screen.py")["run"](recipe, bench_tasks(recipe), args, os.environ, agreed, GUESS["tokens"])
     if trick.get("workflow") == "paired-session":
@@ -593,14 +589,10 @@ def run(recipe: dict, tricks: dict, args) -> int:
                                 agreed, usage, GUESS["tokens"])
     treatment = treatment_of(trick, recipe)
     if not treatment:
-        print(f"{trick['id']} can't run yet: it waits for {trick.get('waits') or 'its treatment'}.", file=sys.stderr)
-        return 2
+        raise UsageError(f"{trick['id']} can't run yet. It waits for {trick.get('waits') or 'its treatment'}.")
     todo = bench_tasks(recipe)
-    on, made = {k["id"]: k for k in kinds(recipe)}, {kind_of(t) for t in todo}
-    if not any(k in made for k in trick["kinds"]):
-        print(f"None of the kinds of task {trick['id']} is about is on this bench yet ("
-              + (", ".join(trick["kinds"]) or "none named") + f"). It waits for {trick.get('waits') or 'them'}.", file=sys.stderr)
-        return 2
+    require(any(kind_of(t) in trick["kinds"] for t in todo), f"None of the kinds of task {trick['id']} is about is on this bench yet ("
+            + (", ".join(trick["kinds"]) or "none named") + f"). It waits for {trick.get('waits') or 'them'}.")
     scope_tasks = selected(recipe, trick, treatment, todo, args.full)
     require_check(scope_tasks)
     if treatment["kind"] == "packet":
@@ -609,56 +601,50 @@ def run(recipe: dict, tricks: dict, args) -> int:
             treatments.packet_text(treatment, task)
     found = entries()
     plains, plain_exp = baseline(recipe, found), frozen(plain_name(recipe))
-    if not recipe.get("screen") and (not plain_exp or any(not done(plain_exp, t, "aa", entries()) for t in todo)):
-        print("Run the plain prompt on every task first (`uv run briefbench bench plain`): every trick is "
-              "compared with those runs.", file=sys.stderr)
-        return 2
-    if not same_worker(plain_exp, recipe):
-        print(f"{plain_exp['name']} used different worker settings. Use a new bench recipe and name.", file=sys.stderr)
-        return 2
+    if not recipe.get("screen") and (not plain_exp or any(not done(plain_exp, t, "aa", found) for t in todo)):
+        raise UsageError("Run the plain prompt on every task first (`uv run briefbench bench plain`).")
+    require(same_worker(plain_exp, recipe), f"{plain_name(recipe)} used different worker settings. Use a new bench recipe and name.")
     todo = scope_tasks
     own = [t for t in todo if kind_of(t) in trick["kinds"]]
+    def treatment_limit(snapshot, pending=False):
+        return treatment_stop(trick, own, plains, snapshot, recipe, args.anyway, pending)
     if len(own) < WORTH:
         print(probe_note(len(own)))
     name = trick_name(recipe, trick, treatment)
     exp = frozen(name)
-    if not matching_environment(exp, recipe):
-        print(f"{name} used a different worker environment. Use a new bench recipe and name.", file=sys.stderr)
-        return 2
+    require(matching_environment(exp, recipe), f"{name} used a different worker environment. Use a new bench recipe and name.")
     check = None
     if recipe.get("screen"):
         plan = home(recipe) / f"{name}.{'full' if args.full else 'screen'}.json"
         identity = comparison_identity(recipe, trick, treatment, todo)
-        if plan.exists() and read(plan) != identity:
-            print("The frozen comparison scope changed. Use a new bench name.", file=sys.stderr)
-            return 2
+        require(not plan.exists() or read(plan) == identity, "The frozen comparison scope changed. Use a new bench name.")
         stop = reviewed_stop(recipe, trick, treatment, todo, found)
-        if not stop and (not current_worker(plain_exp) or not current_worker(exp)):
-            print("The installed worker changed. Use a new bench name; old baselines are not reusable.", file=sys.stderr)
-            return 2
-        missing = [t for t in todo if not done(plain_exp, t, "aa", entries())]
+        require(stop or current_worker(plain_exp) and current_worker(exp), "The installed worker changed. Use a new bench name and fresh baselines.")
+        saved = trick_lines(recipe, trick, found)[1]
+        AgentError.reject_if(any(len(plains.get(k, ())) != 2 for k in (t["sha256"] for t in todo) if k in plains or k in saved),
+                             "Comparison incomplete. Check missing or duplicated shared controls before spending more.")
+        missing = [t for t in todo if not done(plain_exp, t, "aa", found)]
         eligible = set(plains) | {t["sha256"] for t in missing}
-        left = [t for t in todo if t["sha256"] in eligible and not done(exp, t, "run", entries())]
+        left = [t for t in todo if t["sha256"] in eligible and not done(exp, t, "run", found)]
         scope = "full sweep" if args.full else "complete screen"
         if not missing and not left:
-            completed = sum(t["sha256"] in plains and any(e.get("kind") == "run" and sha(e) == t["sha256"]
-                                                         for e in lines(exp, entries())) for t in todo)
+            completed = compare(todo, plains, saved)["paired"]
             if completed < len(todo):
-                print(f"{trick['id']}: comparison incomplete, {completed}/{len(todo)} completed; remaining tasks "
-                      "were excluded after two failures. No automatic retries.")
+                print(f"{trick['id']}: comparison incomplete, {completed}/{len(todo)} completed. Review controls "
+                      "and tasks excluded after two failures. No automatic retries.")
                 return 4
             print(f"{trick['id']}: {scope} already complete; no model calls.")
             return 0
-        names = comparison_experiments(recipe, trick, treatment, entries())
-        def check():
-            return guardrail(recipe, names, scope_tasks, args.max_tokens or recipe["max_tokens"], args.allow_unknown_usage)
-        if not check():
+        names = comparison_experiments(recipe, trick, treatment, found)
+        def check(snapshot):
+            return guardrail(snapshot, names, scope_tasks, args.max_tokens or recipe["max_tokens"], args.allow_unknown_usage)
+        if not check(found):
             return 3
         if stop:
             print(stop)
             return 0
         archived_grader_issue(missing + left, reject=True)
-        if stopped := treatment_stop(trick, own, plains, found, recipe, args.anyway, bool(missing)):
+        if stopped := treatment_limit(found, bool(missing)):
             print(stopped[1])
             if not missing:
                 return stopped[0]
@@ -669,25 +655,22 @@ def run(recipe: dict, tricks: dict, args) -> int:
             return 0
         plain_exp = plain_exp or freeze(plain_name(recipe), recipe, "original", len(todo), False)
         exp = exp or freeze(name, recipe, stored(recipe, treatment), len(todo), treatment["kind"] == "skill", settings=trick.get("settings"))
-        if not comparable(exp, plain_exp):
-            print("Worker settings differ from the baselines. Use a new bench name.", file=sys.stderr)
-            return 2
+        require(comparable(exp, plain_exp), "Worker settings differ from the baselines. Use a new bench name.")
         plan.write_text(json.dumps(identity, sort_keys=True))
         if missing:
-            result = go(plain_exp, missing, ["--aa"], "aa", args.limit, check)
-            if result:
+            if result := go(plain_exp, missing, ["--aa"], "aa", args.limit, check):
                 return result
             if args.limit and len(missing) >= args.limit:
                 return 0
             if args.limit:
                 args.limit -= len(missing)
-        plains = baseline(recipe, entries())
-    if stopped := treatment_stop(trick, own, plains, entries(), recipe, args.anyway):
+            plains = baseline(recipe, found := entries())
+    if stopped := treatment_limit(found):
         print(stopped[1])
         return stopped[0]
     # A task whose plain runs failed twice has no usable baseline; report its exclusion, never a ceiling effect.
-    todo = [t for t in todo if (can_ask(treatment) or not on[kind_of(t)]["needs_answers"]) and t["sha256"] in plains]
-    left = [t for t in todo if not done(exp, t, "run", entries())]
+    todo = [t for t in todo if t["sha256"] in plains]
+    left = [t for t in todo if not done(exp, t, "run", found)]
     if not left:
         print(f"{trick['id']} has run on every task it can change.")
         return 0
@@ -695,12 +678,8 @@ def run(recipe: dict, tricks: dict, args) -> int:
                         f"{estimate(recipe, left, 1, can_ask(treatment))}."):
         return 0
     exp = exp or freeze(name, recipe, stored(recipe, treatment), len(todo), treatment["kind"] == "skill")
-    if not comparable(exp, plain_exp):
-        print(f"{exp['name']} runs its worker with other settings than the plain prompt's runs in {plain_exp['name']} "
-              "(the model, the worker's command, perhaps after an update of briefbench, or the time limit), so the "
-              "two can't be compared. A new model or worker command needs a new bench.", file=sys.stderr)
-        return 2
-    return go(exp, left, ["--only", "b"], "run", args.limit, check)
+    require(comparable(exp, plain_exp), f"{exp['name']} runs its worker with other settings than {plain_name(recipe)}. Use a new bench name.")
+    return go(exp, left, ["--only", "b"], "run", args.limit, check, treatment_limit if check else None)
 
 # ----------------------------------------------------------------------------- board
 
@@ -708,7 +687,7 @@ def passed(arm: dict) -> bool:
     return bool((arm.get("check") or {}).get("passed"))
 
 def full_check_ceiling(tasks, plains):
-    return bool(tasks) and all(len(plains.get(t["sha256"], [])) >= 2 and all(map(passed, plains[t["sha256"]]))
+    return bool(tasks) and all(len(plains.get(t["sha256"], [])) == 2 and all(map(passed, plains[t["sha256"]]))
                                for t in tasks)
 
 def focus_pass(trick, task, arm):
@@ -735,6 +714,7 @@ def trick_lines(recipe: dict, trick: dict, found: list[dict]) -> tuple[dict | No
     runs, failed = {}, {}
     for e in lines(exp, found):
         if e.get("kind") == "run":
+            ConfigError.reject_if(sha(e) in runs, f"Duplicate result in {exp['name']}. Inspect the original run log before continuing.")
             runs[sha(e)] = e
         elif e.get("kind") == "failed":
             failed.setdefault(sha(e), []).append(e.get("stage") or "run")
@@ -765,13 +745,11 @@ def probe_note(maximum):
 
 def compare(tasks: list[dict], plains: dict, runs: dict) -> dict:
     """Count gains and losses only against two agreeing controls on the same task."""
-    have = [t for t in tasks if t["sha256"] in runs]
-    mine = {t["sha256"]: passed(runs[t["sha256"]]["arms"]["b"]) for t in have}
-    both = {t["sha256"]: [passed(a) for a in plains.get(t["sha256"], [])] for t in have}
-    return {"runs": len(have), "passed": sum(mine.values()), "gained": sum(mine[s] and len(p) >= 2 and not any(p) for s, p in both.items()),
-            "lost": sum(not mine[s] and len(p) >= 2 and all(p) for s, p in both.items()),
-            "both_pass": sum(mine[s] and bool(p) and all(p) for s, p in both.items()),
-            "both_fail": sum(not mine[s] and bool(p) and not any(p) for s, p in both.items()),
+    mine = {s: passed(runs[s]["arms"]["b"]) for t in tasks if (s := t["sha256"]) in runs}
+    both = {s: [passed(a) for a in plains[s]] for s in mine if len(plains.get(s, ())) == 2}
+    return {"runs": len(mine), "passed": sum(mine.values()), "paired": len(both),
+            "gained": sum(mine[s] and not any(p) for s, p in both.items()), "lost": sum(not mine[s] and all(p) for s, p in both.items()),
+            "both_pass": sum(mine[s] and all(p) for s, p in both.items()), "both_fail": sum(not mine[s] and not any(p) for s, p in both.items()),
             "split": sum(any(p) and not all(p) for p in both.values())}
 
 def extra_cost(tasks: list[dict], plains: dict, runs: dict, key: str) -> float | None:
@@ -779,7 +757,7 @@ def extra_cost(tasks: list[dict], plains: dict, runs: dict, key: str) -> float |
     changes = []
     for t in tasks:
         run, mine = runs.get(t["sha256"]), [a.get(key) for a in plains.get(t["sha256"], [])]
-        if not run or not mine or not all(mine):
+        if not run or len(mine) != 2 or not all(mine):
             continue
         arm = run["arms"]["b"]
         spent = score._cost(arm, key)
@@ -794,15 +772,13 @@ def asked(tasks: list[dict], runs: dict) -> tuple[int, int]:
                   for r in have)
     return started, len(have)
 
-def reading(trick: dict, treatment: dict, tasks: list[dict], plains: dict, runs: dict, failed: dict, on: dict,
+def reading(trick: dict, tasks: list[dict], plains: dict, runs: dict, failed: dict,
             complete=True, usage_blocked=False, stop=None) -> str:
     """One plain line on the trick, by the rules fixed in docs/bench.md, with its failed runs."""
     own = [t for t in tasks if kind_of(t) in trick["kinds"]]
     lost_twice = [t for t in tasks if t["sha256"] not in runs and len(failed.get(t["sha256"], [])) >= 2]
-    # The tasks it runs on: where it can change the result, the plain prompt has its two runs, and it hasn't failed
-    # twice, which leaves a task out.
-    can = [t for t in tasks if (can_ask(treatment) or not on[kind_of(t)]["needs_answers"])
-           and len(plains.get(t["sha256"], [])) >= 2 and t not in lost_twice]
+    # A treatment needs two controls and stops after two failed attempts.
+    can = {t["sha256"] for t in tasks if len(plains.get(t["sha256"], [])) == 2 and t not in lost_twice}
     words = [stop] if stop else []
     quality = quality_primary(trick)
     maximum = max_net_wins(trick, own, plains, runs)
@@ -846,8 +822,8 @@ def reading(trick: dict, treatment: dict, tasks: list[dict], plains: dict, runs:
         if not focus_ceiling and not stop:
             words.append("Not run yet.")
     else:
-        if len([t for t in can if t["sha256"] in runs]) < len(can):
-            words.append(f"{len(runs)} of {len(can)} runs so far.")
+        if can - runs.keys():
+            words.append(f"{len(can & runs.keys())} of {len(can)} runs so far.")
         mine = compare(own, plains, runs)
         words.append("Incomplete comparison; no conclusion yet." if not complete else (
                      f"Worth a full test: on its kind of task it passed {mine['gained']} that the plain prompt failed "
@@ -944,18 +920,18 @@ def board(recipe: dict, tricks: dict) -> str:
         cost = [extra_cost(tasks, plains, runs, key) for key in ("tokens", "seconds")]
         full = bool(trick_exp and (home(recipe) / f"{trick_exp['name']}.full.json").exists())
         scope = selected(recipe, trick, treatment, tasks, full=full)
-        completed = sum(t["sha256"] in runs for t in scope)
+        tally = compare(scope, plains, runs)
+        completed = tally["paired"]
         hashes = {t["sha256"] for t in scope}
         names = comparison_experiments(recipe, trick, treatment, found)
         related = [e for e in found if sha(e) in hashes and e.get("experiment") in names]
         usage_blocked = bool(recipe.get("screen") and usage(related)["unknown"])
-        line = reading(trick, treatment, scope, plains, runs, failed, on,
+        line = reading(trick, scope, plains, runs, failed,
                        complete=(not recipe.get("screen") or completed == len(scope)) and not usage_blocked,
                        usage_blocked=usage_blocked, stop=reviewed_stop(recipe, trick, treatment, scope, found))
         if recipe.get("screen"):
             line = f"{'Full sweep' if full else 'Screen'} {completed}/{len(scope)} completed. " + line
         if completed:
-            tally = compare(scope, plains, runs)
             line += (f" {tally['gained']} gains, {tally['lost']} losses, {tally['both_pass']} all-pass ties, "
                      f"{tally['both_fail']} all-fail ties, {tally['split']} split controls.")
         if runs and can_ask(treatment):
@@ -986,9 +962,7 @@ def board(recipe: dict, tricks: dict) -> str:
                    + f" | {k['about']} |")
     flagged = [e for e in log_rows if e.get("kind") in ("aa", "run") and any(a.get("looked_outside")
                                                                          for a in e["arms"].values())]
-    left_out = [t["id"] for t in tasks if exp and not any(e.get("kind") == "aa" and sha(e) == t["sha256"]
-                                                          for e in lines(exp, found))
-                and sum(e.get("kind") == "failed" and sha(e) == t["sha256"] for e in lines(exp, found)) >= 2]
+    left_out = [t["id"] for t in tasks if t["sha256"] not in plains and done(exp, t, "aa", found)]
     notes = [f"The plain prompt failed twice on {', '.join(left_out)}, which are left out."] if left_out else []
     if flagged:
         notes.append(f"{len(flagged)} run(s) named a folder it must not read. Count confirmed access as a failure.")
@@ -1525,7 +1499,7 @@ def main(argv=None) -> int:
     replay.add_argument("--history", type=Path, help="normalized historical retail CSV for the lead-time replay")
     i = commands.add_parser("interactive", allow_abbrev=False, help="plan or run shared interactive controls and prompt-like candidates")
     i.add_argument("--case", required=True, action="append", help="task ID or first frozen task in SET:STRATUM")
-    i.add_argument("--variant", help="invoke skill:<folder> in the worker session")
+    i.add_argument("--variant", help="invoke a prompting technique from skill:<folder> in the worker session")
     i.add_argument("--copy-brief", action="store_true", help="also compare the released copy handoff interactively")
     i.add_argument("--max-tokens", type=int, help="persistent pool ceiling")
     i.add_argument("--pool", help="start or resume this named pool (default <bank>.interactive); others stay untouched")

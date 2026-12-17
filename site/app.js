@@ -709,7 +709,9 @@ function groupFor(disposition) {
 }
 
 export function reviewSnapshot(coverage, comparisons) {
-  const source = csvRecords(coverage, ["id", "slot", "advice_brief", "source_group", "kind", "disposition", "canonical_comparison"]);
+  const source = csvRecords(coverage, ["id", "slot", "advice_brief", "kind", "disposition", "canonical_comparison"]);
+  if (!Object.hasOwn(source[0], "source_group") && !Object.hasOwn(source[0], "source"))
+    throw new Error("Expected a source_group or source column.");
   const records = csvRecords(comparisons, ["comparison", "slots", "protocol", "revision", "counts",
     "cost_tokens", "outcome", "evidence_level", "limits", "fingerprint"]);
   const slots = source.filter((e) => /^\d+$/.test(e.slot));
@@ -743,7 +745,7 @@ export function reviewSnapshot(coverage, comparisons) {
       throw new Error("Missing comparison rows. Select both files from the same return.");
     }
     const primary = checks.at(-1) || screens.at(-1) || runs.at(-1);
-    return { id: e.id, advice: e.advice_brief, kind: e.kind, source: e.source_group, label, runs,
+    return { id: e.id, advice: e.advice_brief, kind: e.kind, source: (e.source_group ?? e.source).trim(), label, runs,
       screens, checks,
       key: e.canonical_comparison, primary, note: e.blocker, action: e.next_action, disposition: e.disposition,
       reference: e.source_ref, evidence: e.evidence, cost: primary?.cost_tokens || "Unknown" };
@@ -793,10 +795,7 @@ export async function checkedSnapshot(coverage, comparisons, review, published) 
     }
     for (const ids of shared) {
       if (!valid(ids, 30)) invalid();
-      for (const id of ids) {
-        const others = entries.get(id).shared ??= new Set();
-        for (const other of ids) if (id !== other) others.add(other);
-      }
+      markSharedRuns(ids.map((id) => entries.get(id)));
     }
     if (!groups.every((g) => text(g?.title) && valid(g.ids))) invalid();
     if (usage !== undefined) {
@@ -820,21 +819,37 @@ export async function checkedSnapshot(coverage, comparisons, review, published) 
   return snapshot;
 }
 
+// Join one group at a time. Two entries can share different runs with a third.
+function markSharedRuns(group) {
+  for (const row of group) {
+    for (const other of group) if (row !== other) (row.shared ??= new Set()).add(other.id);
+  }
+}
+
 export function sharesRuns(entries) {
   const keys = new Set();
   for (const entry of entries) {
     if (entries.some((other) => entry.shared?.has(other.id))) return true;
-    const identities = new Set(entry.runs.map((run) => "comparison/" + run.comparison));
-    if (entry.public) {
-      if (entry.primary.reuse) identities.add("control/" + entry.primary.reuse);
-      if (entry.primary.usage_id) identities.add("usage/" + entry.primary.usage_id);
-    }
+    const identities = new Set(entry.runs.map((run) => entry.public ? "comparison/" + run.comparison : run));
+    if (entry.public && entry.primary.reuse) identities.add("control/" + entry.primary.reuse);
     for (const key of identities) {
       if (keys.has(key)) return true;
       keys.add(key);
     }
   }
   return false;
+}
+
+export function comparisonNote(entries, t = caption) {
+  const notes = [];
+  if (sharesRuns(entries)) notes.push(t("Some entries share a comparison or runs. Count each run once.",
+    "部分条目共用比较或运行记录。每次运行只计一次。"));
+  const groups = entries.filter((e) => e.public && e.primary.usage_id).map((e) => e.primary.usage_id);
+  if (new Set(groups).size < groups.length) notes.push(t(
+    "Count a shared usage group once. Its total alone cannot establish which runs overlap.",
+    "同一个用量组的总额只计一次。仅凭总额无法判断哪些运行被复用。"));
+  return notes.join(" ") || t("Compare the arms within each study. The tasks and metrics can differ.",
+    "先比较同一实验内的两组。不同实验的任务与指标可能不同。");
 }
 
 export function countOrigin(entry, translate = caption) {
@@ -880,12 +895,58 @@ export function publicSnapshot(model) {
         typeof c.model === "object" ? JSON.stringify(c.model) : c.model, c.run_date].filter(Boolean).join(" · ") };
     const label = e.outcome === "observed gain" ? "Screen gain" : e.outcome === "observed loss" ? "Loss"
       : e.outcome.includes("ceiling") ? "Ceiling" : e.outcome.includes("mixed") ? "Mixed" : model.groups[e.group].label;
-    return { id: e.id, advice: e.advice, kind: c.research_scope, source: e.article.title,
+    return { id: e.id, advice: e.advice, kind: c.research_scope, source: e.article.title, article: e.article,
       label, key: e.comparison_id, primary: run, runs: [run], note: e.finding, action: e.brief_fit,
       evidence: e.condition, metric: c.primary_metric, cost: run.cost_tokens,
       arm: e.arm, failures: [c.failed, c.excluded], public: true };
   });
+  // A run can belong to different control pools or be reused as a treatment in a replay.
+  for (const group of model.cohorts) markSharedRuns(entries.filter((e) => group.comparisons.includes(e.key)));
   return { entries, records: model.counts.comparisons, invalid: [] };
+}
+
+// Group before filtering so a later hit cannot move a source. Local source names stay plain text.
+export function groupBySource(entries, matches = () => true) {
+  const groups = new Map();
+  for (const e of entries) {
+    const key = e.public ? e.article : e.source;
+    if (!groups.has(key)) groups.set(key, { source: e.source, links: e.public ? e.article.sources : [], total: 0, hits: [] });
+    const group = groups.get(key);
+    group.total++;
+    if (matches(e)) group.hits.push(e);
+  }
+  return [...groups.values()].filter((g) => g.hits.length);
+}
+
+// Navigation for this public snapshot. The offline parity test checks every
+// link against claims/lifecycle.json. These never imply shared evidence.
+const adviceLinks = {
+  equivalent: "F13-F01",
+  conflicts: "F03-F14 P01-D01",
+  related: "R09-R08 R09-R10 R11-R06 R11-R10 F06-F18 F07-F10 F08-F01 F09-F19 F11-F09 F12-F22 F15-F07 F17-F06 " +
+    "F21-F01 F23-R02 F24-F14 I01-D01 I01-P01 I01-M01 I02-P01 I02-B06 I02-F12 I02-F16 I02-F20 I02-F22 I02-F24 " +
+    "R05-F01 R05-R10 R10-F22 H01-D01 H02-B03 H03-M01 F24-F23 I03-F16 I03-F20 I03-F22 I03-D02"
+};
+
+export function techniqueLinks(e, entries) {
+  const result = {};
+  for (const [kind, list] of Object.entries(adviceLinks)) {
+    const ids = new Set(list.split(" ").map(pair => pair.split("-")).filter(pair => pair.includes(e.id)).flat());
+    result[kind] = e.public ? entries.filter(other => other.public && other.id !== e.id && ids.has(other.id)) : [];
+  }
+  return result;
+}
+
+// A shared import is one CSV row named by both entries, including follow-ups.
+export function evidenceLinks(e, entries) {
+  const comparison = [], runs = [], usage = [];
+  for (const other of entries) {
+    if (e.id === other.id || e.public !== other.public) continue;
+    if (e.public ? e.key === other.key : e.runs.some((row) => other.runs.includes(row))) comparison.push(other);
+    else if (e.shared?.has(other.id)) runs.push(other);
+    else if (e.public && e.primary.usage_id && e.primary.usage_id === other.primary.usage_id) usage.push(other);
+  }
+  return { comparison, runs, usage };
 }
 
 // Local annotations are plain text. The original observations remain visible in either language.
@@ -953,9 +1014,15 @@ function studyRounds(e) {
       "不同轮次可能复用任务或对照，请分开读数。问号表示没有可用记录。")));
 }
 
-function reviewDetail(e, { pinned = false } = {}) {
+function reviewDetail(e, entries, { pinned = false } = {}) {
   const t = caption;
   const line = (key, text) => text && text !== "-" && h("div", {}, h("dt", {}, key), h("dd", {}, text));
+  const links = evidenceLinks(e, entries);
+  const techniques = techniqueLinks(e, entries);
+  const advice = (rows) => rows.length > 0 && rows.map((row) => h("p", { class: "view-note" },
+    entryLink(row), " · ", row.advice, " · ", row.source));
+  const related = (rows) => rows.length > 0 && rows.map((row) => h("p", { class: "view-note" },
+    row.public ? entryLink(row) : row.id, " · ", row.source || t("Source unspecified", "来源未注明")));
   const fieldText = (v) => Object.entries(v).filter(([key]) => e.public || key !== "tasks")
     .map(([key, val]) => key.replaceAll("_", " ") + " " + JSON.stringify(val)).join(" · ") ||
     t("No scored pairs", "没有评分配对");
@@ -967,7 +1034,14 @@ function reviewDetail(e, { pinned = false } = {}) {
       line(t("Reviewed metric", "复核指标"), e.review?.metric), line(t("Reading", "原判断"), e.disposition || e.note),
       line(t("Limits", "限制"), !e.public && e.note), line(e.public ? t("Brief fit", "Brief 适用性") :
         t("Worker follow-up", "原建议后续"), e.action),
-      line(t("Comparison", "比较"), e.key), line(t("Also uses runs from", "部分运行与以下条目共用"), e.shared && [...e.shared].join(", ")),
+      line(t("Equivalent advice", "同一技巧"), advice(techniques.equivalent)),
+      line(t("Related advice", "相关技巧"), advice(techniques.related)),
+      line(t("Potential conflict", "可能冲突"), advice(techniques.conflicts)),
+      line(t("Comparison", "比较"), e.key),
+      line(t("Same comparison", "同一比较"), related(links.comparison)),
+      line(t("Shared runs", "共用部分运行"), related(links.runs)),
+      line(t("Shared usage only", "仅确认共用用量组"), links.usage.length > 0 && [related(links.usage),
+        t("A common total cannot establish run reuse or equivalent advice.", "同一个用量总额无法证明运行被复用或两条建议等效。")]),
       line(t("Advice arm", "建议所在组"), e.arm),
       line(t("Failed / excluded", "失败 / 排除"), e.failures?.map((n) => failureCount(n) ?? t("unknown", "未知")).join(" / "))),
     e.public && h("a", { href: "#" + e.id.toLowerCase() }, t("Inspect the public record →", "查看公开记录 →")),
@@ -998,6 +1072,17 @@ function usageDetails(u) {
       "开发用量无法换算成订阅额度，也不能代表日常使用能节省多少。")));
 }
 
+function sourceSection({ source, links, total, hits }, renderRow) {
+  const size = hits.length === total ? caption(total === 1 ? "1 entry" : total + " entries", total + " 条建议") :
+    caption(hits.length + " of " + total + " entries", "显示 " + hits.length + " / " + total + " 条建议");
+  return h("section", { class: "article" },
+    h("header", { class: "article-head" }, h("h2", {}, source || caption("Source unspecified", "来源未注明")),
+      h("p", { class: "article-meta" }, h("span", {}, size),
+        links.map((url, i) => h("a", { href: url, class: "source-link", rel: "noopener noreferrer" },
+          host(url), links.length > 1 ? " " + (i + 1) : "")))),
+    hits.map(renderRow));
+}
+
 function buildLeaderboard(initial) {
   const t = caption;
   const root = document.getElementById("leaderboard");
@@ -1008,7 +1093,7 @@ function buildLeaderboard(initial) {
   const option = (label, value = label) => h("option", { value }, label);
   const button = (text, action) => h("button", { type: "button", class: "text-button", onclick: action }, text);
   const query = h("input", { id: "board-search", type: "search",
-    placeholder: t("Search advice, settings or ID", "查建议、指标、中文点评或 ID"),
+    placeholder: t("Search sources, advice, settings or ID", "查来源、建议、指标、点评或 ID"),
     "aria-label": t("Search the leaderboard", "搜索排行榜"), autocomplete: "off" });
   const filter = h("select", { "aria-label": t("Result", "结果") });
   const kind = h("select", { "aria-label": t("Method", "方法") });
@@ -1039,12 +1124,13 @@ function buildLeaderboard(initial) {
     t("follow-up row", "复查行用量") : t("source row", "来源行用量");
   function draw() {
     const terms = query.value.toLowerCase().trim().split(/\s+/);
-    const hits = active.entries.filter((e) =>
+    const groups = groupBySource(active.entries, (e) =>
       (!filter.value || e.label === filter.value) && (!kind.value || e.kind === kind.value) &&
       (!metric.value || e.review?.metric === metric.value) &&
       terms.every((term) => !term || [e.id, e.advice, e.kind, e.source, e.label, resultLabel(e.label), e.key,
         e.review?.title, e.review?.metric, e.review?.effect, e.metric, e.evidence, reading(e),
-        e.primary?.limits, e.primary?.revision].join(" ").toLowerCase().includes(term))).sort(compare);
+        e.primary?.limits, e.primary?.revision].join(" ").toLowerCase().includes(term)));
+    const matched = groups.reduce((n, group) => n + group.hits.length, 0);
     const pinned = [...selected].map((id) => active.entries.find((e) => e.id === id));
     for (const preset of picks.querySelectorAll("button"))
       preset.setAttribute("aria-pressed", String(preset.dataset.ids === [...selected].join(" ")));
@@ -1053,21 +1139,21 @@ function buildLeaderboard(initial) {
       pins.append(h("div", { class: "compare-head" },
         h("strong", {}, t("Compare ", "已选 ") + pinned.length + " / 3"),
         button(t("Clear selection", "清除选择"), () => { selected.clear(); draw(); })),
-      h("p", { class: "view-note" }, sharesRuns(pinned)
-        ? t("These entries share a comparison, controls or usage. Count each run once.", "所选条目共享部分运行或用量记录，计算总用量时只能计一次。")
-        : t("Compare the arms within each study. The tasks and metrics can differ.", "先比较同一实验内的两组。不同实验的任务与指标可能不同。")),
+      h("p", { class: "view-note" }, comparisonNote(pinned)),
       h("div", { class: "compare-grid" }, pinned.map((e) =>
-        h("article", {}, h("strong", {}, e.id + " · " + (e.review?.title || e.advice)), badge(e),
+        h("article", {}, h("p", { class: "view-note" }, e.source || t("Source unspecified", "来源未注明")),
+          h("strong", {}, e.id + " · " + (e.review?.title || e.advice)), badge(e),
           h("div", { class: "board-numbers" }, numbers(e)),
           h("p", {}, reading(e)), h("strong", {}, cost(e)), h("p", { class: "view-note" }, costScope(e), " · ", measureText(e)),
           studyRounds(e),
-          h("details", {}, h("summary", {}, t("Conditions and evidence", "条件与证据")), reviewDetail(e, { pinned: true })),
+          h("details", {}, h("summary", {}, t("Conditions and evidence", "条件与证据")), reviewDetail(e, active.entries, { pinned: true })),
           button(t("Remove ", "移除 ") + e.id, () => { selected.delete(e.id); draw(); })))));
     }
     lists.replaceChildren(h("p", { role: "status", class: "view-count" },
-      hits.length + " / " + active.entries.length + t(" entries · select up to three to compare", " 条 · 勾选至多三条并排比较")),
-      ...(!hits.length ? [h("p", {}, t("No matches. Try another term or reset the filters.", "没有符合条件的结果。试试其他关键词或重置筛选。"))] : []),
-      ...hits.map((e) => {
+      t(plural(groups.length, "source group"), groups.length + " 组来源") + " · " + matched + " / " + active.entries.length +
+        t(" entries · select up to three to compare", " 条 · 可跨来源勾选至多三条并排比较")),
+      ...(!matched ? [h("p", {}, t("No matches. Try another term or reset the filters.", "没有符合条件的结果。试试其他关键词或重置筛选。"))] : []),
+      ...groups.map((group) => sourceSection(group, (e) => {
         const pick = h("input", { type: "checkbox", "aria-label": t("Compare ", "比较 ") + e.id, checked: selected.has(e.id),
           disabled: !selected.has(e.id) && selected.size >= 3, onchange: () => {
             if (pick.checked) selected.add(e.id); else selected.delete(e.id);
@@ -1083,10 +1169,10 @@ function buildLeaderboard(initial) {
           h("span", { class: "board-arrow", "aria-hidden": "true" }, "+")),
           !e.review && h("p", { class: "board-reading" }, reading(e)));
         row.addEventListener("toggle", () => {
-          if (row.open && !row.querySelector(".record")) row.append(reviewDetail(e));
+          if (row.open && !row.querySelector(".record")) row.append(reviewDetail(e, active.entries));
         });
         return h("div", { class: "board-row" }, pick, row);
-      }));
+      })));
   }
   function reset() {
     query.value = filter.value = kind.value = metric.value = "";
@@ -1114,8 +1200,8 @@ function buildLeaderboard(initial) {
       h("p", { class: "view-note" }, here
         ? t("Follow-ups are worker-reported development results. A repeat can reuse tasks. Independent review and Brief adoption are separate decisions.",
           "复查方向来自执行方的开发记录，部分任务有复用。正式采纳仍需独立验证和人工验收。")
-        : t("Public evidence · ordered by result group, then ID. A gain can concern quality, time or cost.",
-          "公开证据按结果分组，同组依编号排列。增益可以是质量、用时或成本变化。")),
+        : t("Public evidence by source, in the order recorded. A gain can concern quality, time or cost.",
+          "公开证据按原记录的来源顺序展示。增益可以是质量、用时或成本变化。")),
       ...(active.review ? [h("p", { class: "review-source" }, active.review.source)] : []),
       ...(active.review?.usage ? [usageDetails(active.review.usage)] : []),
       h("details", {}, h("summary", {}, t("How to compare these results", "如何读懂这些结果")),
@@ -1260,8 +1346,16 @@ export function readBriefStudy(data) {
         check(recount.incomplete === scenarios.some(v => v.state !== r.state || v.shown !== bound.shown));
       }
     }
-    if (q !== null) check([q.chosen, q.waiting, q.unfaithful, q.policy.max_unfaithful].every(count) &&
-      q.chosen <= r.trials && q.waiting + q.unfaithful <= q.chosen);
+    if (q !== null) {
+      const overlap = q.partial_failures === undefined ? 0 : q.partial_failures;
+      check([q.chosen, q.waiting, q.unfaithful, overlap, q.policy.max_unfaithful].every(count) &&
+        q.chosen <= r.trials && overlap <= Math.min(q.waiting, q.unfaithful) &&
+        q.waiting + q.unfaithful - overlap <= q.chosen);
+    }
+    if (["added", "dropped", "changed"].some(k => k in f)) {
+      const flags = [f.added, f.dropped, f.changed];
+      check(flags.every(v => count(v) && v <= f.failed) && f.failed <= flags.reduce((a,b) => a + b, 0));
+    }
     if (i) check([i.started, i.capped, i.trials, i.questions].every(count) && i.started <= i.trials &&
       i.trials <= r.trials && i.capped <= i.trials);
     for (const key of ["time", "tokens"]) {
@@ -1352,6 +1446,10 @@ function briefNotes(b) {
     ["matched worker settings required", "两组的执行模型与设置需要一致。"],
     ["incomplete paired usage", "部分配对缺少可比的时间或 Token 记录。"],
     ["incomplete fidelity review", "部分改写尚未完成保真审核。"],
+    ["the fidelity review is incomplete", "保真审核尚有问题未答完。"],
+    ["paired usage is incomplete", "部分配对缺少可核对的时间或 Token 记录。"],
+    ["duplicate trial identity", "同一试验编号被重复计入，请检查原始记录。"],
+    ["missing trial identity", "缺少试验编号，无法核对是否重复。"],
     ["original test unavailable", "找不到指定首测，或阶段、名称不匹配。"],
     ["original test did not clear review checks", "首测尚未通过复核条件。"],
     ["different protocol or agent settings", "两轮的实验方案或模型设置不一致。"],
@@ -1435,8 +1533,12 @@ function roundCard(r) {
       }),
       lineItem(t("Fidelity", "保真度"), q ?
         t(`Sample ${q.chosen} · ${q.waiting} pending · ${q.unfaithful} failed`,
-          `抽取 ${q.chosen} · 待审 ${q.waiting} · 未通过 ${q.unfaithful}`) :
+          `抽取 ${q.chosen} · 待审 ${q.waiting} · 未通过 ${q.unfaithful}`) +
+          (q.partial_failures ? t(` · ${q.partial_failures} in both`, ` · 其中 ${q.partial_failures} 份已有问题且尚未审完`) : "") :
         t(`${f.reviewed} reviewed · ${f.failed} failed`, `已审 ${f.reviewed} · 未通过 ${f.failed}`)),
+      f.reviewed > 0 && f.added !== undefined && lineItem(t("Issues across reviews", "全部审核发现的问题"),
+        t(`${f.added} added obligations or permissions · ${f.dropped} lost or altered details · ${f.changed} changed goals or deliverables · may overlap`,
+          `新增要求或权限 ${f.added} · 遗漏或改动细节 ${f.dropped} · 改变目标或交付物 ${f.changed} · 同一份可有多项问题`)),
       lineItem(t("Clarification", "追问"), i ? t(`${i.started}/${i.trials} started · ${i.questions} questions · ${i.capped} capped`,
         `${i.started}/${i.trials} 发起 · ${i.questions} 个问题 · ${i.capped} 次触顶`) : t("Not recorded", "未记录")),
       costs("time"), costs("tokens")),
@@ -1743,6 +1845,8 @@ function briefCheck(host, tools) {
       h("div", {}, h("label", {}, t("2 · Review and edit the rewrite", "2 · 核对并编辑改写结果"), brief),
         local && h("div", {class:"brief-tools"}, rewriteCopy, example, clear))),
     local && [copied, fallback], saved, inspector, hint, changes, note,
+    h("p", {class:"brief-hint"}, t("Check the goal, obligations and permissions separately. Saving model calls can leave room for local tests. An explicit ban still applies. Keep a suggested rehearsal optional, including any request to report on it.",
+      "分开核对目标、义务和权限。少花模型额度可以保留必要的本地验证。明说禁测就要遵守。若只建议演练，请确认改写没有把演练或汇报结论变成必做。")),
     h("p", {class:"brief-hint"}, t("The comparison uses your draft. Answers help check selected text, numbers, common filenames, simple paths and inline code. Verify meaning and scope yourself. No fidelity vote is recorded.",
       "逐处核对以原草稿为准。选中片段、数字、常见文件名、简单路径和行内代码还会对照补充回答。请另行判断含义和范围。这里不会记入正式保真审核。")));
 }
@@ -2010,11 +2114,11 @@ function chooseLanguage() {
   const meta = document.querySelector(".hero .meta");
   if (new URLSearchParams(location.search).get("lang") === "zh") {
     document.documentElement.lang = "zh-CN";
-    document.title = "提示词与工作方法排行榜 · BriefBench";
+    document.title = "提示技巧 · BriefBench";
     document.querySelector(".skip-link").textContent = "跳到结果";
-    document.querySelector(".cta").textContent = "验证自己的建议 →";
-    document.querySelector(".hero h1").textContent = "提示词与工作方法排行榜";
-    document.querySelector(".lede").textContent = "请结合原任务和对照条件阅读结果。多数初筛只有 2–10 道任务，正式采纳还需独立验证。";
+    document.querySelector(".cta").textContent = "验证一条提示技巧 →";
+    document.querySelector(".hero h1").textContent = "提示技巧";
+    document.querySelector(".lede").textContent = "按文章查看每条技巧的实测条件和结果。结论只适用于测过的改动。多数初筛只有 2–10 道任务，正式采纳还需独立验证。";
     meta.children[0].textContent = "如何读懂结果";
     meta.children[1].textContent = "首轮报告";
     document.getElementById("evidence-date").previousSibling.textContent = "公开快照 · ";

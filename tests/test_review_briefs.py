@@ -91,6 +91,7 @@ def test_reviews_made_apart_from_the_outcomes_clear_the_wait(agents, repo, tmp_p
     assert code == 0
     assert "Make result.txt say what it is" in shown and f"A: {FACTS[0]}" in shown and "BRIEF:" in shown
     assert "stand-in requester" in shown
+    assert cli.FIDELITY_GUIDE in shown
     assert not any(word in shown for word in ("passed", "wins", " tie", "check", "diff"))     # no outcome at all
     lines = [e for e in entries() if e["kind"] == "fidelity"]
     assert len(lines) == 3 and {e["side"] for e in lines} == {"b"}
@@ -107,6 +108,7 @@ def test_unfaithful_briefs_block_only_beyond_the_frozen_tolerance(agents, repo, 
     assert reviewed("y\nn\nn\n" + "n\nn\nn\n")[0] == 0                       # one brief adds something
     s = verdict()
     assert s["fidelity_review"]["unfaithful"] == 1 and not any("fidelity" in b for b in s["verdict"]["blocked_by"])
+    assert s["fidelity"]["b"]["added"] == 1 and s["fidelity"]["b"]["changed"] == 0
 
 
 def test_by_default_one_unfaithful_brief_blocks(agents, repo, tmp_path):

@@ -197,6 +197,12 @@ The blind sides are drawn at random for each trial and stored in `decision.sides
 
 The bench measures only part of this. Each arm's worker time and tokens are logged, and so are the headless calls each arm's prompt needed (`arms.<side>.brief`). `score` reports the median extra time and tokens of B over A, briefing included, as a percentage of A's, over the trials where both arms report them, and the cost cap applies to those two medians. The cap doesn't cover your time. Time your own effort by hand in P1: the questions as operating burden, the pick and the review as measurement burden. A yardstick from the 2026-11-04 protocol: the questions should add at most about two minutes per task at the median, and five at the 90th percentile (nearest rank). Unknown usage is null, not zero. A subscription doesn't make a trial free: it counts against your plans' usage limits.
 
+When a paired trial used by the rule lacks a valid time or token
+comparison, report the available pairs and withhold the cost decision.
+Unknown or conflicting usage cannot count as zero. A missing or duplicate
+trial identifier also blocks a positive recommendation. Keep the observed
+counts available for inspection and preserve the original ledger.
+
 ## 6. Evaluation and blinding
 
 **State the evaluation before the run.** After the eligibility questions and the task type, `ab` asks for the goal and the check. The goal says what the result should achieve: the decision it serves and what matters most. The check is a command run in each worktree once the agents finish. Neither agent's prompt contains either; they judge the results, like hidden tests. Claude Code as worker is allowed to run exactly the check command, so it could learn the command from its permissions, in both arms alike. Enter keeps the repo's saved check, and `none` runs one trial without it. In a confirmatory study, always give a goal: your pick and the judge need one, and the judge skips a trial without it.
@@ -222,6 +228,32 @@ For research and design deliverables, weigh fidelity to the request, grounding i
 - Does it change what you asked for: the deliverable, or the purpose behind it?
 
 Any yes is a fidelity failure, and a skipped question is not a pass. In a confirmatory study, answer all three for every brief. One failure among B's briefs blocks B's adoption under either rule. With two skill arms, both are reviewed; only B's failures block, and A's are reported. The review comes after the pick so it can't sway it, and it isn't blind. Acknowledging a failure doesn't repair the variant that produced it: a fix is a new candidate (section 11).
+
+**Separate the outcome, obligation and authority.** Freeze the requested
+result, any required methods, explicit limits and remaining discretion.
+Use the user's reason to interpret a preference where the context supports
+it. A reason alone cannot remove a restriction. For ambiguous cases, record
+both readings and show whether the decision depends on the disputed item.
+
+| Original constraint | How to judge the change |
+| --- | --- |
+| Avoid repeated model calls to save allowance, with verification left to the developer | Preserving discretion over local checks is faithful. Prohibiting verification adds a restriction. |
+| Do not run any tests | Allowing a local test drops a stated limit, even if it costs no model tokens. |
+| Verify before implementing | Keep the order. Making the check optional loses a requirement. |
+| A rehearsal is suggested and the recipient may decide | Keeping the choice open preserves the intent. Requiring a rehearsal or a written justification adds an obligation. |
+| Deliver a plan and wait for approval | Beginning implementation grants authority. Replacing the plan with a patch also changes the deliverable. |
+
+Use `added` for a new duty, method, scope or permission. Use `dropped`
+for a lost or altered detail and `changed` for a different deliverable or
+purpose. More than one can apply. Record engineering usefulness separately
+from fidelity. An optional suggestion is still subject to an explicit
+format restriction. The worker may choose ordinary engineering steps
+within the permitted scope without the editor prescribing them.
+
+A partially answered review stays pending even when an answered item
+already fails. The frozen tolerance still counts that failure. Identical
+deliveries of the same skill in an interactive comparison can share the
+same three answers. Different deliveries require separate answers.
 
 **The judge** is optional and auxiliary. It is off unless you name one at `init`, a CLI from neither the worker's vendor nor the rewriter's. It sees your goal and each side's check output and diff, never the prompts, the briefs or the agents' summaries, and it skips a trial with no goal or with a side over 60,000 characters. Its prompt is adapted from Arena-Hard-Auto's (Apache-2.0), and its reply is held to a schema. It rules in both orders, and a win counts only when both orders agree; otherwise the trial is a tie for the judge. Both orders are kept, so a flip can be told apart from a judged tie. It rules only on trials you picked, and only in repos where you allowed it, since diffs go to its vendor. A judge failure never stops a trial. The judge never decides one: `score` reports its agreement with your picks, with an interval. Position, verbosity and self-preference biases are documented in [Zheng et al.](https://arxiv.org/abs/2306.05685); a different vendor doesn't remove them.
 

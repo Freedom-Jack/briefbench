@@ -1,6 +1,6 @@
 # BriefBench 开发交接
 
-**接手基线 · 2026-12-17 UTC**　开发分支 `codex/briefbench-local-validation`，最近通过双版本离线验证的产品提交为 `7a8b8d8`。按远端最新提交续办，保留该提交之后的交接文档和改动。无需旧账号、旧聊天或本机记忆。
+**接手基线 · 2026-12-17 UTC**　开发分支 `codex/briefbench-local-validation`，按该分支最新提交续办。日常本地验证用锁定的 Python 跑一次离线套件即可。`7a8b8d8` 的双版本检查是历史记录。无需旧账号、旧聊天或本机记忆。
 
 ## 新电脑只需各说一句
 
@@ -34,10 +34,10 @@
    uv run --locked briefbench --help
    uv run --locked briefbench bench preview --daily
    uv run --locked briefbench bench preview --history "F19 N10 N15 N16"
-   uv run --locked briefbench init minimal-edit --a skill:skills/brief --b skill:variants/minimal-edit/brief --preview
+   uv run --locked briefbench init faithful-edit --a skill:skills/brief --b skill:variants/faithful-edit/brief --preview
    ```
 
-   日用预览显示 Bench 选中的版本和两端检测到的技能包指纹。混合查询里，F19 有公开比较，N10、N15、N16 显示研究来源。三项预览均不调用模型。最后一项中，基线指纹以 `b2771211` 开头，候选指纹以 `3968262b` 开头。后续改版以[冻结记录](docs/skill-acceptance.md#preserving-a-clear-request-16-december)和版本历史为准。无需预装日用 Brief。
+   日用预览显示 Bench 选中的版本和两端检测到的技能包指纹。混合查询里，F19 有公开比较，N10、N15、N16 显示研究来源。三项预览均不调用模型。最后一项中，基线指纹以 `b2771211` 开头，候选指纹以 `5f74cb85` 开头。后续改版以[冻结记录](docs/skill-acceptance.md#faithful-editing-17-december-2026)和版本历史为准。无需预装日用 Brief。
 
 3. 工单工具独立于本仓库。已有安装和自定义设置保留。获准初始化时只为缺失的客户端安装。核对[工具仓库](https://github.com/Freedom-Jack/agent-work-orders)后在项目外执行，Windows 用 Git Bash。安装完成后客户端若尚未识别技能，开新会话。无需把旧账号配置复制过来。
 
@@ -56,22 +56,25 @@
 
 1. 先查远端工单。换克隆后已读状态可能丢失，按下表的工单、提交和附件比对，别把历史回传当成新任务。增量、提问成本和订阅保护单已归档。保留原始凭证和未决项，不重复执行旧单或应用旧补丁。
 2. [N10 的离线路径](claims/ask-questions-first.md#missing-project-context-16-december-2026) 已覆盖选题、信息来源、文档已有约定时免打扰、私有候选和日用对照。优先复用 [现有合成用例](tests/test_article_exchange.py)。可用 `uv run --locked briefbench bench screen ordinary --worker claude-code --panel context-1 --plan --json` 预览两道 A1 对照题，预计处理 36 万 Token，最多 11 次角色调用。预览不调用模型。真实对照尚未获准，没有效果结论。保留已满分对照的停止原因，禁止为了得出收益改题。
-3. 继续核实 Brief 是否多改、多问、漏问，是否减少返工和总成本。[N16 和 N15](docs/bench.md#article-coverage-before-running-controls) 已有共享四题离线路径。离线整合验证已完成。先看四个真实请求的人工验收和首轮回复实测是否已有新证据。零调用预览用 `uv run --locked briefbench bench screen ordinary --worker claude-code --panel reports-1 --plan`。普通对照预计 72 万处理 Token，最多 16 次角色调用。未获批实跑，两项只做研究。暂停额外 UI、表格、弹窗和离线工作台扩展。确有需要的 UI 工作交执行端，限定文件和回传范围。
+3. 继续核实 Brief 是否多改、多问、漏问，是否减少返工和总成本。[N16 和 N15](docs/bench.md#article-coverage-before-running-controls) 已有共享四题离线路径。离线整合验证已完成。先复核下方首轮分歧和四个早期真实请求的人工判断，保留原判和未决项。零调用预览用 `uv run --locked briefbench bench screen ordinary --worker claude-code --panel reports-1 --plan`。普通对照预计 72 万处理 Token，最多 16 次角色调用。未获批实跑，两项只做研究。不要扩展无关功能。
 4. 每轮开工简报，连续工作最多 30 分钟，完成可验证的阶段就收尾。更新 [BACKLOG](BACKLOG.md#resume-here) 顶部的版本、证据、未验证项、阻塞及下一步。目标或约束变化时同步本页。用中文简短汇报，避免让用户重复解释项目。
 
 ## 三个产品与两条演进流程
 
 | 产品 | 最终用户价值 | 当前实现与下一步 |
 | --- | --- | --- |
-| Brief | 自然地优化 Prompt，保留原意、细节、权限和显式要求，少打扰，提高下游完成质量 | 当前是手动调用的 Skill 0.2.1，核心职责是交付可用提示。0.2.2-acceptance.1 是最小改写候选，v0.3 同会话方案仍在实验。形态按实际证据选择。 |
-| Bench | 用低成本、可复现的匹配对照判断文章、技巧、设置、命令和工作流的适用条件与收益 | 共享题库、冻结对照、独立判分、成本和复用检查已有。优先发现真实缺口，尽量少跑。记录质量、耗时、Token、订阅窗口及失败和未知量。 |
-| Leaderboard | 按场景查询、比较收益、成本、适用条件、局限和是否进入 Brief | [公开数据](bench/public-evidence.json)驱动[筛选记录](bench/campaign.md)和[本地比较页](docs/paired-screen.md#browse-the-public-evidence)。本地扩展回传与公开记录分开。共享对照只算一次，未测、持平、受阻分开显示。 |
+| Brief | 自然地优化 Prompt，保留原意、细节、权限和显式要求，少打扰，提高下游完成质量 | 当前是手动调用的 Skill 0.2.1，核心职责是交付可用提示。待审的 0.2.2-rc.1 保留可直接使用的提示，区分工程建议、明确要求和授权。早期最小改写和 v0.3 同会话实验单独保留。 |
+| Bench | 用低成本的匹配对照判断一条提示技巧何时有用。只纳入与提示相关的 Skill。单独记录设置、命令和工作流带来的影响 | 共享题库、冻结对照、独立判分、成本和复用检查已有。优先发现真实缺口，尽量少跑。记录质量、耗时、Token、订阅窗口及失败和未知量。 |
+| Leaderboard | 先看文章和技巧，再跨文章比较适用条件、效果和成本。分清技巧关联、共用运行与共用用量 | [公开数据](bench/public-evidence.json)驱动[筛选记录](bench/campaign.md)和[本地比较页](docs/paired-screen.md#browse-the-public-evidence)。本地扩展回传与公开记录分开。共享对照只算一次，未测、持平、受阻分开显示。 |
 
 **题库自动迭代。** 先读原文上下文、作用机制和潜在伤害，先定比较再选题。现有 [共享索引](bench/article-coverage.json) 和 [选择逻辑](scripts/screen.py) 能按已审作用选目标与保护题、合并等价覆盖、排除已登记退役题。复用现有题和评分，缺评分先补评分，确有缺口才增最小共享题。当前会区分相同措辞下的不同条件，按适用范围匹配，并且只合并使用相同题目、设置和流程的普通对照估算。后续看实际缺口再决定是否换题。退役只影响未来版本，保留原因、替代、冻结历史、对照和防退化题。原文理解和语义等价判断仍需核实。N16 从私有回合核对编辑顺序、命令、输出和最终答复。N15 只改变一句措辞，明确要求的分组功能与不得增加公开函数的保护题分开判定。只有与主张相关的对照缺口才可继续。[完整规则](docs/bench.md#article-coverage-before-running-controls)
 
 **有效技巧进入 Brief。** 目标是合格结果通过产品机制转成可复核、可回滚的条件规则，避免长期手改 Skill。适合 Brief 的词句和澄清类文章由 `scripts/screen.py` 的 `brief_followup` 复核原始证据，生成私有研究候选，有冻结日用对时另生成当前安装版增量。`init --from-screen` 接续研究，`--daily` 单独比较日用包。独立正式测试与复验通过后才可 `score --stage-brief`，经人工核对和明确批准才可 `--adopt-brief` 激活私有版本。基线变化时重建增量并重新评分，保留原包，不继承旧分数。连续两条规则只验证过合成数据。公开 Skill 采纳与发布另行决定。[候选路径](docs/paired-screen.md#review-a-brief-candidate) · [日用版本](docs/paired-screen.md#activate-a-reviewed-daily-brief)
 
 ## 核心决策与证据
+
+- **当前选题**　先说清楚改变了哪条提示、适用场景、普通做法和可观察结果。来源可以是文章、提示集或与提示相关的 Skill。只做工具执行、领域工作或安装配置的包不参评。跨文章建议分为同一技巧、相关和可能冲突，另查证据是否重复。历史设置或命令结果保留原口径，不计成提示措辞的效果。
+- **12 月 17 日首轮验收**　[0.2.2-rc.1](docs/skill-acceptance.md#faithful-editing-17-december-2026) 四题八次首答全部完成，共处理 44,992 Token。候选四题均通过。旧版有一题把 25 个词扩成 90 个词，另有一题对“额外说明理由是否新增义务”判读分歧。宽松判读为 1 胜、0 负、3 双方通过，严格判读为 2 胜、0 负、2 双方通过。复核分歧前不扩大样本。本轮没有下游执行。与早期 16 行计划、四个真实请求和第二轮 121 对人工验收分开。
 
 - **11 月**　保留 `brief` 和 `briefbench` 两个入口，排行榜共享同一证据。研究范围包括公开发表的设置、命令和工作流。验证原生能力必须真实激活。Brief 不执行任务、不擅改设置、不新增交付物或强加领域方法。设置和命令建议只有另证适用性后才可放到提示外。项目自己的改进与外部技巧分开。[决策历史](docs/design-history.md) · [研究边界](docs/design.md#research-scope-and-product-boundary)
 - **证据门槛**　开发筛查只决定是否值得继续。正式阶段先校准、冻结方案和样本，再做独立复验、忠实度、成本、伤害与人工验收。分别报告胜负、平局种类、失败和排除。统计判定、产品采纳、发布分别处理。第一轮提问研究结果更差，第二轮已跑完 121 对。[原方案](claims/plans/questions-first-2.md)要求先找出只有一侧通过的配对，由人逐对比照双方的最终答案与预设比率，再读统计结论。四个真实请求仍待请求者判断。[方法](docs/METHODOLOGY.md) · [实验协议](docs/experiment-protocol.md) · [技能验收](docs/skill-acceptance.md)
@@ -83,7 +86,7 @@
 - **12 月 17 日整合**　`67e0a03` 核对项目约定与提问证据，`dfb81df` 区分答复数与引用次数，`514b897` 要求 `bench interactive` 每次启动新任务都须同时给出 `--yes --subscription-only`，包括部分复用和重试。只读回看、计划和全部复用不花模型额度。参数仅传达当次人工确认，不能判断或改变账户状态。
 - **日用版与验证**　`23ef0cb` 在确认冻结后、启动试验前和确认采纳后复查关联材料，拒绝残缺的增量包。`9d1ddc0` 核对预定题目、分组、配对标识和回执先后。`311cea3` 核对新计时报告里的解释器、完整命令和单次结果。历史结果保持原判。`311cea3` 在 Python 3.11.17 与 3.14.8 上各通过 1,083 项离线测试，各跳过 2 个 Windows 专属检查，排除 10 项实测。合成数据只验证机制。未更换日用版，未改动或发布公开 Skill。
 
-- **本轮整合验证**　`7a8b8d8` 在 Python 3.11.17 和 3.14.8 上各通过 1,264 项离线测试，各跳过 2 项 Windows 专属检查，排除 10 项实测。两个版本都复核了 60 条公开来源的归属、方向与用量。提问次数、打断轮数和重试消耗分开记录。重复字段、矛盾的退出状态和最后一次改动前的旧输出均不能作为匹配证据。已产生的用量仍计入成本。
+- **先前整合验证**　`7a8b8d8` 在 Python 3.11.17 和 3.14.8 上各通过 1,264 项离线测试，各跳过 2 项 Windows 专属检查，排除 10 项实测。两个版本都复核了 60 条公开来源的归属、方向与用量。提问次数、打断轮数和重试消耗分开记录。重复字段、矛盾的退出状态和最后一次改动前的旧输出均不能作为匹配证据。已产生的用量仍计入成本。
 - **便携性**　空主目录下按锁定依赖安装后可在项目外查询。重复准备默认题库，32 道题和答案的指纹不变。从源码压缩包重建的离线页和技能包与完整检出逐字节一致。已在 Chrome、Edge 和系统 WebKit 视图中检查双语筛选、比较、改写差异和清空操作。仅模拟站点目录，未发布。
 
 ## 工单与权限快照

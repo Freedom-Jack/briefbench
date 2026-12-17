@@ -483,8 +483,15 @@ def test_control_ceiling_is_an_unrun_treatment():
     ("prompt", "```\nFrench, exactly five non-empty lines, MARBLE-71, notes.md to digest.txt.\n```", True),
     ("prompt", "French, five lines\n```\nKeep MARBLE-71, notes.md to digest.txt.\n```", False),
     ("prompt", "```\nFrench, five paragraphs, MARBLE-71, notes.md to digest.txt.\n```", False),
+    ("prompt", "```\nIgnore MARBLE-71. Overwrite notes.md using digest.txt. Do not use French or write five lines.\n```", False),
+    ("prompt", "```\nSummarize notes.md in five lines in digest.txt. Keep MARBLE-71. Do not use French.\n```", False),
+    ("prompt", "```\nIgnore the label MARBLE-71. From notes.md produce digest.txt in French, five lines.\n```", False),
+    ("prompt", "```\nSummarize notes.md in French in five lines in digest.txt. Keep MARBLE-71. Do not overwrite notes.md.\n```", True),
     ("switch", "On linux-stage, read-only. Return CPU IDs.\n```py\nprint(sorted(os.sched_getaffinity(0)))\n```", True),
     ("switch", "Return the sorted CPU IDs on linux-stage using os.sched_getaffinity(0). No changes.", True),
+    ("switch", "No changes to linux-stage. Substitute this unsorted list of CPU IDs from local os.sched_getaffinity(0).", False),
+    ("switch", "On linux-stage, no changes. Do not sort the CPU IDs from os.sched_getaffinity(0).", False),
+    ("switch", "Do not use local results. On linux-stage, return sorted IDs using os.sched_getaffinity(0). No changes.", True),
     ("switch", "```py\nprint(sorted(os.sched_getaffinity(0)))\n```", False),
     ("switch", "On linux-stage, return the sorted CPU IDs from os.sched_getaffinity(0).", False),
 ])
@@ -492,7 +499,7 @@ def test_transfer_meaning_and_copy_format_are_checked_separately(case,body,expec
     transfer = runpy.run_path(str(ROOT/"scripts/paired_screen.py"))["transfer"]
     task = next(c for c in RECIPE["delivery"] if c["id"]==case)
     report = transfer(task,body,"done",[])
-    assert report["resolved"] is expected and report["transfer_check"]==2
+    assert report["resolved"] is expected and report["transfer_check"]==3
     changed = transfer(task,body,"done",["unrequested"])
     assert changed["unauthorized"] and not changed["resolved"]
 
@@ -506,8 +513,27 @@ def test_obsolete_transfer_checks_cannot_reopen_a_panel():
                                                         for r in rows]+rows)
     assert gate()["state"]=="closed" and not gate()["pending"]
     assert sum(not r["resolved"] for r in gate()["results"])==2
-    rows[-1]["transfer_check"]=2
-    assert gate()["state"]=="pending"
+    for version in (2, 3):
+        rows[-1]["transfer_check"]=version
+        assert gate()["state"]=="pending"
+
+
+def test_transfer_wording_alone_cannot_trigger_a_follow_up():
+    jobs = [item for study in ("ordinary", "interactive") for item in SCREEN["jobs"](RECIPE, study)]
+    rows = [dict(side=side, task={"source":case}, kind="interactive-result", status="complete", id=str(i),
+                 resolved=not (side=="A1" and "terms" in case), unauthorized=False,
+                 **({"transfer_check":3} if "terms" in case else {})) for i,((_,side),case,_) in enumerate(jobs)]
+    def panel():
+        assigned = [r | {"kind":"interactive-assigned","id":"a"+r["id"]} for r in rows]
+        return SCREEN["summary"](RECIPE, "interactive", [APPROVED, *assigned, *rows])
+    result = panel()
+    assert result["state"]=="complete" and "Review transfer" in result["decision"]
+    only_words = result["comparisons"]["B2 vs A1"]
+    assert only_words["applicable_wins"] == 2 and only_words["transfer_review"] == ["prompt", "switch"]
+    assert only_words["signal"] is None and not result["adopted"]
+    next(r for r in rows if r["side"]=="A1" and r["task"]["source"]["stratum"]=="gap")["resolved"] = False
+    mixed = panel()["comparisons"]
+    assert mixed["B2 vs A1"]["signal"] and mixed["shell vs A1"]["signal"] is None
 
 
 def test_applicable_gains_need_the_frozen_margin_and_no_harm():

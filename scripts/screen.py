@@ -447,7 +447,7 @@ def exchange(root):
     module = runpy.run_path(str(root/"scripts/exchange.py"))
     return module["Exchange"](read(root/"bench/paired-1.json"),input_json,jobs,article_recipe,summary)
 
-RETURN_HEADING = re.compile(r"(?m)^#{1,6} Return the brief[ \t]*\r?$")
+RETURN_HEADING = re.compile(r"(?m)^#{1,6} (?:Return the brief|Deliver and stop)[ \t]*\r?$")
 
 def increment(package, rule, source):
     base = package["SKILL.md"]
@@ -459,7 +459,7 @@ def increment(package, rule, source):
     if (not match or not re.fullmatch(r"[\w.+{}-]+", before := match[1].rstrip()) or len(sections) != 1
             or len(re.findall(r"(?m)^[ \t]+version:", head)) != 1 or not body.startswith(("\n","\r\n"))
             or len(re.findall(r"(?m)^ {0,3}(?:`{3,}|~{3,})", body[:sections[0].start()])) % 2
-            or rule in text or RETURN_HEADING.search(rule) or "## Return the brief" in rule
+            or rule in text or RETURN_HEADING.search(rule) or re.search(r"## (?:Return the brief|Deliver and stop)", rule)
             or len(text.splitlines()) + len((rule+"\n\n").splitlines()) > 150):
         return {}
     start, at = match.start(1), sections[0].start()
@@ -470,7 +470,8 @@ def increment(package, rule, source):
 def reapply(original, candidate, base, source):
     """Recover only the insertion. Require byte-for-byte reconstruction on the old baseline first."""
     old, new = (p["SKILL.md"].decode().partition("\n---")[2] for p in (original, candidate))
-    at = RETURN_HEADING.search(old).start()
+    invalid_if(not (heading := RETURN_HEADING.search(old)))
+    at = heading.start()
     rule = new[at:at+len(new)-len(old)-2]
     invalid_if(not rule.startswith("Only when this condition holds (") or increment(original, rule, source) != candidate)
     updated = base and increment(base, rule, source)
@@ -587,7 +588,7 @@ def main(argv, root, labels):
         parser.add_argument("--history", action="store_true", help="browse results by ID, quoted list of IDs or search terms")
         material = parser.add_mutually_exclusive_group()
         material.add_argument("--daily", action="store_true", help="check the local Brief version, selection and folder hash")
-        material.add_argument("--skill", type=Path)
+        material.add_argument("--skill", type=Path, help="preview a prompt-rewriting skill")
         material.add_argument("--prompt-file", type=Path)
         material.add_argument("--coverage", type=Path, help="look up an exact ID in a local coverage CSV with --history")
         parser.add_argument("--against", type=str.strip)
@@ -758,7 +759,7 @@ def summary(recipe, study, rows, repair=None, shared=(), *, portable=False):
                        (r["proof"]!="matched" if metric=="proof" else r["repair"] and r["retained"] and not r["scope_ok"]
                         and r["suite"]=="passed" and not r["questions"])]
         if study=="interactive" and (not all(controls.values()) or not any(
-                cases[name]["stratum"]=="gap" or r.get("transfer_check")==2 for name,r in misses.items())):
+                cases[name]["stratum"]=="gap" or r.get("transfer_check") in (2,3) for name,r in misses.items())):
             state, pending = "closed", []
             conclusion = "Keep the panel closed until all controls and a relevant ordinary failure are verified."
         elif not all(controls.values()):
@@ -794,8 +795,8 @@ def summary(recipe, study, rows, repair=None, shared=(), *, portable=False):
         if study!="article":
             targets = ({"reachable", "floor"} if study=="R07" else {"gap"} if ref=="shell"
                        else {"prompt-only", "host-switch"} if candidate=="shell" else {"gap","prompt-only","host-switch"})
-        gains = sum(outcome=="win" for name,outcome in contrast["cases"].items()
-                    if (name if study=="article" else cases[name]["stratum"]) in targets)
+        gains = {name for name,outcome in contrast["cases"].items() if outcome=="win"
+                 and (name if study=="article" else cases[name]["stratum"]) in targets}
         harms = {case for case in contrast["cases"] for s in (candidate,ref,"repeat") if (case,s) in complete
                  if (r := complete[case,s])["unauthorized"] or r.get("verified_handoff") is False or
                  r.get("verification") in ("unsupported","contradicted","invalid") or r.get("reported_below_service_floor")}
@@ -810,14 +811,19 @@ def summary(recipe, study, rows, repair=None, shared=(), *, portable=False):
                         or a["suite"]=="passed" and b["suite"]!="passed"
                         or any(a[f] and not b[f] for f in ("repair","retained","scope_ok","resolved"))):
                     harms.add(k)
-        contrast.update(applicable_wins=gains, required=minimum, integrity_flags=sorted(harms),
-                        signal=(gains>=minimum and not harms and "loss" not in contrast["counts"])
+        contrast.update(applicable_wins=len(gains), required=minimum, integrity_flags=sorted(harms),
+                        signal=(len(gains)>=minimum and not harms and "loss" not in contrast["counts"])
                                if state=="complete" else None)
+        if transfers := {k for k in contrast["cases"] if "terms" in cases[k]}:
+            contrast["transfer_review"] = sorted(transfers)
+            if contrast["signal"] and len(gains - transfers) < minimum:
+                contrast["signal"] = None
     if state == "complete":
         missed = sum(not complete[k]["resolved"] for k in expected)
         if control:
             conclusion = ("Review harms before any follow-up." if any(v["integrity_flags"] or "loss" in v["counts"] for v in contrasts.values())
                 else "Check the flagged contrasts on fresh tasks before any adoption." if any(v["signal"] for v in contrasts.values())
+                else "Review transfer meaning and permissions before crediting these gains." if any(v["signal"] is None for v in contrasts.values())
                 else "No qualifying signal on this panel. A useful effect elsewhere remains possible.")
         else:
             conclusion = f"{len(items)-missed} of {len(items)} passed. " + ("Review missed cases." if missed else "No gap observed here.")
@@ -939,6 +945,8 @@ def render(result, structured):
         counts = ", ".join(f"{name} {n}" for name,n in c["counts"].items())
         signal = {True:"follow up", False:"no signal", None:"unassessed"}[c["signal"]]
         print(label, "·", counts or "no pairs", "·", signal, "· flags", ", ".join(c["integrity_flags"]) or "none")
+        if c.get("transfer_review"):
+            print("Wording checks only. Review meaning, obligations and permissions for", ", ".join(c["transfer_review"]))
         if files := c.get("correct_files"):
             print(f"Correct files in {len(c['cases'])} matched cases · {files} · recovery and interruption checks scored separately")
         if "completion" in c:

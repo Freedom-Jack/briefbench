@@ -201,6 +201,13 @@ Once a result leads to a decision about the skill, a sixth section follows: `## 
 
 ### Planning a new screen
 
+Start with one prompting technique. If the source is a skill, name the
+instruction or prompt rewrite that changes what the worker receives.
+Keep the version and the source condition. A skill that only runs a
+tool or performs the domain task has no eligible prompt comparison.
+Link equivalent suggestions from other sources. Record differences in
+scope, required ordering or authority before sharing any evidence.
+
 Copy these prompts into **Proposed comparison** on the claim card. Answer the first
 two before looking for tasks. For an existing card, add a dated proposal when a
 new comparison is planned. Keep the original proposal and results identifiable.

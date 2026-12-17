@@ -7,6 +7,7 @@ from statistics import median
 
 from . import __version__
 from .experiment import RENDERS_STAND_IN, rule_kind, stage_text
+from .log import metered
 from .stats import decide, decide_fixed, interval, median_interval, net_interval, sign_test, tango_interval
 
 # Tie kinds and how the report names them. Your picks give the first two, in decision.tie; a check-scored experiment
@@ -19,8 +20,13 @@ def _tie_kind(decision: dict):
 
 def _cost(arm: dict, field: str):
     """An arm's time or tokens, with the headless calls that wrote its brief included; None when unknown."""
-    values = [arm[field], *(extra.get(field) for extra in (arm.get("brief"), arm.get("preparation")) if extra is not None)]
-    return None if None in values else sum(values)
+    parts = [p for p in (arm, arm.get("brief"), arm.get("preparation")) if p is not None]
+    values = [p.get(field) for p in parts]
+    if field == "tokens":
+        # A clarified control can inherit no questions and therefore no extra calls.
+        return sum(values) if all(metered(p) or (p is arm.get("brief") and type(p.get("tokens")) is int
+            and p["tokens"] == p.get("seconds") == 0 and p.get("usage") is None) for p in parts) else None
+    return sum(values) if all(type(v) in (int, float) and 0 <= v < float("inf") for v in values) else None
 
 def _changes(trials, field) -> list[float]:
     """Paired percentage changes including briefing, excluding unknown costs and zero baselines."""
@@ -91,12 +97,9 @@ def _pct(part: int, whole: int) -> str:
 
 def _fidelity(trials, side: str, made=None) -> dict:
     """Retain historical counts for partially answered reviews. Staging requires complete answers."""
-    reviews = [r for t in trials if _reviewed(r := _review(t, side, made or {}))]
+    reviews = [r for t in trials if (r := _review(t, side, made or {})) and any(v is not None for v in r.values())]
     counts = {key: sum(r.get(key) is True for r in reviews) for key in ("added", "dropped", "changed")}
     return {"reviewed": len(reviews), "failed": sum(any(v is True for v in r.values()) for r in reviews), **counts}
-
-def _reviewed(review) -> bool:
-    return bool(review) and any(v is not None for v in review.values())
 
 def _complete(review):
     return all(type((review or {}).get(k)) is bool for k in ("added","changed","dropped"))
@@ -115,8 +118,7 @@ def _policy(exp: dict) -> dict | None:
 
 def _chosen(exp: dict, used: list[dict]) -> list[dict]:
     """Use the whole set or a reproducible sample seeded by experiment name and creation time."""
-    sample = (_policy(exp) or {}).get("sample")
-    if not sample or sample >= len(used):
+    if not (sample := (_policy(exp) or {}).get("sample")) or sample >= len(used):
         return list(used)
     picked = set(random.Random(f"{exp['name']}:{exp.get('created')}").sample([t["id"] for t in used], sample))
     return [t for t in used if t["id"] in picked]
@@ -214,32 +216,42 @@ def summary(exp: dict, entries: list[dict], *, first=None) -> dict:
     changes = {k:_changes(used, field) for k,field in (("time","seconds"), ("tokens","tokens"))}
     medians = {k:median(values) if values else None for k,values in changes.items()}
     over = [k for k,x in medians.items() if x is not None and x > exp["cap_percent"]]
-    made, policy = _reviews(mine), _policy(exp)
+    made, policy, review = _reviews(mine), _policy(exp), None
     fidelity = {s: _fidelity(used, s, made) if _is_skill(exp[s]) else None for s in "ab"}
     linked = linked_study(exp)
     last = {_task(e, linked):i for i,e in enumerate(mine) if e.get("kind") == "trial"}
     failed = [(i,e) for i,e in enumerate(mine) if _failed(e)]
     unresolved = sum(last.get(_task(f, linked), -1) <= i for i,f in failed)
-    # The stand-in policy fixes a blind sample before any outcomes are shown.
-    review = None
+    blocked = [f"its median extra {' and '.join(over)} is over your {exp['cap_percent']:g}% cap"] if over else []
+    ids = [t.get("id") for t in used]
+    if not all(isinstance(i, str) and i.strip() for i in ids):
+        blocked.append("missing trial identity")
+    elif len(set(ids)) < len(ids):
+        blocked.append("duplicate trial identity")
     if policy:
-        chosen = _chosen(exp, used)
-        review = {"policy": policy, "chosen": len(chosen), "waiting": sum(not _reviewed(_review(t, "b", made)) for t in chosen),
-                  "unfaithful": sum(any(v is True for v in (_review(t, "b", made) or {}).values()) for t in chosen)}
-        unfaithful = ([f"{review['unfaithful']} of the briefs chosen for review failed your fidelity review, and at "
-                       f"most {policy['max_unfaithful']} may"] if review["unfaithful"] > policy["max_unfaithful"] else [])
-        waiting = ([f"{review['waiting']} of the {len(chosen)} briefs chosen for review "
-                    f"{'have' if review['waiting'] != 1 else 'has'} no fidelity review yet"] if review["waiting"] else [])
-    else:
-        unfaithful = ([f"{fidelity['b']['failed']} of its briefs failed your fidelity review"]
-                      if fidelity["b"] and fidelity["b"]["failed"] else [])
-        waiting = []
-    blocked = ([f"its median extra {' and '.join(over)} is over your {exp['cap_percent']:g}% cap"] if over else []) \
-        + unfaithful + waiting \
-        + ([f"{unresolved} trial{'s' if unresolved != 1 else ''} failed before a comparison and "
-            f"{'were' if unresolved != 1 else 'was'} not rerun on the same task"] if unresolved else []) \
-        + ([f"a loss of up to {-bound['lower'] * 100:.0f} points on {bound['stratum']} is not ruled out, and at most "
-            f"{bound['margin'] * 100:g} are accepted"] if bound and not bound["shown"] else [])
+        chosen = [_review(t, "b", made) or {} for t in _chosen(exp, used)]
+        pending = [r for r in chosen if not _complete(r)]
+        review = {"policy": policy, "chosen": len(chosen), "waiting": len(pending),
+                  "unfaithful": sum(any(v is True for v in r.values()) for r in chosen),
+                  "partial_failures": sum(any(v is True for v in r.values()) for r in pending)}
+        if (n := review["unfaithful"]) > policy["max_unfaithful"]:
+            blocked.append(f"{n} of the briefs chosen for review failed your fidelity review, and at most {policy['max_unfaithful']} may")
+        if n := review["waiting"]:
+            reason = "an incomplete fidelity review" if any(v is not None for r in pending for v in r.values()) else "no fidelity review yet"
+            blocked.append(f"{n} of the {len(chosen)} briefs chosen for review {'have' if n != 1 else 'has'} {reason}")
+    elif f := fidelity["b"]:
+        if f["failed"]:
+            blocked.append(f"{f['failed']} of its briefs failed your fidelity review")
+        if exp["b"].get("kind") == "skill" and any(not _complete(_review(t, "b", made)) for t in used):
+            blocked.append("the fidelity review is incomplete")
+    if any(len(v) < len(used) for v in changes.values()):
+        blocked.append("paired usage is incomplete")
+    if unresolved:
+        blocked.append(f"{unresolved} trial{'s' if unresolved != 1 else ''} failed before a comparison and "
+                       f"{'were' if unresolved != 1 else 'was'} not rerun on the same task")
+    if bound and not bound["shown"]:
+        blocked.append(f"a loss of up to {-bound['lower'] * 100:.0f} points on {bound['stratum']} is not ruled out, "
+                       f"and at most {bound['margin'] * 100:g} are accepted")
     judged = [t for t in used if (t.get("judge") or {}).get("winner") and t["decision"]["by"] == "you"]
     agree = sum(t["judge"]["winner"] == t["decision"]["winner"] for t in judged)
     sized = [t for t in used if t["decision"]["winner"] in ("a", "b")
@@ -287,7 +299,7 @@ def summary(exp: dict, entries: list[dict], *, first=None) -> dict:
                   **{k:exp.get(k) for k in ("stage","replicates","plan")},
                   "materials_frozen": {k: v for k, v in m.items() if k not in ("tasks","cases","case_strata")} | {"task_files": len(m["tasks"])}
                   if (m := exp.get("materials")) else None, "first_trial": min((t.get("ts") for t in used if t.get("ts")), default=None),
-                  "last_trial": max((t.get("ts") for t in used if t.get("ts")), default=None)}, "trial_ids": [t.get("id") for t in used],
+                  "last_trial": max((t.get("ts") for t in used if t.get("ts")), default=None)}, "trial_ids": ids,
         "task_ids": [_source(t).get("id") for t in used],
         "looked_outside": sum(any(t["arms"][s].get("looked_outside") for s in "ab") for t in used), "briefbench_version": __version__,
     }
@@ -300,11 +312,8 @@ def summary(exp: dict, entries: list[dict], *, first=None) -> dict:
             (exp.get("stage") in ("test","replication") and (exp.get("plan") or {}).get("commit"),
              "published test or replication required"),
             (result["verdict"]["adopted"] and not interim, "frozen decision rule has not cleared"),
-            (all(len(v) == len(used) for v in changes.values()), "incomplete paired usage"),
             (not (result["looked_outside"] or result["beyond_plan"] or len(worker_versions)>1 or len(result["worker_models"])>1),
              "review isolation, extra trials or version drift"),
-            (all(result["trial_ids"]) and len(set(result["trial_ids"])) == len(used), "missing or duplicate trial identity"),
-            (all(_complete(_review(t,"b",made)) for t in (chosen if review else used)), "incomplete fidelity review"),
             (not workers or workers["a"] == workers["b"], "matched worker settings required"),
             (not growth or strata and growth.get("candidate") == candidate and growth.get("incumbent") == baseline,
              "screened pair and applicable and harm strata required"))
@@ -440,9 +449,8 @@ def brief_plan(study, inventory, first, entries):
                   rule=rule, scoring=study["scoring"], strata=groups, cap_percent=study.get("cap_percent"),
                   task_files=len(inventory), blocked_by=blocked, warnings=warnings,
                   fidelity_policy=study.get("fidelity_policy"), model_calls=0, frozen=False, subscription_share=None)
-    if review := study.get("fidelity_policy"):
-        if review["max_unfaithful"] >= min(n, review["sample"] or n):
-            blocked.append("The policy could accept a failed fidelity review for every sampled brief.")
+    if (review := study.get("fidelity_policy")) and review["max_unfaithful"] >= min(n, review["sample"] or n):
+        blocked.append("The policy could accept a failed fidelity review for every sampled brief.")
     if study["replicates"]:
         blocked.extend(_replication(study, first, entries))
     if inventory:
@@ -481,11 +489,12 @@ def _settings(role: dict | None) -> dict | None:
     return {k: role.get(k) for k in ("agent", "vendor", "model", "version")} if role else None
 
 def _verdict(s: dict, exp: dict) -> str:
-    rule, v = exp["rule"], s["verdict"]
+    if "duplicate trial identity" in (v := s["verdict"])["blocked_by"]:
+        return "duplicate trial identity. Repeated records invalidate the comparison. Review the original log."
     state, wins, pairs, p = v["state"], v["rule_wins"], v["rule_pairs"], s["sign_test_p"]
     stopped = (f", but {' and '.join(v['blocked_by'])}, so it is not adopted." if v["blocked_by"]
                else ", and its extra cost is within your cap.")
-    if rule_kind(rule) == "fixed":
+    if rule_kind(rule := exp["rule"]) == "fixed":
         planned, look = rule["trials"], rule.get("futility_at")
         where = " where B should help" if exp.get("strata") else ""
         if state == "collecting":
@@ -589,8 +598,7 @@ def report(exp: dict, entries: list[dict], *, result=None) -> str:
     kinds, check_only = s["ties_by_kind"], s["scoring"] == "check"
     if check_only:
         lines.append("Scored by the check alone: an arm wins only when it passes and the other fails.")
-    materials = s["scope"]["materials"]
-    if set(materials) - {"interactive"}:
+    if set(materials := s["scope"]["materials"]) - {"interactive"}:
         counts = ", ".join(f"{name} ({n} trial{'s' if n != 1 else ''})" for name,n in sorted(materials.items()))
         lines.append(f"Materials: {counts}." + (" More than one kind: a finding holds for each apart, never pooled." if len(materials)>1 else ""))
     if s["looked_outside"]:
@@ -623,7 +631,7 @@ def report(exp: dict, entries: list[dict], *, result=None) -> str:
         lines += _effect_lines(overall, check_only)
         lines += ["By kind of task, for description only:"] + blocks if blocks else []
     verdict = _verdict(s, exp)
-    if s.get("brief") and verdict.startswith("adopt B."):
+    if (s.get("brief") or not s["verdict"]["adopted"]) and verdict.startswith("adopt B."):
         verdict = "B reached the win threshold." + verdict.removeprefix("adopt B.")
     lines.append("Verdict: " + verdict)
     if check := s["failed"].get("sensitivity"):
@@ -649,8 +657,8 @@ def report(exp: dict, entries: list[dict], *, result=None) -> str:
         (f"{cost[name]:+.0f}% {name}" + (f", 95% interval {band[0]:+.0f}% to {band[1]:+.0f}%"
                                           if (band := bands.get(name)) else ""))
         if cost[name] is not None else f"{name} not reported" for name in ("time", "tokens")) + f". Your cap: {s['cap_percent']:g}%.")
-    if exp.get("workers") or exp.get("worker_policy") or exp.get("native_review") or s.get("brief"):
-        for key, counts in s["resource_pairs"].items():
+    for key, counts in s["resource_pairs"].items():
+        if counts["unavailable"] or exp.get("workers") or exp.get("worker_policy") or exp.get("native_review") or s.get("brief"):
             lines.append(f"B {key} · {counts['lower']} lower, {counts['equal']} equal, {counts['higher']} higher, "
                          f"{counts['unavailable']} unavailable. Subscription share unknown.")
     if judge := s["judge"]:

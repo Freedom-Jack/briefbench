@@ -349,7 +349,7 @@ def test_article_workflow_through_public_cli(setup, agents, tmp_path, monkeypatc
     assert (checkout / "bench" / recipe["board"]).read_text(encoding="utf-8") == board.rstrip() + "\n"
 
 
-def test_completed_screen_creates_only_needed_baselines_and_reruns_nothing(setup, agents):
+def test_completed_screen_creates_only_needed_baselines_and_reruns_nothing(setup, agents, monkeypatch):
     recipe = screen_recipe(setup)
     assert main(setup, "make")[0] == 0
     assert main(setup, "plain", "--yes")[0] == 0 and not entries()
@@ -362,13 +362,45 @@ def test_completed_screen_creates_only_needed_baselines_and_reruns_nothing(setup
     calls = len(agents())
     assert "already complete" in main(setup, "run", "tip", "--yes")[1]
     assert len(agents()) == calls
-    assert "Screen 6/6 completed" in main(setup, "board")[1]
+    board = main(setup, "board")[1]
+    assert "Screen 6/6 completed" in board and "Worth a full test" in board
+    with monkeypatch.context() as patch:
+        patch.setattr(bench, "entries", lambda: controls + runs + [runs[0]])
+        for args in [("board",), ("run", "tip", "--yes")]:
+            code, warning = main(setup, *args)
+            assert code == 3 and "Duplicate result" in warning
+            assert "Worth a full test" not in warning and len(agents()) == calls
+    # A missing or duplicated sentinel pair leaves the three source gains intact, but the screen incomplete.
+    for saved in (controls[:-1], controls + controls[-1:]):
+        with monkeypatch.context() as patch:
+            patch.setattr(bench, "entries", lambda: saved + runs)
+            board = main(setup, "board")[1]
+            assert "Screen 5/6 completed" in board and "Worth a full test" not in board
+            assert "3 gains, 2 losses" in board and "Incomplete comparison" in board
+            assert main(setup, "run", "tip", "--yes")[0] == 4
+            assert len(agents()) == calls
     setup["tip"].write_text("BRIEF: another posted treatment.\n")
     assert main(setup, "run", "tip", "--yes")[0] == 0
     assert len([e for e in entries() if e["kind"] == "aa"]) == 6
     assert len(agents()) == calls + 6     # same controls, only the new treatment's workers
     assert main(setup, "run", "tip", "--full", "--yes")[0] == 0
     assert len([e for e in entries() if e["kind"] == "aa"]) == 8  # explicit wider sweep, still skips private facts
+
+
+def test_quality_screen_stops_as_soon_as_three_gains_become_impossible(setup, agents):
+    screen_recipe(setup)
+    setup["tip"].write_text("Try a second approach.\n")
+    assert main(setup, "make")[0] == 0
+    code, said = main(setup, "run", "tip", "--yes")
+    assert code == 0 and "Comparison incomplete" in said and "at most 2 net wins" in said
+    assert len(agents()) == 13  # six shared pairs, then one unsuccessful source treatment
+    board = main(setup, "board")[1]
+    assert "Screen 1/6 completed" in board and "Incomplete comparison" in board
+    assert "0 gains, 0 losses, 0 all-pass ties, 1 all-fail ties" in board
+    assert "at most 2 net wins" in main(setup, "run", "tip", "--yes")[1]
+    assert len(agents()) == 13
+    assert "Ran 5 tasks" in main(setup, "run", "tip", "--yes", "--anyway")[1]
+    assert len(agents()) == 18 and "Screen 6/6 completed" in main(setup, "board")[1]
 
 
 def settings_screen(paths):
@@ -602,13 +634,12 @@ def test_board_keeps_flags_and_counts_failed_worker_usage(setup, monkeypatch, tm
     assert bench.usage([{"kind": "failed", "stage": "run"}])["unknown"] == 1
 
 
-def test_unknown_usage_needs_an_explicit_acknowledgement_and_stays_unknown(monkeypatch):
+def test_unknown_usage_needs_an_explicit_acknowledgement_and_stays_unknown():
     rows = [{"experiment": "e", "kind": "failed", "stage": "run", "usage_incomplete": True,
              "task": {"source": {"sha256": "t"}}, "arms": {"b": {"tokens": 10}}}]
-    monkeypatch.setattr(bench, "entries", lambda: rows)
-    assert not bench.guardrail({}, ["e"], [{"sha256": "t"}], 100)
-    assert bench.guardrail({}, ["e"], [{"sha256": "t"}], 100, allow_unknown=True)
-    assert not bench.guardrail({}, ["e"], [{"sha256": "t"}], 5, allow_unknown=True)
+    assert not bench.guardrail(rows, ["e"], [{"sha256": "t"}], 100)
+    assert bench.guardrail(rows, ["e"], [{"sha256": "t"}], 100, allow_unknown=True)
+    assert not bench.guardrail(rows, ["e"], [{"sha256": "t"}], 5, allow_unknown=True)
     assert bench.usage(rows)["unknown"] == 1
 
 

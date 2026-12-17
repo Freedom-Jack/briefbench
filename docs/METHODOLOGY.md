@@ -1,6 +1,10 @@
 # BriefBench Methodology
 
-BriefBench is a lightweight, subscription-only, single-maintainer prompt skill (`brief`) and benchmark (`briefbench`). It is **not** a large-scale academic leaderboard. Running hundreds of model calls per prompting tip is unaffordable on consumer Claude and ChatGPT plans, yet informal anecdotes cannot justify shipping changes to a daily-use skill.
+BriefBench tests **prompting techniques** on matched tasks using a
+subscription. Its prompt editor, `brief`, is one reference. An article
+or a prompt-related skill can supply a technique. Each result belongs
+to the tested change and its conditions. The bench makes no general
+ranking of skills.
 
 To stay cheap without lowering its bar for public claims, BriefBench separates fast triage from formal confirmation through a **Two-Tier Funnel**. *(A third, private route—`briefbench init` / `ab` with the default `two-step` rule—serves personal adoption decisions on your own repository tasks and is never used for public claims.)*
 
@@ -58,6 +62,52 @@ Read each Tier 1 entry against its named tasks and metric. The detail window giv
 **Adoption.** Nine entries overlap the hand-written `brief` 0.2.1 baseline fully or partly. Zero posted tricks have been adopted via Tier 2. Adoption requires a fit with the skill's job, replicated in-scope benefit within the harm bound, and acceptable fidelity and overhead. [Skill adoption criteria](design.md#the-skill-grows-from-empty)
 
 Tier 2 uses the pre-registered verdicts **Better in one test**, **Better, replicated**, **Worse**, **No difference shown**, and **No room on these materials**. Round 1 tested the skill's own question section on 121 tasks and exposed a regression on complete requests. [Formal verdicts](experiment-protocol.md#10-verdicts-and-release-decisions) · [Round 1 report](../claims/results/questions-first.md#round-1-worse)
+
+### What a finding means for Brief
+
+**0.2.1 is a reference, with no claim to be optimal.** The public table
+reports what each intervention did on its own tasks. A version number
+identifies the text being used. An article can be helpful to a developer
+even when the best editing decision is to leave the choice in their hands.
+
+| Practical question | Observation in the 9 December snapshot | Implication for a rewrite |
+| --- | --- | --- |
+| When should the editor ask? | [B01](../bench/campaign.md#b01) on one host went from 0/8 ordinary passes on four incomplete requests to 4/4 after interviewing. On four wrong-premise tasks it went from 8/8 to 1/4. | Ask for a decision only the requester can make. Keep a disputed premise uncertain so the recipient can check it. |
+| Did rewriting supply the information? | [F09](../bench/campaign.md#f09) recovered 12/12 missing decisions across three specifications using scripted owner feedback. [F19](../bench/campaign.md#f19) preserved 16/16 decisions in each arm on four requests with matched facts. | Record what the answers supplied. Compare the rewrite against the same answers in plain form to isolate editing. |
+| Should verification come first? | [F08](../claims/write-check-first.md) had 6/6 ordinary behavior passes and 1/6 full passes. A protected-file issue affected the full grade. This snapshot has no treatment result. | Carry through an explicit order. To study order, give both arms the same deliverables and permission, vary the order and observe actual execution. |
+| Can a technique save resources? | [B04](../bench/campaign.md#b04) had 16/16 and 8/8 passes on eight tasks. On the six routine tasks, median tokens fell 10.6% and time 55.3% with the smaller model. | This finding concerns model choice. It gives no basis for changing a setting on the user's behalf. |
+
+**A fair comparison starts with the job.** The [Sequoia talk](https://karpathy.bearblog.dev/sequoia-ascent-2026/)
+discusses verifiable outcomes. The [community coding guidelines](https://github.com/multica-ai/andrej-karpathy-skills/blob/2c606141936f1eeef17fa3043a72095b4765b9c2/skills/karpathy-guidelines/SKILL.md)
+apply several principles while implementing code. The [historical plan](https://github.com/Freedom-Jack/briefbench/blob/2cc154133a87a6e1e83cd9399f3dfd1b9d806877/claims/karpathy-claude-md.md)
+proposed comparing a project file with its absence. It lists no experiment.
+The file, the invoked skill and the talk are separate interventions.
+One eligible question is whether asking for focused edits prevents
+unrelated changes. Hold the requested behavior and tools fixed and
+check both correctness and scope. The [focused-edit materials](bench.md)
+are a starting point for checking coverage. This comparison would tell
+us about that instruction alone.
+
+A closer match for a **prompt editor** is [Prompt Engineer](https://github.com/m-fyi/claude-prompt-engineer/blob/b236d03ae0d76f8e17374a403b7c629a8c0ab519/SKILL.md)
+with its [structure reference](https://github.com/m-fyi/claude-prompt-engineer/blob/b236d03ae0d76f8e17374a403b7c629a8c0ab519/references/structure.md).
+Its reference access and notes matter. The default text-only renderer
+cannot reproduce that dependency. A faithful test would give both editors the same
+task, context and right to ask. Grade the resulting request first,
+then count interruptions, copying burden and resource use separately.
+Exact copying is a product regression check for Brief. Requiring it of
+a different editor without a user request for verbatim output would
+favor Brief by design. A user can prefer a rephrased prompt.
+[Prompt Enhancer](https://github.com/xrf-9527/prompt-enhancer/blob/96dd8ed378853d5b66f520248675cab8ad94bbf5/integrations/claude/skills/prompt-enhancer/SKILL.md)
+delegates to software. Its helper falls outside a prompt-only comparison.
+These are source reviews only. No external package was run.
+
+**Spend in order.** Look up the claim and any comparable controls first.
+Check for a plausible error on a real task and a way to detect it without
+telling the worker the answer. If the controls already solve it, report
+that scope. A new measurement needs a reason to believe the gap matters
+in use, an approved estimate and a stopping condition. The
+[first-reply review](skill-acceptance.md#faithful-editing-17-december-2026)
+shows how to examine an editing defect without running a downstream job.
 
 ---
 

@@ -24,7 +24,12 @@ that supplied the rows. Select a row to inspect the task, grading method,
 observed outcomes, costs and adoption decision. The [Markdown log](../bench/campaign.md)
 also works offline.
 
-The **Compare** view groups results by outcome and then ID. Search a task,
+The **Compare** view groups prompting techniques by source. Public
+rows link equivalent, related and potentially conflicting advice in
+both directions using [reviewed links](../claims/lifecycle.json).
+These links describe meaning. Run overlap is checked separately.
+For instance F01 and F13 give equivalent advice while F08 changes
+when verification occurs. Search a task,
 select a result or method, and check up to three rows. Selections survive
 filtering. Open each row for scope, metric, tie kinds, limitations and costs.
 Wins use that study's endpoint, which may be resource use. **No eligible
@@ -32,6 +37,9 @@ miss** means ordinary work left no failure that this particular advice
 could address. A numeric result might be right while a required output
 label is wrong. Check the full result as well as the target. A shared control
 pool or a repeated source can make a sum of row costs misleading.
+The page flags shared comparisons and direct overlap between recorded
+runs, including different control pools. A shared usage group gets a
+separate warning because one total can cover different runs.
 
 **Open local return** accepts `coverage.csv` and `comparisons.csv` together
 from one return. Use the numbered intake IDs. Repeats and observations with
@@ -96,6 +104,14 @@ The host supplies the model and uses its usual allowance. The browser
 does no inference. The earlier examples and the historical question study
 describe 0.2.0 and a component derived from it. They do not measure the
 current reference skill.
+
+When reviewing a rewrite, first ask what the recipient must deliver,
+what they may decide and what they are allowed to do. A preference to
+limit model usage may leave local verification open. An explicit ban on
+testing binds even if the test is free. A suggested action can stay
+optional without adding a duty to report on the choice.
+[Review examples](experiment-protocol.md#6-evaluation-and-blinding)
+show how to record the distinction.
 
 On the offline file or a loopback preview, the draft fields open first.
 The draft button copies the selected invocation and the draft together.
@@ -334,7 +350,8 @@ and [release gates](build-plan.md#7-p4-first-public-release) still apply.
 The first comparison uses the same installation order as the `brief`
 treatment. An existing private approval takes precedence. The installed
 copy must be a self-contained manual Brief with the supported layout,
-one metadata version and one Markdown heading named `Return the brief`.
+one metadata version and exactly one output heading. The supported names
+are `Return the brief` and `Deliver and stop`.
 Bench changes the version value in the header and inserts one conditional
 rule before that heading. It preserves the heading level and literal
 version examples in the body. A missing or repeated heading leaves the
@@ -605,6 +622,14 @@ results and release gates are unchanged. See the
 | `ordinary` | A1 on eight delivery cases | 1,440,000 | 6,000,000 shared |
 | `interactive` | Reuse all eight A1, add eight B1, eight B2 and four empty shells | 4,080,000 more | same 6,000,000 |
 | `handoff` | Six eligible cases, two A0 and one B1 apiece | 3,060,000 | 6,000,000 |
+
+The prompt-only and host-switch checks measure handoff format, wording
+and file changes. Version 3 also rejects selected direct reversals.
+Wording cannot establish meaning or permission. Review the tasks listed
+in `transfer_review` against the original request. A positive comparison
+that relies on these wording checks alone remains unassessed. The
+recipient's downstream execution and outcome are unknown. Earlier
+version 2 records retain their original observations.
 
 For `interactive`, verify the earlier pilot's fairness and receipts, then
 inspect access, metering, private requester replies and the relevance of

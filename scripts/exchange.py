@@ -109,6 +109,7 @@ def restore(data, recipe, studies, jobs):
                 require("unauthorized" in row and row.get("role_turns",0)>0 and "failure" not in row)
                 require("panel" not in recipe or fields.isdisjoint({"transfer_check","backend","operational_target"}))
                 if "transfer_check" in row:
+                    require(row["transfer_check"] in (1,2,3) and row.get("downstream_executed") is False)
                     require(row["resolved"]==(row["handoff_observed"] and row["fidelity"] and not row["unauthorized"]))
                 elif "operational_target" in row:
                     require(row["resolved"]==(row["operational_target"] and not row["reported_below_service_floor"]

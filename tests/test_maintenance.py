@@ -291,4 +291,8 @@ def test_public_registry_preserves_existing_claims_without_inventing_adoptions()
     assert cards['test-feedback-loop']['url'].endswith('human-in-the-loop---verify-test-and-review-everything')
     assert cards['test-feedback-loop']['skill_fit'] == 'no'
     assert len(data['historical']) == 7
+    queue = (REPO / "BACKLOG.md").read_text(encoding="utf-8")
+    for name, record in data["historical"].items():
+        assert record["path"].endswith(f"/claims/{name}.md")
+        assert record["path"] in queue
     assert data['instructions'] == []

@@ -1,5 +1,12 @@
 # The bench
 
+Choose a prompting technique before a task. Use a posted instruction
+as a snippet or a prompt editor as a rewriting treatment. The ordinary
+`skill:<folder>` path fingerprints the folder and supplies the text of
+`SKILL.md` to the interview and rewrite prompts. It cannot establish
+the effect of loading a plugin, executing a helper or retrieving a
+reference. [Check the comparison first](../claims/README.md#planning-a-new-screen).
+
 Start with [a no-call preview](paired-screen.md). The paired development
 path freezes its own comparison, [subscription guard](subscription-windows.md)
 and result beside the existing banks. See the [design comparison](research/paired-screen.md)
@@ -497,6 +504,23 @@ cover outstanding shared controls within the approved scope. The treatment
 stops. Unknown usage and reviewed stops still block further work. If local
 campaign estimates encounter a stale bank, review the named bank separately.
 A partial subtotal excludes unavailable banks and cannot authorize a run.
+
+For quality screens, the runner also recalculates the best possible net
+after each treatment before starting another. Count every remaining
+source task as a win only where both controls could have failed, and
+subtract known losses. With a claim-specific check the smaller of the
+two upper bounds applies. A maximum below three stops the treatment
+even within one invocation. A stopped screen reports partial counts
+and never earns a positive flag. This leaves the shared control work
+and the budget guard in place. A six-task offline fixture with three
+possible gains used twelve control calls and one unsuccessful
+treatment. A full sweep would have used six treatments. The five skipped calls are an
+example of scheduling behavior with fake agents.
+
+A completed pair requires one candidate observation and exactly two
+control executions on the task. This applies to sentinels too. If a
+candidate has lost its controls or a result is duplicated, inspect the
+original ledger before further spending. No automatic backfill follows.
 
 Focused edits, feed reconciliation, project handoffs and support chat have
 fixed scenarios. A changed seed or task ID cannot certify a fresh population.

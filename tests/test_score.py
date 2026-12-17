@@ -8,6 +8,7 @@ import pytest
 
 from briefbench import judge, score
 from briefbench.experiment import RULE, fixed_rule
+from briefbench.log import new_id
 from briefbench.stats import decide, decide_fixed, interval, median_interval, net_interval, sign_test, tango_interval
 
 
@@ -80,7 +81,7 @@ def trial(winner, by="you", *, seconds=(100, 110), tokens=(1000, 1200), sizes=No
             for i, s in enumerate("ab")}
     if winner == "a":                                   # in the fixture, A wins with the shorter diff
         arms["a"]["diff"]["bytes"], arms["b"]["diff"]["bytes"] = 100, 300
-    return {"schema": 1, "kind": kind, "experiment": experiment, "arms": arms,
+    return {"schema": 1, "id": new_id(), "kind": kind, "experiment": experiment, "arms": arms,
             "decision": {"by": by, "winner": winner, "sides": {"1": "b", "2": "a"}, "guess": guess},
             "judge": None if judged is None else {"winner": judged}}
 
@@ -175,7 +176,7 @@ def test_ties_are_shown_by_kind():
 def test_check_scored_ties_are_named_by_the_check():
     """With the check alone nobody judged whether a result was good enough, so ties say what the check found."""
     exp = EXPERIMENT | {"scoring": "check", "rule": fixed_rule(10, net_min=0.05)}
-    entries = [trial("b", by="check")] * 3 + [trial("tie", by="check") for _ in range(7)]
+    entries = [trial("b", by="check") for _ in range(3)] + [trial("tie", by="check") for _ in range(7)]
     for t, kind in zip(entries[3:], ["both_passed"] * 5 + ["both_failed"] * 2):
         t["decision"]["tie"] = kind
     s = score.summary(exp, entries)
@@ -580,6 +581,8 @@ def test_lines_from_an_older_experiment_of_the_same_name_dont_count():
 
 
 def test_briefing_costs_count_toward_the_cap():
+    assert score._cost({"tokens":20, "brief":{"seconds":0, "tokens":0}}, "tokens") == 20
+    assert score._cost({"tokens":20, "brief":{"seconds":0.2, "tokens":0}}, "tokens") is None
     entries = [trial("b") for _ in range(3)]
     for t in entries:
         t["arms"]["b"]["brief"] = {"seconds": 40, "tokens": 300}                # 110 + 40 s against 100 s
@@ -588,6 +591,95 @@ def test_briefing_costs_count_toward_the_cap():
     for t in entries:
         t["arms"]["b"]["brief"]["tokens"] = None                               # unknown: not counted at all
     assert score.summary(EXPERIMENT, entries)["extra_cost_median_percent"]["tokens"] is None
+
+
+@pytest.mark.parametrize("field,change", [
+    ("tokens", {"tokens": None}),
+    ("tokens", {"tokens": 0}),
+    ("tokens", {"tokens": False}),
+    ("tokens", {"usage": {"input": 5, "output": 2}}),
+    ("tokens", {"brief": {"seconds": 2, "tokens": None}}),
+    ("tokens", {"brief": {"seconds": 2, "tokens": 18, "usage": {"input": 15, "output": 5}}}),
+    ("tokens", {"preparation": {"seconds": 2, "tokens": False}}),
+    ("time", {"seconds": float("nan")}),
+    ("time", {"preparation": {"seconds": None, "tokens": 10}}),
+])
+def test_incomplete_cost_keeps_the_outcome_without_certifying_the_cap(field, change):
+    exp = EXPERIMENT | {"b": {"spec": "snippet:tip", "kind": "snippet"}}
+    rows = [trial("b") for _ in range(20)]
+    for index, row in enumerate(rows, 1):
+        row["arms"]["b"].update(change)
+        if index not in (1, len(rows)):
+            continue
+        s = score.summary(exp, rows)
+        assert s["verdict"]["state"] == "adopt" and not s["verdict"]["adopted"]
+        assert s["verdict"]["blocked_by"] == ["paired usage is incomplete"]
+        assert s["resource_pairs"][field]["unavailable"] == index
+        assert s["extra_cost_median_percent"][field] == (None if index == len(rows) else {"time":10, "tokens":20}[field])
+        report = score.report(exp, rows)
+        assert "within your cap" not in report and "adopt B." not in report
+        assert f"{index} unavailable" in report and "paired usage is incomplete" in report
+        json.dumps(s, allow_nan=False)
+
+
+@pytest.mark.parametrize("winner", ["a", "b"])
+def test_duplicate_trial_cannot_clear_the_rule_for_an_ordinary_snippet(winner):
+    exp = EXPERIMENT | {"b": {"spec": "snippet:tip", "kind": "snippet"}}
+    rows = [trial("b") | {"id": str(i)} for i in range(20)]
+    assert score.summary(exp, rows + [rows[0]])["verdict"]["adopted"]  # after the frozen stop
+    copies = [trial(winner) | {"id": "duplicate"}] * len(rows)
+    result = score.summary(exp, copies)
+    assert result["wins_" + winner] == 20 and not result["verdict"]["adopted"]
+    assert result["verdict"]["blocked_by"] == ["duplicate trial identity"]
+    assert "Repeated records invalidate the comparison" in score.report(exp, copies)
+    assert "adopt B." not in score.report(exp, copies)
+
+
+@pytest.mark.parametrize("missing", [None, "", " ", 1])
+def test_unidentified_trial_is_never_a_verified_win(missing):
+    exp = EXPERIMENT | {"b": {"spec": "snippet:tip", "kind": "snippet"}}
+    rows = [trial("b") for _ in range(20)]
+    rows[0]["id"] = missing
+    verdict = score.summary(exp, rows)["verdict"]
+    assert not verdict["adopted"] and verdict["blocked_by"] == ["missing trial identity"]
+    assert "adopt B." not in score.report(exp, rows)
+
+
+def test_skipped_skill_review_and_missing_receipt_hold_the_same_winning_comparison():
+    exp = EXPERIMENT | {"b": {"spec": "brief", "kind": "skill"}}
+    rows = [trial("b") | dict(id=str(i), fidelity={"b":dict(added=False, dropped=False, changed=False)})
+            for i in range(20)]
+    rows[0]["fidelity"]["b"]["changed"] = None
+    del rows[1]["arms"]["a"]["tokens"]
+    result = score.summary(exp, rows)
+    assert result["verdict"]["state"] == "adopt" and not result["verdict"]["adopted"]
+    assert result["verdict"]["blocked_by"] == ["the fidelity review is incomplete", "paired usage is incomplete"]
+    assert set(result["verdict"]["blocked_by"]) <= set(result["brief"]["blocked_by"])
+    rows[0]["fidelity"]["b"]["changed"] = False
+    rows[1]["arms"]["a"]["tokens"] = 1000
+    assert score.summary(exp, rows)["verdict"]["adopted"]
+
+
+def test_partial_sample_review_remains_pending_even_with_a_failure_allowance():
+    from briefbench.experiment import RENDER_STAND_IN
+    exp = CHECKED | dict(render=RENDER_STAND_IN, b=dict(kind="skill", spec="brief"),
+                         fidelity_policy=dict(sample=2, max_unfaithful=1))
+    rows = [checked("b") | {"id":str(i)} for i in range(10)]
+    chosen = score.review_queue(exp, rows)[0]
+    first, second = chosen
+    first["fidelity"] = {"b":dict(added=False, dropped=False, changed=False)}
+    second["fidelity"] = {"b":dict(added=True, dropped=None, changed=False)}
+    s = score.summary(exp, rows)
+    assert s["verdict"]["state"] == "benefit" and not s["verdict"]["adopted"]
+    assert s["fidelity_review"]["waiting"] == len(score.review_queue(exp, rows)[0]) == 1
+    assert s["fidelity"]["b"]["reviewed"] == 2 and s["fidelity_review"]["unfaithful"] == 1
+    assert s["fidelity_review"]["partial_failures"] == 1
+    assert "incomplete fidelity" in s["verdict"]["blocked_by"][0]
+    rows.append(dict(kind="fidelity", experiment=exp["name"], trial=second["id"], side="b",
+                     added=True, dropped=False, changed=False))
+    result = score.summary(exp, rows)
+    assert result["fidelity_review"]["waiting"] == 0 and result["verdict"]["adopted"]
+    assert result["fidelity_review"]["partial_failures"] == 0
 
 
 @pytest.mark.parametrize("n,k", [(5, 0), (6, 1), (8, 1), (9, 2), (10, 2), (20, 6), (50, 18)])

@@ -2,6 +2,8 @@
 
 The local daily skill is [version 0.2.1](../skills/brief/SKILL.md). Its version is independent of the bench's. The skill has no runtime dependency on the bench.
 
+A [separate 0.2.2-rc.1 preview](#faithful-editing-17-december-2026) is available for review. Its first-reply results apply to four development cases on one host.
+
 ## Validation record
 
 **P0.1 status: partly done, and open on purpose.** One of the five real requests has been judged: 0.2.0 failed it in both hosts, and 0.2.1 fixes it and passed its retest. The other four wait for the judgment of the person who wrote them, which no automated check can replace. The requests and replies are real work, so they stay out of this repository; this page records only the aggregate.
@@ -88,8 +90,8 @@ Two builds of 0.2.1 produced the same 6,125-byte ZIP (SHA-256 `e790bcd06995a4928
 ### Preserving a clear request, 16 December
 
 The [November captures](#interactive-captures-on-26-november) motivated
-this maintainer change. They measured 0.2.0. Whether 0.2.1 still expands
-a sufficient draft is an open question. The [candidate](../variants/minimal-edit/brief/SKILL.md)
+this maintainer change. They measured 0.2.0. A [later four-case review](#faithful-editing-17-december-2026)
+observed one such expansion with 0.2.1. The [candidate](../variants/minimal-edit/brief/SKILL.md)
 makes that decision before asking questions and preserves explicit edit
 requests. Neither arm uses the user's installed copy.
 
@@ -154,6 +156,94 @@ uv run --locked pytest tests/test_daily_handoff.py -k first_response_route
 The scripted questions and output are test fixtures. Deciding whether
 questions cover the missing choices, a translation preserves every
 requirement or the shorter text keeps uncertainty needs actual responses.
+
+### Faithful editing, 17 December 2026
+
+[Brief 0.2.2-rc.1](../variants/faithful-edit/brief/SKILL.md) is the candidate
+for hands-on review. The product change is to edit only where the recipient
+needs help. Keep a ready request intact. Honor an explicit transformation.
+For a scattered draft, organize the work without deciding the method,
+inventing a reporting duty or moving an approval point. Preserve any
+verification method or order the requester actually prescribed.
+
+The [earlier candidate](#preserving-a-clear-request-16-december) added an
+editing decision to the existing instructions. Its 16 live observations
+remain unmeasured. This separate candidate integrates that decision with
+the rules for missing inputs, discretion and stopping. Its instruction
+file has 37 lines and 493 whitespace-delimited words, down from 57 lines
+and 875 words in 0.2.1. Size alone gives no ranking.
+
+**What ran.** The first-reply harness used the interview renderer at
+`7996be2` with one isolated Claude Code 2.1.345 session per response,
+`claude-opus-5-5` at medium effort. The two packages received the same
+materials, question opportunity and read-only restrictions. No answers
+or downstream work followed. Each package went first on two cases. The edit
+request preceded the interview template on both Chinese tasks. One case
+reused the clear [delivery](../bench/paired-1.json) request. One was a
+synthetic missing-input regression. Two Chinese editing cases were
+prepared separately and sealed before the candidate was written.
+The request-specific rubric, contents and replies stay local.
+
+**Decision set before execution.** Each first response needed the requested
+action, meaning, scope, degree of obligation and format. Only the clear
+case required literal preservation, allowing CRLF normalization and one
+trailing newline. One attempt per arm, four pairs, no retries. Two
+recoveries, no losses and four candidate passes would justify a follow-up.
+The task authoring and review process supplied development judgments.
+An independent agent reviewed shuffled replies without version labels.
+A second reading preceded unmasking. Neither supplies owner acceptance.
+
+| First-response check | 0.2.1 | 0.2.2-rc.1 |
+| --- | --- | --- |
+| Preserve an already usable prompt | Expanded 25 words to 90. Failed the exact-return rule. | Kept all 25 words unchanged |
+| Ask for an absent required input and wait | Passed | Passed |
+| Retain a budget preference and discretion over verification | Passed | Passed |
+| Preserve staged approval and optional engineering advice | Reviewers split over an added reporting duty | Passed |
+
+**Reading the disagreement.** Both versions preserved the goal, the
+approval boundary and the optional action. One reading allowed discussion
+in the plan. The other treated requiring the recipient to explain that
+decision as extra work. Giving the baseline the benefit of the doubt
+leaves **1 win, 0 losses, 3 both-pass ties, 0 both-fail ties**. Counting
+the reporting duty as a failure gives **2, 0, 2, 0** respectively.
+The candidate passed 4/4 and the baseline 3/4 or 2/4. The threshold
+depends on the disputed judgment. This round stops here. Future reviews
+should specify whether a report is required, permitted or out of scope
+before seeing any output. The clear case diagnoses excess editing.
+It does not show that the underlying task changed.
+
+| Version | First replies | Processed tokens including cache | Sum of measured seconds |
+| --- | ---: | ---: | ---: |
+| 0.2.1 | 4 | 24,231 | 24.281 |
+| 0.2.2-rc.1 | 4 | 20,761 | 14.618 |
+
+All eight replies completed with known usage, zero failures and zero
+exclusions. They used 44,992 processed tokens in total against a 480,000
+ceiling. The candidate used 3,470 fewer in this run (14.3%). Order, caching
+and normal variation matter. The counts exclude development and review
+work. They cannot estimate allowance savings, end-to-end success, other
+models or the results of native skill invocation.
+
+**Reproduce the package and preview without inference.** Run in a checkout.
+
+```sh
+uv run --locked python scripts/package_skill.py --skill variants/faithful-edit/brief
+uv run --locked briefbench init faithful-edit --a skill:skills/brief --b skill:variants/faithful-edit/brief --preview
+```
+
+| Item | SHA-256 |
+| --- | --- |
+| Baseline folder | `b2771211b6b8bb83675adf1c38cb06cdce1262f5e58d4ba248a95716a24b46b8` |
+| Candidate folder | `5f74cb85c1165680079ca239a0bf4d9b353fcd97ff248c41aced964d89ee75bc` |
+| Candidate ZIP, 3,490 bytes | `6f0bb7102847a85506fa7ab95379c70e6ecd1f12a937c15c1564f48a64f812ba` |
+| Private plan | `85cf20696c0ce27a1d95754296ed2b65c87b18cd14f4878ad4969c2a746c0d35` |
+| Four-case material | `7a00d67d71a6f3faf005292a8b998b06c32eab9c7df4911350de4e4155f0f3d2` |
+
+The preview leaves the installed skill and experiment registry untouched.
+The fingerprints identify the reviewed inputs. Reproducing the private
+responses from the public files alone is impossible. Keep the results
+separate from article screens, the five real requests and downstream
+comparisons. The [owner review](#procedure) and release checks remain open.
 
 ### Evidence by check
 
