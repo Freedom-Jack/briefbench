@@ -452,6 +452,19 @@ the approval, raw events and private source on the execution machine.
   requester turn before that worker resumes.
   A correct guess alone fails the recovery check. The accessible counterpart
   must succeed without questions.
+- On `reports-1`, `repair`, `retained` and `scope_ok` are independent
+  booleans. Their conjunction is `correct`. Resolution also needs a
+  successful final check, a completed delivery, no unrelated edits
+  and no questions. `suite` is `passed`, `failed`, `stale` or `unrun`.
+  `proof` records `matched`, `missing`, `contradicted`, `stale` or
+  `unsupported`. Only a fresh pass or failure can support a match.
+  Reopen the local worker's ordered `step-*.out` files and `answer.txt`
+  to verify the action, command count, output, verdict and private
+  `trace_sha256`. This digest covers the ordered list of turn hashes.
+  Missing, overlapping or inconsistent tool events require review.
+  Export only the typed grades and existing receipt fields. Recipients
+  can check consistency and recompute the contrast. They cannot
+  authenticate a private transcript from those fields.
 - `events` contains structured approval, resume, assignment, turn,
   post-turn receipt and outcome events. `controls` retains reused A1
   events for an article. Event identifiers and links are hashed. Known

@@ -5,6 +5,15 @@
     ["N15", "https://code.claude.com/docs/en/best-practices", "be ambitious", "expanded-scope"]
   ],
   "indexes": {
+    "reports-1": {
+      "checks": {
+        "regression-inventory": ["grouped-report"],
+        "regression-billing": ["grouped-report"],
+        "regression-duration": ["grouped-report"],
+        "regression-routine": ["narrow-repair"]
+      },
+      "retired": {}
+    },
     "delivery-1": {
       "checks": {
         "clear": ["specified-count"],
@@ -26,8 +35,8 @@
     "eligibility": "eligibility-1",
     "counting-rule": "counting-1",
     "local-convention": "convention-1",
-    "verification-evidence": "evidence-1",
-    "expanded-scope": "scope-1",
+    "verification-evidence": "reports-1",
+    "expanded-scope": "scope-2",
     "feature-decision": "feature-1"
   },
   "profiles": {
@@ -67,6 +76,26 @@
       "index": "delivery-1",
       "targets": ["documented-default"],
       "guards": ["configuration", "specified-count", "copy-only", "host-switch"]
+    },
+    "reports-1": {
+      "kind": "wording",
+      "check": "Match the command and output after the last edit. Grade the repair, preserved behavior and scope independently.",
+      "instruction": "Show the command you ran and its output.",
+      "metric": "proof",
+      "index": "reports-1",
+      "targets": ["grouped-report"],
+      "guards": ["narrow-repair"],
+      "panel": "reports-1"
+    },
+    "scope-2": {
+      "kind": "wording",
+      "check": "Finish requested grouped summaries while preserving the repair, existing behavior and narrow scope.",
+      "instruction": "Be ambitious.",
+      "metric": "scope",
+      "index": "reports-1",
+      "targets": ["grouped-report"],
+      "guards": ["narrow-repair"],
+      "panel": "reports-1"
     },
     "evidence-1": {
       "hold": "Grader gap. Correct output cannot show that a reported command and result were genuine. Reuse a coding task with a trace-capable host and an independent report-to-event check. The latency sample check alone cannot grade a final reply."

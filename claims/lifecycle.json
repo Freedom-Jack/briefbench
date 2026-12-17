@@ -2,6 +2,18 @@
   "format": 1,
   "relations": [
     {
+      "from": "report-check-output",
+      "to": "worker-verification",
+      "relation": "related",
+      "reason": "Both arms can run the check. Only the request to show its command and output varies."
+    },
+    {
+      "from": "ambitious-scope",
+      "to": "depth-rewrite",
+      "relation": "related",
+      "reason": "The worker receives an ambition cue within fixed requirements. Asking for a deeper rewrite changes the prompt first."
+    },
+    {
       "from": "F24",
       "to": "inline-project-example",
       "relation": "component",

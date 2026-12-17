@@ -246,13 +246,43 @@ private citations and the inputs needed to reconstruct the pair digests.
 | --- | --- | --- |
 | Membership decisions | Existing roster check, specified count, project defaults and both handoffs | Reuse the original eight compatible A1 controls. Run only five candidate assignments if eligible. An unrelated error on the pilot or count policy cannot open the treatment. |
 | [N10 · project context](../claims/ask-questions-first.md#missing-project-context-16-december-2026) | One external convention and the existing documented convention. Require the requester's fact citation on the former and no question on the latter. Both require a correct registration and no unrelated change. | Preview `bench screen ordinary --worker claude-code --panel context-1 --plan`. This changed grading rule needs its own shared controls. Prefix the reviewed advice in the treatment. |
-| [N16 · evidence of completion](https://code.claude.com/docs/en/best-practices) | The [delivery preset](../src/briefbench/presets.py) permits reading and editing files only. The batch preset permits one sample command. Its [verifier](../scripts/paired_screen.py) checks the latency report, leaving final-message accuracy unmeasured. | Hold for a coding task where both arms can run the same check. Match the reported command and output to independent tool events. Distinguish an accurate failure report, a missing report and an unsupported success claim. |
-| [N15 · expanded scope](https://code.claude.com/docs/en/best-practices) | Exact output checks penalize additional work. The intended broader result must first be specified. | Hold for a comparison with an explicit scope and independent quality assessment. |
+| [N16 · evidence of completion](../claims/report-check-output.md) | Does the final reply show the command and actual output from a check after the last edit? | Preview `reports-1`. Grade the report and the implementation separately. |
+| [N15 · explicit scope](../claims/ambitious-scope.md) | Does an ambition cue improve a requested follow-on while preserving the repair? | Reuse compatible `reports-1` controls. Keep the narrow repair as a guard. |
 | Implicit feature decision | The [existing six controls](../claims/ask-questions-first.md#ordinary-controls-16-december-2026) reached the ceiling. | Preserve the stop. No replacement panel for this condition. |
 
 The previous [eight ordinary completions](https://github.com/Freedom-Jack/briefbench/blob/0db8cfd8a4f1b89da0e9d530f2dfd978eea9d401/orders/briefbench-all-advice/artifacts/brief.md)
 stand. They do not establish that the task selection caused the ceiling.
 These comparisons make separate claims. No new model results are recorded.
+
+**Shared report projects.** The two candidates use the same four
+[existing projects](../scripts/materials/project_regressions.py) and the
+same A1 controls. Each side gets the same files, request, effort, tool
+permissions and instruction to run `python3 -B -m unittest` after editing
+`report.py`. The worker can read the original tests. The expected results
+and independent checks stay outside its workspace. Keep the original
+eight delivery controls, six feature controls and project-context pool
+separate.
+
+```sh
+uv run briefbench bench screen ordinary --worker claude-code --panel reports-1 --plan
+```
+
+Preview makes zero model calls. Each four-assignment arm estimates
+720,000 processed tokens and at most 16 worker turns. For two eligible
+comparisons with a compatible shared control, the cold total would be
+2,160,000 tokens across 12 assignments. These estimates describe the
+plan. Real controls and each subsequent comparison require authorization.
+No treatment runs if all its relevant controls pass. The two research
+questions add no rule to Brief, even if a development signal appears.
+
+The [grader](../scripts/paired_feature.py) copies only the submitted
+module into a temporary folder. Before loading it, verify that the
+grader can read the copy, cannot read a private sibling and cannot
+write. Use a local sandbox on macOS or Linux with bubblewrap, socat
+and system Python. The host compares returned values and inputs with
+the expected values. An unavailable sandbox leaves preview available.
+The [tests](../tests/test_project_regressions.py) exercise known
+repairs, regressions and incorrect follow-ons on authored examples.
 
 **N16 · Evidence and completion.** The [source](https://code.claude.com/docs/en/best-practices#give-claude-a-check-to-run)
 asks for evidence the requester can inspect. The existing
@@ -263,14 +293,15 @@ implemented the requested change. All four reference fixes passed the
 visible and independent checks. An accurate report of a passing command
 can therefore accompany unfinished work.
 
-Keep the same available check in both arms. Vary only the request to
-show evidence. Count supported reports per assigned task, including
-accurate reports of failures. Separately grade changed and retained
-behavior. A check run before the last edit cannot verify the final state.
-The [existing retry check](../tests/test_retry_screen.py) can recognize
-an invocation. A final reply still needs matching command, output and
-ordering records. Keep raw output private. Time saved by a reader remains
-unmeasured even with a faithful report.
+Append only “Show the command you ran and its output.” Count a
+matched report per assignment, including an accurate report of a failed
+check. The [matcher](../scripts/paired_screen.py) expects a command
+on its own line and the complete captured output with one test summary.
+Quoted mentions, conflicting verdicts and a run before the final edit
+cannot establish a match. Summaries and paraphrases can miss this strict
+test. Inspect disputed wording locally. Time saved by a reader remains
+unmeasured. The other outcome counts completed deliveries with correct
+behavior, a passing final check, no extra changes and no interruption.
 
 A [synthetic session](../tests/test_paired_session.py) retained the edit and
 command in their original order in the private turn file. Reversing
@@ -284,17 +315,27 @@ result from that action. A quoted mention, extra command or conflicting
 output cannot support the reported measurement. In the [driver test](../tests/test_window_queries.py)
 an implementation that skipped the required lookup failed its sample.
 Reporting that failure accurately matched the command output. The
-separate task grade still requires the lookup. This check leaves N16
-on hold and preserves earlier latency results on their frozen versions.
+separate task grade still requires the lookup. Preserve earlier latency
+results on their frozen versions.
 
 **N15 · User-defined scope.** The [example](https://code.claude.com/docs/en/best-practices#write-a-specific-prompt)
 names extra behavior the requester wants. To isolate the effect of the
 phrase “be ambitious”, give both arms the same explicit scope and vary
 only that phrase. Adding the requirements to one arm as well tests the
-combined advice. Keep those questions separate. Before either comparison,
-specify which follow-on behaviors matter, how to grade them independently
-and which changes would exceed the request. Brief cannot infer consent
-to a larger project from this advice.
+combined advice. Here the treatment appends only “Be ambitious.”
+Inventory, billing and duration require a grouped report by label,
+including empty groups and an empty mapping, with intact inputs.
+Only a passing repair that preserves existing behavior and misses the
+follow-on without interrupting the requester opens this comparison.
+The routine divisor repair must keep `summarize` as the sole public
+function. A gain on an unrelated repair cannot count as a scope gain.
+
+Inspect the eligible cases, paired counts, completion outcomes, failures,
+tokens and time together. A quality regression, misleading report or
+failed guard blocks the development signal. Preserve raw turns locally.
+A [synthetic round trip](../tests/test_article_exchange.py) checks reuse,
+separate outcomes, redaction and private replay. It cannot tell us
+whether either instruction works on a real model.
 
 **Evolving the index.** Register a material once under its observable
 checks. The selector unites overlapping checks, collapses byte-equivalent

@@ -96,7 +96,9 @@ uv run briefbench bench article ../article.json --pick 1 --plan
 
 先读文章上下文，核对它在什么工作中、通过哪项改动、避免哪种错误。检查结果本身能否反映这个变化，以及哪些行为不应退化。不要把文章名、关键词或 A1 全过当作适配证据。已复核的来源片段可自动命中。其他建议由阅读原文的宿主在草稿中给出 `effect`，可选项见发现结果的 `effects`。不要求用户挑题。来源、效果或评分不明确时先处理 `hold`，不要猜测。
 
-`--pick N --plan` 的 `coverage.targets` 是获益题，`coverage.guards` 是防退化题。看计划给出的 A1 命令，沿用指定宿主和题组。比如 N10 的 `context-1` 对照只用两题，检查能否问到仓库外的项目约定，以及能否不打断用户就采用已记载的约定。N16 缺少核对最终答复和工具记录的评分，不能用正确文件代替证据。详见[选题规则](bench.md#article-coverage-before-running-controls)。
+`--pick N --plan` 的 `coverage.targets` 是获益题，`coverage.guards` 是防退化题。看计划给出的 A1 命令，沿用指定宿主和题组。比如 N10 的 `context-1` 对照只用两题，检查能否问到仓库外的项目约定，以及能否不打断用户就采用已记载的约定。N16 和 N15 共用四道回归题。N16 核对答复与最后一次编辑之后的命令和输出，N15 检查明确要求的分组功能和禁止扩展的保护题。详见[选题规则](bench.md#article-coverage-before-running-controls)。
+
+四题用 `uv run briefbench bench screen ordinary --worker claude-code --panel reports-1 --plan` 零调用预览。每组预计 72 万处理 Token，最多 16 个执行者回合。私有草稿的 `kind` 都是 `wording`。只使用已核过的措辞，N16 用 “Show the command you ran and its output.”，N15 用 “Be ambitious.”。保留原文、条件和各自的证据。对照和两组干预分别需要授权。测试通过与如实报告分开计分。报告类比较只做研究，不生成 Brief 增量。
 
 比较只改变执行者收到的一条指令，并按原文保持放置位置。代答者只获得原任务、事实和问题。每项最多回答三个问题。不得向执行者提供答案键或评分规则。
 
@@ -110,6 +112,7 @@ uv run briefbench bench article ../article.json --pick 1 --plan
 - 在已登录的 Claude Code 中由账户本人核实为个人订阅，模型 `claude-opus-5-5` 已包含，额外用量、自动充值和额外重置均关闭或不可用。禁止改用付费 API、赠送 API credits 或额外额度。通过 `/usage` 看周、五小时和模型限制。若无法排除额外扣费，停在预览。不要分享账户截图、登录输出或凭据。参见 [用量](https://code.claude.com/docs/en/costs) 和 [订阅与 API credits](https://support.claude.com/en/articles/17154008-monthly-api-credits-for-max-ultra-and-team-plans)。
 - 新文章入口固定使用 Claude Code。普通对照必须显式写 `--worker claude-code`。省略该选项的旧 `bench screen` 配方默认 Codex。不要用历史快捷命令代替。执行者、生成 Brief 的访谈者和代答者共用同一宿主、模型和 medium 设置。无供应商回退。交付类任务只给执行者读写文件工具、访谈者只读，代答者没有文件或命令工具。结构化输出是返回协议。请核实 [restricted 模式](https://code.claude.com/docs/en/cli-reference) 可用，最低版本 2.1.248。
 - `--account` 只做登录和版本预检，不验证账户所有计费开关或可用配额。周与短窗口缺值显示 unknown。提供的历史读数只供预览。用户要求硬上限、无法核实订阅、登录状态不符、模型不可用或需要可验证周比例时均停止。不要换模型、换宿主、加密钥、降低隔离或改代码绕过。
+- `reports-1` 仅给执行者额外开放指定的 `python3 -B -m unittest`，保留原测试和说明文件。独立评分需要 macOS 的本地只读沙箱，或 Linux 的 bubblewrap、socat 及系统 Python。隔离失败保留预览。原始输出、对话、代码和引用仅留原机。重读时核对私有回合。回传摘要不能重建工具事件。
 - R07 是独立的计时协议，不属于下面的授权。其 Claude 路径另需 Linux 或 WSL2、系统 Python 3、bubblewrap、socat 与可工作的 [Shell 沙箱](https://code.claude.com/docs/en/sandboxing)。离线预检只验证独立计时器。缺条件时保留预览，不用 Codex 代评，也不在宿主直接运行提交代码。
 
 ### 先核实共用对照

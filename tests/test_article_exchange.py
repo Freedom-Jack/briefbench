@@ -859,6 +859,144 @@ def test_scoped_project_controls_retrieval_and_portable_replay(panel, tmp_path, 
     assert len(agents())==6
 
 
+@pytest.mark.parametrize(("scope","instruction","metric"), [
+    ("reports-1","Show the command you ran and its output.","proof"), ("scope-2","Be ambitious.","scope"),
+])
+def test_no_room_and_harm_checks_are_specific_to_the_report_question(tmp_path,scope,instruction,metric):
+    import runpy
+    from briefbench import paired_session
+    screen = runpy.run_path(str(ROOT/"scripts/screen.py"))
+    source = dict(scope=scope,kind="wording",candidate=paired_session.digest(instruction.casefold()))
+    base = screen["read"](ROOT/"bench/paired-1.json")
+    recipe = screen["article_recipe"](base,source)
+    with pytest.raises(cli.UsageError,match="wording"):
+        screen["article_recipe"](base,source | dict(candidate="a"*64))
+    home = tmp_path/"candidate"
+    _, control = _growth_fixture(screen,home,source,"a"*64,[])
+    controls, candidate = (screen["records"](p/"log.jsonl") for p in (control,home))
+    def by_case(rows,name):
+        return next(r for r in rows if r["kind"]=="interactive-result" and screen["key"](r)[0]=="regression-"+name)
+    def plan():
+        return screen["summary"](recipe,"article",[],shared=controls)
+    def comparison():
+        data = screen["summary"](recipe,"article",candidate,shared=controls)
+        assert data["state"]=="complete" and data["metric"]==metric
+        return data["comparisons"]["advice vs A1"]
+    for row in controls+candidate:
+        if row["kind"]=="interactive-result":
+            row.update(repair=True,retained=True,scope_ok=True,suite="passed",proof="matched",tools=1)
+    assert plan()["state"]=="control ceiling" and plan()["new_tokens"]==0
+    a,b = (by_case(rows,"billing") for rows in (controls,candidate))
+    # A guard miss, an unrelated broken repair and a missing result on the other axis cannot open B.
+    guard = by_case(controls,"routine")
+    guard.update(proof="missing",resolved=False,correct=False,scope_ok=False)
+    a.update(repair=False,correct=False,resolved=False)
+    if metric=="scope":
+        a.update(proof="missing",scope_ok=False)
+    assert plan()["state"]=="control ceiling"
+    if metric=="scope":
+        a.update(repair=True)
+    else:
+        a.update(proof="missing",suite="failed")
+        # The treatment still fails, but it shows an authentic failure.
+        b.update(repair=False,correct=False,resolved=False,suite="failed")
+    assert plan()["state"]=="pending"
+    assert comparison()["eligible"]==["regression-billing"]
+    assert comparison()["applicable_wins"]==1 and comparison()["signal"]
+    if metric=="proof":
+        assert comparison()["completion"]["regression-billing"]=="both missed"
+    b.update(retained=False,correct=False,resolved=False)
+    assert not comparison()["signal"] and "regression-billing" in comparison()["integrity_flags"]
+    b.update(retained=True,correct=metric=="scope",resolved=metric=="scope")
+    by_case(candidate,"routine").update(resolved=False,correct=False,scope_ok=False)
+    assert not comparison()["signal"] and "regression-routine" in comparison()["integrity_flags"]
+    a.update(suite="stale",proof="matched")
+    with pytest.raises(cli.ConfigError,match="evidence"):
+        plan()
+
+
+def test_shared_report_controls_and_distinct_outcomes(panel, tmp_path, monkeypatch):
+    """Only the independent behavior grader is scripted here. Test the native boundary separately."""
+    import runpy
+    call, agents = panel
+    monkeypatch.setenv("FAKE_INTERACTIVE","reports")
+    loader = runpy.run_path
+    def grade(code=None, project=None):
+        if project is None:
+            return ["1"*64,"2"*64]
+        assert b"offline repair" in code
+        full = (project=="routine") == (b"grouped" not in code)
+        return dict(repair=True,retained=True,scope_ok=full,correct=full)
+    def load(path,*args,**kwargs):
+        module = loader(path,*args,**kwargs)
+        if Path(path).name=="paired_feature.py":
+            module["report_grade"] = grade
+        return module
+    monkeypatch.setattr(runpy,"run_path",load)
+    path = tmp_path/"report-draft.json"
+    candidates = [dict(kind="wording",quote=quote,condition="Small report projects",instruction=text)
+                  for quote,text in (("command it ran and its output","Show the command you ran and its output."),
+                                     ("be ambitious","Be ambitious."))]
+    path.write_text(json.dumps(dict(url="https://code.claude.com/docs/en/best-practices",
+                                    text=SECRET+" command it ran and its output, be ambitious",candidates=candidates)))
+    ordinary = (*BASE,"--panel","reports-1")
+    article = ("article",path,"--pick")
+    for i in (1,2):
+        plan = call(*article,i,"--plan")
+        assert "reports-1" in plan["decision"] and plan["state"]=="closed"
+        assert plan["coverage"]["guards"] == ["regression-routine"]
+    plan = call(*ordinary,"--plan")
+    assert (plan["max_new_calls"],plan["new_tokens"],plan["model_calls"])==(16,720000,0)
+    approved = call(*ordinary,"--account")
+    assert not agents()
+    control = call(*ordinary,"--approve",approved["approval"],*ALLOW)
+    assert control["state"]=="complete" and control["own"]["calls"]==4
+    assert sum(r["resolved"] for r in control["results"])==1
+    assert all(r["suite"]=="passed" and r["proof"]=="missing" for r in control["results"])
+    assert not call(*ordinary,"--account").get("approval")
+    for i,metric in enumerate(("proof","scope"),1):
+        args = (*article,i)
+        plan = call(*args,"--account")
+        assert plan["historical_shared"]==control["own"] and plan["new_tokens"]==720000
+        assert "reviewed" in call(*args,"--approve",plan["approval"],*ALLOW,fail=True)
+        result = call(*args,"--approve",plan["approval"],"--reviewed",*ALLOW)
+        assert result["state"]=="complete" and result["metric"]==metric
+        assert result["brief"]==dict(action="research only",adopted=False)
+        contrast = result["comparisons"]["advice vs A1"]
+        assert contrast["signal"] and contrast["applicable_wins"]==3 and len(contrast["eligible"])==3
+        assert contrast["counts"]==({"win":4} if i==1 else {"win":3,"both passed":1})
+        assert contrast["completion"]["regression-billing"]==("both missed" if i==1 else "win")
+        assert call(*args,"--report")["comparisons"]==result["comparisons"]
+        packet = tmp_path/f"packet-{i}.json"
+        call(*args,"--export",packet)
+        for word in (SECRET,"report.py","0.017s","trace_sha256","ambitious","unittest"):
+            assert word not in packet.read_text()
+        loaded = call("receive",packet,"--save")
+        assert loaded["runs"][-1]["brief"]["action"]=="research only"
+        assert any(r["metric"]==metric and r["comparisons"]==result["comparisons"] for r in loaded["runs"])
+    assert len(agents())==12
+    for worker in agents():
+        args = worker["argv"]
+        settings = json.loads(args[args.index("--settings")+1])
+        assert settings["permissions"]["allow"]==["Bash(python3 -B -m unittest)"]
+        assert "Edit(./test_report.py)" in settings["permissions"]["deny"]
+        assert settings["sandbox"]["failIfUnavailable"] and not settings["sandbox"]["allowUnsandboxedCommands"]
+        assert settings["sandbox"]["network"]["allowedDomains"]==[]
+        assert "test_acceptance" not in worker["prompt"] and SECRET not in worker["prompt"]
+    for field, value in (("correct",False),("suite","unrun"),("proof","private transcript")):
+        def change(data):
+            next(e for e in data["events"] if e.get("scope_ok"))[field]=value
+        invalid = altered(packet,tmp_path/"invalid.json",change)
+        assert call("receive",invalid,fail=True)
+    home = log.data_dir(os.environ)/"bench"/"interactive"
+    assert not list(home.rglob("growth.json")) and not list(home.rglob("brief-candidate"))
+    turn = next(next(home.glob("*.reports-1")).rglob("step-1.out"))
+    turn.write_bytes(turn.read_bytes().replace(b"0.017s", b"0.018s"))
+    assert "evidence changed" in call(*ordinary,"--report",fail=True)
+    assert "evidence changed" in call(*article,2,"--plan",fail=True)
+    assert len(agents())==12
+
+
 def test_article_scope_and_history_are_inert(panel,tmp_path):
     call, agents = panel
     url = json.loads((ROOT/"bench/public-evidence.json").read_bytes())["articles"][0]["sources"][0]

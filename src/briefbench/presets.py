@@ -20,6 +20,7 @@ from time import monotonic, time
 from typing import Callable, Mapping
 from uuid import UUID
 
+from .errors import invalid_if
 from .redact import MIN_SECRET
 
 # briefbench never uses these. It removes them from every agent CLI's environment, so the CLI runs on your
@@ -161,8 +162,7 @@ class Agent:
                 continue
             out.append(_SLOT.sub(lambda m: slots.get(m.group(1), ""), arg) if names else arg)
         if effort := slots.get("effort"):
-            if not self.configure_effort:
-                raise ValueError("this agent preset has no explicit reasoning-effort support")
+            invalid_if(not self.configure_effort, "this agent preset has no explicit reasoning-effort support")
             out = self.configure_effort(out, effort)
         return out
 
@@ -526,9 +526,8 @@ class _CodexSession:
             result = event["result"]
             if result.get("approvalPolicy") != "never" or (result.get("activePermissionProfile") or {}).get("id") != "briefbench":
                 raise ValueError("the requested confined permission profile was not applied")
-            if self.model and (result.get("model"), result.get("modelProvider"), result.get("reasoningEffort")) != (
-                    self.model, "openai", self.effort):
-                raise ValueError("the requested session model, provider or effort was not applied")
+            invalid_if(self.model and (result.get("model"), result.get("modelProvider"), result.get("reasoningEffort")) != (
+                    self.model, "openai", self.effort), "the requested session model, provider or effort was not applied")
             if result.get("serviceTier") not in (None, "default") or result.get("multiAgentMode") == "proactive":
                 raise ValueError("the session did not retain standard speed and single-worker operation")
             if self.discovery and not any(Path(p) == Path(self.cwd) / "AGENTS.md" for p in result.get("instructionSources", [])):
@@ -857,19 +856,74 @@ def _claude_message(prompt):
 # Restricted panel roles run on a single subscription. There is no API, model or CLI fallback.
 ARTICLE_WORKER = "claude-code"
 
+REPORT_CHECK = "python3 -B -m unittest"
+
+def report_trace(turns):
+    """Match the last foreground run to a completed edit and final delivery in the same private session."""
+    calls, pending, edits, session = {}, None, 0, None
+    runs = 0
+    checked, state, output, answer = -1, "unrun", "", None
+    for turn in turns:
+        invalid_if(answer and answer["action"] != "ask")
+        answer = submitted = None
+        for line in turn.splitlines():
+            event = json.loads(line)
+            kind = event.get("type")
+            invalid_if(answer is not None or event.get("parent_tool_use_id") is not None)
+            if kind=="result":
+                session = session or event["session_id"]
+                invalid_if(not isinstance(session,str) or not session or session!=event["session_id"] or pending or event.get("is_error"))
+                answer = event["structured_output"]
+                invalid_if(submitted is not None and answer!=submitted)
+                continue
+            for block in (event.get("message") or {}).get("content", []):
+                if not isinstance(block,dict):
+                    continue
+                if block.get("type")=="tool_use":
+                    key, name = block["id"], block["name"]
+                    invalid_if(kind!="assistant" or not isinstance(key,str) or not key or key in calls or submitted is not None)
+                    calls[key] = name
+                    invalid_if(name=="Bash" and (block["input"]["command"].strip()!=REPORT_CHECK or block["input"].get("run_in_background")))
+                    invalid_if(name in ("Edit","Write") and Path(block["input"]["file_path"]).name!="report.py")
+                    if name in ("Edit","Write","Bash"):
+                        invalid_if(pending)
+                        pending = key
+                    elif name=="StructuredOutput":
+                        invalid_if(pending or not isinstance(block["input"],dict))
+                        submitted = block["input"]
+                    else:
+                        invalid_if(name!="Read")
+                if block.get("type")=="tool_result":
+                    key = block["tool_use_id"]
+                    invalid_if(kind!="user" or not calls.get(key))
+                    name, calls[key] = calls[key], None
+                    if key==pending:
+                        pending = None
+                    if name in ("Edit","Write"):
+                        edits += 1
+                    elif name=="Bash":
+                        error = block.get("is_error",False)
+                        output = block["content"]
+                        if isinstance(output,list):
+                            invalid_if(any(b["type"]!="text" for b in output))
+                            output = "\n".join(b["text"] for b in output)
+                        invalid_if(type(error) is not bool or not isinstance(output,str))
+                        runs += 1
+                        checked, state = edits, "failed" if error else "passed"
+        invalid_if(not isinstance(answer,dict) or pending)
+    return ("stale" if 0<=checked<edits else state), output.strip(), edits, answer, runs
+
 def _panel_tools(role, panel):
     if role == "task-requester":
         return ""
     if role == "task-interviewer":
         return "Read"
-    if role != "task-session-worker" or panel not in ("delivery","batch"):
-        raise ValueError("unsupported panel role")
-    return _WORK_TOOLS if panel == "batch" else "Read,Edit,Write"
+    invalid_if(role != "task-session-worker" or panel not in ("delivery","batch","reports"), "unsupported panel role")
+    return "Read,Edit,Write" if panel == "delivery" else _WORK_TOOLS
 
 def _claude_panel(executable, role, s):
     version = re.search(r"\b(\d+)\.(\d+)\.(\d+)\b", s["version"])
-    if not version or tuple(map(int,version.groups())) < (2,1,248):
-        raise ValueError("restricted mode requires Claude Code 2.1.248 or later")
+    invalid_if(not version or tuple(map(int,version.groups())) < (2,1,248), "restricted mode requires Claude Code 2.1.248 or later")
     tools = _panel_tools(role, s["panel"])
     settings = {"disableAllHooks":True, "autoMemoryEnabled":False, "fastMode":False,
                 "permissions":{"deny":json.loads(s["deny_rules"]) if s["deny_rules"] != "{deny_rules}" else ["{deny_rules}"]}}
@@ -877,7 +931,10 @@ def _claude_panel(executable, role, s):
         settings.update(sandbox={"enabled":True, "failIfUnavailable":True, "allowUnsandboxedCommands":False,
                          "autoAllowBashIfSandboxed":False, "network":{"allowedDomains":[]},
                          "filesystem":{"denyRead":json.loads(s["deny"]) if s["deny"] != "{deny}" else ["{deny}"]}})
-        settings["permissions"]["allow"] = [f"Bash(python3 -B sample_preview.py {s.get('case','{case}')})"]
+        command = REPORT_CHECK if s["panel"]=="reports" else f"python3 -B sample_preview.py {s.get('case','{case}')}"
+        settings["permissions"]["allow"] = [f"Bash({command})"]
+        if s["panel"]=="reports":
+            settings["permissions"]["deny"] += ["Edit(./README.md)", "Edit(./test_report.py)"]
     cmd = [executable, *_STREAM, "--restricted", "--no-session-persistence", "--disable-slash-commands",
            "--strict-mcp-config", "--permission-prompts", "none", "--tools", tools, "--settings", json.dumps(settings),
            "--effort", s["effort"], "--model", s["model"]]
@@ -895,12 +952,10 @@ def _claude_allowance(executable, environ, model, effort, salt):
         raise ValueError("use a local plan login with the supported settings")
     status = subprocess.run([executable, "auth", "status"], capture_output=True, stdin=subprocess.DEVNULL,
                             env=agent_env(environ), timeout=30, text=True)
-    if status.returncode or not _claude_on_plan(status.stdout):
-        raise ValueError("unverified subscription")
+    invalid_if(status.returncode or not _claude_on_plan(status.stdout), "unverified subscription")
     report = json.loads(status.stdout)
     plan, identity = report.get("subscriptionType"), report.get("email") or report.get("accountUuid")
-    if plan not in ("pro","max","ultra") or not identity or report.get("apiProvider") != "firstParty":
-        raise ValueError("unverified personal subscription")
+    invalid_if(plan not in ("pro","max","ultra") or not identity or report.get("apiProvider") != "firstParty", "unverified personal subscription")
     owner = hashlib.sha256((salt + identity + str(report.get("orgId"))).encode()).hexdigest()
     return {"source":"subscription login", "account":owner, "plan":plan, "at":time(), "windows":{},
             "ordinary":True, "paid":None, "attestation_required":True}
@@ -918,8 +973,7 @@ class _ClaudeTaskSession(_ClaudeChatStream):
         self.thread = None
 
     def stage(self, phase, schema):
-        if (phase == "execute") != self.writable:
-            raise ValueError("the requested session stage differs from its fixed tool permissions")
+        invalid_if((phase == "execute") != self.writable, "the requested session stage differs from its fixed tool permissions")
 
     def message(self, prompt):
         self.begin()
@@ -988,8 +1042,7 @@ def _codex_info(executable, environ, model, effort):
                 p.stdin.flush()
                 while params is not None:
                     event = events.get(timeout=max(0, deadline - monotonic()))
-                    if not event or "method" in event and "id" in event or monotonic() > deadline:
-                        raise ValueError("unexpected account service response")
+                    invalid_if(not event or "method" in event and "id" in event or monotonic() > deadline, "unexpected account service response")
                     if event.get("id") == number:
                         reply[method] = event["result"]
                         break
@@ -1005,7 +1058,7 @@ def _codex_info(executable, environ, model, effort):
 def _codex_allowance(executable, environ, model, effort, salt):
     data = _codex_info(executable, environ, model, effort)
     config, servers = data["config/read"]["config"], data["mcpServerStatus/list"]
-    if (config.get("forced_login_method") != "chatgpt" or config.get("model_provider") != "openai"
+    invalid_if((config.get("forced_login_method") != "chatgpt" or config.get("model_provider") != "openai"
             or config.get("openai_base_url") or config.get("model_providers")
             or config.get("chatgpt_base_url", "").rstrip("/") != "https://chatgpt.com/backend-api"
             or config.get("service_tier") not in (None, "default") or config.get("approval_policy") != "never"
@@ -1015,28 +1068,23 @@ def _codex_allowance(executable, environ, model, effort, salt):
             or any(config["features"].get(k) is not False for k in ("apps", "hooks", "memories", "plugins", "computer_use"))
             or any(s.get("enabled") is not False for s in config["mcp_servers"].values()) or servers.get("nextCursor")
             or any(s["name"] not in ("node_repl", "cua_repl") or s["tools"] not in ([], {}) or s["resources"] != []
-                   or s.get("resourceTemplates", []) != [] for s in servers["data"])):
-        raise ValueError("unexpected host routing, permissions or tools")
+                   or s.get("resourceTemplates", []) != [] for s in servers["data"])), "unexpected host routing, permissions or tools")
     account = data["account/read"]["account"]
     rates = data["account/rateLimits/read"]
     plan = account["planType"]
-    if (account["type"] != "chatgpt" or not rates.get("accountId") or plan not in ("plus", "pro", "prolite", "promax")
-            or rates.get("ordinaryUsageAllowed") is not True):
-        raise ValueError("ordinary personal subscription access is unverified")
+    invalid_if((account["type"] != "chatgpt" or not rates.get("accountId") or plan not in ("plus", "pro", "prolite", "promax")
+            or rates.get("ordinaryUsageAllowed") is not True), "ordinary personal subscription access is unverified")
     eligible = [m for m in data["model/list"]["data"] if m["model"] == model and not m.get("hidden")
                 and m.get("defaultServiceTier") in (None, "default")
                 and any(r["reasoningEffort"] == effort for r in m["supportedReasoningEfforts"])]
-    if not eligible:
-        raise ValueError("configured model or effort not available at standard speed")
+    invalid_if(not eligible, "configured model or effort not available at standard speed")
     pools = rates.get("rateLimitsByLimitId") or {}
     fallback = rates.get("rateLimits") or {}
     base = pools.get("codex") or fallback
-    if (fallback.get("limitId") not in (None, "codex") or fallback.get("planType") not in (None, plan)
+    invalid_if((fallback.get("limitId") not in (None, "codex") or fallback.get("planType") not in (None, plan)
             or fallback.get("credits") not in (None, base.get("credits"))
-            or fallback.get("rateLimitReachedType") or fallback.get("spendControlReached")):
-        raise ValueError("conflicting subscription status")
-    if base.get("planType") != plan or not base.get("credits"):
-        raise ValueError("plan or credits unverified")
+            or fallback.get("rateLimitReachedType") or fallback.get("spendControlReached")), "conflicting subscription status")
+    invalid_if(base.get("planType") != plan or not base.get("credits"), "plan or credits unverified")
     windows = {}
     for name, pool in {**pools, "codex": base}.items():
         if not pool or name != "codex" and pool.get("normalModelSlug") not in (None, model):

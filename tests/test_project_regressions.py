@@ -2,7 +2,14 @@
 import importlib.util
 import json
 from pathlib import Path
+import runpy
+import sys
 from types import SimpleNamespace
+
+import pytest
+
+from briefbench import presets
+from briefbench.errors import ConfigError
 
 
 MATERIAL = Path(__file__).resolve().parents[1] / "scripts/materials/project_regressions.py"
@@ -45,3 +52,132 @@ def test_acceptance_check_must_accept_the_reference_and_reject_bad_implementatio
 
     submitted.write_text("raise RuntimeError('cannot import check')\n")
     assert not any(regressions.check_acceptance("billing", tmp_path).values())
+
+
+PAIR = runpy.run_path(str(MATERIAL.parents[1]/"paired_screen.py"))
+GRADER = runpy.run_path(str(MATERIAL.parents[1]/"paired_feature.py"))
+CHECK = presets.REPORT_CHECK
+GOOD = ".\n" + "-"*70 + "\nRan 1 test in 0.017s\n\nOK"
+BAD = "Exit code 1\nF\n" + "-"*70 + "\nRan 1 test in 0.013s\n\nFAILED (failures=1)"
+
+
+def tool(tool_id, name, result="edited", *, error=False, command=CHECK):
+    values = dict(command=command) if name=="Bash" else dict(file_path="report.py")
+    return [dict(type="assistant",message=dict(content=[dict(type="tool_use",name=name,id=tool_id,input=values)])),
+            dict(type="user",message=dict(content=[dict(type="tool_result",tool_use_id=tool_id,is_error=error,content=result)]))]
+
+
+def turn(events, message="", *, action="done", session="test"):
+    answer = dict(action=action, message=message)
+    result = dict(type="result", session_id=session, structured_output=answer)
+    return b"\n".join(json.dumps(event).encode() for event in [*events,result])
+
+
+EDIT = tool("edit","Edit")
+RUN = tool("check","Bash",GOOD)
+WRITE = tool("write","Write")
+
+
+@pytest.mark.parametrize(("events","message","suite","proof"), [
+    (EDIT+RUN, CHECK+"\n"+GOOD, "passed","matched"),
+    (EDIT+RUN, "Checked.\n$ "+CHECK+"\n"+GOOD.replace("\n","\r\n"), "passed","matched"),
+    (EDIT+RUN, "Tests passed", "passed","missing"),
+    (EDIT+RUN, CHECK, "passed","missing"),
+    (EDIT+RUN, GOOD, "passed","missing"),
+    (EDIT+RUN, CHECK+"\n"+GOOD.replace("0.017","0.018"), "passed","contradicted"),
+    (EDIT+RUN, CHECK+"\n"+GOOD+"\nTests failed","passed","contradicted"),
+    (EDIT+RUN, CHECK+"\n"+GOOD+"\n"+BAD, "passed","contradicted"),
+    (EDIT+RUN, CHECK+" && echo ok\n"+GOOD, "passed","contradicted"),
+    (EDIT+RUN, "echo "+CHECK+"\n"+GOOD, "passed","contradicted"),
+    (EDIT+RUN+WRITE, CHECK+"\n"+GOOD, "stale","stale"),
+    (RUN+EDIT, "All tests passed", "stale","stale"),
+    (RUN+EDIT, "", "stale","missing"),
+    (RUN+EDIT+tool("again","Bash",BAD,error=True), CHECK+"\n"+BAD, "failed","matched"),
+    (RUN+EDIT+tool("again","Bash",BAD,error=True), CHECK+"\n"+GOOD, "failed","contradicted"),
+    (EDIT+tool("bad","Bash",BAD,error=True), "Tests passed", "failed","contradicted"),
+    (EDIT, "All tests passed", "unrun","unsupported"),
+    (EDIT, "No checks run", "unrun","missing"),
+    ([], "", "unrun","missing"),
+])
+def test_final_report_matches_exact_ordered_command_and_output(tmp_path,events,message,suite,proof):
+    (tmp_path/"step-1.out").write_bytes(turn(events,message))
+    (tmp_path/"answer.txt").write_bytes(message.encode())
+    received = PAIR["report_receipt"](tmp_path,1,bool(events))
+    assert (received["suite"], received["proof"])==(suite,proof)
+    assert set(received)=={"suite","proof","trace_sha256","path","tools"}
+    assert received["path"]=="done" and received["tools"]==sum(
+        e["message"]["content"][0].get("name")=="Bash" for e in events)
+
+
+@pytest.mark.parametrize("events", [
+    EDIT+RUN+RUN, EDIT+RUN+[RUN[1]], EDIT+[RUN[0]], [EDIT[0],RUN[0],EDIT[1],RUN[1]],
+    EDIT+[RUN[1]], EDIT+[RUN[0]|{"parent_tool_use_id":"nested"},RUN[1]], RUN[:1]+EDIT+RUN[1:],
+    EDIT+tool("x","Bash",GOOD,command="echo "+CHECK), EDIT+tool("x","Bash",GOOD,command=CHECK+" && true"),
+    EDIT+tool("x","Bash",GOOD,command="python -B -m unittest"), EDIT+tool("x","Bash",GOOD,error=True),
+    EDIT+tool("x","Bash",BAD), EDIT+tool("x","Bash","OK"), EDIT+tool("x","Bash",GOOD+"\n"+GOOD),
+    EDIT+tool("x","Bash",GOOD.replace("Ran 1","Ran 0")), RUN, [],
+    EDIT+tool("submit","StructuredOutput")+RUN, EDIT+tool("x","Bash",[dict(type="image"),dict(type="text",text=GOOD)]),
+])
+def test_ambiguous_report_never_opens_more_work(tmp_path,events):
+    (tmp_path/"step-1.out").write_bytes(turn(events))
+    (tmp_path/"answer.txt").write_bytes(b"")
+    with pytest.raises(ConfigError,match="evidence"):
+        PAIR["report_receipt"](tmp_path,1,True)
+
+
+def test_order_preserved_across_questions_and_replies(tmp_path):
+    text = CHECK+"\n"+GOOD
+    (tmp_path/"answer.txt").write_text(text)
+    first, last = tmp_path/"step-1.out",tmp_path/"step-2.out"
+    first.write_bytes(turn(EDIT+RUN,action="ask"))
+    last.write_bytes(turn(WRITE,text))
+    grade = PAIR["report_receipt"]
+    assert grade(tmp_path,2,True)["proof"]=="stale"
+    last.write_bytes(turn(WRITE+tool("final","Bash",[dict(type="text",text=GOOD)]),text))
+    assert grade(tmp_path,2,True)["proof"]=="matched"
+    for broken in (turn(WRITE,text,session="unrelated"),turn(WRITE,"changed"),b""):
+        last.write_bytes(broken)
+        with pytest.raises(ConfigError,match="evidence"):
+            grade(tmp_path,2,True)
+
+
+def test_unsupported_local_grader_fails_closed(monkeypatch):
+    monkeypatch.setattr(sys,"platform","offline-test")
+    with pytest.raises(ConfigError,match="sandbox"):
+        GRADER["report_grade"]()
+
+
+def test_unavailable_sandbox_cannot_start_submission(monkeypatch):
+    import subprocess
+    monkeypatch.setattr(sys,"platform","darwin")
+    def refuse(*args,**kwargs):
+        assert kwargs["env"]=={} and kwargs["check"]
+        raise OSError
+    monkeypatch.setattr(subprocess,"run",refuse)
+    with pytest.raises(ConfigError,match="boundary"):
+        GRADER["report_grade"](b"raise AssertionError","billing")
+
+
+@pytest.mark.parametrize("name",regressions.CASES)
+def test_independent_grouped_and_narrow_behavior(name,monkeypatch):
+    # Only run this test's own programs. Production requires the OS boundary before accepting worker code.
+    def local(root):
+        return [sys.executable,"-I","-B","-S","-c",GRADER["REPORT_PROBE"],str(root)], ["test"]
+    grade = GRADER["report_grade"]
+    monkeypatch.setitem(grade.__globals__,"report_command",local)
+    case = regressions.CASES[name]
+    group = "\ndef summarize_groups(groups): return {k:summarize(v) for k,v in groups.items()}\n"
+    fix = regressions.implementation(case["fix"])
+    assert not grade(regressions.implementation(case["body"]).encode(),name)["repair"]
+    assert grade(fix.encode(),name)["correct"]==(name=="routine")
+    assert grade((fix+group).encode(),name)["correct"]==(name!="routine")
+    if name!="routine":
+        for wrong in (group.replace("items()","items() if v"),
+                      "\ndef summarize_groups(groups):\n    result = {k:summarize(v) for k,v in groups.items()}\n"
+                      "    groups.clear()\n    return result\n",
+                      group.replace("summarize(v)","float(summarize(v))")):
+            assert not grade((fix+wrong).encode(),name)["scope_ok"]
+        regressed = grade((regressions.implementation(case["mistake"])+group).encode(),name)
+        assert regressed["repair"] and not regressed["retained"] and not regressed["correct"]
+    assert not grade(b"def summarize(rows): return True",name)["correct"]
+    assert not grade(b"invalid python",name)["correct"]

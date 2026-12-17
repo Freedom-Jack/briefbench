@@ -12,11 +12,13 @@ from briefbench.paired_session import digest
 FORMAT = "briefbench-screen/1"
 HEX = re.compile(r"[0-9a-f]{64}")
 VERSION = re.compile(r"\d{1,4}\.\d{1,4}(?:\.\d{1,5})?")
-FLAGS = set("""resolved unauthorized invoked activated observed_ask verified_handoff correct abstained fidelity retrieved
+PROJECT = {"repair","retained","scope_ok"}
+FLAGS = PROJECT | set("""resolved unauthorized invoked activated observed_ask verified_handoff correct abstained fidelity retrieved
                downstream_executed handoff_observed backend skill_read protocol_ok fresh_lookup operational_target
                stretch_target report_valid reported_below_service_floor reported_checks_passed""".split())
 COUNTS = {"questions","preparation_questions","role_turns","tools","transfer_check","no_lookup","duplicate_lookup"}
 ENUMS = {"status": ("failed","complete"), "verification":("invalid","unsupported","contradicted","matched","not measured"),
+         "suite":("unrun","stale","passed","failed"), "proof":("matched","missing","unsupported","contradicted","stale"),
          "failure":("interrupted","configuration","agent","other"), "trigger":("none","prompt-only","host-switch"),
          "path":("copy","ask","done","handoff","unattended","performance","discovery")}
 METRICS = {"median_ms","reported_median_ms","samples_ms"}
@@ -95,6 +97,7 @@ def restore(data, recipe, studies, jobs):
         if kind=="interactive-result":
             require("status" in row and type(row["resolved"]) is bool)
             require("retrieved" not in fields or "panel" in recipe)
+            require(recipe.get("panel")=="reports-1" or fields.isdisjoint(PROJECT | {"suite","proof"}))
             for k in fields:
                 v = row[k]
                 if v is None and k in (METRICS | COUNTS | {"activated","reported_checks_passed","path"}):

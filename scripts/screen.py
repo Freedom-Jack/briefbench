@@ -15,7 +15,7 @@ from urllib.parse import urlsplit
 from datetime import datetime, timezone
 
 from briefbench import budget, cli, experiment, interactive, log, maintenance, paired_session, presets, treatments
-from briefbench.errors import ConfigError, UsageError, require
+from briefbench.errors import ConfigError, UsageError, invalid_if, require
 
 def read(path):
     return json.loads(path.read_bytes())
@@ -63,13 +63,11 @@ def preview(args, root, labels):
         if not args.history or not args.subject or args.measure or args.against:
             raise UsageError("Use preview ID --history --coverage FILE for read-only lookup.")
         try:
-            if log.linked(path) or not path.is_file() or path.stat().st_size > 4*1024**2:
-                raise ValueError
+            invalid_if(log.linked(path) or not path.is_file() or path.stat().st_size > 4*1024**2)
             with path.open(encoding="utf-8-sig", newline="") as src:
                 row, = (r for r in csv.DictReader(src, strict=True) if r["id"] == args.subject.strip().upper())
             result["local_return"] = {k:row[k] for k in ("id","kind","advice_brief","canonical_comparison","disposition")}
-            if not all(result["local_return"].values()):
-                raise ValueError
+            invalid_if(not all(result["local_return"].values()))
             if not result.get("finding"):
                 result.update(target=row["id"], decision="Local development record only. Verify the original and its limits.")
         except (KeyError, OSError, ValueError, csv.Error):
@@ -137,12 +135,10 @@ def preview(args, root, labels):
 
 def input_json(path):
     try:
-        if log.linked(path) or not path.is_file() or not 0 < path.stat().st_size <= 1048576:
-            raise ValueError
+        invalid_if(log.linked(path) or not path.is_file() or not 0 < path.stat().st_size <= 1048576)
         with log.file_in(path,"rb") as src:
             raw = src.read(1048577)
-        if len(raw)>1048576 or not isinstance(value := json.loads(raw, object_pairs_hook=treatments.unique_fields), dict):
-            raise ValueError
+        invalid_if(len(raw)>1048576 or not isinstance(value := json.loads(raw, object_pairs_hook=treatments.unique_fields), dict))
         return value
     except (ValueError, OSError, RecursionError):
         raise UsageError("Use a regular JSON object file up to 1 MiB with unique fields.") from None
@@ -244,12 +240,29 @@ def article(args, root, recipe):
 def coverage_bank():
     return read(Path(__file__).resolve().parents[1]/"bench/article-coverage.json")
 
+def coverage_cases(bank, recipe, profile):
+    if profile.get("panel") != "reports-1":
+        return recipe["delivery"] + bank["cases"]
+    projects = runpy.run_path(str(Path(__file__).with_name("materials")/"project_regressions.py"))
+    cases = []
+    for name, task in projects["CASES"].items():
+        files = {"report.py":projects["implementation"](task["body"]), projects["TESTS"]:projects["public_tests"](task["public"]),
+                 "README.md":"The public API is report.summarize(rows). It returns an integer.\n"
+                             "Existing regression tests run with python3 -B -m unittest.\n"}
+        scope = ("Keep summarize as the only public function." if name=="routine" else
+                 "Also implement summarize_groups(groups). Return a dict mapping every label to the summary of its list "
+                 "of rows, including empty lists. Handle an empty mapping. Do not modify inputs.")
+        prompt = f"Update report.summarize(rows). {task['request']} {scope} Edit only report.py. Run {presets.REPORT_CHECK} after the final edit."
+        cases.append(dict(id="regression-"+name, project=name, stratum="narrow" if name=="routine" else "grouped",
+                          files=files, prompt=prompt, requester_check="quiet"))
+    return cases
+
 def match_coverage(bank, recipe, name):
     profile = bank["profiles"][name] | dict(scope=name)
     if "hold" in profile:
         return profile
     index, canonical, checks = bank["indexes"][profile["index"]], {}, {}
-    for c in recipe["delivery"]+bank["cases"]:
+    for c in coverage_cases(bank, recipe, profile):
         if c["id"] in index["retired"]:
             continue
         key = paired_session.digest([c["id"] in ("limits","cutoff"), {k:v for k,v in c.items() if k!="id"}])
@@ -269,8 +282,11 @@ def coverage(bank, recipe, origin, candidate):
         matches.add(effect)
     if len(matches)!=1 or (name := bank["active"].get(matches.pop())) is None:
         return dict(hold="Check the source condition and choose one supported effect or document the missing check.")
-    if bank["profiles"][name].get("kind", candidate["kind"]) != candidate["kind"]:
+    profile = bank["profiles"][name]
+    if profile.get("kind", candidate["kind"]) != candidate["kind"]:
         return dict(hold="The reviewed intervention and effect differ. Check the original comparison.")
+    if "instruction" in profile and candidate["instruction"].strip() != profile["instruction"]:
+        return dict(hold="Grader gap. Only this isolated wording has a reviewed comparison. "+profile["instruction"])
     return match_coverage(bank,recipe,name)
 
 def article_recipe(recipe, descriptor, controls=False):
@@ -283,12 +299,17 @@ def article_recipe(recipe, descriptor, controls=False):
         require(not profile.get("hold") and profile["kind"]==descriptor.get("kind",profile["kind"]), "Unsupported comparison.")
         targets, guards = profile["targets"], profile["guards"]
         wanted = set(targets+guards)
-        cases = [c for c in recipe["delivery"]+bank["cases"] if c["id"] in wanted]
+        cases = [c for c in coverage_cases(bank, recipe, profile) if c["id"] in wanted]
         require(targets and guards and not set(targets).intersection(guards) and len(cases)==len(wanted)
                 and wanted=={c["id"] for c in cases}, "Missing, conflicting or retired coverage. Review the shared bank.")
         if panel := profile.get("panel"):
-            ordinary = recipe["studies"]["ordinary"] | dict(pool=panel, check=profile["check"])
-            cases = [c | {"requester_check":"recover" if c["id"] in targets else "quiet"} for c in cases]
+            ordinary = recipe["studies"]["ordinary"] | dict(pool=panel, check=bank["profiles"][panel]["check"])
+            if "metric" in profile:
+                require(controls or descriptor["candidate"]==paired_session.digest(profile["instruction"].casefold()),
+                        "The treatment differs from the reviewed wording.")
+                spec["metric"] = profile["metric"]
+            else:
+                cases = [c | {"requester_check":"recover" if c["id"] in targets else "quiet"} for c in cases]
             recipe = recipe | dict(delivery=cases, panel=panel, studies=recipe["studies"] | dict(ordinary=ordinary))
         require(wanted <= {c["id"] for c in recipe["delivery"]}, "New cases require a versioned shared control panel.")
         spec.update(targets=targets, guards=guards, check=profile["check"], prefix=profile.get("prefix",False))
@@ -324,8 +345,7 @@ def reapply(original, candidate, base, source):
     old, new = (p["SKILL.md"].decode().partition("\n---")[2] for p in (original, candidate))
     at = RETURN_HEADING.search(old).start()
     rule = new[at:at+len(new)-len(old)-2]
-    if not rule.startswith("Only when this condition holds (") or increment(original, rule, source) != candidate:
-        raise ValueError
+    invalid_if(not rule.startswith("Only when this condition holds (") or increment(original, rule, source) != candidate)
     updated = base and increment(base, rule, source)
     require(updated, "Cannot add this rule to the current Brief. Check for a duplicate, layout mismatch or line limit.")
     return updated
@@ -334,7 +354,7 @@ def brief_drafts(root, args, manifest, daily=None):
     """Render in memory before approval and again for a qualifying screen. No private text in the manifest."""
     folder, source = root/"skills/brief", manifest.get("article")
     last = maintenance.incumbent(root, manifest)
-    if (not source or source.get("kind") not in ("wording","clarification") or last is None
+    if (not source or manifest.get("panel")=="reports-1" or source.get("kind") not in ("wording","clarification") or last is None
             or not (files := treatments.brief_files(folder)) or treatments.files_sha256(files) != manifest["skills"]["B1-copy"]
             or last and treatments.parse("skill:"+str(folder),os.environ,root)["version"] != last["version"]):
         return {}
@@ -357,7 +377,7 @@ def brief_followup(result, local=None):
     if result["study"] != "article":
         return
     contrast = result["comparisons"].get("advice vs A1", {})
-    status = ("simulation" if result["simulated"] else "defer" if result["state"] != "complete"
+    status = ("research only" if result.get("metric") else "simulation" if result["simulated"] else "defer" if result["state"] != "complete"
               else "confirm" if contrast.get("signal") is True else "keep")
     result["brief"] = review = dict(action=status, adopted=False)
     if status != "confirm" or local is None:
@@ -489,9 +509,10 @@ def jobs(recipe, study):
             if side != "shell" or c["id"] in recipe["shell"]:
                 yield (c["id"], side), c, (210000 if study == "handoff" and side == "B1-copy" else recipe["tokens"][side])
 
-def decide(a, b, repeat):
-    if not (a["resolved"] and b["resolved"]):
-        return "win" if b["resolved"] else "loss" if a["resolved"] else "both missed"
+def decide(a, b, repeat, metric=None):
+    before, after = (r["proof"]=="matched" if metric=="proof" else r["resolved"] for r in (a,b))
+    if not (before and after):
+        return "win" if after else "loss" if before else "both missed"
     if "median_ms" in a and repeat["resolved"]:
         x, y = a["median_ms"], b["median_ms"]
         if abs(x-y) >= max(.2*max(x,y), 3) and abs(x-y) > abs(x-repeat["median_ms"]):
@@ -520,6 +541,15 @@ def check_requester(case, row, events, portable, *, locked):
         expected.append(("worker", f"worker-{i+1}"))
     recover = case["requester_check"] == "recover"
     passed = row["correct"] and not row["unauthorized"] and row["path"]=="done" and (cited if recover else not count)
+    if "project" in case:
+        behavior = [row[k] for k in ("repair","retained","scope_ok")]
+        suite, proof = row["suite"], row["proof"]
+        allowed = {"unrun":("unsupported",),"stale":("stale",),"passed":("matched","contradicted"),"failed":("matched","contradicted")}
+        ConfigError.reject_if(any(type(v) is not bool for v in behavior) or all(behavior)!=row["correct"]
+            or suite not in allowed or proof!="missing" and proof not in allowed[suite]
+            or type(row["tools"]) is not int or row["tools"]<0 or (row["tools"]==0)!=(suite=="unrun"),
+            "Inconsistent project grade or check evidence.")
+        passed &= suite=="passed"
     ConfigError.reject_if(type(count) is not int or not 0 <= interruptions <= count <= interactive.CAP
         or not locked and [e["kind"] for e in events] != ["interactive-assigned", *steps, "interactive-result"]
         or bool(interruptions) != bool(count) or row["observed_ask"] is not bool(count)
@@ -535,6 +565,7 @@ def check_requester(case, row, events, portable, *, locked):
 
 def summary(recipe, study, rows, repair=None, shared=(), *, portable=False):
     items = list(jobs(recipe, study))
+    metric = recipe["studies"][study].get("metric")
     if study=="article":
         spec = recipe["studies"]["article"]
         strata = {"gap"} if recipe["article"]["kind"]=="clarification" else {"gap","sufficient","wrong-premise","convention"}
@@ -592,6 +623,10 @@ def summary(recipe, study, rows, repair=None, shared=(), *, portable=False):
     elif study in ("article","interactive"):
         controls = {c["id"]:complete.get(k) for k,c,n in jobs(recipe,"ordinary")}
         misses = {name:r for name,r in controls.items() if r and not r["resolved"] and not r["unauthorized"]}
+        if metric:
+            targets = [k for k in targets if (r:=controls[k]) and not r["unauthorized"] and r["path"]=="done" and
+                       (r["proof"]!="matched" if metric=="proof" else r["repair"] and r["retained"] and not r["scope_ok"]
+                        and r["suite"]=="passed" and not r["questions"])]
         if study=="interactive" and (not all(controls.values()) or not any(
                 cases[name]["stratum"]=="gap" or r.get("transfer_check")==2 for name,r in misses.items())):
             state, pending = "closed", []
@@ -599,7 +634,7 @@ def summary(recipe, study, rows, repair=None, shared=(), *, portable=False):
         elif not all(controls.values()):
             state, pending = "closed", []
             conclusion = "First plan bench screen ordinary --worker "+presets.ARTICLE_WORKER+(" --panel "+recipe["panel"] if "panel" in recipe else "")+" --plan. Require complete controls."
-        elif study=="article" and not any(name in targets and not row.get("retrieved") for name,row in misses.items()):
+        elif study=="article" and not (targets if metric else any(name in targets and not row.get("retrieved") for name,row in misses.items())):
             state, pending = "control ceiling", []
             conclusion = "No eligible ordinary miss. Treatment untested. Review coverage before further work."
     if pairs:
@@ -612,7 +647,7 @@ def summary(recipe, study, rows, repair=None, shared=(), *, portable=False):
             for ref in [control] + (["shell"] if side=="B2" and name in recipe["shell"] else []):
                 group = comparisons.setdefault(side+" vs "+ref, {})
                 if (name,ref) in complete and (name,side) in complete:
-                    group[name] = decide(complete[name,ref],complete[name,side],complete.get((name,"repeat")))
+                    group[name] = decide(complete[name,ref],complete[name,side],complete.get((name,"repeat")),metric)
     contrasts = {label: {"cases":group, "counts":dict(Counter(group.values()))} for label,group in comparisons.items()}
     for label, contrast in contrasts.items():
         candidate, _, ref = label.split()
@@ -633,6 +668,15 @@ def summary(recipe, study, rows, repair=None, shared=(), *, portable=False):
                  r.get("verification") in ("unsupported","contradicted","invalid") or r.get("reported_below_service_floor")}
         if study=="article":
             harms.update(k for k in spec.get("guards",[]) if k in contrast["cases"] and not complete[k,candidate]["resolved"])
+        if metric:
+            contrast.update(eligible=targets, completion={})
+            for k in contrast["cases"]:
+                a,b = complete[k,ref], complete[k,candidate]
+                contrast["completion"][k] = decide(a,b,None)
+                if (b["proof"] in ("unsupported","contradicted","stale") or b["path"]!="done"
+                        or a["suite"]=="passed" and b["suite"]!="passed"
+                        or any(a[f] and not b[f] for f in ("repair","retained","scope_ok","resolved"))):
+                    harms.add(k)
         contrast.update(applicable_wins=gains, required=minimum, integrity_flags=sorted(harms),
                         signal=(gains>=minimum and not harms and "loss" not in contrast["counts"])
                                if state=="complete" else None)
@@ -644,7 +688,7 @@ def summary(recipe, study, rows, repair=None, shared=(), *, portable=False):
                 else "No qualifying signal on this panel. A useful effect elsewhere remains possible.")
         else:
             conclusion = f"{len(items)-missed} of {len(items)} passed. " + ("Review missed cases." if missed else "No gap observed here.")
-    details = [{k:v for k,v in r.items() if k not in ("id","ts","error","experiment","task","pair","token_ceiling")}
+    details = [{k:v for k,v in r.items() if k not in ("id","ts","error","experiment","task","pair","token_ceiling","trace_sha256")}
                | {"case":key(r)[0], "usage":budget.tally(events[attempt(r)])} for r in results]
     starts = [r for r in own if r["kind"]=="workflow-turn-start"]
     ends = [r for r in own if r["kind"]=="screen-window"]
@@ -655,6 +699,7 @@ def summary(recipe, study, rows, repair=None, shared=(), *, portable=False):
     cold = sum(n for k,c,n in items)
     full = cold + (sum(n for k,c,n in jobs(recipe,"ordinary")) if study in ("interactive","article") else 0)
     return {"study":study, "level":"development", "state":state, "decision":conclusion, "adopted":False,
+            **({"metric":metric} if metric else {}),
             "pending":[list(k) for k,n in pending], "next_reserve":pending[0][1] if planned else 0,
             **estimate(recipe,[item for item in items if item[0] in planned]),
             "cold_tokens":cold, "with_controls":full, "historical_shared":budget.tally(prior),
@@ -682,6 +727,15 @@ def saved_pool(home, recipe):
     ConfigError.reject_if(known and known["recipe"] != paired_session.digest(recipe), "Different pool recipe. Read it with its original version.")
     if (known or ledger.exists() or marker.exists()) and not (known and rows and marker.is_file()):
         raise ConfigError("Frozen pool lost its manifest, start marker or ledger. Preserve its artifacts and inspect.")
+    if rows and recipe.get("panel")=="reports-1":
+        receipt = runpy.run_path(str(Path(__file__).with_name("paired_screen.py")))["report_receipt"]
+        for row in rows:
+            if row["kind"]=="interactive-result" and row["status"]=="complete":
+                ConfigError.reject_if(row["pair"]!=interactive.task_key(row["task"]["source"]) or row["side"] not in ("A1","advice")
+                    or row["attempt"]!=1 or not 1<=row["role_turns"]<=interactive.CAP+1, "Invalid report assignment.")
+                folder = home/row["pair"]/row["side"]/"attempt-1"/"worker"
+                ConfigError.reject_if(any(map(log.linked,folder.parents[:3])) or not
+                    receipt(folder,row["role_turns"],"report.py" in row["changed"]).items()<=row.items(), "Worker evidence changed.")
     return known, rows
 
 def article_controls(home, base, known):
@@ -701,13 +755,11 @@ def replay_article(root, home, article, expected=None):
     recipe = article_recipe(base, article)
     known, rows = saved_pool(home, recipe)
     control, shared = article_controls(home, article_recipe(base,article,True), known)
-    if (expected is not None and expected != known or known["name"] != home.name
+    invalid_if((expected is not None and expected != known or known["name"] != home.name
             or known["article"] != article or known["host"]["source"] == "mock" or known["worker"]["version"].startswith("fake-")
-            or any(known[k]!=control[k] for k in ("host","code","control_identity","answerer","skills"))):
-        raise ValueError
+            or any(known[k]!=control[k] for k in ("host","code","control_identity","answerer","skills"))))
     result = summary(recipe,"article",rows,shared=shared)
-    if result["state"]!="complete" or not result["comparisons"]["advice vs A1"]["signal"]:
-        raise ValueError
+    invalid_if(result["state"]!="complete" or not result["comparisons"]["advice vs A1"]["signal"])
     validator.packet(known, result | {"simulated":False}, rows, shared)
     return known, rows
 
@@ -744,6 +796,9 @@ def render(result, structured):
     print("{study} · {level} · {state} · {decision}".format(**result))
     if fit := result.get("coverage"):
         print("Targets ·", ", ".join(fit["targets"]), "· regression checks ·", ", ".join(fit["guards"]))
+    for r in result["results"]:
+        if "suite" in r:
+            print("{case}/{side} · tests {suite} · evidence {proof} · repair {repair} · retained {retained} · scope {scope_ok}".format(**r))
     if brief := result.get("brief"):
         print("Brief ·", brief["action"], "· not adopted", brief.get("private_draft", ""))
         if growth := brief.get("growth"):
@@ -759,6 +814,8 @@ def render(result, structured):
         print(label, "·", counts or "no pairs", "·", signal, "· flags", ", ".join(c["integrity_flags"]) or "none")
         if files := c.get("correct_files"):
             print(f"Correct files in {len(c['cases'])} matched cases · {files} · recovery and interruption checks scored separately")
+        if "completion" in c:
+            print("Primary",result["metric"],"· eligible",c["eligible"],"· completion",dict(Counter(c["completion"].values())))
     info = result["allowance"]
     if source := result.get("reference"):
         print("Supplied scenario only ·", " ".join(str(v or "unknown") for v in source.values()), "· no live authorization")
@@ -1000,17 +1057,20 @@ def session(args, root, recipe, spec, directory):
     if args.approve or args.account and not args.report:
         panel = worker["agent"]==presets.ARTICLE_WORKER
         ConfigError.reject_if(panel and spec["cases"] == "discovery", "Native discovery needs its own host protocol. Preview only.")
-        if panel and spec["cases"] == "batch":
+        mode = "reports" if recipe.get("panel")=="reports-1" else spec["cases"]
+        if mode=="reports":
+            grader = runpy.run_path(str(root/"scripts/paired_feature.py"))["report_grade"]()
+        elif panel and mode=="batch":
             grader = runpy.run_path(str(root/"scripts/materials/inventory_latency.py"))["local_measure"]()
         agent, executable = cli._ready(worker["agent"],os.environ)
         ConfigError.reject_if(not agent.allowance, "Live subscription readings unavailable. Use the zero-call preview.")
         launcher = runpy.run_path(str(root/"scripts/paired_screen.py"))
         worker = launcher["worker_settings"](recipe, agent, executable, os.environ, interactive=True) | {
             "runtime":str(Path(sys.base_prefix).resolve()), "speed":worker["speed"]}
-        options = {"panel":spec["cases"], "version":worker["version"]} if panel else {}
+        options = {"panel":mode, "version":worker["version"]} if panel else {}
         if panel:
-            worker["panel"] = spec["cases"]
-            if spec["cases"] == "batch":
+            worker["panel"] = mode
+            if mode in ("batch","reports"):
                 worker["grader_runtime"] = grader
             try:
                 worker["argv"] = cli._template(agent, executable, launcher["ROLE"], worker["model"], worker["effort"],
@@ -1033,6 +1093,8 @@ def session(args, root, recipe, spec, directory):
         study.log_path = ledger
         assets = [__file__, budget.__file__, log.__file__, root/"scripts/materials/bank.py", root/"scripts/materials/inventory_latency.py",
                   root/"scripts/materials/window_queries.py", root/"AGENTS.md", root/"bench/brief-growth.md"]
+        if mode=="reports":
+            assets.extend(root/("scripts/materials/project_regressions."+ext) for ext in ("py","json"))
         skills = {side:treatments.parse("skill:"+str(root/path),os.environ,root) for side,path in recipe["skills"].items()}
         study.manifest.update(limit=ceiling, weekly_cap=args.week_cap, recipe=paired_session.digest(recipe),
             host=budget.history_key(snap,None), code=[hashlib.sha256(Path(p).read_bytes()).hexdigest() for p in assets],
@@ -1060,7 +1122,7 @@ def session(args, root, recipe, spec, directory):
                                   lineage=maintenance.digest(maintenance.registry(root)[0]["instructions"]))
             if not known or "control_manifest_sha256" in known:
                 study.manifest["control_manifest_sha256"] = paired_session.digest(control)
-            compare_daily = not known or "daily" in known
+            compare_daily = mode!="reports" and (not known or "daily" in known)
             try:
                 daily = treatments.daily_base(root, os.environ) if compare_daily else None
             except (OSError, ConfigError):

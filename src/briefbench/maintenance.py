@@ -9,7 +9,7 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from .errors import ConfigError
+from .errors import ConfigError, invalid_if
 from .log import append, exclusive, linked, prepare
 from .presets import secret_values
 from .redact import scrub
@@ -63,14 +63,11 @@ def registry(root):
     try:
         data = json.loads((root / "claims/lifecycle.json").read_bytes())
         cards, entries = inventory(root)
-        if data["format"] != 1:
-            raise ValueError("unsupported format")
-        if not all(isinstance(data[k], list) for k in ("relations", "instructions")):
-            raise ValueError("relations and instructions must be lists")
+        invalid_if(data["format"] != 1, "unsupported format")
+        invalid_if(not all(isinstance(data[k], list) for k in ("relations", "instructions")), "relations and instructions must be lists")
         historical = data.get("historical", {})
         for identity, row in historical.items():
-            if identity in cards or identity in entries or not all(row.get(k) for k in ("text", "path")):
-                raise ValueError("invalid historical entry")
+            invalid_if(identity in cards or identity in entries or not all(row.get(k) for k in ("text", "path")), "invalid historical entry")
         known = cards.keys() | entries.keys() | historical.keys()
         aliases = {}
         for row in data["relations"]:
@@ -78,32 +75,26 @@ def registry(root):
             if a not in known or b not in known or a == b or kind not in RELATIONS or not row["reason"].strip():
                 raise ValueError("invalid relationship or target")
             if kind == "equivalent":
-                if a in aliases:
-                    raise ValueError("more than one canonical target")
+                invalid_if(a in aliases, "more than one canonical target")
                 aliases[a] = b
         for start in aliases:
             seen, node = set(), start
             while node in aliases:
-                if node in seen:
-                    raise ValueError("canonical relationship cycle")
+                invalid_if(node in seen, "canonical relationship cycle")
                 seen.add(node)
                 node = aliases[node]
         for claim, reason in data.get("revisit", {}).items():
-            if claim not in cards or not isinstance(reason, str) or not reason.strip():
-                raise ValueError("invalid revisit reason")
+            invalid_if(claim not in cards or not isinstance(reason, str) or not reason.strip(), "invalid revisit reason")
         identities = set()
         for row in data["instructions"]:
-            if not row["id"] or row["id"] in identities or row["claim"] not in cards:
-                raise ValueError("duplicate instruction or missing claim")
+            invalid_if(not row["id"] or row["id"] in identities or row["claim"] not in cards, "duplicate instruction or missing claim")
             identities.add(row["id"])
-            if row["state"] not in {"active", "suspended", "retired"} or (row["state"] == "active"
-                    and cards[row["claim"]]["skill_fit"] == "no"):
-                raise ValueError("invalid instruction state or skill fit")
+            invalid_if(row["state"] not in {"active", "suspended", "retired"} or (row["state"] == "active"
+                    and cards[row["claim"]]["skill_fit"] == "no"), "invalid instruction state or skill fit")
             for key in ("condition", "version", "treatment_sha256", "decision", "rollback", "adopted", "source_reviewed", "reviews"):
                 if not row.get(key):
                     raise ValueError(f"instruction lacks {key}")
-            if not re.fullmatch(r"[a-f0-9]{64}", row["treatment_sha256"]):
-                raise ValueError("invalid treatment hash")
+            invalid_if(not re.fullmatch(r"[a-f0-9]{64}", row["treatment_sha256"]), "invalid treatment hash")
             datetime.fromisoformat(row["adopted"])
             datetime.fromisoformat(row["source_reviewed"])
             for review in row["reviews"]:
@@ -112,8 +103,7 @@ def registry(root):
                         raise ValueError(f"scoped review lacks {key}")
                 for key in ("last_evaluated", "last_reviewed"):
                     datetime.fromisoformat(review[key])
-                if review["status"] not in {"supported", "needs-revalidation", "inconclusive", "harm"}:
-                    raise ValueError("invalid evidence status")
+                invalid_if(review["status"] not in {"supported", "needs-revalidation", "inconclusive", "harm"}, "invalid evidence status")
             for ref in (row["decision"], *(r["evidence"] for r in row["reviews"])):
                 path = (root / ref.split("#")[0]).resolve()
                 if not path.is_relative_to(root.resolve()) or not path.is_file():
@@ -141,13 +131,11 @@ def snapshot(root):
 def journal(environ):
     folder = prepare(environ).parent / "maintenance"
     folder.mkdir(parents=True, exist_ok=True, mode=0o700)
-    if linked(folder) or linked(folder.parent):
-        raise ConfigError("The maintenance folder must not be a symbolic link.")
+    ConfigError.reject_if(linked(folder) or linked(folder.parent), "The maintenance folder must not be a symbolic link.")
     folder.chmod(0o700)
     with exclusive(folder / "lock"):
         path = folder / "events.jsonl"
-        if linked(path):
-            raise ConfigError("The maintenance journal must not be a symbolic link.")
+        ConfigError.reject_if(linked(path), "The maintenance journal must not be a symbolic link.")
         if path.exists():
             path.chmod(0o600)
         try:
@@ -198,8 +186,7 @@ def due(snap, events, now):
 def check(environ, *, complete=None, token=None, note=None, flag=None, now=None):
     """Open an idempotent review ticket; only explicit completion advances its timestamp."""
     root, now = ROOT, now or datetime.now(timezone.utc)
-    if flag is not None and not flag.strip():
-        raise ConfigError("A maintenance flag needs a nonempty reason.")
+    ConfigError.reject_if(flag is not None and not flag.strip(), "A maintenance flag needs a nonempty reason.")
     if not (root / "claims/lifecycle.json").exists():
         if complete or flag or (root / "claims").is_dir():
             raise ConfigError("Maintenance needs a source checkout containing claims/lifecycle.json.")
@@ -219,8 +206,7 @@ def check(environ, *, complete=None, token=None, note=None, flag=None, now=None)
                 item = next((p for p in pending if p["cycle"] == complete and p["token"] == token), None)
                 if not item or not any(e["event"] == "opened" and e["token"] == token for e in events):
                     raise ConfigError("Review changed or is not open. Run maintenance again and review its current token.")
-                if not note or not note.strip():
-                    raise ConfigError("A completed review needs a note with decisions, blockers and next actions.")
+                ConfigError.reject_if(not note or not note.strip(), "A completed review needs a note with decisions, blockers and next actions.")
                 save({**item, "event": "completed", "note": note.strip()})
                 pending = due(snap, events, now)
             for item in pending:

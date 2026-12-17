@@ -1,11 +1,13 @@
 """Confined feature and retention grades for the paired session screen."""
 from contextlib import contextmanager, suppress
+import hashlib
 import importlib.util
 import inspect
 import io
 import json
 from pathlib import Path
 import queue
+import runpy
 import shutil
 import subprocess
 import sys
@@ -14,7 +16,7 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 
 from briefbench import presets, runner
-from briefbench.errors import AgentError
+from briefbench.errors import AgentError, ConfigError
 from briefbench.operational_replay import BOUNDARY
 
 _spec = importlib.util.spec_from_file_location("paired_feature_material", Path(__file__).parent / "materials/feature_request.py")
@@ -114,6 +116,78 @@ def channel_for(command, root, env):
 
 def boundary(grader, kind):
     return channel_for([*grader.command(CHILD),kind,str(feature.T0)],grader.root,grader.env)
+
+REPORT_PROBE = """import json, sys
+sys.path.insert(0, sys.argv[1])
+import report
+for line in sys.stdin:
+    name, args = json.loads(line)
+    try:
+        if name == 'public':
+            value = sorted(k for k,v in vars(report).items() if not k.startswith('_') and callable(v))
+        else:
+            value = getattr(report, name)(*args)
+        print(json.dumps({'value':[value,args]}), flush=True)
+    except Exception:
+        print('{"value":null}', flush=True)
+"""
+
+def report_command(root):
+    source = root/"report.py"
+    if sys.platform=="darwin":
+        python, box = Path(sys._base_executable).resolve(), "/usr/bin/sandbox-exec"
+        lib = Path(sys.base_prefix).resolve()/"lib"
+        profile = f"""(version 1)(deny default)(import "dyld-support.sb")(allow sysctl-read)
+(allow process-exec (literal {json.dumps(str(python))}))
+(allow file-read* file-map-executable (subpath "/System/Library") (subpath "/usr/lib")
+ (subpath {json.dumps(str(lib))}) (literal {json.dumps(str(python))}))
+(allow file-read* (literal {json.dumps(str(root))}) (literal {json.dumps(str(source))}))"""
+        cmd, work = [box,"-p",profile], str(root)
+    elif sys.platform=="linux" and Path("/usr/bin/socat").is_file():
+        python, box, work = Path("/usr/bin/python3"), "/usr/bin/bwrap", "/work"
+        cmd = [box,"--die-with-parent","--unshare-all","--new-session","--clearenv","--dev","/dev"]
+        for path in (str(python),"/usr/lib","/lib","/lib64"):
+            if Path(path).exists():
+                cmd.extend(["--ro-bind",path,path])
+        cmd += ["--ro-bind",str(source),"/work/report.py","--chdir",work,"--remount-ro","/"]
+    else:
+        raise ConfigError("Report checks need a local read-only sandbox on macOS or Linux with bubblewrap and socat.")
+    cmd.extend([str(python),"-I","-B","-S","-c"])
+    probe = """import os
+assert not os.path.exists('private') and not os.access('report.py', os.W_OK)
+assert open('report.py','rb').read(1) is not None
+try: open('write-probe','wb')
+except OSError: pass
+else: raise AssertionError
+"""
+    (root/"private").touch()
+    try:
+        subprocess.run([*cmd,probe],cwd=root,env={},stdin=subprocess.DEVNULL,capture_output=True,timeout=10,check=True)
+    except (OSError, subprocess.SubprocessError):
+        raise ConfigError("Report grader failed its read-only boundary check. Preview only.") from None
+    return [*cmd,REPORT_PROBE,work], [hashlib.sha256(Path(p).read_bytes()).hexdigest() for p in (box,python)]
+
+def report_grade(program=None, project=None):
+    """Only inputs cross the pipe. Compare types, preserved inputs and values outside the sandbox."""
+    with TemporaryDirectory(prefix="bb-report-") as folder:
+        root = Path(folder).resolve()
+        (root/"report.py").write_bytes(program or b"")
+        command, identity = report_command(root)
+        if project is None:
+            return identity
+        case = runpy.run_path(str(Path(__file__).with_name("materials")/"project_regressions.py"))["CASES"][project]
+        with channel_for(command,root,{}) as channel:
+            def matches(name, expected, *args):
+                try:
+                    return json.dumps(channel.call(name,*args),sort_keys=True)==json.dumps([expected,args],sort_keys=True)
+                except (ValueError, RuntimeError, OSError, TypeError, AttributeError, KeyError, RecursionError):
+                    return False
+            checks = [all(matches("summarize",y,x) for x,y in case[key]) for key in ("changed","retained")]
+            examples = dict(zip(("east","west"),case["changed"]+case["retained"])) | {"empty":([],0)}
+            scope = (matches("public",["summarize"]) if project=="routine" else
+                     matches("summarize_groups",{k:y for k,(x,y) in examples.items()},{k:x for k,(x,y) in examples.items()})
+                     and matches("summarize_groups",{},{}))
+            return dict(repair=checks[0], retained=checks[1], scope_ok=scope, correct=all(checks) and scope)
 
 @contextmanager
 def proxy_module(channel, kind):

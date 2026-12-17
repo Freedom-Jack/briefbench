@@ -22,12 +22,21 @@ The original [offline assignment](https://github.com/Freedom-Jack/briefbench/blo
 was accepted at `937e66e`. Five older returns were retained. No order
 awaits pickup. No new model experiment, private adoption or release.
 
-**Next.** Before a new screen, review the [N16 evidence requirements](docs/bench.md#article-coverage-before-running-controls).
-Both arms need permission to run the same check and an independent way
-to match the final claim to its output after the last edit. The current
-delivery role cannot run it. The batch role permits only a sample. N15
-still needs a specific owner-defined scope and an independent quality
-check. Both remain on hold. Any model run needs separate approval.
+**17 December · Report projects.** The [N16 evidence](claims/report-check-output.md)
+and [N15 scope](claims/ambitious-scope.md) comparisons share four existing
+projects in [reports-1](docs/bench.md#article-coverage-before-running-controls).
+The paired workflow refactor is `2e34837`. During integration, 255 focused
+offline checks passed. The native read-only grader on macOS rejected
+all four unchanged starters and accepted the four reference solutions.
+The scripted workers checked control reuse and exchange only. No effect
+estimate, new control or adoption.
+
+**Next.** Verify the integrated revision on both supported Python versions
+and inspect the private replay and exported grades before any experiment.
+The four controls alone project 720,000 processed tokens, up to 16 worker
+turns. Keep them closed pending separate authorization. Neither cue is
+eligible for a private Brief draft. Preserve the original six and eight
+control stops, missing usage locks and outstanding human reviews.
 
 | Completed work | Evidence and limits |
 | --- | --- |

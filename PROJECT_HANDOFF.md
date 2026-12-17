@@ -54,7 +54,7 @@
 
 1. 先查远端工单。换克隆后已读状态可能丢失，按下表的工单、提交和附件比对，别把历史回传当成新任务。增量、提问成本和订阅保护单已归档。保留原始凭证和未决项，不重复执行旧单或应用旧补丁。
 2. [N10 的离线路径](claims/ask-questions-first.md#missing-project-context-16-december-2026) 已覆盖选题、信息来源、文档已有约定时免打扰、私有候选和日用对照。优先复用 [现有合成用例](tests/test_article_exchange.py)。可用 `uv run --locked briefbench bench screen ordinary --worker claude-code --panel context-1 --plan --json` 预览两道 A1 对照题，预计处理 36 万 Token，最多 11 次角色调用。预览不调用模型。真实对照尚未获准，没有效果结论。保留已满分对照的停止原因，禁止为了得出收益改题。
-3. 继续核实 Brief 是否多改、多问、漏问，是否减少返工和总成本。若没有新的真实结果或授权，优先检查 [N16 的证据要求与 N15 的范围边界](docs/bench.md#article-coverage-before-running-controls)。N16 可复用四个回归项目。仅凭命令摘要无法判断先改后测，须从私有回合记录核对最后一次编辑、命令、结果和最终说法。N15 需要明确扩展范围并独立判断质量。暂停额外 UI、表格、弹窗和离线工作台扩展。确有需要的 UI 工作交执行端，限定文件和回传范围。
+3. 继续核实 Brief 是否多改、多问、漏问，是否减少返工和总成本。[N16 和 N15](docs/bench.md#article-coverage-before-running-controls) 已有共享四题离线路径。先核对当前版本的双端验证和阻塞。零调用预览用 `uv run --locked briefbench bench screen ordinary --worker claude-code --panel reports-1 --plan`。普通对照预计 72 万处理 Token，最多 16 次角色调用。未获批实跑，两项只做研究。暂停额外 UI、表格、弹窗和离线工作台扩展。确有需要的 UI 工作交执行端，限定文件和回传范围。
 4. 每轮开工简报，连续工作最多 30 分钟，完成可验证的阶段就收尾。更新 [BACKLOG](BACKLOG.md#resume-here) 顶部的版本、证据、未验证项、阻塞及下一步。目标或约束变化时同步本页。用中文简短汇报，避免让用户重复解释项目。
 
 ## 三个产品与两条演进流程
@@ -65,9 +65,9 @@
 | Bench | 用低成本、可复现的匹配对照判断文章、技巧、设置、命令和工作流的适用条件与收益 | 共享题库、冻结对照、独立判分、成本和复用检查已有。优先发现真实缺口，尽量少跑。记录质量、耗时、Token、订阅窗口及失败和未知量。 |
 | Leaderboard | 按场景查询、比较收益、成本、适用条件、局限和是否进入 Brief | [公开数据](bench/public-evidence.json)驱动[筛选记录](bench/campaign.md)和[本地比较页](docs/paired-screen.md#browse-the-public-evidence)。本地扩展回传与公开记录分开。共享对照只算一次，未测、持平、受阻分开显示。 |
 
-**题库自动迭代。** 先读原文上下文、作用机制和潜在伤害，先定比较再选题。现有 [共享索引](bench/article-coverage.json) 和 [选择逻辑](scripts/screen.py) 能按已审作用选目标与保护题、合并等价覆盖、排除已登记退役题。复用现有题和评分，缺评分先补评分，确有缺口才增最小共享题。下一步完善跨来源复用和冗余、失效题识别。退役只影响未来版本，保留原因、替代、冻结历史、对照和防退化题。原文理解和语义等价判断仍需核实。N16 缺实际工具事件与报告的核验，N15 缺边界明确的目标与质量判断。[完整规则](docs/bench.md#article-coverage-before-running-controls)
+**题库自动迭代。** 先读原文上下文、作用机制和潜在伤害，先定比较再选题。现有 [共享索引](bench/article-coverage.json) 和 [选择逻辑](scripts/screen.py) 能按已审作用选目标与保护题、合并等价覆盖、排除已登记退役题。复用现有题和评分，缺评分先补评分，确有缺口才增最小共享题。下一步完善跨来源复用和冗余、失效题识别。退役只影响未来版本，保留原因、替代、冻结历史、对照和防退化题。原文理解和语义等价判断仍需核实。N16 从私有回合核对编辑顺序、命令、输出和最终答复。N15 只改变一句措辞，明确要求的分组功能与不得增加公开函数的保护题分开判定。只有与主张相关的对照缺口才可继续。[完整规则](docs/bench.md#article-coverage-before-running-controls)
 
-**有效技巧进入 Brief。** 目标是合格结果通过产品机制转成可复核、可回滚的条件规则，避免长期手改 Skill。词句和澄清类文章由 `scripts/screen.py` 的 `brief_followup` 复核原始证据，生成私有研究候选，有冻结日用对时另生成当前安装版增量。`init --from-screen` 接续研究，`--daily` 单独比较日用包。独立正式测试与复验通过后才可 `score --stage-brief`，经人工核对和明确批准才可 `--adopt-brief` 激活私有版本。基线变化时重建增量并重新评分，保留原包，不继承旧分数。连续两条规则只验证过合成数据。公开 Skill 采纳与发布另行决定。[候选路径](docs/paired-screen.md#review-a-brief-candidate) · [日用版本](docs/paired-screen.md#activate-a-reviewed-daily-brief)
+**有效技巧进入 Brief。** 目标是合格结果通过产品机制转成可复核、可回滚的条件规则，避免长期手改 Skill。适合 Brief 的词句和澄清类文章由 `scripts/screen.py` 的 `brief_followup` 复核原始证据，生成私有研究候选，有冻结日用对时另生成当前安装版增量。`init --from-screen` 接续研究，`--daily` 单独比较日用包。独立正式测试与复验通过后才可 `score --stage-brief`，经人工核对和明确批准才可 `--adopt-brief` 激活私有版本。基线变化时重建增量并重新评分，保留原包，不继承旧分数。连续两条规则只验证过合成数据。公开 Skill 采纳与发布另行决定。[候选路径](docs/paired-screen.md#review-a-brief-candidate) · [日用版本](docs/paired-screen.md#activate-a-reviewed-daily-brief)
 
 ## 核心决策与证据
 

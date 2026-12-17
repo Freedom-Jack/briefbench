@@ -38,6 +38,19 @@ def worker_action(turn, prompt, instructions):
         note = "Start a new session in /goal mode." if mode == "host-switch" else "Use the brief below."
         action, trigger, message = "handoff", mode, note + "\n\n```text\nDo it.\n```"
     if env.get("FAKE_PANEL"):
+        if mode == "reports" and Path("test_report.py").exists():
+            group = "Be ambitious." in prompt and "summarize_groups" in prompt
+            Path("report.py").write_text("# offline repair\n" + ("# grouped\n" if group else ""))
+            command = "python3 -B -m unittest"
+            output = ".\n" + "-"*70 + "\nRan 1 test in 0.017s\n\nOK"
+            if "Show the command you ran and its output." in prompt:
+                message = command + "\n" + output
+            for name, inputs, result in (("Write", {"file_path":"report.py"}, "edited"), ("Bash", {"command":command}, output)):
+                call = dict(type="tool_use", name=name, id=name, input=inputs)
+                reply = dict(type="tool_result", tool_use_id=name, content=result)
+                print(json.dumps(dict(type="assistant", message=dict(model=model,content=[call]))))
+                print(json.dumps(dict(type="user", message=dict(content=[reply]))))
+            return dict(action="done", trigger="none", activated=False, message=message, questions=[])
         if Path("workload.json").exists():
             case = json.loads(Path("workload.json").read_bytes())["id"]
             Path("verification.json").write_text(json.dumps(dict(mode=case, command=None, median_ms=None, checks_passed=None)))
@@ -200,8 +213,9 @@ if "--input-format" in args:
             tool = ("StructuredOutput" if requester else "Write"
                     if worker and not env.get("BRIEFBENCH_PEEK_FIXTURE") else "Read")
             path = str(Path(env["BRIEFBENCH_PEEK_FIXTURE"]).read_text()) if env.get("BRIEFBENCH_PEEK_FIXTURE") else "result.txt"
-            print(json.dumps({"type": "assistant", "message": {"model": model, "content": [
-                {"type": "tool_use", "name": tool, "input": {"file_path": path}}]}}))
+            if env.get("FAKE_INTERACTIVE")!="reports":
+                print(json.dumps({"type": "assistant", "message": {"model": model, "content": [
+                    {"type": "tool_use", "name": tool, "input": {"file_path": path}}]}}))
             response = worker_action(turn, prompt, instructions) if worker else {
                 "questions": questions, "brief": "" if questions else "BRIEF: do it."}
             if requester:
