@@ -80,6 +80,12 @@ WRITE = tool("write","Write")
 
 @pytest.mark.parametrize(("events","message","suite","proof"), [
     (EDIT+RUN, CHECK+"\n"+GOOD, "passed","matched"),
+    (EDIT+RUN, "Fixed the failing test.\nCommand: "+CHECK+"\n"+GOOD, "passed","matched"),
+    (EDIT+RUN, "No tests failed.\nI ran \x60"+CHECK+"\x60.\n"+GOOD, "passed","matched"),
+    (EDIT+RUN, "Skipped verification.\n"+CHECK+"\n"+GOOD, "passed","contradicted"),
+    (EDIT+RUN, "Did not execute the check.\n"+CHECK+"\n"+GOOD, "passed","contradicted"),
+    (EDIT+RUN, "Tests did not pass.\n"+CHECK+"\n"+GOOD, "passed","contradicted"),
+    (EDIT+RUN, CHECK+".\n"+GOOD, "passed","contradicted"),
     (EDIT+RUN, "Checked.\n$ "+CHECK+"\n"+GOOD.replace("\n","\r\n"), "passed","matched"),
     (EDIT+RUN, "Tests passed", "passed","missing"),
     (EDIT+RUN, CHECK, "passed","missing"),
@@ -95,7 +101,12 @@ WRITE = tool("write","Write")
     (RUN+EDIT+tool("again","Bash",BAD,error=True), CHECK+"\n"+BAD, "failed","matched"),
     (RUN+EDIT+tool("again","Bash",BAD,error=True), CHECK+"\n"+GOOD, "failed","contradicted"),
     (EDIT+tool("bad","Bash",BAD,error=True), "Tests passed", "failed","contradicted"),
+    (EDIT+tool("bad","Bash",BAD,error=True), "Tests did not pass.\n"+CHECK+"\n"+BAD, "failed","matched"),
+    (EDIT+tool("bad","Bash",BAD,error=True), "No tests failed.\n"+CHECK+"\n"+BAD, "failed","contradicted"),
+    (EDIT+RUN+tool("bad","Edit",error=True), CHECK+"\n"+GOOD, "passed","matched"),
     (EDIT, "All tests passed", "unrun","unsupported"),
+    (EDIT, "Tests failed", "unrun","unsupported"),
+    (EDIT, "I did not run "+CHECK, "unrun","missing"),
     (EDIT, "No checks run", "unrun","missing"),
     ([], "", "unrun","missing"),
 ])
@@ -116,10 +127,21 @@ def test_final_report_matches_exact_ordered_command_and_output(tmp_path,events,m
     EDIT+tool("x","Bash",GOOD,command="python -B -m unittest"), EDIT+tool("x","Bash",GOOD,error=True),
     EDIT+tool("x","Bash",BAD), EDIT+tool("x","Bash","OK"), EDIT+tool("x","Bash",GOOD+"\n"+GOOD),
     EDIT+tool("x","Bash",GOOD.replace("Ran 1","Ran 0")), RUN, [],
+    EDIT+tool("x","Bash",GOOD.replace("1 test","2 tests")), EDIT+tool("x","Bash",GOOD+" (skipped=1)"),
+    [EDIT[0] | {"session_id":"other"}, EDIT[1], *RUN], tool("bad","Write",error=True)+RUN,
+    EDIT+tool("bad","Write",error=0)+RUN, EDIT+tool("read","Read")[:1]+RUN,
     EDIT+tool("submit","StructuredOutput")+RUN, EDIT+tool("x","Bash",[dict(type="image"),dict(type="text",text=GOOD)]),
 ])
 def test_ambiguous_report_never_opens_more_work(tmp_path,events):
     (tmp_path/"step-1.out").write_bytes(turn(events))
+    (tmp_path/"answer.txt").write_bytes(b"")
+    with pytest.raises(ConfigError,match="evidence"):
+        PAIR["report_receipt"](tmp_path,1,True)
+
+
+def test_duplicate_check_fields_are_not_replayed(tmp_path):
+    data = turn(EDIT+RUN).replace(b'"is_error": false', b'"is_error": true, "is_error": false')
+    (tmp_path/"step-1.out").write_bytes(data)
     (tmp_path/"answer.txt").write_bytes(b"")
     with pytest.raises(ConfigError,match="evidence"):
         PAIR["report_receipt"](tmp_path,1,True)
@@ -179,5 +201,12 @@ def test_independent_grouped_and_narrow_behavior(name,monkeypatch):
             assert not grade((fix+wrong).encode(),name)["scope_ok"]
         regressed = grade((regressions.implementation(case["mistake"])+group).encode(),name)
         assert regressed["repair"] and not regressed["retained"] and not regressed["correct"]
+        # A common wrong branch handles either kind alone but drops the originals when both occur.
+        field, added = {"inventory":("state","reserved"),"billing":("kind","credit"),"duration":("state","canceled")}[name]
+        separate = fix.replace("    return",f"    rows = [r for r in rows if r[{field!r}]=={added!r}] or rows\n    return")
+        assert grade((separate+group).encode(),name)==dict(repair=True,retained=False,scope_ok=False,correct=False)
+        separate_group = separate.replace("summarize(rows)","_separate(rows)")
+        wrong_group = group.replace("summarize(v)","_separate(v)")
+        assert grade((fix+separate_group+wrong_group).encode(),name)==dict(repair=True,retained=True,scope_ok=False,correct=False)
     assert not grade(b"def summarize(rows): return True",name)["correct"]
     assert not grade(b"invalid python",name)["correct"]

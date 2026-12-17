@@ -39,6 +39,26 @@ def local_chat(tmp_path, monkeypatch):
     return bench, study
 
 
+def test_archived_chat_keeps_only_its_board_and_usage(local_chat, monkeypatch):
+    _, study = local_chat
+    monkeypatch.setattr(cli, "_ready", lambda *_: pytest.fail("archived study must stay offline"))
+    study.freeze(create=True)
+    path = study.home / study.filename
+    original = study.protocol | {"orchestration_sha256":"4516dbff1203f00e36dd5bab55e8a3bb9e3d1a298cbf5f30bc11138c178e5921"}
+    path.write_text(json.dumps(original))
+    def board():
+        return SCREEN["board"](study.recipe, list(study.pairs.values())[::2], os.environ, BENCH["usage"])
+    assert "archived protocol, read only" in board()
+    assert study.counts(("O04",),150000)[1:] == (0,0,0)
+    with pytest.raises(ConfigError,match="frozen protocol"):
+        study.approve(dict(reviewer="Reviewer",accepted=True,protocol_sha256=study.protocol_hash))
+    assert not study.records() and json.loads(path.read_bytes())==original
+    for changed in (dict(limit=1), dict(orchestration_sha256="0"*64)):
+        path.write_text(json.dumps(original | changed))
+        with pytest.raises(ConfigError,match="frozen protocol"):
+            board()
+
+
 def receipt(path, reviewer):
     packet = SCREEN["read"](path)
     assert all(set(sample) == {"case", "turns"} for sample in packet["samples"].values())

@@ -858,23 +858,25 @@ ARTICLE_WORKER = "claude-code"
 
 REPORT_CHECK = "python3 -B -m unittest"
 
-def report_trace(turns):
+def report_trace(turns, *, unique_fields):
     """Match the last foreground run to a completed edit and final delivery in the same private session."""
     calls, pending, edits, session = {}, None, 0, None
     runs = 0
     checked, state, output, answer = -1, "unrun", "", None
     for turn in turns:
-        invalid_if(answer and answer["action"] != "ask")
+        invalid_if(answer is not None and answer["action"] != "ask")
         answer = submitted = None
         for line in turn.splitlines():
-            event = json.loads(line)
+            event = json.loads(line, object_pairs_hook=unique_fields)
             kind = event.get("type")
             invalid_if(answer is not None or event.get("parent_tool_use_id") is not None)
-            if kind=="result":
+            if "session_id" in event:
                 session = session or event["session_id"]
-                invalid_if(not isinstance(session,str) or not session or session!=event["session_id"] or pending or event.get("is_error"))
+                invalid_if(not isinstance(session,str) or not session or session!=event["session_id"])
+            if kind=="result":
+                invalid_if(not event.get("session_id") or pending or "Read" in calls.values() or event.get("is_error"))
                 answer = event["structured_output"]
-                invalid_if(submitted is not None and answer!=submitted)
+                invalid_if(not isinstance(answer,dict) or submitted is not None and answer!=submitted)
                 continue
             for block in (event.get("message") or {}).get("content", []):
                 if not isinstance(block,dict):
@@ -899,15 +901,16 @@ def report_trace(turns):
                     name, calls[key] = calls[key], None
                     if key==pending:
                         pending = None
+                    error = block.get("is_error",False)
+                    invalid_if(type(error) is not bool)
                     if name in ("Edit","Write"):
-                        edits += 1
+                        edits += not error
                     elif name=="Bash":
-                        error = block.get("is_error",False)
                         output = block["content"]
                         if isinstance(output,list):
                             invalid_if(any(b["type"]!="text" for b in output))
                             output = "\n".join(b["text"] for b in output)
-                        invalid_if(type(error) is not bool or not isinstance(output,str))
+                        invalid_if(not isinstance(output,str))
                         runs += 1
                         checked, state = edits, "failed" if error else "passed"
         invalid_if(not isinstance(answer,dict) or pending)

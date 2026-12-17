@@ -13,6 +13,7 @@ from briefbench.errors import ConfigError, UsageError, require
 
 CAPTURE = runpy.run_path(str(Path(__file__).with_name("support_chat_capture.py")))
 PRIOR_CONTRASTS = ("O03", "O04", "X01")
+ARCHIVED = {"orchestration_sha256": "4516dbff1203f00e36dd5bab55e8a3bb9e3d1a298cbf5f30bc11138c178e5921"}
 ARMS = {"O03": "settled", "O04": "deliberate", "X01": "role", "L01": "controlled-language"}
 CONTROL_PHASES = {"X01": "controls", "L01": "L01-controls"}
 NEUTRAL = "You are a helpful assistant."
@@ -82,7 +83,7 @@ class Study(paired_session.Protocol):
             return False
 
     def state(self):
-        self.freeze()
+        archived = self.freeze(archived=ARCHIVED)
         rows = self.records()
         captures = {(row["pair"], row["side"]): row for row in rows if row["kind"] == "workflow-chat-capture"}
         approvals = [row for row in rows if row["kind"] == "workflow-chat-rubric"]
@@ -94,6 +95,8 @@ class Study(paired_session.Protocol):
                 stages[contrast] = "reviewed" if contrast in reviews else "blind final review required"
             elif reason := CAPTURE["usage_stop"](rows, variant, self.recipe["max_tokens"]):
                 stages[contrast] = reason
+            elif archived:
+                stages[contrast] = "chat comparison stopped: archived protocol, read only"
             elif contrast == "O03" and not self.source_ready():
                 stages[contrast] = "verified private source excerpt required"
             elif not approvals:

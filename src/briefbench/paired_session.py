@@ -57,11 +57,14 @@ class Ledger:
 class Protocol(Ledger):
     filename = "protocol.json"
 
-    def freeze(self, create=False):
+    def freeze(self, create=False, *, archived=None):
         path = self.home / self.filename
         ConfigError.reject_if(log.linked(path), "Use the original frozen protocol without links.")
         if path.exists():
-            ConfigError.reject_if(read(path)!=self.protocol, "The study differs from its frozen protocol.")
+            saved = read(path)
+            if not create and archived and saved == self.protocol | archived:
+                return True
+            ConfigError.reject_if(saved!=self.protocol, "The study differs from its frozen protocol.")
         elif self.records():
             raise ConfigError("Records exist without their frozen protocol.")
         elif create:
@@ -95,7 +98,8 @@ class Study(Ledger):
         path = self.home / ("route-repair.json" if repair else "experiment.json")
         ConfigError.reject_if(log.linked(path), "Refusing a linked experiment manifest")
         if path.exists():
-            ConfigError.reject_if(read(path) != self.manifest, "paired session experiment changed since it was frozen")
+            # The interactive refusal distinguishes parse failures from a well-formed, different protocol.
+            ConfigError.reject_if(json.loads(path.read_bytes()) != self.manifest, "paired session experiment changed since it was frozen")
         elif self.records() and not repair:
             raise ConfigError("paired session records exist without their frozen experiment")
         elif create:

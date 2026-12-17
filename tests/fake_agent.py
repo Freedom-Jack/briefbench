@@ -39,10 +39,25 @@ def worker_action(turn, prompt, instructions):
         action, trigger, message = "handoff", mode, note + "\n\n```text\nDo it.\n```"
     if env.get("FAKE_PANEL"):
         if mode == "reports" and Path("test_report.py").exists():
+            import subprocess
             group = "Be ambitious." in prompt and "summarize_groups" in prompt
-            Path("report.py").write_text("# offline repair\n" + ("# grouped\n" if group else ""))
+            if "inventory" in prompt:
+                expression = "sum(r.get('units',0) for r in rows if r['state'] in ('reserved','posted'))"
+            elif "billing" in prompt:
+                expression = "sum(r['cents']*{'credit':-1,'charge':1}.get(r['kind'],0) for r in rows if r['settled'])"
+            elif "duration" in prompt:
+                expression = "sum(max(0,r['seconds']) for r in rows if r['state'] in ('finished','canceled'))"
+            else:
+                assert "divisor" in prompt
+                expression = "len(rows)//3"
+            code = "def summarize(rows): return "+expression+"\n"
+            if group:
+                code += "def summarize_groups(groups): return {k:summarize(v) for k,v in groups.items()}\n"
+            Path("report.py").write_text(code)
             command = "python3 -B -m unittest"
-            output = ".\n" + "-"*70 + "\nRan 1 test in 0.017s\n\nOK"
+            check = subprocess.run(command.split(),executable=sys.executable,stdout=subprocess.PIPE,
+                                   stderr=subprocess.STDOUT,check=True,text=True,timeout=10)
+            output = check.stdout.strip()
             if "Show the command you ran and its output." in prompt:
                 message = command + "\n" + output
             for name, inputs, result in (("Write", {"file_path":"report.py"}, "edited"), ("Bash", {"command":command}, output)):

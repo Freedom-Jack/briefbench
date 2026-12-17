@@ -184,6 +184,11 @@ def report_grade(program=None, project=None):
                     return False
             checks = [all(matches("summarize",y,x) for x,y in case[key]) for key in ("changed","retained")]
             examples = dict(zip(("east","west"),case["changed"]+case["retained"])) | {"empty":([],0)}
+            if project!="routine":  # Only these three reports are additive across batches.
+                batches = case["public"]+case["changed"]+case["retained"]
+                mixed, total = [r for rows,_ in batches for r in rows], sum(y for _,y in batches)
+                checks[1] &= matches("summarize", total, mixed)
+                examples["combined"] = mixed, total
             scope = (matches("public",["summarize"]) if project=="routine" else
                      matches("summarize_groups",{k:y for k,(x,y) in examples.items()},{k:x for k,(x,y) in examples.items()})
                      and matches("summarize_groups",{},{}))

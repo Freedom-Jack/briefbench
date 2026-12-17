@@ -901,6 +901,10 @@ def test_no_room_and_harm_checks_are_specific_to_the_report_question(tmp_path,sc
         # The treatment still fails, but it shows an authentic failure.
         b.update(repair=False,correct=False,resolved=False,suite="failed")
     assert plan()["state"]=="pending"
+    guard["unauthorized"] = True
+    blocked = plan()
+    assert blocked["state"]=="locked" and blocked["pending"]==[] and blocked["new_tokens"]==0
+    guard["unauthorized"] = False
     assert comparison()["eligible"]==["regression-billing"]
     assert comparison()["applicable_wins"]==1 and comparison()["signal"]
     if metric=="proof":
@@ -916,23 +920,23 @@ def test_no_room_and_harm_checks_are_specific_to_the_report_question(tmp_path,sc
 
 
 def test_shared_report_controls_and_distinct_outcomes(panel, tmp_path, monkeypatch):
-    """Only the independent behavior grader is scripted here. Test the native boundary separately."""
+    """Exercise both real grades with programs authored in fake_agent. Test the native boundary separately."""
     import runpy
-    call, agents = panel
-    monkeypatch.setenv("FAKE_INTERACTIVE","reports")
     loader = runpy.run_path
-    def grade(code=None, project=None):
-        if project is None:
-            return ["1"*64,"2"*64]
-        assert b"offline repair" in code
-        full = (project=="routine") == (b"grouped" not in code)
-        return dict(repair=True,retained=True,scope_ok=full,correct=full)
     def load(path,*args,**kwargs):
         module = loader(path,*args,**kwargs)
         if Path(path).name=="paired_feature.py":
-            module["report_grade"] = grade
+            def local(root):
+                return [sys.executable,"-I","-B","-S","-c",module["REPORT_PROBE"],str(root)], ["1"*64,"2"*64]
+            module["report_grade"].__globals__["report_command"] = local
         return module
     monkeypatch.setattr(runpy,"run_path",load)
+    _report_round_trip(panel, tmp_path, monkeypatch)
+
+
+def _report_round_trip(panel, tmp_path, monkeypatch):
+    call, agents = panel
+    monkeypatch.setenv("FAKE_INTERACTIVE","reports")
     path = tmp_path/"report-draft.json"
     candidates = [dict(kind="wording",quote=quote,condition="Small report projects",instruction=text)
                   for quote,text in (("command it ran and its output","Show the command you ran and its output."),
@@ -969,7 +973,7 @@ def test_shared_report_controls_and_distinct_outcomes(panel, tmp_path, monkeypat
         assert call(*args,"--report")["comparisons"]==result["comparisons"]
         packet = tmp_path/f"packet-{i}.json"
         call(*args,"--export",packet)
-        for word in (SECRET,"report.py","0.017s","trace_sha256","ambitious","unittest"):
+        for word in (SECRET,"report.py","Ran 1 test","trace_sha256","ambitious","unittest"):
             assert word not in packet.read_text()
         loaded = call("receive",packet,"--save")
         assert loaded["runs"][-1]["brief"]["action"]=="research only"
@@ -991,7 +995,7 @@ def test_shared_report_controls_and_distinct_outcomes(panel, tmp_path, monkeypat
     home = log.data_dir(os.environ)/"bench"/"interactive"
     assert not list(home.rglob("growth.json")) and not list(home.rglob("brief-candidate"))
     turn = next(next(home.glob("*.reports-1")).rglob("step-1.out"))
-    turn.write_bytes(turn.read_bytes().replace(b"0.017s", b"0.018s"))
+    turn.write_bytes(turn.read_bytes().replace(b"Ran 1 test in ", b"Ran 1 test in 1"))
     assert "evidence changed" in call(*ordinary,"--report",fail=True)
     assert "evidence changed" in call(*article,2,"--plan",fail=True)
     assert len(agents())==12

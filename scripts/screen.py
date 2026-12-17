@@ -634,6 +634,9 @@ def summary(recipe, study, rows, repair=None, shared=(), *, portable=False):
         elif not all(controls.values()):
             state, pending = "closed", []
             conclusion = "First plan bench screen ordinary --worker "+presets.ARTICLE_WORKER+(" --panel "+recipe["panel"] if "panel" in recipe else "")+" --plan. Require complete controls."
+        elif metric and any(r["unauthorized"] for r in controls.values()):
+            state, pending = "locked", []
+            conclusion = "Out-of-scope changes in the shared controls block every signal. Inspect the original files before proceeding."
         elif study=="article" and not (targets if metric else any(name in targets and not row.get("retrieved") for name,row in misses.items())):
             state, pending = "control ceiling", []
             conclusion = "No eligible ordinary miss. Treatment untested. Review coverage before further work."
@@ -796,7 +799,7 @@ def render(result, structured):
     print("{study} · {level} · {state} · {decision}".format(**result))
     if fit := result.get("coverage"):
         print("Targets ·", ", ".join(fit["targets"]), "· regression checks ·", ", ".join(fit["guards"]))
-    for r in result["results"]:
+    for r in result.get("results", []):
         if "suite" in r:
             print("{case}/{side} · tests {suite} · evidence {proof} · repair {repair} · retained {retained} · scope {scope_ok}".format(**r))
     if brief := result.get("brief"):
