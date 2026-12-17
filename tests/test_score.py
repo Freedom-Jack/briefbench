@@ -232,6 +232,26 @@ def test_contradictory_grade_cannot_support_a_positive_report():
         score.summary(CHECKED, [tie])
 
 
+@pytest.mark.parametrize("code,changed", [(1, False), (0, True), (False, False), (None, False), (0, 0), ("0", False)])
+def test_contradictory_exit_status_or_protected_edit_cannot_count_as_a_win(code, changed):
+    from briefbench.errors import BriefbenchError
+    row = checked("b")
+    row["arms"]["b"].update(check=dict(passed=True, exit_code=code), protected_changed=changed)
+    with pytest.raises(BriefbenchError, match="Inconsistent check result"):
+        score.summary(CHECKED, [row])
+
+
+def test_timeout_and_protected_edit_remain_failures_even_when_one_command_exited_zero():
+    from briefbench.errors import BriefbenchError
+    row = checked("tie", "both_failed", kind="aa")
+    row["arms"]["a"]["check"]["exit_code"] = None
+    row["arms"]["b"].update(check=dict(passed=False, exit_code=0), protected_changed=True)
+    assert score.summary(CHECKED, [row])["noise_checks"]["runs_passed"] == 0
+    row["arms"]["b"]["protected_changed"] = False
+    with pytest.raises(BriefbenchError, match="Inconsistent check result"):
+        score.summary(CHECKED, [row])
+
+
 def test_each_arms_pass_rate_has_its_exact_interval():
     entries = check_log(3, 1, 4, 2)                      # A passed 1 + 4 of 10, B 3 + 4 of 10
     s = score.summary(CHECKED, entries)

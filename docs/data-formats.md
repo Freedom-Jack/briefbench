@@ -102,7 +102,9 @@ A `trial` or `aa` line also has:
 
 For `scoring: check`, both arms of a `trial` or `aa` need a boolean
 `check.passed`. Resumption and scoring recheck the winner and tie
-kind against those two values. Older records may store a check tie
+kind against those two values. Where the exit status is present, a
+pass requires integer exit zero and no protected edit. A timeout
+stores a null exit status and fails. Older records may store a check tie
 in `tie`. An absent or inconsistent grade stops the operation. A
 human pick can still be recorded on a task with no check command.
 

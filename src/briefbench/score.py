@@ -35,6 +35,9 @@ def _changes(trials, field) -> list[float]:
 def passed(arm) -> bool:
     check = arm.get("check") if isinstance(arm, dict) else None
     require(isinstance(check, dict) and type(check.get("passed")) is bool, "Missing or invalid check result.")
+    code, changed = check.get("exit_code"), arm.get("protected_changed", False)
+    require(type(changed) is bool and not (changed and check["passed"]) and (code is None or type(code) is int)
+            and ("exit_code" not in check or check["passed"] == (code == 0 and not changed)), "Inconsistent check result.")
     return check["passed"]
 
 def check_outcome(arms):
@@ -200,24 +203,21 @@ def _interviews(exp, trials):
 def summary(exp: dict, entries: list[dict], *, first=None) -> dict:
     """Every number in the report, from the log lines of one experiment. `score --json` prints this."""
     mine = _lines(exp, entries)
-    aa = [e for e in mine if e.get("kind") == "aa"]
     trials, used, stopped = _used(exp, mine)
     rule, kind = exp["rule"], rule_kind(exp["rule"])
     interim = kind == "fixed" and len(used) < rule["trials"] and not stopped   # no test before all N are in
     check_only, strata, bound = exp.get("scoring") == "check", exp.get("strata"), None
-    overall = _effect(used, interim, check_only)
+    overall = _grouped(used, lambda rows: _effect(rows, interim, check_only))
     overall["net_preference"] = overall.pop("difference")
     wins, losses = overall["wins_b"], overall["wins_a"]
     ties = Counter(_tie_kind(t["decision"]) for t in used if t["decision"]["winner"] == "tie")
     types = Counter((t.get("task") or {}).get("type") or None for t in used)
     if untyped := types.pop(None, 0):
         types.setdefault("unknown", 0)
-    kinds = {name: _effect([t for t in used if _stratum(t) == name], interim, check_only)
-             for name in sorted({_stratum(t) for t in used} - {None})}
     if stopped:                             # the halfway look ended the test without a win
         state, rule_wins, rule_pairs = "no-difference", stopped["wins_b"], stopped["wins_b"] + stopped["wins_a"]
     elif kind == "fixed" and strata:        # the rule tests where B should help, and bounds the loss where it could hurt
-        helped, hurt = (kinds.get(strata[role]) or _effect([], interim, check_only) for role in ("help", "harm"))
+        helped, hurt = (overall["by_stratum"].get(strata[role]) or _effect([], interim, check_only) for role in ("help", "harm"))
         state, rule_wins, rule_pairs = (_by_kind(helped, hurt, len(used), rule), helped["wins_b"], helped["wins_b"] + helped["wins_a"])
         if not interim:
             lower = hurt["difference_interval"][0] if hurt["trials"] else -1.0
@@ -281,7 +281,7 @@ def summary(exp: dict, entries: list[dict], *, first=None) -> dict:
         **overall, "beyond_plan": len(trials) - len(used), "ties_by_kind": {k:ties[k] for k in TIE_KINDS} | {"not_recorded": ties[None]},
         "decided_by": {by: sum(t["decision"]["by"] == by for t in used) for by in ("check", "you")}, "interim": interim,
         "interval_note": ("Descriptive fixed-horizon intervals after a futility stop. Formal equivalence and non-inferiority "
-                          "are untested." if stopped else None), "strata": strata, "by_stratum": kinds,
+                          "are untested." if stopped else None), "strata": strata,
         "verdict": {"state": state, "rule_wins": rule_wins, "rule_pairs": rule_pairs, "blocked_by": blocked,
                     "adopted": state in ("adopt", "benefit") and not blocked, "harm_bound": bound, "stopped": stopped},
         "fidelity": fidelity, "fidelity_review": review, "interviews": interviews, "prompt_preservation": preservation,
@@ -295,7 +295,7 @@ def summary(exp: dict, entries: list[dict], *, first=None) -> dict:
                   "interval": list(interval(agree, len(judged))) if judged else None} if exp.get("judge") else None,
         "longer_diff_won": {"won": longer, "of": len(sized)},
         "guesses": {"right": sum(t["decision"]["sides"][t["decision"]["guess"]] == "b" for t in guesses), "of": len(guesses)},
-        "noise_checks": _noise(aa), "excluded": sum(e.get("kind") == "excluded" for e in mine),
+        "noise_checks": _noise([e for e in mine if e.get("kind") == "aa"]), "excluded": sum(e.get("kind") == "excluded" for e in mine),
         "failed": {"trials":len(failed), "rerun":len(failed)-unresolved,
                    "by_stage": dict.fromkeys(("questions","rewrite","run"), 0) | Counter(f["stage"] for _,f in failed if f.get("stage")),
                    "noise_checks": sum(e.get("kind") == "failed" and bool(e.get("aa")) for e in mine)},

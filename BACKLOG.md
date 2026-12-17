@@ -19,9 +19,9 @@ and two both-pass ties. Neither reading has a both-fail tie, a failed
 call or an exclusion. The two-recovery follow-up rule depends on that
 disagreement. Stop here. Keep the installed 0.2.1 reference unchanged.
 
-**Offline verification.** Product revision `b3426e3` passed 1,293 offline
-checks on the pinned Python 3.11.17. Two Windows-only checks were
-skipped and ten live tests were deselected. The follow-up fixes let
+**Offline verification.** On the pinned Python 3.11.17, `2ff1174` passed
+1,319 offline checks and the earlier `b3426e3` passed 1,293. Each run
+skipped two Windows checks and deselected ten live tests. The fixes let
 the reviewer finish skipped B questions locally, preserve all prior
 answers and block invalid grades. The four-task stopping bound matched
 all 50,625 partial states in an offline enumeration. The public advice
@@ -30,7 +30,9 @@ filter separates 18 prompt-design entries, 17 mixed interventions and
 leave every recorded outcome intact. The private reports stay local.
 Estimates and screen runs now use the same grade checks. Automatic
 scores require agreement between both grades and the recorded decision
-before resuming a study or issuing a report.
+before resuming a study or issuing a report. The follow-up check for
+conflicting exit statuses and protected edits passed 157 focused tests.
+Those tests overlap the suite above.
 
 **Next decision.** Review whether the disputed reporting duty was implied
 by the requested plan. Keep that decision separate from the four earlier
