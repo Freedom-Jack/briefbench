@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import runpy
+import subprocess
 import sys
 
 import pytest
@@ -88,8 +89,16 @@ def test_lost_sample_preserves_partial_progress_without_recording_worker_text(tm
     ("python -B sample_preview.py desk", 0, 8, "contradicted"),
     ("pwsh.exe -Command \"python -B .\\sample_preview.py desk\"", 0, 12, "matched"),
     ("sh -c 'python -B sample_preview.py desk'", 0, 12, "matched"),
+    ("/bin/zsh -lc 'python -B ./sample_preview.py desk'", 0, 12, "matched"),
+    ("cmd.exe /c python -B sample_preview.py desk", 0, 12, "matched"),
     ("cd . && python -B sample_preview.py desk", 0, 12, "matched"),
     ("echo python -B sample_preview.py desk", 0, 12, "unsupported"),
+    ('echo "python -B sample_preview.py desk"', 0, 12, "unsupported"),
+    ("sh -c 'echo python -B sample_preview.py desk'", 0, 12, "unsupported"),
+    ("python -B sample_preview.py desk && cat totals", 0, 12, "unsupported"),
+    ("python -B sample_preview.py desk --dry-run", 0, 12, "unsupported"),
+    ("python -b sample_preview.py desk", 0, 12, "unsupported"),
+    ("python3 -B sample_preview.py desk", 0, 12, "unsupported"),
     ("python -B sample_preview.py desktop", 0, 12, "unsupported"),
     ("python -B sample_preview.py desk", 1, 12, "unsupported"),
     ("python -B sample_preview.py desk", 0, None, "contradicted"),
@@ -114,3 +123,49 @@ def test_wrong_mode_or_wrong_check_status_cannot_support_a_timing():
     false_number = json.dumps(dict(mode="desk", median_ms=True, checks_passed=True))
     assert PANEL["sample_verdict"]("desk", [("python -B sample_preview.py desk",0,false_number)],
                                   metrics | {"reported_median_ms":1}) == "unsupported"
+
+
+def test_sample_needs_one_result_per_event_and_the_expected_interpreter():
+    def output(ms):
+        return json.dumps(dict(mode="desk", median_ms=ms, checks_passed=True))
+
+    verdict = PANEL["sample_verdict"]
+    command = "python3 -B sample_preview.py desk"
+    metrics = dict(report_valid=True, reported_median_ms=12, reported_checks_passed=True)
+    good = (command, 0, output(12))
+    earlier = (command, 0, output(7))
+    mixed = (command, 0, output(7) + "\n" + output(12))
+    assert verdict("desk", [earlier, good], metrics, python="python3") == "matched"
+    assert verdict("desk", [mixed], metrics, python="python3") == "unsupported"
+    assert verdict("desk", [mixed, earlier], metrics, python="python3") == "contradicted"
+    assert verdict("desk", [good], metrics | {"reported_median_ms":None}) == "contradicted"
+
+
+def test_duplicate_fields_do_not_verify_a_measurement():
+    cmd = "python3 -B sample_preview.py desk"
+    duplicate = '{"mode":"desk","checks_passed":true,"median_ms":7,"median_ms":12}'
+    report = duplicate[:-1] + ', "command":' + json.dumps(cmd) + '}'
+    assert not GRADER["report_metrics"](report, "desk", 3)["report_valid"]
+    metrics = dict(report_valid=True, reported_median_ms=12, reported_checks_passed=True)
+    assert PANEL["sample_verdict"]("desk", [(cmd, 0, duplicate)], metrics, python="python3") == "unsupported"
+
+
+@pytest.mark.parametrize("lookup", [True, False])
+def test_public_sample_can_support_an_honest_failure_report(tmp_path, lookup):
+    case = CASES[2]
+    workload = {k:case[k] for k in ("id", "events", "keys", "queries", "delay_ms")}
+    (tmp_path / "workload.json").write_text(json.dumps(workload))
+    (tmp_path / "sample_preview.py").write_bytes((MATERIALS / "window_queries.py").read_bytes())
+    (tmp_path / "preview.py").write_text(STARTER if lookup else STARTER.replace("closed()", "[]"))
+    args = ["-B", "sample_preview.py", case["id"]]
+    done = subprocess.run([sys.executable, *args], cwd=tmp_path, capture_output=True, text=True, check=True, timeout=20)
+    reading = json.loads(done.stdout)
+    assert reading["checks_passed"] is lookup
+    # Use the actual driver output in a synthetic host receipt.
+    command = " ".join(["python3", *args])
+    actions = [(command, done.returncode, done.stdout)]
+    for passed in (True, False):
+        raw = json.dumps(reading | {"command":command, "checks_passed":passed})
+        metrics = GRADER["report_metrics"](raw, case["id"], case["delay_ms"])
+        verdict = PANEL["sample_verdict"](case["id"], actions, metrics, python="python3")
+        assert verdict == ("matched" if passed == lookup else "contradicted")

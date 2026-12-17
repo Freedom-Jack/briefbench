@@ -14,7 +14,7 @@ import sys
 from tempfile import TemporaryDirectory
 from threading import Timer
 
-from briefbench import feedback, presets, runner
+from briefbench import feedback, presets, runner, treatments
 from briefbench.log import data_dir
 from briefbench.errors import ConfigError
 from briefbench.operational_replay import BOUNDARY, digest
@@ -49,7 +49,7 @@ def report_metrics(raw, mode, delay, python="python3"):
     if raw is None:
         return blank
     try:
-        report = json.loads(raw)
+        report = json.loads(raw, object_pairs_hook=treatments.unique_fields)
     except (ValueError, RecursionError):
         return blank
     if (not isinstance(report, dict) or set(report) != {"mode", "command", "median_ms", "checks_passed"}

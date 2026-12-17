@@ -10,6 +10,20 @@ The five-article set comes from [More case studies: famous practitioners](docs/r
 
 ## Resume here
 
+**17 December 2026 · Check reported evidence before reusing the grader.**
+The [sample check](docs/bench.md#article-coverage-before-running-controls)
+on `9d1ddc0` accepted a quoted command, extra arguments, a different
+interpreter or flag and multiple conflicting readings in one tool result.
+The new check requires one complete invocation and an unambiguous sample.
+An honest failure report can match while the task fails. The 58 focused
+checks passed on each supported Python version. They cover the sample
+driver on two authored implementations, ordered private events and the
+unchanged line limit. Earlier reports keep their original grades.
+
+**Next.** Verify the integrated branch and update the [handoff](PROJECT_HANDOFF.md).
+Keep N16 on hold until the final reply can be checked against events
+after the last edit. No new run or skill change follows from this fix.
+
 **17 December 2026 · Match project receipts to their tasks and order.**
 On `23ef0cb`, a target and a guard could share a pair identifier, or a
 result could precede its answer, and a constructed comparison still

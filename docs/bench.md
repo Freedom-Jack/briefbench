@@ -272,6 +272,21 @@ an invocation. A final reply still needs matching command, output and
 ordering records. Keep raw output private. Time saved by a reader remains
 unmeasured even with a faithful report.
 
+A [synthetic session](../tests/test_paired_session.py) retained the edit and
+command in their original order in the private turn file. Reversing
+the two events produced the same compact command list. Use the turn
+files to check the order of edits, tool calls and results. Match each
+result by its tool call ID. An ambiguous sequence needs review.
+
+For new latency runs, [sample verification](../scripts/paired_screen.py)
+checks the complete command, expected interpreter, case and a single
+result from that action. A quoted mention, extra command or conflicting
+output cannot support the reported measurement. In the [driver test](../tests/test_window_queries.py)
+an implementation that skipped the required lookup failed its sample.
+Reporting that failure accurately matched the command output. The
+separate task grade still requires the lookup. This check leaves N16
+on hold and preserves earlier latency results on their frozen versions.
+
 **N15 · User-defined scope.** The [example](https://code.claude.com/docs/en/best-practices#write-a-specific-prompt)
 names extra behavior the requester wants. To isolate the effect of the
 phrase “be ambitious”, give both arms the same explicit scope and vary

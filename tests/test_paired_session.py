@@ -1,8 +1,10 @@
 from contextlib import contextmanager
 import importlib.util
 import json
+import os
 from pathlib import Path
 import runpy
+import sys
 
 import pytest
 
@@ -189,6 +191,34 @@ def test_session_worker_checks_startup_and_uses_each_stages_permissions(tmp_path
     request = json.loads(wire.message("Build the plan")[0])
     assert request["params"]["permissions"] == "briefbench-execute"
     assert "outputSchema" not in request["params"]
+
+
+@pytest.mark.parametrize("tools", [("Edit", "Bash"), ("Bash", "Edit")])
+def test_private_turn_retains_edit_and_check_order(tmp_path, tools):
+    """A claim about the final state needs the order of edits as well as command output."""
+    agent = presets.AGENTS[presets.ARTICLE_WORKER]
+    wire = agent.interactive_session(tmp_path, dict(role="task-session-worker", panel="batch",
+                                                   model="fixture", fixed_schema=False))
+    command = "python3 -B sample_preview.py small"
+    events = []
+    for i, tool in enumerate(tools):
+        inputs = {"command":command} if tool == "Bash" else {"file_path":"preview.py"}
+        call = dict(type="tool_use", name=tool, id=str(i), input=inputs)
+        reply = dict(type="tool_result", tool_use_id=str(i), content="checked" if tool == "Bash" else "edited")
+        events.extend([dict(type="assistant", message=dict(content=[call])),
+                       dict(type="user", message=dict(content=[reply]))])
+    events.append(dict(type="result", result="done"))
+    # The stand-in process only echoes the synthetic event stream.
+    process = [sys.executable, "-B", "-c", "import sys; sys.stdin.readline(); print(sys.argv[1])",
+               "\n".join(map(json.dumps, events))]
+    saved = tmp_path / "execute.out"
+    session = runner.Conversation(process, tmp_path, os.environ, tmp_path / "host.err", None, protocol=wire)
+    try:
+        assert session.exchange("test", saved, 10).code == 0
+    finally:
+        session.close()
+    assert [json.loads(line) for line in saved.read_bytes().splitlines()] == events
+    assert (command, 0, "checked") in wire.actions
 
 
 def test_paired_grader_loads_the_saved_feature_assertions():

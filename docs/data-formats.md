@@ -352,8 +352,12 @@ private `screen.lock` serializes writers. Keep these directories intact.
   `simulated: true` when it is reopened from a saved fixture.
 - Latency results distinguish the host's independent seven `samples_ms`
   from the worker's `reported_median_ms`. `verification` describes the
-  agreement with command events. Missing support, conflicting results and
-  invalid reports remain distinct. A successful observed measurement and
+  agreement with command events. For a new measurement, each successful
+  action can supply one sample result. The interpreter and named mode
+  must match the prescribed invocation. A quoted mention or several
+  results in one action cannot corroborate a value. Duplicate report
+  fields are invalid. Missing support, conflicting results and invalid
+  reports remain distinct. A successful observed measurement and
   a declaration that nothing was measured conflict. Resource fields
   `job_cpu_seconds` and `job_peak_bytes` cover the grading job, including
   its runtime. Absent measurements remain null. After the first panel,
