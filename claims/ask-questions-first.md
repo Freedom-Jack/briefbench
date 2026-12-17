@@ -149,7 +149,7 @@ No new model run is authorized.
 The [six synthetic coding controls](https://github.com/Freedom-Jack/briefbench/blob/0db8cfd8a4f1b89da0e9d530f2dfd978eea9d401/orders/20261216-170418-30/artifacts/ordinary.csv)
 on `47b7ca0` passed on the first attempt with no protected changes.
 The three incomplete requests prompted one, two and three questions,
-each in a single interruption. Each reply referenced the missing fact.
+each in a single interruption. Each task received its missing fact.
 The three complete requests prompted no questions. Zero qualifying
 misses leaves no way to reach the required two gains. Stop here.
 Neither Brief nor the posted tactic ran. There are no paired outcomes
@@ -164,6 +164,15 @@ reported enabled at its monthly cap. The reported local exception and
 unchanged charge reading do not independently establish the required
 subscription-only conditions. Retain this as a development stop with
 the discrepancy open. Do not repeat the controls.
+
+**17 December clarification.** The original task keys and local receipts
+distinguish the three interruptions from the six individual answers.
+Four answers cited the omitted decision. Three cited the standing
+permission to choose an unspecified detail. One answer cited both,
+giving seven references across six answers. The earlier wording
+“each reply” applies to each batch of answers. These counts do not
+tell us whether every question was necessary. The stopping decision
+is unchanged.
 
 ## Status
 

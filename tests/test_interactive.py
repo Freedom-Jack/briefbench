@@ -63,6 +63,10 @@ def test_saved_decision_recipients_are_attached_to_the_exact_arm(monkeypatch, ca
     observe("B1-unrecorded", [[2]], 1)
     del rows[-1]["fact_ids"]
     observe("B2-combined", [[2]])
+    observe("B2-mixed", [[2,3],[3],[2]])
+    observe("B2-partial", [[1,2],[]])
+    observe("B2-duplicate", [[2,2]])
+    observe("B2-outside", [[4]])
     observe("B1-invalid", [[True]], 1)
     observe("B1-other", [[2]], 1)
     for row in rows[-2:]:
@@ -72,6 +76,14 @@ def test_saved_decision_recipients_are_attached_to_the_exact_arm(monkeypatch, ca
     assert bench.main(args) == 0
     shown = capsys.readouterr().out
     assert private not in shown and "B1-other" not in shown
+    def detail(side):
+        return next(line for line in shown.splitlines() if f"{side} attempt" in line)
+    assert "answers with citations 3/3 · missing decision references 2 of 4" in detail("B2-mixed")
+    assert "answers with citations 1/2 · missing decision references 1 of 2" in detail("B2-partial")
+    assert "answers with citations 0/0 · missing decision references 0 of 0" in detail("B1-guess")
+    assert "answers with citations 2/2 · missing decision references 2 of 2" in detail("B1-both")
+    for side in ("B1-old","B1-invalid","B1-unrecorded","B2-duplicate","B2-outside"):
+        assert "missing decision · unknown" in detail(side) and "citations unknown" in detail(side)
     for side, role in {"A1":"worker", "B1-one":"Brief", "B1-two":"worker", "B1-both":"Brief and worker",
                        "B1-old":"unknown", "B1-guess":"no citation", "B1-unrecorded":"unknown",
                        "B2-combined":"same session", "B1-invalid":"unknown"}.items():
@@ -97,10 +109,12 @@ def test_frozen_panel_report_uses_each_familys_own_answer_order(agents, monkeypa
         key = bench.read(Path(task["file"]).with_name("key.json"))
         hidden = [i for i,entry in enumerate(key["facts"],1) if entry["decision"] in ("limit","size","tries")]
         assert len(hidden) == 1
+        standing = next(i for i,fact in enumerate(key["facts"],1) if fact["role"]=="standing")
+        replies = [] if task["stratum"]=="no-gap" else [sorted([*hidden,standing]),[standing],hidden]
         for kind in ("interactive-assigned","interactive-result"):
             event = log.header(kind) | dict(experiment="feature-decisions-1.interactive", pair=interactive.task_key(task),
                 task={"source":{k:task[k] for k in ("id","sha256","set","stratum","commit","checker_sha256")}},
-                attempt=1, side="A1", path="A", status="complete", resolved=True, questions=1, fact_ids=[hidden],
+                attempt=1, side="A1", path="A", status="complete", resolved=True, questions=len(replies), fact_ids=replies,
                 invoked=False, activated=None, protected_changed=False)
             log.append(ledger,event,[])
     before = ledger.read_bytes()
@@ -109,6 +123,7 @@ def test_frozen_panel_report_uses_each_familys_own_answer_order(agents, monkeypa
     assert bench.main([*prefix,"interactive","--case","@panel","--report"]) == 0
     output = capsys.readouterr().out
     assert output.count("missing decision · worker · resolved True") == 3
+    assert output.count("answers with citations 3/3 · missing decision references 2 of 4") == 3
     assert "6 assigned tasks" in output and all(f not in output for task in tasks for f in task["facts"])
     assert before == ledger.read_bytes() and not agents()
 

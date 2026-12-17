@@ -129,6 +129,16 @@ limits for each arm. Six source tasks with two reused drafts can diagnose
 a first-response failure. They cannot establish downstream gains, native
 invocation, human acceptance or eligibility to change the daily skill.
 
+**Offline route check, 17 December.** A disposable harness with a fake
+executable exercised the eight inputs with each package at `15b045e` and
+`67e0a03`. It checked both folder hashes, manual invocation metadata,
+unchanged starters, the exact edit prefixes, fresh read-only preparer
+sessions, the fixed schema and one metered turn per input. It also
+checked the raw string comparison and refusal after an unfinished turn.
+The replies were scripted. The [original first-response comparison](https://github.com/Freedom-Jack/briefbench/blob/288115908ab290fb3a7d6211f61d48be80ad8262/orders/20261216-184902-270/RESULT.md)
+remains on hold with all 16 rows unmeasured. This check neither tested
+live billing controls nor scored either package.
+
 ### Evidence by check
 
 - Packaging validation checks the skill's structure and metadata. `uv run python scripts/package_skill.py` builds the release ZIP and prints the hash the bench records for the folder.

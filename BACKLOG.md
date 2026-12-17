@@ -10,6 +10,23 @@ The five-article set comes from [More case studies: famous practitioners](docs/r
 
 ## Resume here
 
+**17 December 2026 · Audit of saved answers and the first-response route.**
+After `67e0a03`, the [saved comparison](docs/bench.md#review-a-saved-interactive-comparison)
+distinguishes answers with citations, references to the missing decision
+and all fact references. Three focused checks passed. Read-only replay
+of the original six synthetic controls gave [four references to missing
+decisions out of seven](claims/ask-questions-first.md#ordinary-controls-16-december-2026)
+across six answers. The six tasks still all passed. No case reopened.
+
+The [first-response route](docs/skill-acceptance.md#preserving-a-clear-request-16-december)
+passed four offline checks on each of `15b045e` and `67e0a03` with scripted
+replies. The original 16 rows remain held. No measured change in rewriting,
+question quality, downstream work or cost follows.
+
+**Next.** Check the offline return against the frozen task keys and the
+current interactive parser. Keep all original holds and verify the
+integrated safeguards with offline regression tests.
+
 **17 December 2026 · Project context receipts, starting at `0a2d70f`.**
 Traced [N10](claims/ask-questions-first.md#missing-project-context-16-december-2026)
 from the reviewed instruction through the external owner and documented

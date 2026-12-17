@@ -141,8 +141,12 @@ Retain the original data. A shared summary alone cannot supply this view.
 On the implicit decision panel, use the line for each completed gap task
 to see who received the missing fact. Bench finds the decision absent
 from that request, looks up its position in that task's fact list and
-checks the recorded answer references in order. The output omits those
-references and all task and answer text.
+checks the recorded answer references in order. The report counts answers
+with at least one citation separately from all cited facts. A single
+answer can cite both the omitted decision and another fact. Two questions
+may get the same decision in one interruption. Neither count tells you
+why those questions were asked. Missing or inconsistent records remain
+unknown. The output omits fact indexes and all task and answer text.
 
 | Report | What to inspect |
 | --- | --- |

@@ -424,11 +424,8 @@ def stored(recipe: dict, treatment: dict) -> str:
         raise SystemExit(f"The copy of {treatment['spec']} in {target} differs from it; remove that folder and " "run again.")
     return spec
 
-def per_run(recipe: dict) -> dict:
-    """The plain prompt's median tokens and seconds per run, for each kind of task, from the bench's own runs."""
-    return control_rates(bench_tasks(recipe), lines(frozen(plain_name(recipe)), entries()))
-
 def control_rates(tasks, attempts):
+    """The plain prompt's median tokens and seconds per run for each kind of task."""
     found, kinds_by_hash = {}, {t["sha256"]: kind_of(t) for t in tasks}
     for line in attempts:
         if line.get("kind") == "aa" and sha(line) in kinds_by_hash:
@@ -438,7 +435,7 @@ def control_rates(tasks, attempts):
             for kind, arms in found.items()}
 
 def estimate(recipe: dict, todo: list[dict], runs_each: int, skill: bool, preparation=False) -> str:
-    rates = per_run(recipe)
+    rates = control_rates(bench_tasks(recipe), lines(frozen(plain_name(recipe)), entries()))
     cost = {key: sum((rates.get(kind_of(t)) or GUESS)[key] * runs_each + (BRIEFING[key] if skill or preparation else 0)
                      for t in todo) for key in GUESS}
     minutes = (cost["seconds"] / runs_each + 20 * len(todo)) / 60      # two runs of a task run at once; set-up, check
@@ -1093,10 +1090,7 @@ def board(recipe: dict, tricks: dict) -> str:
 def read_card(card_id: str) -> dict:
     """A claim card's front matter, as `key: value` lines between two --- lines."""
     path = ROOT / "claims" / f"{card_id}.md"
-    if not path.exists():
-        return {}
-    fields, _ = maintenance.card_sections(path.read_text(encoding="utf-8"))
-    return fields
+    return maintenance.card_sections(path.read_text(encoding="utf-8"))[0] if path.exists() else {}
 
 # ----------------------------------------------------------------------------- main
 
@@ -1415,12 +1409,16 @@ def question_report(name, cases):
         missing = [i for i,f in enumerate(t["facts"],1) if f in key["sentences"].values() and f not in t["prompt"]]
         side, replies = r["side"], r.get("fact_ids", [])
         prep = r.get("preparation_questions") if side.startswith("B1-") else 0
-        who = "unknown"
-        if (len(missing)==1 and isinstance(replies,list) and len(replies)==r["questions"] and type(prep) is int
-                and 0<=prep<=len(replies) and all(type(a) is list and all(type(i) is int and 1<=i<=len(t["facts"]) for i in a) for a in replies)):
+        who, counts = "unknown", "citations unknown"
+        if (len(missing)==1 and isinstance(replies,list) and type(r["questions"]) is int and len(replies)==r["questions"]
+                and type(prep) is int and 0<=prep<=len(replies) and all(type(a) is list
+                and all(type(i) is int and 1<=i<=len(t["facts"]) for i in a) and a==sorted(set(a)) for a in replies)):
             recipient = "same session" if side.startswith("B2-") else "worker"
-            who = " and ".join(dict.fromkeys("Brief" if i < prep else recipient for i, ids in enumerate(replies) if missing[0] in ids)) or "no citation"
-        print(f"{t['id']} · {side} attempt {r['attempt']} · missing decision · {who} · resolved {r['resolved']}")
+            hits = ["Brief" if i < prep else recipient for i, ids in enumerate(replies) if missing[0] in ids]
+            who = " and ".join(dict.fromkeys(hits)) or "no citation"
+            counts = (f"answers with citations {sum(map(bool,replies))}/{len(replies)} · "
+                      f"missing decision references {len(hits)} of {sum(map(len,replies))} fact citations")
+        print(f"{t['id']} · {side} attempt {r['attempt']} · missing decision · {who} · resolved {r['resolved']} · {counts}")
     return 0
 
 def interactive_screen(recipe, tasks, args):
