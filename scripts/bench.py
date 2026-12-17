@@ -1413,13 +1413,13 @@ def question_report(name, cases):
             continue
         key = read(Path(t["file"]).with_name("key.json"))
         missing = [i for i,f in enumerate(t["facts"],1) if f in key["sentences"].values() and f not in t["prompt"]]
-        side, replies = r["side"], r.get("fact_ids")
+        side, replies = r["side"], r.get("fact_ids", [])
         prep = r.get("preparation_questions") if side.startswith("B1-") else 0
         who = "unknown"
         if (len(missing)==1 and isinstance(replies,list) and len(replies)==r["questions"] and type(prep) is int
                 and 0<=prep<=len(replies) and all(type(a) is list and all(type(i) is int and 1<=i<=len(t["facts"]) for i in a) for a in replies)):
-            roles = ("Brief","worker") if side.startswith("B1-") else ("","worker" if side=="A1" else "same session")
-            who = " and ".join(dict.fromkeys(roles[i>=prep] for i,ids in enumerate(replies) if missing[0] in ids)) or "no citation"
+            recipient = "same session" if side.startswith("B2-") else "worker"
+            who = " and ".join(dict.fromkeys("Brief" if i < prep else recipient for i, ids in enumerate(replies) if missing[0] in ids)) or "no citation"
         print(f"{t['id']} · {side} attempt {r['attempt']} · missing decision · {who} · resolved {r['resolved']}")
     return 0
 

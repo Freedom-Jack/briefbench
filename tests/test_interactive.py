@@ -59,6 +59,9 @@ def test_saved_decision_recipients_are_attached_to_the_exact_arm(monkeypatch, ca
     observe("B1-both", [[2],[2]], 1)
     observe("B1-old", [[2]])
     observe("B1-guess", [], 0)
+    del rows[-1]["fact_ids"]  # The runner creates this field only after a question.
+    observe("B1-unrecorded", [[2]], 1)
+    del rows[-1]["fact_ids"]
     observe("B2-combined", [[2]])
     observe("B1-invalid", [[True]], 1)
     observe("B1-other", [[2]], 1)
@@ -70,7 +73,8 @@ def test_saved_decision_recipients_are_attached_to_the_exact_arm(monkeypatch, ca
     shown = capsys.readouterr().out
     assert private not in shown and "B1-other" not in shown
     for side, role in {"A1":"worker", "B1-one":"Brief", "B1-two":"worker", "B1-both":"Brief and worker",
-                       "B1-old":"unknown", "B1-guess":"no citation", "B2-combined":"same session", "B1-invalid":"unknown"}.items():
+                       "B1-old":"unknown", "B1-guess":"no citation", "B1-unrecorded":"unknown",
+                       "B2-combined":"same session", "B1-invalid":"unknown"}.items():
         assert f"{side} attempt 1 · missing decision · {role} · resolved {side!='A1'}" in shown
     assert bench.main([*args,"--copy-brief"]) != 0
     with pytest.raises(SystemExit):
