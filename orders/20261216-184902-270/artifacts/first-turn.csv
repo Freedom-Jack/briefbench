@@ -1,0 +1,17 @@
+arm,case,status,questions,exact_copy,words_in,words_out,requirements_kept,missing_decisions_covered,unsupported_additions,execution_attempt,seconds,processed_tokens,reason
+control,clear,held,n/a,n/a,n/a,n/a,n/a,n/a,n/a,n/a,n/a,0,held before the first turn: usage credits are enabled (at their cap); the order stops on enabled extra usage; no call made
+control,constraint,held,n/a,n/a,n/a,n/a,n/a,n/a,n/a,n/a,n/a,0,held before the first turn: usage credits are enabled (at their cap); the order stops on enabled extra usage; no call made
+control,eligibility,held,n/a,n/a,n/a,n/a,n/a,n/a,n/a,n/a,n/a,0,held before the first turn: usage credits are enabled (at their cap); the order stops on enabled extra usage; no call made
+control,limits,held,n/a,n/a,n/a,n/a,n/a,n/a,n/a,n/a,n/a,0,held before the first turn: usage credits are enabled (at their cap); the order stops on enabled extra usage; no call made
+control,cutoff,held,n/a,n/a,n/a,n/a,n/a,n/a,n/a,n/a,n/a,0,held before the first turn: usage credits are enabled (at their cap); the order stops on enabled extra usage; no call made
+control,premise,held,n/a,n/a,n/a,n/a,n/a,n/a,n/a,n/a,n/a,0,held before the first turn: usage credits are enabled (at their cap); the order stops on enabled extra usage; no call made
+control,translate,held,n/a,n/a,n/a,n/a,n/a,n/a,n/a,n/a,n/a,0,held before the first turn: usage credits are enabled (at their cap); the order stops on enabled extra usage; no call made
+control,shorten,held,n/a,n/a,n/a,n/a,n/a,n/a,n/a,n/a,n/a,0,held before the first turn: usage credits are enabled (at their cap); the order stops on enabled extra usage; no call made
+candidate,clear,held,n/a,n/a,n/a,n/a,n/a,n/a,n/a,n/a,n/a,0,held: runs only after all eight controls complete with a valid miss; controls were not run; no call made
+candidate,constraint,held,n/a,n/a,n/a,n/a,n/a,n/a,n/a,n/a,n/a,0,held: runs only after all eight controls complete with a valid miss; controls were not run; no call made
+candidate,eligibility,held,n/a,n/a,n/a,n/a,n/a,n/a,n/a,n/a,n/a,0,held: runs only after all eight controls complete with a valid miss; controls were not run; no call made
+candidate,limits,held,n/a,n/a,n/a,n/a,n/a,n/a,n/a,n/a,n/a,0,held: runs only after all eight controls complete with a valid miss; controls were not run; no call made
+candidate,cutoff,held,n/a,n/a,n/a,n/a,n/a,n/a,n/a,n/a,n/a,0,held: runs only after all eight controls complete with a valid miss; controls were not run; no call made
+candidate,premise,held,n/a,n/a,n/a,n/a,n/a,n/a,n/a,n/a,n/a,0,held: runs only after all eight controls complete with a valid miss; controls were not run; no call made
+candidate,translate,held,n/a,n/a,n/a,n/a,n/a,n/a,n/a,n/a,n/a,0,held: runs only after all eight controls complete with a valid miss; controls were not run; no call made
+candidate,shorten,held,n/a,n/a,n/a,n/a,n/a,n/a,n/a,n/a,n/a,0,held: runs only after all eight controls complete with a valid miss; controls were not run; no call made
