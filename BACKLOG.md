@@ -10,115 +10,42 @@ The five-article set comes from [More case studies: famous practitioners](docs/r
 
 ## Resume here
 
-**17 December 2026 · Check reported evidence before reusing the grader.**
-The [sample check](docs/bench.md#article-coverage-before-running-controls)
-on `9d1ddc0` accepted a quoted command, extra arguments, a different
-interpreter or flag and multiple conflicting readings in one tool result.
-The new check requires one complete invocation and an unambiguous sample.
-An honest failure report can match while the task fails. The 58 focused
-checks passed on each supported Python version. They cover the sample
-driver on two authored implementations, ordered private events and the
-unchanged line limit. Earlier reports keep their original grades.
+**17 December 2026 · Verified local [handoff](PROJECT_HANDOFF.md).**
+Product revision `311cea3` passed 1,083 offline checks on Python 3.11.17
+and 1,083 on 3.14.8. Each skipped two Windows share-mode checks and
+deselected ten live tests. On `9d1ddc0`, the local 3.11 run and the
+independent 3.14 review each recorded 1,069 passes. The checks establish
+consistency with saved records. Their provenance still depends on the
+original environment.
 
-**Next.** Verify the integrated branch and update the [handoff](PROJECT_HANDOFF.md).
-Keep N16 on hold until the final reply can be checked against events
-after the last edit. No new run or skill change follows from this fix.
+The original [offline assignment](https://github.com/Freedom-Jack/briefbench/blob/3e7d9fbcb23d4097c354751895c26a15f006ebfe/orders/20261216-222614-1897/RESULT.md)
+was accepted at `937e66e`. Five older returns were retained. No order
+awaits pickup. No new model experiment, private adoption or release.
 
-**17 December 2026 · Match project receipts to their tasks and order.**
-On `23ef0cb`, a target and a guard could share a pair identifier, or a
-result could precede its answer, and a constructed comparison still
-signalled a gain. Local replay now matches the planned task digest and
-stratum. Both paths require distinct pairs and ordered, completed turns
-before giving credit. A missing window or outcome keeps the pool locked.
-The [two-arm delivery check](docs/paired-screen.md#review-a-brief-candidate)
-also covers one-sided interviews, missing prompts and older logs.
+**Next.** Before a new screen, review the [N16 evidence requirements](docs/bench.md#article-coverage-before-running-controls).
+Both arms need permission to run the same check and an independent way
+to match the final claim to its output after the last edit. The current
+delivery role cannot run it. The batch role permits only a sample. N15
+still needs a specific owner-defined scope and an independent quality
+check. Both remain on hold. Any model run needs separate approval.
 
-The [N16 and N15 review](docs/bench.md#article-coverage-before-running-controls)
-keeps both comparisons on hold. Three of four regression starters passed
-the visible suite with the requested change still missing. Check report
-accuracy and task completion separately. A comparison of scope wording
-needs the same explicit requirements in both arms.
+| Completed work | Evidence and limits |
+| --- | --- |
+| [N10 project context](claims/ask-questions-first.md#missing-project-context-16-december-2026) · `67e0a03`, `9d1ddc0` | The local replay checks the planned task digest, stratum, distinct pairs, turn order, questions and citations. Portable reports omit private citations. In a constructed example both sides wrote two correct files, yet only one recovered the missing fact. Asking about the documented default prevented a signal. |
+| [Six coding controls](claims/ask-questions-first.md#ordinary-controls-16-december-2026) · `dfb81df` | All six passed on the first attempt. Keep B1 and B2 closed for this comparison. The [decision audit](https://github.com/Freedom-Jack/briefbench/blob/3e7d9fbcb23d4097c354751895c26a15f006ebfe/orders/20261216-222614-1897/artifacts/decision-audit.md) used the frozen keys to identify seven fact citations in six answers. Four citations concerned missing decisions. They cannot establish whether the questions were necessary or rewriting saved work. |
+| [First responses](docs/skill-acceptance.md#preserving-a-clear-request-16-december) | Both package hashes matched. Scripted replies exercised the offline route on `15b045e`, `67e0a03`, `9d1ddc0` and `311cea3`. All 16 rows in the original comparison remain unmeasured. No retry. |
+| [Interactive confirmation](docs/bench.md#review-a-saved-interactive-comparison) · `514b897` | The old patch for `4d7bb0e` conflicted with integrated repairs. The integrated parser keeps reporting and reuse. Starting a missing arm requires `--yes --subscription-only` on that invocation, including partial reuse and retries. Reports, plans and full reuse stay available. No approval carries over. |
+| [Daily Brief](docs/paired-screen.md#activate-a-reviewed-daily-brief) · `23ef0cb` | Recheck the linked pair after input. Reconfirm both scores and the evidence on adoption. Simulated consecutive activations preserved the first report. A partial pair blocks preview and freeze. |
+| [Sample reports](tests/test_window_queries.py) · `311cea3` | Require the prescribed interpreter, complete command and an unambiguous result per action. Earlier versions could credit a quoted mention or a conflicting reading. All 58 focused checks passed on both versions. The [private turn](tests/test_paired_session.py) preserves edit order even when the compact command listing is identical. Keep earlier grades on their frozen versions. |
 
-On `23ef0cb`, 1,066 offline checks passed on each supported Python
-version. The additional task and receipt changes passed 13 focused
-checks, including the unchanged source line limit.
+A fresh `context-1` plan lists one external default and one documented
+default. It estimates 360,000 processed tokens and at most 11 role
+turns for two new A1 assignments. The plan and the minimal-edit
+preview made zero model calls and froze nothing. No treatment is open.
+Keep the six-case and original eight-case stops separate.
 
-**Next.** Verify the integrated revision on both Python versions, then
-update the [handoff](PROJECT_HANDOFF.md). Keep the completed six-task
-comparison closed and the 16 first responses unmeasured.
-
-**17 December 2026 · Recheck a daily change after human input.**
-On top of `514b897`, reproduced stale input during freeze, trial setup and
-private adoption in temporary homes. Recheck the linked pair after input
-and the content-addressed evidence after confirmation. A damaged or
-incomplete pair stops [preview and freeze](docs/paired-screen.md#activate-a-reviewed-daily-brief).
-The synthetic two-rule regression preserves the first report after the
-second activation. No real Brief was changed.
-
-Reviewed the [offline return](https://github.com/Freedom-Jack/briefbench/blob/3e7d9fbcb23d4097c354751895c26a15f006ebfe/orders/20261216-222614-1897/RESULT.md)
-and [decision audit](https://github.com/Freedom-Jack/briefbench/blob/3e7d9fbcb23d4097c354751895c26a15f006ebfe/orders/20261216-222614-1897/artifacts/decision-audit.md).
-Accepted the assignment. The old combined patch conflicted on its pin.
-The current branch incorporates the decisions without applying that
-combination. On `514b897`, 1,066 offline checks passed on each of Python
-3.11 and 3.14. Each skipped two Windows checks and deselected ten live
-checks. The new guards passed 102 focused checks, including an ordered
-task test that can now run independently of the maintenance tests.
-
-**Next.** Verify the new guards and the integrated branch on both Python
-versions. Keep the six-case stop and first-response hold. Earlier next
-actions below are historical where superseded.
-
-**17 December 2026 · Confirmation before a new interactive arm.**
-Integrated the [offline assignment](https://github.com/Freedom-Jack/briefbench/blob/e7324725d2393742cc141d78f554e40825efa6ce/orders/20261216-222614-1897/ORDER.md)
-decision on top of `dfb81df`. The patch for `4d7bb0e` predates the reporting
-parser. Kept the integrated pool fixes from `47afa09` and the saved report
-from `7c792db`. A missing arm now requires both explicit flags on every
-invocation. A partial reuse or retry needs the same check. No consent is
-stored. Reporting, planning, held candidates and complete reuse remain
-available with no authorization to spend. The human check cannot verify
-the account or change any prior stop.
-
-Eleven focused offline checks passed, plus the unchanged line limit.
-**Next.** Finish the independent return review and run the integrated
-offline suite on both supported Python versions. Keep the six-case stop
-and first-response hold in force.
-
-**17 December 2026 · Audit of saved answers and the first-response route.**
-After `67e0a03`, the [saved comparison](docs/bench.md#review-a-saved-interactive-comparison)
-distinguishes answers with citations, references to the missing decision
-and all fact references. Three focused checks passed. Read-only replay
-of the original six synthetic controls gave [four references to missing
-decisions out of seven](claims/ask-questions-first.md#ordinary-controls-16-december-2026)
-across six answers. The six tasks still all passed. No case reopened.
-
-The [first-response route](docs/skill-acceptance.md#preserving-a-clear-request-16-december)
-passed four offline checks on each of `15b045e` and `67e0a03` with scripted
-replies. The original 16 rows remain held. No measured change in rewriting,
-question quality, downstream work or cost follows.
-
-**Next.** Check the offline return against the frozen task keys and the
-current interactive parser. Keep all original holds and verify the
-integrated safeguards with offline regression tests.
-
-**17 December 2026 · Project context receipts, starting at `0a2d70f`.**
-Traced [N10](claims/ask-questions-first.md#missing-project-context-16-december-2026)
-from the reviewed instruction through the external owner and documented
-default cases to private research and daily previews. A correct file can
-be a guess. Replay now checks the frozen pair, worker and requester turns,
-question count, local fact citations and resolution together. The portable
-report can check the pair and turns but carries no private fact indexes.
-Missing or inconsistent evidence blocks the corresponding follow-up.
-
-In a constructed comparison both sides wrote two correct files. Only the
-candidate obtained the external fact. Asking about the documented default
-removed the signal. The two previews made zero calls and froze nothing.
-The 57 focused offline checks passed. There are no new measured outcomes,
-adoptions or releases. A real comparison still needs compatible controls,
-an eligible miss, budget review and separate approval.
-
-**Next.** Review the outstanding offline return against the newer parser.
-Reconcile questions, answers and individual references separately with
-the frozen task keys. Keep the six-case stop and the first-response hold.
+**Earlier snapshots.** Follow the next action above where it supersedes a
+dated instruction. Preserve the evidence and original limits below.
 
 **17 December 2026 · [New machine and project handoff](PROJECT_HANDOFF.md).**
 The [first-response return](https://github.com/Freedom-Jack/briefbench/blob/288115908ab290fb3a7d6211f61d48be80ad8262/orders/20261216-184902-270/RESULT.md)

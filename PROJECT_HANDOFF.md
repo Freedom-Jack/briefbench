@@ -1,6 +1,6 @@
 # BriefBench 开发交接
 
-**接手基线 · 2026-12-17 UTC**　开发分支 `codex/briefbench-local-validation`，最近的产品代码 `1e782e1`。交接文档及后续改动在它之后。按远端最新提交续办，别退回这个版本。无需旧账号、旧聊天或本机记忆。
+**接手基线 · 2026-12-17 UTC**　开发分支 `codex/briefbench-local-validation`，最近通过双版本离线验证的产品提交为 `311cea3`。按远端最新提交续办，保留该提交之后的交接文档和改动。无需旧账号、旧聊天或本机记忆。
 
 ## 新电脑只需各说一句
 
@@ -18,7 +18,7 @@
 
 ## Codex 首次初始化
 
-1. 中文简报本轮目标和步骤。先找已有的两个工作目录，核对各自的 `git remote get-url origin`、`git status -sb`、`git rev-parse HEAD`。同一台电脑上各用独立克隆。优先沿用 Claude 已接过工单的原克隆，里面有本地进度。只在共同父目录对**不存在**的副本执行对应行，别在项目内嵌套克隆。
+1. 中文简报本轮目标和步骤。先找已有的两个工作目录，核对各自的 `git remote get-url origin`、`git status -sb`、`git rev-parse HEAD`。同一台电脑上各用独立克隆。优先沿用 Claude 已接过工单的原克隆，里面有本地进度。若 `briefbench` 已是执行端，可用 `briefbench-codex` 作为开发目录。只在共同父目录为缺失的副本执行相应命令，不在项目内嵌套克隆。
 
    ```sh
    git clone -b codex/briefbench-local-validation https://github.com/Freedom-Jack/briefbench.git briefbench
@@ -29,7 +29,7 @@
 
    ```sh
    git ls-remote origin refs/heads/codex/briefbench-local-validation refs/heads/work-orders
-   git merge-base --is-ancestor 1e782e1 HEAD
+   git merge-base --is-ancestor 311cea3 HEAD
    uv sync --locked
    uv run --locked briefbench --help
    uv run --locked briefbench init minimal-edit --a skill:skills/brief --b skill:variants/minimal-edit/brief --preview
@@ -46,15 +46,15 @@
    sh install.sh claude
    ```
 
-4. 常规开发只在主副本进行。工单通过同一仓库独立的 `work-orders` 分支交换，不合入产品分支。新会话不继承技能开关。用户显式发 `$work-orders review` 时复核回传并续办，`$work-orders on` 才开启持续派单。**目前等用户指令再派下一单，不追加旧单。** 文档中的命令示例不会触发技能。缺工具或登录时继续不依赖它的本地工作。
+4. 常规开发只在主副本进行。跨机或需要断点续办时，通过独立的 `work-orders` 分支交换已复核的工单，永不合入产品分支。同机已获授权的单次复核可以直接在独立副本检出固定提交，核对导入位置、测试结果和干净状态，避免重复建单。已交付的工单仍按原流程复核验收。新会话不继承开关，用户显式发 `$work-orders review` 时复核回传，`$work-orders on` 才开启持续派单。本次交接时没有待接工单。文档中的命令示例不会触发技能。缺工具或登录时继续不依赖它的本地工作。
 
 ## 接手后先做什么
 
 先读 [AGENTS.md](AGENTS.md)、[设计与文档优先级](docs/design.md#read-this-design-in-layers)、[阶段门槛](docs/build-plan.md#1-phase-map)、[最新队列](BACKLOG.md#resume-here)和[标准续办流程](BACKLOG.md#standard-continuation-procedure)。最新队列覆盖下方快照中过时的待办。按需查[代码和测试导航](docs/design.md#agent-walkthrough)。产品维护按 `uv run --locked briefbench maintenance` 的实际提示进行，新环境可能创建本地待审票据。没有做完检查不得登记完成。没有旧账本不影响开发。
 
-1. 先查远端工单。下表记录迁移时的结论。换克隆后已读状态可能丢失，按工单、版本和附件比对，别把旧回传当作新任务。若离线单已有回传，优先复核六题的提问成本、增量规则和订阅保护补丁，检查与 `47afa09`、`7c792db` 的重叠。禁止直接执行回传脚本。
-2. **无需等外机。** 以 [N10 的原文条件和判断标准](claims/ask-questions-first.md#missing-project-context-16-december-2026) 为例，沿文章选题、目标和保护题判分、生成私有候选及日用版本预览走一遍现有路径。优先复用 [现有合成用例](tests/test_article_exchange.py)，定位并修复首个阻碍真实转化的缺口。验证外部约定缺失才需询问、文档已有约定就不打扰、答对文件仍需核对信息来源。已有覆盖就跳过。没有合格信号时保留停止原因，禁止为了得出收益改题。
-3. 继续核实 Brief 是否多改、多问、漏问，是否真正减少返工和总成本。受阻时做独立的产品工作。重点是用户拿到的提示和任务结果。暂停额外 UI 打磨、表格、弹窗和离线工作台扩展。确有需要的 UI 开发、修复、测试合并交 Claude，限定可改文件和补丁回传范围。
+1. 先查远端工单。换克隆后已读状态可能丢失，按下表的工单、提交和附件比对，别把历史回传当成新任务。增量、提问成本和订阅保护单已归档。保留原始凭证和未决项，不重复执行旧单或应用旧补丁。
+2. [N10 的离线路径](claims/ask-questions-first.md#missing-project-context-16-december-2026) 已覆盖选题、信息来源、文档已有约定时免打扰、私有候选和日用对照。优先复用 [现有合成用例](tests/test_article_exchange.py)。可用 `uv run --locked briefbench bench screen ordinary --worker claude-code --panel context-1 --plan --json` 预览两道 A1 对照题，预计处理 36 万 Token，最多 11 次角色调用。预览不调用模型。真实对照尚未获准，没有效果结论。保留已满分对照的停止原因，禁止为了得出收益改题。
+3. 继续核实 Brief 是否多改、多问、漏问，是否减少返工和总成本。若没有新的真实结果或授权，优先检查 [N16 的证据要求与 N15 的范围边界](docs/bench.md#article-coverage-before-running-controls)。N16 可复用四个回归项目。仅凭命令摘要无法判断先改后测，须从私有回合记录核对最后一次编辑、命令、结果和最终说法。N15 需要明确扩展范围并独立判断质量。暂停额外 UI、表格、弹窗和离线工作台扩展。确有需要的 UI 工作交执行端，限定文件和回传范围。
 4. 每轮开工简报，连续工作最多 30 分钟，完成可验证的阶段就收尾。更新 [BACKLOG](BACKLOG.md#resume-here) 顶部的版本、证据、未验证项、阻塞及下一步。目标或约束变化时同步本页。用中文简短汇报，避免让用户重复解释项目。
 
 ## 三个产品与两条演进流程
@@ -77,15 +77,17 @@
 - **12 月 14–16 日**　公开 60 条对应 58 份比较记录。扩展研究另有 42 条，共 102 条来源记录。12 个开发信号，10 个在新样本中同方向，正式采纳 0。实跑版含执行端改动，不能归为裸 `f16c566`。依据[原始汇总](https://github.com/Freedom-Jack/briefbench/blob/e6827b3a07c66887a8ca1ff2b98eb4893964fbd6/orders/briefbench-all-advice/RESULT.md)、[适用性判定](https://github.com/Freedom-Jack/briefbench/blob/e6827b3a07c66887a8ca1ff2b98eb4893964fbd6/orders/briefbench-all-advice/artifacts/brief.md)、[比较表](https://github.com/Freedom-Jack/briefbench/blob/e6827b3a07c66887a8ca1ff2b98eb4893964fbd6/orders/briefbench-all-advice/artifacts/comparisons.csv)和[共享对照复核](https://github.com/Freedom-Jack/briefbench/blob/8fd7b4f4d417fdbb65d6c631387958c2c0232d69/orders/20261216-150743-1660/RESULT.md)。
   - B04、N24、N27 只可继续研究设置或命令建议。标价变化不能当成订阅额度节省。
   - F03、N17、N34 有共享证据和规则调整，不可自动删除用户要求。N05、N08 是环境或工作流，N11 增加交付物，N32 是领域做法且评分变过。N21、N35 未重现。
-- **最近产品代码**　`ba332f2` 按可测作用选题。原八题交付对照全过，与后来的六题编程对照独立。`47afa09` 修复日用版本选择、预览及不兼容对照提示。`7c792db` 和 `1e782e1` 支持[只读回看](docs/bench.md#review-a-saved-interactive-comparison)，区分 Brief 或下游收到信息、零提问与记录缺失。收到信息本身不能证明改写有贡献。整合后仅有定向检查，未跑完整矩阵。
+- **交接前的产品代码**　`ba332f2` 按可测作用选题。原八题交付对照全过，与后来的六题编程对照独立。`47afa09` 修复日用版本选择、预览及不兼容对照提示。`7c792db` 和 `1e782e1` 支持[只读回看](docs/bench.md#review-a-saved-interactive-comparison)，区分 Brief 或下游收到信息、零提问与记录缺失。收到信息本身不能证明改写有贡献。
+- **12 月 17 日整合**　`67e0a03` 核对项目约定与提问证据，`dfb81df` 区分答复数与引用次数，`514b897` 要求 `bench interactive` 每次启动新任务都须同时给出 `--yes --subscription-only`，包括部分复用和重试。只读回看、计划和全部复用不花模型额度。参数仅传达当次人工确认，不能判断或改变账户状态。
+- **日用版与验证**　`23ef0cb` 在确认冻结后、启动试验前和确认采纳后复查关联材料，拒绝残缺的增量包。`9d1ddc0` 核对预定题目、分组、配对标识和回执先后。`311cea3` 核对新计时报告里的解释器、完整命令和单次结果。历史结果保持原判。Python 3.11.17 与 3.14.8 各通过 1,083 项离线测试，各跳过 2 个 Windows 专属检查，排除 10 项实测。合成数据只验证机制。未更换日用版，未改动或发布公开 Skill。
 
 ## 工单与权限快照
 
 | 记录 | 接手处理 |
 | --- | --- |
-| [首轮表现回传](https://github.com/Freedom-Jack/briefbench/blob/288115908ab290fb3a7d6211f61d48be80ad8262/orders/20261216-184902-270/RESULT.md) · `15b045e` | 已复核，阻塞保留。两个版本各 8 行均暂缓，零调用。额外用量开启，即使触顶也必须停。驱动、离线路由和真实维护核对尚未完成。没有首轮效果结论，不重派、不在新账号重跑。 |
-| [增量、提问成本与订阅保护](https://github.com/Freedom-Jack/briefbench/blob/e7324725d2393742cc141d78f554e40825efa6ce/orders/20261216-222614-1897/ORDER.md) · `4d7bb0e` | 快照只有工单。只做原单离线范围，未见回传无法判断是否已在执行。缺原始六题记录就报未知，继续独立项。 |
-| [六题编程对照](https://github.com/Freedom-Jack/briefbench/blob/0db8cfd8a4f1b89da0e9d530f2dfd978eea9d401/orders/20261216-170418-30/RESULT.md) · `47b7ca0` | A1 6/6 通过，达不到两个可纠正失误的门槛，不开 B1/B2。保留计量与账户疑点。 |
+| [首轮表现回传](https://github.com/Freedom-Jack/briefbench/blob/288115908ab290fb3a7d6211f61d48be80ad8262/orders/20261216-184902-270/RESULT.md) · `15b045e` | 当时报告额外用量开启，两个版本各 8 行在推理前暂停。已用脚本回复[离线核对路径](docs/skill-acceptance.md#preserving-a-clear-request-16-december)。16 行仍未实测，不能据此判断改写表现。账户历史记录不能推断现状，本轮协作许可不授权重跑。 |
+| [增量、提问成本与订阅保护](https://github.com/Freedom-Jack/briefbench/blob/3e7d9fbcb23d4097c354751895c26a15f006ebfe/orders/20261216-222614-1897/RESULT.md) · `4d7bb0e` | 已复核并于 `937e66e` 验收归档。原补丁与已有修复存在冲突，已按开发分支解析器整合。工单原版本缺少独立的 3.14 环境，后续双版本结果只适用于相应整合提交。 |
+| [六题编程对照](https://github.com/Freedom-Jack/briefbench/blob/0db8cfd8a4f1b89da0e9d530f2dfd978eea9d401/orders/20261216-170418-30/RESULT.md) · `47b7ca0` | A1 首次 6/6 通过，不开 B1/B2。[只读复核](https://github.com/Freedom-Jack/briefbench/blob/3e7d9fbcb23d4097c354751895c26a15f006ebfe/orders/20261216-222614-1897/artifacts/decision-audit.md) 记录 3 次停顿、6 个问题、6 条答复、7 次引用，其中 4 次涉及缺失决策。12 轮共 439,182 Token，197.776 秒。3 个请求者回合没有记录实际模型。不能推断提问必要性、节约额度或相对效果。 |
 | [日用修复](https://github.com/Freedom-Jack/briefbench/blob/4f8765cf1b5b56968e37efaba0710e669313daba/orders/20261216-183747-1566/RESULT.md) · `3e79e87` | 已验收。两处旧测试冲突已在开发分支解决。不要再应用补丁。 |
 | [早期验证](https://github.com/Freedom-Jack/briefbench/blob/c696788ded03389b504084ea533e0f3d9a1356f1/orders/briefbench-validation/RESULT.md)、102 条研究、[历史审计](https://github.com/Freedom-Jack/briefbench/blob/1e831fbf48c7f55bc76f2c3db829a32ec8000cd3/orders/20261216-052756-1460/RESULT.md) | 历史证据，按当时版本使用。72 条补充说明是草稿，不重复跑原批次。 |
 

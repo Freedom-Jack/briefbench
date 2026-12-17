@@ -130,8 +130,8 @@ a first-response failure. They cannot establish downstream gains, native
 invocation, human acceptance or eligibility to change the daily skill.
 
 **Offline route check, 17 December.** A disposable harness with a fake
-executable exercised the eight inputs with each package at `15b045e` and
-`67e0a03`. It checked both folder hashes, manual invocation metadata,
+executable exercised the eight inputs with each package at `15b045e`,
+`67e0a03`, `9d1ddc0` and `311cea3`. It checked both folder hashes, manual invocation metadata,
 unchanged starters, the exact edit prefixes, fresh read-only preparer
 sessions, the fixed schema and one metered turn per input. It also
 checked the raw string comparison and refusal after an unfinished turn.
