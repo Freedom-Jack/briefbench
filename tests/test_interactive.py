@@ -182,9 +182,10 @@ def screen(request, tmp_path, monkeypatch, repo, agents):
     monkeypatch.setenv("FAKE_METERED_INTERVIEW", "1")
     path = tmp_path / "bank.json"
     monkeypatch.setattr(bench, "bench_tasks", lambda _recipe, **kwargs: [task])
-    def run(*args):
+    def run(*args, attest=True):
         path.write_text(json.dumps(recipe))
-        return bench.main(["--bench", str(path), "interactive", "--case", "sample/1:clear", *args])
+        flag = ["--subscription-only"] if attest and "--yes" in args else []
+        return bench.main(["--bench", str(path), "interactive", "--case", "sample/1:clear", *flag, *args])
     def records():
         return log.read_entries(Path(os.environ["BRIEFBENCH_HOME"]) / log.LOG_NAME)
     return task, recipe, run, records, agents
@@ -212,6 +213,32 @@ def check_permissions(call, *, readonly=False):
         sandbox = settings["sandbox"]
         assert sandbox["enabled"] and sandbox["failIfUnavailable"] and not sandbox["allowUnsandboxedCommands"]
         assert all(f"Read(/{path}/**)" in settings["permissions"]["deny"] for path in sandbox["filesystem"]["denyRead"])
+
+
+def test_subscription_check_applies_only_to_new_work(screen, monkeypatch, capsys):
+    _, _, run, records, calls = screen
+    ledger = log.data_dir(os.environ) / log.LOG_NAME
+    for flags in ((), ("--variant", SHELL), ("--copy-brief",)):
+        assert run("--yes", *flags, attest=False) == 1
+        assert "--subscription-only" in capsys.readouterr().err
+    with pytest.raises(SystemExit) as invalid:
+        run("--yes", "--sub", attest=False)
+    assert invalid.value.code == 2
+    assert run("--plan", attest=False) == run("--subscription-only") == 0
+    assert not calls() and not ledger.exists()
+    assert run("--yes") == 0
+    before, first = ledger.read_bytes(), calls()
+    assert len(first) == 1
+    with monkeypatch.context() as protected:
+        protected.setattr(bench.cli, "_ready", lambda *_: pytest.fail("No worker readiness check expected"))
+        assert run("--yes", attest=False) == 0  # Reuse only.
+        assert run("--report", attest=False) == 0
+        assert run("--yes", "--variant", SHELL, attest=False) == 1
+    assert calls() == first and ledger.read_bytes() == before
+    assert run("--yes", "--variant", SHELL) == 0
+    control, new = results(records)
+    assert control["side"] == "A1" and new["side"].startswith("B2-")
+    assert len(calls()) == 2 and ledger.read_bytes().startswith(before)
 
 
 def test_shell_preserves_request_and_reuses_matching_control(screen, capsys):
@@ -332,6 +359,9 @@ def test_cap_counts_failed_attempts_and_explicit_retry(screen, monkeypatch, caps
     assert len(calls()) == len(log.workflow_calls(records())) == 7
     assert run("--yes") == 4 and len(calls()) == 7
     monkeypatch.setenv("FAKE_INTERACTIVE", "done")
+    before = records()
+    assert run("--yes", "--retry", attest=False) == 1 and len(calls()) == 7
+    assert records() == before and "--subscription-only" in capsys.readouterr().err
     assert run("--yes", "--retry") == 0
     assert len(calls()) == len(log.workflow_calls(records())) == 8
     assert "1 assigned tasks, 2 attempts; invoked 2/2 attempts, resolved 1/1 tasks" in capsys.readouterr().out

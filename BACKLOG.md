@@ -10,6 +10,20 @@ The five-article set comes from [More case studies: famous practitioners](docs/r
 
 ## Resume here
 
+**17 December 2026 · Confirmation before a new interactive arm.**
+Integrated the [offline assignment](https://github.com/Freedom-Jack/briefbench/blob/e7324725d2393742cc141d78f554e40825efa6ce/orders/20261216-222614-1897/ORDER.md)
+decision on top of `dfb81df`. The patch for `4d7bb0e` predates the reporting
+parser. Kept the integrated pool fixes from `47afa09` and the saved report
+from `7c792db`. A missing arm now requires both explicit flags on every
+invocation. A partial reuse or retry needs the same check. No consent is
+stored. Reporting, planning, held candidates and complete reuse remain
+available with no authorization to spend. The human check cannot verify
+the account or change any prior stop.
+
+Eleven focused offline checks passed, plus the unchanged line limit.
+**Next.** Finish the independent return review and run the integrated
+offline suite on both supported Python versions. Keep the six-case stop
+and first-response hold in force.
 **17 December 2026 · Audit of saved answers and the first-response route.**
 After `67e0a03`, the [saved comparison](docs/bench.md#review-a-saved-interactive-comparison)
 distinguishes answers with citations, references to the missing decision

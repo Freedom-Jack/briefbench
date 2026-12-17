@@ -1455,8 +1455,7 @@ def interactive_screen(recipe, tasks, args):
     study = interactive.Study(args.pool, worker, limit, os.environ)
     rows = study.records()
     caps = (r["token_ceiling"] for r in reversed(rows) if r["kind"] == "interactive-assigned")
-    if args.max_tokens is None:
-        study.limit = limit = min(limit, next(caps, limit))
+    study.limit = limit = min(limit, next(caps, limit)) if args.max_tokens is None else limit
     try:
         study.freeze(create=False)
     except (ConfigError, ValueError) as exc:
@@ -1485,6 +1484,7 @@ def interactive_screen(recipe, tasks, args):
     if not args.yes or not todo or hold:
         interactive.report(selected())
         return 2 if hold and args.yes and todo else 0
+    BriefbenchError.reject_if(not args.subscription_only, "New arms require --subscription-only after checking plan limits and paid settings.")
     maintenance.require_review(os.environ)
     checked = cli._ready(worker["agent"], os.environ)
     if launch["worker_settings"](recipe, *checked, os.environ, interactive=True) != worker:
@@ -1524,13 +1524,15 @@ def main(argv=None) -> int:
     replay = commands.add_parser("replay", help="recompute a published development comparison without model calls")
     replay.add_argument("study", choices=("model-choice", "retail-lead"))
     replay.add_argument("--history", type=Path, help="normalized historical retail CSV for the lead-time replay")
-    i = commands.add_parser("interactive", help="plan or run shared interactive controls and prompt-like candidates")
+    i = commands.add_parser("interactive", allow_abbrev=False, help="plan or run shared interactive controls and prompt-like candidates")
     i.add_argument("--case", required=True, action="append", help="task ID or first frozen task in SET:STRATUM")
     i.add_argument("--variant", help="invoke skill:<folder> in the worker session")
     i.add_argument("--copy-brief", action="store_true", help="also compare the released copy handoff interactively")
     i.add_argument("--max-tokens", type=int, help="persistent pool ceiling")
     i.add_argument("--pool", help="start or resume this named pool (default <bank>.interactive); others stay untouched")
     i.add_argument("--retry", action="store_true", help="retry a reviewed, fully metered failure")
+    i.add_argument("--subscription-only", action="store_true",
+                   help="confirm sufficient first-party plan limits with overage, auto-reload and paid resets off for this run")
     i.add_argument("--reviewed-miss", action="append", default=[], help="ordinary task ID where the missing decision caused failure")
     mode = execution_options(i, "estimate only (default)", "execute the selected interactive arms")
     mode.add_argument("--report", action="store_true", help="review saved arms and question recipients without discovering a worker")

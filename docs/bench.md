@@ -55,7 +55,17 @@ uv run briefbench bench interactive --case missing-fact/1:gap --variant skill:va
 
 A family selector takes the first matching task in frozen bank order. Repeat `--case` for other families or use exact task IDs. Omit the variant to populate A1 alone. Use `--copy-brief` for the released skill's separate preparation and interactive downstream worker. Each arm has three questions across all roles. Only matching prewritten facts reach the worker. Use `--bench bench/bench-2.json` before `interactive` for the Claude Code bank. The default bank uses Codex. Each bank keeps its own controls.
 
-After approval, `--yes` runs missing arms under the bank lock. A1 is keyed by frozen task, starter, check and interaction settings. The candidate folder hash identifies its own arm. Reports show first-attempt resolution, explicit retries, invocation, self-reported activation, questions, paths and metered turns by role. Ledgers, transcripts and diffs stay private. The last spending ceiling carries forward. A new explicit ceiling counts all prior pool usage and preserves compatible A1 results. Unknown usage blocks further calls in the pool. The unattended workflow and `clarified` keep their existing controls.
+After separate approval, use `--yes --subscription-only` to start missing
+interactive arms under the bank lock. Spell out both flags. For each run,
+including a retry or a run reusing some controls, first verify that the
+first-party subscription has enough remaining allowance and that extra
+usage, automatic reload and automatic paid resets are off. An enabled
+switch at its cap does not qualify. The flag conveys your check for this
+invocation only. It cannot check or change an account, carry consent forward,
+override per-turn checks or launch anything alone. Plans, saved reports,
+held candidates and fully reused results need no attestation.
+
+A1 is keyed by frozen task, starter, check and interaction settings. The candidate folder hash identifies its own arm. Reports show first-attempt resolution, explicit retries, invocation, self-reported activation, questions, paths and metered turns by role. Ledgers, transcripts and diffs stay private. The last spending ceiling carries forward. A new explicit ceiling counts all prior pool usage and preserves compatible A1 results. Unknown usage blocks further calls in the pool. The unattended workflow and `clarified` keep their existing controls.
 
 For a record-only handoff, preregister eligibility in the recipe's `interactive_handoffs` map keyed by full task SHA-256. Use `prompt_only_quote` for an explicit passage of the user's request. For a verified switch record the candidate's `skill_sha256`, `host`, exact CLI `version` and the required setting or command text in `verified_switch`. A valid handoff retains the entire response, outside note and fenced brief. It receives no downstream resolution credit. The [frozen pilot](build-plan.md#four-task-metering-pilot-frozen-8-december-2026) authorizes planning only.
 
