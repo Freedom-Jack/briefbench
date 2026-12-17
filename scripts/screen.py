@@ -534,6 +534,7 @@ def check_requester(case, row, events, portable, *, locked):
     turns = [(e["role"], e["phase"]) for e in events if e["kind"]=="workflow-turn-start"]
     steps = ["workflow-turn-start", "workflow-turn-finish", "screen-window"] * len(turns)
     interruptions = sum(role=="worker" for role,_ in turns) - 1
+    rounds = row.get("question_rounds", interruptions)
     expected = [("worker", "worker-1")]
     for i in range(1, interruptions+1):
         if case.get("facts"):
@@ -551,6 +552,7 @@ def check_requester(case, row, events, portable, *, locked):
             "Inconsistent project grade or check evidence.")
         passed &= suite=="passed"
     ConfigError.reject_if(type(count) is not int or not 0 <= interruptions <= count <= interactive.CAP
+        or type(rounds) is not int or rounds != interruptions
         or not locked and [e["kind"] for e in events] != ["interactive-assigned", *steps, "interactive-result"]
         or bool(interruptions) != bool(count) or row["observed_ask"] is not bool(count)
         or turns != expected or row["role_turns"] != len(turns) or row["path"] not in ("done","handoff")
@@ -793,9 +795,6 @@ def render(result, structured):
             return "unknown"
     def points(v):
         return f"{v[0]:g}–{v[1]:g} pp" if isinstance(v, list) else f"{v:g} pp" if v is not None else "unknown"
-    def usage(cost):
-        duration = "duration unknown" if cost["seconds"] is None else f"{cost['seconds']:g}s"
-        return "{calls} turns, {known_tokens:,} confirmed tokens, {unknown} missing receipts, ".format(**cost) + duration
     print("{study} · {level} · {state} · {decision}".format(**result))
     if fit := result.get("coverage"):
         print("Targets ·", ", ".join(fit["targets"]), "· regression checks ·", ", ".join(fit["guards"]))
@@ -842,8 +841,8 @@ def render(result, structured):
     print(f"Cold with controls {result['with_controls']:,} · shared {result['historical_shared']['known_tokens']:,} · "
           f"additional {result['new_tokens']:,} tokens " f"({result['max_new_calls']} model turns maximum)")
     print("Unfinished ·", ", ".join("/".join(k) for k in result["pending"]) or "none")
-    print(f"Pool · {usage(result['pool'])} · ceiling {result['ceiling']:,} · one turn may cross it")
-    print("This scope ·", usage(result["own"]), "·", result["estimate_basis"])
+    print(f"Pool · {budget.describe(result['pool'])} · ceiling {result['ceiling']:,} · one turn may cross it")
+    print("This scope ·", budget.describe(result["own"]), "·", result["estimate_basis"])
     if result["state"]=="pending" and not result.get("stop"):
         print("Preview with --limit 1 for one assignment, then check usage with --report. "
               "A partial panel cannot answer the research question.")

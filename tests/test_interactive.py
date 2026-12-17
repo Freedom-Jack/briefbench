@@ -336,9 +336,12 @@ def test_copy_preparation_and_interactive_worker_share_one_question_allowance(sc
     copy = results(records)[-1]
     assert copy["side"].startswith("B1-") and copy["questions"] == 2 and copy["path"] == "copy"
     assert copy["preparation_questions"] == 1 and copy["observed_ask"]
+    assert copy["question_rounds"] == 2
     assert copy["fact_ids"] == [[1], [1]]
     output = capsys.readouterr().out
     assert "questions 2 (Brief 1, worker 1)" in output and "B1 copied Brief 0.2.1" in output
+    assert "Question attempts recorded 2 · rounds within limit 2" in output
+    assert "All roles · turns 6" in output
     preparation = [c for c in calls() if c["role"] == "asker"]
     worker = [c for c in calls() if c["role"] == "worker"][-2:]
     assert preparation[0]["pid"] == preparation[1]["pid"] != worker[0]["pid"] == worker[1]["pid"]
@@ -350,12 +353,33 @@ def test_copy_preparation_and_interactive_worker_share_one_question_allowance(sc
         "preparer", "requester", "preparer", "worker", "requester", "worker"]
 
 
+@pytest.mark.parametrize("has_facts",[False,True])
+def test_batched_questions_are_one_round_even_without_a_requester(screen,monkeypatch,capsys,has_facts):
+    task, _, run, records, calls = screen
+    if not has_facts:
+        task["facts"] = []
+    monkeypatch.setenv("FAKE_INTERACTIVE","batch-ask")
+    assert run("--yes")==0
+    result, = results(records)
+    assert result["questions"]==2 and result["question_rounds"]==1
+    assert len(result["fact_ids"])==2 and any(result["fact_ids"]) is has_facts
+    assert sum(c["role"]=="answerer" for c in calls())==int(has_facts)
+    saved, total = records(), len(calls())
+    capsys.readouterr()
+    assert run("--report")==0
+    report = capsys.readouterr().out
+    assert "Question attempts recorded 2 · rounds within limit 1" in report
+    assert f"All roles · turns {2+int(has_facts)}" in report
+    assert len(calls())==total and records()==saved
+
+
 def test_cap_counts_failed_attempts_and_explicit_retry(screen, monkeypatch, capsys):
     _, _, run, records, calls = screen
     monkeypatch.setenv("FAKE_INTERACTIVE", "endless")
     assert run("--yes") == 4
     failed, = results(records)
     assert failed["invoked"] and failed["questions"] == 4 and not failed["resolved"]
+    assert failed["question_rounds"] == 3
     assert len(calls()) == len(log.workflow_calls(records())) == 7
     assert run("--yes") == 4 and len(calls()) == 7
     monkeypatch.setenv("FAKE_INTERACTIVE", "done")
@@ -364,7 +388,41 @@ def test_cap_counts_failed_attempts_and_explicit_retry(screen, monkeypatch, caps
     assert records() == before and "--subscription-only" in capsys.readouterr().err
     assert run("--yes", "--retry") == 0
     assert len(calls()) == len(log.workflow_calls(records())) == 8
-    assert "1 assigned tasks, 2 attempts; invoked 2/2 attempts, resolved 1/1 tasks" in capsys.readouterr().out
+    output = capsys.readouterr().out
+    assert "1 assigned tasks, 2 attempts; invoked 2/2 attempts, resolved 1/1 tasks" in output
+    worker, requester = turn_tokens(screen)
+    assert f"All roles · turns 8 · confirmed tokens {5*worker + 3*requester}" in output
+    assert f"Retries included · turns 1 · confirmed tokens {worker}" in output
+    assert "Question attempts recorded 4 · rounds within limit 3" in output
+
+
+def test_saved_costs_distinguish_batches_retries_and_missing_receipts(capsys):
+    task = dict(task={"source":{"id":"t"}}, pair="p", side="A1", attempt=1, experiment="study")
+    rows = [task | dict(kind="interactive-assigned",id="assignment")]
+    for idx,role in enumerate(("worker","requester","worker")):
+        event = task | dict(role=role,phase=str(idx))
+        rows += [event | dict(kind="workflow-turn-start",id=f"s{idx}"),
+                 event | dict(kind="workflow-turn-finish",id=f"f{idx}",start=f"s{idx}",tokens=30,seconds=1.25)]
+    result = task | dict(kind="interactive-result",id="result",status="complete",role_turns=3,invoked=True,path="A",
+                         activated=None,questions=2,question_rounds=1,fact_ids=[[1],[2]],resolved=True)
+    def render(events):
+        interactive.report(events)
+        return capsys.readouterr().out
+    text = render([*rows,result])
+    assert "All roles · turns 3 · confirmed tokens 90 · unmetered turns 0 · 3.75s" in text
+    assert "Question attempts recorded 2 · rounds within limit 1" in text and "Retries included" not in text
+    for old in ({k:v for k,v in result.items() if k!="question_rounds"}, result | dict(question_rounds=3)):
+        assert "rounds within limit unknown" in render([*rows,old])
+    assert "Role totals unknown" in render([*rows,dict(rows[-1], tokens=90000),result])
+    assert "rounds within limit 0" in render([*rows[:3],dict(result,questions=0,question_rounds=0,role_turns=1,fact_ids=[])])
+    for events in ([*rows[:-1],result], [*rows[:-2],result], [*rows,rows[-1] | dict(id="again"),result]):
+        text = render(events)
+        assert "All roles · turns 3 · confirmed tokens 60 · unmetered turns 1 · duration unknown" in text
+    text = render([*rows,result,task | dict(kind="interactive-assigned",id="retry",attempt=2),
+                   task | dict(kind="workflow-turn-start",id="restart",role="worker",phase="worker-1",attempt=2)])
+    assert "All roles · turns 4 · confirmed tokens 90 · unmetered turns 1 · duration unknown" in text
+    assert "Retries included · turns 1 · confirmed tokens 0 · unmetered turns 1 · duration unknown" in text
+    assert "rounds within limit unknown" in text
 
 
 @pytest.mark.parametrize("failure", ["missing", "bad-answer"])

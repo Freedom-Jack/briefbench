@@ -89,8 +89,7 @@ def guard(snap, estimate, *, accepted_first=False, safe=False, hard=False, cap=N
           original=None):
     """Called at approval and before every role. A between-call stop cannot guarantee a hard cap."""
     now = time() if now is None else now
-    if hard:
-        raise ConfigError("Preview only. This host cannot guarantee a hard limit within one call.")
+    ConfigError.reject_if(hard, "Preview only. This host cannot guarantee a hard limit within one call.")
     attested = snap.get("paid") is None and snap.get("attestation_required") is True
     if not safe or snap.get("ordinary") is not True or not (attested or snap.get("paid") is False):
         raise ConfigError("Preview only. Verify login, extra usage, reload and automatic resets first.")
@@ -103,10 +102,8 @@ def guard(snap, estimate, *, accepted_first=False, safe=False, hard=False, cap=N
     if estimate["weekly"] == "unknown" and (cap is not None or not accepted_first):
         raise ConfigError("Weekly percentage unknown. First measurement requires explicit approval without a hard cap.")
     for pool, w in snap["windows"].items():
-        if w is None:
-            raise ConfigError("Missing model-specific reading.")
-        if not usable(w, now):
-            raise ConfigError("Missing, expired or invalid allowance window.")
+        ConfigError.reject_if(w is None, "Missing model-specific reading.")
+        ConfigError.reject_if(not usable(w, now), "Missing, expired or invalid allowance window.")
         projected = estimate["windows"][pool]["estimated_pp"]
         buffer = max(w["precision"], (reserve or {}).get(pool, 0), projected[1] if projected else 0)
         if cap is not None and pool.endswith("/"+WEEK):
@@ -157,8 +154,13 @@ def tally(records):
             minimum = int(r["status"] == "complete")
             missing += max(0, max(minimum, r.get("role_turns",0)) - counts[attempt(r)])
     unknown = missing + sum(c.get("tokens") is None for c in calls)
+    timed = not unknown and all(number(c.get("seconds")) and c["seconds"]>=0 for c in calls)
     return {"calls": len(calls) + missing, "unknown": unknown, "known_tokens": sum(c.get("tokens", 0) for c in calls),
-            "seconds": round(sum(c.get("seconds", 0) for c in calls), 2) if not unknown else None}
+            "seconds": round(sum(c["seconds"] for c in calls), 2) if timed else None}
+
+def describe(cost):
+    duration = "duration unknown" if cost["seconds"] is None else f"{cost['seconds']:g}s"
+    return "turns {calls} · confirmed tokens {known_tokens:,} · unmetered turns {unknown} · ".format(**cost) + duration
 
 def supplied(data, status):
     """Project explicitly supplied anonymous snapshots onto an allowlist. They cannot authorize calls."""

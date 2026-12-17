@@ -164,6 +164,9 @@ def test_shared_turns_count_once_and_unknown_receipt_stays_unknown():
     start = {"id":"s", "kind":"workflow-turn-start"}
     finish = {"id":"f", "kind":"workflow-turn-finish", "start":"s", "tokens":42, "seconds":4}
     assert budget.tally([start, finish] * 2) == {"calls":1, "unknown":0, "known_tokens":42, "seconds":4}
+    for seconds in (None, True, -1, "3", float("nan")):
+        assert budget.tally([start,dict(finish,seconds=seconds)]) == {"calls":1,"unknown":0,"known_tokens":42,"seconds":None}
+    assert budget.tally([start, {k:v for k,v in finish.items() if k!="seconds"}])["seconds"] is None
     assert budget.tally([start, finish, start | {"id":"retry"}]) == {
         "calls":2, "unknown":1, "known_tokens":42, "seconds":None}
     for other in ({"role":"worker"}, {"attempt":2}):

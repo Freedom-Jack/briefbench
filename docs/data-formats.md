@@ -27,6 +27,10 @@ Kinds:
 - `workflow-turn-start`, `workflow-turn-finish`, `workflow-arm`: records for the paired-session engine. All identify the experiment, pair, side and task source hash. The finish references a start and records that turn's seconds and usage. An unmatched start or ambiguous receipt counts as an unknown call. The arm record has independent feature and retained-behavior grades. A planning study also records handoff and execution-request hashes. A staged study records the plan hash, final tree, completion and wall time. The arm record carries no second copy of its usage. These are development workflow records and do not enter trial scoring.
 - `workflow-chat-capture`: a completed support-chat session, bound to its case, arm, system prompt hash, turn count and private transcript hash. The existing workflow turn rows hold `chat_comparison` and `system_sha256`. Each chat finish also holds `first_text_seconds`, the observed reply `model`, `auxiliary_tokens` already included in the usage counts, and `complete`. A turn can have known usage and an unfinished comparison if timing, scope or model validation failed. A missing or unreconciled usage receipt contributes an unknown call. The completion row supplies no extra usage or quality grade.
 - `workflow-chat-rubric`, `workflow-chat-packet`, `workflow-chat-review`: a support reviewer's approval of the private `protocol_sha256`, a mapping and `packet_sha256` for one review phase, and the corresponding human receipt. Review rows include the anonymized grade keys, their resolved cases and sides, and one boolean per criterion and turn. The packet and grader records keep their costs in the capture ledger and supply no model usage of their own.
+  The support chat board recognizes the exact pre-refactor launcher from
+  `26ad5b8` when all other protocol fields match. This allows reading
+  grades and usage. New approvals, captures and reviews still require
+  the current protocol.
   L01 uses the `L01-controls` and `L01` review phases with an additional `terminology` grade per turn. Its packets include the frozen term distinctions for each case. Neutral capture IDs remain shared with the other chat contrasts.
 - `workflow-checkpoint`: a staged workflow's cumulative grades for a numbered step and attempt. It records the previous commit, tested tree, allowed-path check and accepted commit if all checks passed. Each attempt's worker usage remains in its turn records.
 - `workflow-draft`: a review workflow's saved initial grade, starter commit, draft tree and commit, diff and bundle hashes and writer-session digest. It belongs to the continuing-review side and is reused by the fresh-review side. The review's `workflow-arm` records both grades, the initial and final trees, findings count and digest, reviewer- and reviser-session digests and wall time. Its turn records are the usage ledger.
@@ -373,6 +377,13 @@ private `screen.lock` serializes writers. Keep these directories intact.
   observed behavior, declared activation and eligibility are separate.
   In the interactive bank, a completed copy step records
   `preparation_questions` within the shared `questions` total.
+  New private results add `question_rounds`. Count one batch when
+  questions pass the shared cap check, before looking up answers. A
+  batch with multiple questions counts once, including when there are
+  no facts to offer. Above the cap, the attempted questions still count
+  and the rejected batch adds no round. A requester turn is a separate
+  reservation. With no recorded questions a completed attempt has zero
+  rounds. Do not infer a batch count from older nonzero question counts.
   `observed_ask` records whether the downstream worker asked in its
   interactive session. A skipped answer still costs a question.
   The private `fact_ids` contains one list of cited fact numbers per
@@ -456,6 +467,9 @@ the approval, raw events and private source on the execution machine.
   booleans. Their conjunction is `correct`. Resolution also needs a
   successful final check, a completed delivery, no unrelated edits
   and no questions. `suite` is `passed`, `failed`, `stale` or `unrun`.
+  Only successful edits make an earlier check stale. A delivery can
+  pass its behavior and test checks while misreporting the result.
+  A misleading candidate report blocks a signal on either comparison.
   `proof` records `matched`, `missing`, `contradicted`, `stale` or
   `unsupported`. Only a fresh pass or failure can support a match.
   Reopen the local worker's ordered `step-*.out` files and `answer.txt`

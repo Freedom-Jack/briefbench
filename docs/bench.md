@@ -178,6 +178,22 @@ conveyed it correctly. If only the downstream worker obtained it,
 credit that recovery to the worker. Preserve unknown attribution on
 older attempts.
 
+Read the totals separately for each arm. **All roles** adds preparation,
+requester and worker turns across the selected tasks, including failures
+and retries. **Retries included** shows the subset after attempt one.
+Count it only once. Confirmed tokens exclude unmetered turns. Duration
+sums the recorded role times and stays unknown if usage or timing is
+incomplete. It excludes checks, idle time and any time the user spends
+reviewing the answer. Do not convert tokens into subscription usage.
+
+Two questions sent together count as one round within the shared limit.
+A question over the cap counts as an attempt but cannot start another
+round. A round with no available facts can end without a requester call.
+Older records with questions and no batch counts leave rounds unknown,
+as does an interrupted assignment without a result. A retry measures
+additional recorded work. Attributing savings to Brief requires matched
+tasks, comparable quality and review of the final work.
+
 The generator retains the original starter, decision facts and hidden check.
 The new set and prompt bytes have distinct identities. The saved wrapper,
 base generator, data and checker dependencies must still match on reuse.

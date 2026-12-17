@@ -10,7 +10,43 @@ The five-article set comes from [More case studies: famous practitioners](docs/r
 
 ## Resume here
 
-**17 December 2026 · Verified local [handoff](PROJECT_HANDOFF.md).**
+**17 December 2026 · [Report projects](PROJECT_HANDOFF.md).**
+Both Python versions identified the same seven integration failures on
+`1417c64`. Revision `1a5b9ca` passed 285 targeted checks, including
+the card list, the older daily report and the damaged-manifest refusal.
+Python 3.11.17 passed all 1,152 applicable offline tests. The independent
+3.14.8 run is in progress. No model experiment, private adoption or release.
+
+The [N16 evidence](claims/report-check-output.md) and [N15 scope](claims/ambitious-scope.md)
+comparisons use the same four [report projects](docs/bench.md#article-coverage-before-running-controls).
+Three unchanged starters passed the public suite. None implemented
+the requested change. Three authored solutions dropped older entries
+when new ones were present. Each passed the separate lists and failed
+the combined check. On macOS, scripted workers on each Python version
+made four control and eight candidate deliveries using actual unit
+tests and independent read-only grades. Both comparisons reused
+the four controls. An altered private turn blocked replay and reuse.
+The exported grades reproduced both comparisons without exposing
+the command output. These checks cannot establish a treatment effect.
+
+**Interruption and cost audit.** The saved report distinguishes questions
+from batches within the shared cap. It includes copy preparation, retries
+and unmetered turns. Check the retry subtotal within each arm. Missing
+or duplicate identifiers withhold totals, and a missing duration stays
+unknown. The offline checks cover these cases and reject a batch count
+that disagrees with the worker turns. A retry can measure additional
+work but cannot establish how much effort a person saved.
+
+**Next.** Check the selected Brief, shared control costs and reusable
+public findings before requesting any experimental work.
+Real controls require separate authorization. Preview with
+`bench screen ordinary --worker claude-code --panel reports-1 --plan`.
+Allow for 720,000 processed tokens and up to 16 worker turns. Verify
+a relevant gap on compatible controls before considering either
+follow-up. Preserve the six- and eight-control stops, missing usage
+locks and human reviews. Neither cue can generate a private Brief draft.
+
+**Earlier verification.**
 Product revision `311cea3` passed 1,083 offline checks on Python 3.11.17
 and 1,083 on 3.14.8. Each skipped two Windows share-mode checks and
 deselected ten live tests. On `9d1ddc0`, the local 3.11 run and the
@@ -21,22 +57,6 @@ original environment.
 The original [offline assignment](https://github.com/Freedom-Jack/briefbench/blob/3e7d9fbcb23d4097c354751895c26a15f006ebfe/orders/20261216-222614-1897/RESULT.md)
 was accepted at `937e66e`. Five older returns were retained. No order
 awaits pickup. No new model experiment, private adoption or release.
-
-**17 December · Report projects.** The [N16 evidence](claims/report-check-output.md)
-and [N15 scope](claims/ambitious-scope.md) comparisons share four existing
-projects in [reports-1](docs/bench.md#article-coverage-before-running-controls).
-The paired workflow refactor is `2e34837`. During integration, 255 focused
-offline checks passed. The native read-only grader on macOS rejected
-all four unchanged starters and accepted the four reference solutions.
-The scripted workers checked control reuse and exchange only. No effect
-estimate, new control or adoption.
-
-**Next.** Verify the integrated revision on both supported Python versions
-and inspect the private replay and exported grades before any experiment.
-The four controls alone project 720,000 processed tokens, up to 16 worker
-turns. Keep them closed pending separate authorization. Neither cue is
-eligible for a private Brief draft. Preserve the original six and eight
-control stops, missing usage locks and outstanding human reviews.
 
 | Completed work | Evidence and limits |
 | --- | --- |

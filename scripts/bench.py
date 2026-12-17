@@ -18,7 +18,7 @@ from statistics import median
 
 from briefbench import cli, experiment, interactive, maintenance, native_guide, native_review, runner, score, settings_policy, treatments
 from briefbench.errors import BriefbenchError, ConfigError
-from briefbench.log import data_dir, exclusive, prepare, workflow_calls
+from briefbench.log import data_dir, exclusive, linked, prepare, workflow_calls
 from briefbench.tasks import load, require_check
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -1382,7 +1382,7 @@ def arm_tokens(todo):
 def pool_refusal(study, error, cold):
     """Show only recognized field names. Never echo local manifest data."""
     path = study.home / "experiment.json"
-    old = read(path) if isinstance(error, ConfigError) and not interactive.log.linked(path) and path.is_file() else None
+    old = read(path) if isinstance(error, ConfigError) and not linked(path) and path.is_file() else None
     a, b = ({f"{k}.{s}".rstrip("."): v for k, d in m.items() for s, v in (d.items() if isinstance(d, dict) else [("", d)])}
             for m in (old if isinstance(old, dict) else {}, study.manifest))
     fields = ", ".join(sorted(k for k in b if a[k] != b[k])) if a.keys() == b.keys() else ""

@@ -29,6 +29,8 @@ def say(text, tokens, structured=None):
 
 def worker_action(turn, prompt, instructions):
     mode = env.get("FAKE_INTERACTIVE", "done")
+    if mode=="batch-ask" and turn==0:
+        return dict(action="ask",trigger="none",activated=False,message="",questions=["Which group?","Which month?"])
     candidate = "Invoked skill:" in instructions
     activated = "name: conditional-clarification" in instructions
     asking = mode == "endless" or turn == 0 and (mode == "ask" or activated)

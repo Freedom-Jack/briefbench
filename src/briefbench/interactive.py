@@ -8,7 +8,7 @@ from pathlib import Path
 import sys
 import time
 
-from . import cli, experiment, log, paired_session, presets, runner, treatments
+from . import budget, cli, experiment, paired_session, presets, runner, treatments
 from .errors import AgentError, ConfigError, UsageError
 
 CAP = 3
@@ -73,10 +73,9 @@ class Study(paired_session.Study):
     record_kinds = ("workflow-turn-start", "workflow-turn-finish", "interactive-assigned", "interactive-result")
 
     def __init__(self, name, worker, limit, env):
-        self.name, self.environ, self.limit = experiment.check_name(name), env, limit
-        self.log_path = log.data_dir(env) / log.LOG_NAME
+        paired_session.Ledger.__init__(self, name, env)
+        self.limit = limit
         self.home = self.log_path.parent / "bench" / "interactive" / self.name
-        self.secrets = presets.secret_values(env)
         files = (Path(__file__), Path(paired_session.__file__), Path(presets.__file__), Path(cli.__file__),
                  Path(treatments.__file__), treatments.REQUESTS, Path(runner.__file__))
         self.manifest = {"name": name, "worker": worker, "estimand": "interactive",
@@ -105,8 +104,7 @@ class Study(paired_session.Study):
                      "cost_usd": receipt.get("cost_usd"), "tokens": tokens if known else None})
             if meter:
                 meter(fields["allowance_before"], start, scope)
-        if not known:
-            raise AgentError(f"Unknown usage during {role}; the pool is stopped.")
+        AgentError.reject_if(not known, f"Unknown usage during {role}; the pool is stopped.")
 
     def run_arm(self, task, side, skill, factory, agent_pair, *, retry=False, allowed=None):
         self.freeze()
@@ -124,7 +122,7 @@ class Study(paired_session.Study):
         self.available()
         AgentError.reject_if(completed and not retry, "A metered assignment failed; inspect it before an explicit retry.")
         scope.update(attempt=assigned + 1, token_ceiling=self.limit)
-        stats = {"invoked": False, "activated": None, "path": None, "questions": 0, "resolved": False}
+        stats = {"invoked": False, "activated": None, "path": None, "questions": 0, "question_rounds": 0, "resolved": False}
         self.add("interactive-assigned", scope | {"skill_sha256": skill and skill["sha256"],
                  "skill_version": skill and skill["version"], "allowed_handoff": allowed})
         try:
@@ -185,13 +183,13 @@ class Study(paired_session.Study):
                 receipt.update(tokens=reply.tokens, usage=reply.usage, cost_usd=reply.cost_usd, model=reply.model)
                 if session.session_id:
                     stats["invoked"] = True
-                if done.code != 0 or reply.error:
-                    raise AgentError(f"{phase} failed: {reply.error or done.code}")
+                AgentError.reject_if(done.code != 0 or reply.error, f"{phase} failed: {reply.error or done.code}")
             return reply.text
 
         def answer(questions, folder):
             stats["questions"] += len(questions)
             AgentError.reject_if(stats["questions"] > CAP, "The shared question cap was exceeded.")
+            stats["question_rounds"] += 1
             if not task["facts"]:
                 found = [("", []) for q in questions]
             elif assess:
@@ -304,8 +302,16 @@ def report(rows):
             print(f"  {row['task']['source']['id']} attempt {row['attempt']}: {row['status']}, "
                   f"path {row['path']}, activation (self-report) {row['activated']}, "
                   f"questions {asked}{split}, resolved {row['resolved']}, protected edits {row.get('protected_changed', 'unknown')}")
+        rounds = [r.get("question_rounds", None if r["questions"] else 0) for r in results]
+        known = len(assigned)==len(results) and all(type(n) is int and 0<=n<=min(CAP,r["questions"])
+                  and (n or not 0<r["questions"]<=CAP) for n,r in zip(rounds,results))
+        print(f"  Question attempts recorded {sum(r['questions'] for r in results)} · rounds within limit {sum(rounds) if known else 'unknown'}")
+        identifiers = [row.get("id") for row in own]
+        if not all(identifiers) or len(set(identifiers)) != len(identifiers):
+            print("  Role totals unknown · missing record identifiers or duplicate entries")
+            continue
+        print("  All roles ·", budget.describe(budget.tally(own)))
+        if retries := [r for r in own if r["attempt"]>1]:
+            print("  Retries included ·", budget.describe(budget.tally(retries)))
         for role in dict.fromkeys(r["role"] for r in own if r["kind"] == "workflow-turn-start"):
-            calls = log.workflow_calls([r for r in own if r.get("role") == role])
-            seconds = sum(r["seconds"] for r in own if r["kind"] == "workflow-turn-finish" and r["role"] == role)
-            print(f"  {role}: {len(calls)} turns, {sum(c.get('tokens') or 0 for c in calls)} known tokens, "
-                  f"{sum(c.get('tokens') is None for c in calls)} unknown, {seconds:.2f}s recorded")
+            print(" ",role,"·",budget.describe(budget.tally(r for r in own if r.get("role")==role)))

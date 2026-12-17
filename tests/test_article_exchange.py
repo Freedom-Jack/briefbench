@@ -651,6 +651,12 @@ def test_only_a_relevant_control_miss_can_open_a_scoped_comparison(tmp_path):
     candidate[index:index] = extra
     assert comparison()["correct_files"]["advice"] == 2
     assert comparison()["integrity_flags"] == ["constraint"] and comparison()["signal"] is False
+    for bad in (0, 2, None, True, 1.0):
+        guard["question_rounds"] = bad
+        with pytest.raises(cli.ConfigError, match="requester"):
+            comparison()
+    guard["question_rounds"] = 1
+    assert comparison()["integrity_flags"] == ["constraint"]
     guard["resolved"] = True
     with pytest.raises(cli.ConfigError, match="requester"):
         comparison()
