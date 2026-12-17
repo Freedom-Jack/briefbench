@@ -28,9 +28,10 @@ The **Compare** view groups prompting techniques by source. Public
 rows link equivalent, related and potentially conflicting advice in
 both directions using [reviewed links](../claims/lifecycle.json).
 These links describe meaning. Run overlap is checked separately.
-For instance F01 and F13 give equivalent advice while F08 changes
-when verification occurs. Search a task,
-select a result or method, and check up to three rows. Selections survive
+For instance F01 and F13 give equivalent advice. F08 concerns verifiable
+outcomes. One proposed implementation tests when verification occurs.
+Search a task, select an advice type, result or method and check up
+to three rows. Selections survive
 filtering. Open each row for scope, metric, tie kinds, limitations and costs.
 Wins use that study's endpoint, which may be resource use. **No eligible
 miss** means ordinary work left no failure that this particular advice
@@ -40,6 +41,13 @@ pool or a repeated source can make a sum of row costs misleading.
 The page flags shared comparisons and direct overlap between recorded
 runs, including different control pools. A shared usage group gets a
 separate warning because one total can cover different runs.
+
+**Advice type** is a reading guide for the 9 December public sources.
+Prompt design covers the request, supplied context and clarifying
+questions. Mixed interventions require separating the instruction from
+permissions or execution. Context covers settings, tools and other
+background. These labels never decide a result. Opening the row shows
+the actual intervention and grader. Imported IDs carry no public label.
 
 **Open local return** accepts `coverage.csv` and `comparisons.csv` together
 from one return. Use the numbered intake IDs. Repeats and observations with

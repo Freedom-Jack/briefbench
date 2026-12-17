@@ -1288,7 +1288,7 @@ def _fidelity(specs, prompts, out, con, ask=True) -> dict | None:
             review[s] = {key: None for key, _question in FIDELITY}
             continue
         con.say(f"\nNow check the brief that arm {s.upper()} got ({specs[s]['spec']}) against what you asked. It is "
-                f"also in {out / f'{s}.prompt.md'}. Answer y or n, or press Enter to skip a question.\n")
+                f"also in {out / f'{s}.prompt.md'}. Answer y or n. Enter skips a question. Finish B later with briefbench review.\n")
         con.say("  " + prompts[s].rstrip().replace("\n", "\n  ") + "\n\n" + FIDELITY_GUIDE)
         review[s] = {key: {"y": True, "n": False, "": None}[con.pick(question, ("y", "n", ""), "")]
                      for key, question in FIDELITY}

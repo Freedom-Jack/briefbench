@@ -521,6 +521,9 @@ A completed pair requires one candidate observation and exactly two
 control executions on the task. This applies to sentinels too. If a
 candidate has lost its controls or a result is duplicated, inspect the
 original ledger before further spending. No automatic backfill follows.
+Each completed check must record a boolean result. A missing grade or
+the string `"false"` cannot become a measured loss or a pass. A partial
+comparison on the older full-bank path also withholds a positive flag.
 
 Focused edits, feed reconciliation, project handoffs and support chat have
 fixed scenarios. A changed seed or task ID cannot certify a fresh population.

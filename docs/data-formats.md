@@ -218,6 +218,10 @@ contains `chosen`, `waiting`, `unfaithful` and the new `partial_failures`
 count. The last counts briefs both pending and already failing. Subtract
 it once when counting their union. A missing field in older reports
 carries no separately reported overlap. The trial records stay unchanged.
+For an interactive pick with skipped B answers, a human can complete
+the review from the original record. The appended `fidelity` row
+contains all three answers, retaining those already given. The trial
+ID and experiment creation time bind the completion to its source.
 
 For the prompt-only and host-switch tasks, `transfer_check` identifies
 the wording check. Version 3 rejects some direct reversals that version 2

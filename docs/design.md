@@ -546,6 +546,11 @@ the current checkout. Names are more durable than copied line numbers.
 | Why is a promising result not adopted? | [cli.py](../src/briefbench/cli.py) `cmd_score` → `_score_pass` → [score.py](../src/briefbench/score.py) `summary`, `_cost` and `review_queue` keep incomplete receipts, duplicate IDs and unanswered fidelity questions visible. Decision rules in [stats.py](../src/briefbench/stats.py) | [test_score.py](../tests/test_score.py) `test_a_win_over_the_cost_cap_is_not_adopted`; [test_review_briefs.py](../tests/test_review_briefs.py) `test_single_arm_briefs_can_be_reviewed_without_becoming_paired_evidence` |
 | What does trial cleanup preserve? | [cli.py](../src/briefbench/cli.py) `cmd_clean` reads private trial metadata and skips live trials; working clones, worktrees and scratch can be removed while output records remain | [test_bench.py](../tests/test_bench.py) `test_clean_removes_worktrees_and_keeps_the_output`; [record invariants](evidence-records.md#principles). Trial cleanup is separate from developer worktree housekeeping |
 
+To finish skipped answers for B without another trial, use
+[`review`](../scripts/review_briefs.py) → `review_queue` with interactive
+review enabled. [Review tests](../tests/test_review_briefs.py) cover
+the original answers, trial identity and completion after interruption.
+
 **Execution trace.** Recipe and task selection → compatible shared controls →
 frozen experiment → interview and prompt rendering → confined worker → hidden
 check → append-only run or trial record. Start at `scripts/bench.py` for screen behavior,

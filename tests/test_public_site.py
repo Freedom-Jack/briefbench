@@ -348,6 +348,13 @@ assert.equal(one.primary.values.ties, 4);
 assert.equal(two.advice, "<b>text</b>");
 const published = publicSnapshot(model).entries;
 assert.equal(published.length, 60);
+assert.deepEqual(["prompt", "mixed", "context"].map(s => published.filter(e => e.scope === s).length), [18, 17, 25]);
+assert.deepEqual(["F02", "F08", "B04"].map(id => published.find(e => e.id === id).scope), ["prompt", "mixed", "context"]);
+assert.equal(published.filter(e => e.label === "Screen gain")[0].kind, "settings comparison");
+assert.equal(model.comparisons.filter(c => c.group === "ceiling").length, 14);
+assert.equal(model.comparisons.filter(c => c.c.treatment_ran).length, 32);
+assert.ok(published.every(e => e.intervention && e.grader === data.comparisons[e.key].grader));
+assert.ok(snapshot.entries.every(e => !e.scope && !e.grader && !e.intervention));
 const groups = groupBySource(published);
 assert.deepEqual(groups.map(g => [g.source, g.links, g.total, g.hits.map(e => e.id)]),
   data.articles.map(a => [a.title, a.sources, a.entries.length, a.entries.map(e => e.id)]));

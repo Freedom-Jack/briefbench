@@ -5,6 +5,7 @@ import contextlib
 import hashlib
 import importlib.util
 import io
+import itertools
 import json
 import os
 import re
@@ -284,9 +285,10 @@ def test_the_table_compares_each_trick_with_the_plain_prompts_two_runs(setup):
 
 def test_a_trick_that_ran_on_part_of_its_tasks_says_so(setup):
     assert main(setup, "make")[0] == 0 and main(setup, "plain", "--yes")[0] == 0
-    assert main(setup, "run", "tip", "--yes", "--limit", "2")[0] == 0
+    assert main(setup, "run", "tip", "--yes", "--limit", "3")[0] == 0
     text = main(setup, "board")[1]
-    assert "2 of 5 runs so far." in next(line for line in text.splitlines() if line.startswith("| [tip]"))
+    row = next(line for line in text.splitlines() if line.startswith("| [tip]"))
+    assert "3 of 5 runs so far." in row and "Incomplete comparison" in row and "Worth a full test" not in row
 
 
 def screen_recipe(paths):
@@ -643,6 +645,23 @@ def test_unknown_usage_needs_an_explicit_acknowledgement_and_stays_unknown():
     assert bench.usage(rows)["unknown"] == 1
 
 
+@pytest.mark.parametrize("grade", [None, {}, "pass", {"passed":"false"}, {"passed":1}, {"passed":None}])
+def test_unusable_grades_are_neither_a_win_nor_a_reason_to_spend(grade):
+    tasks = [{"sha256":"t"}]
+    valid = {"tokens":5, "check":{"passed":True}}
+    invalid = {"tokens":5, "check":grade}
+    run = {"experiment":"e", "kind":"run", "task":{"source":tasks[0]}, "arms":{"b":invalid}}
+    control = run | {"kind":"aa", "arms":{"a":valid, "b":invalid}}
+    for record in (run, control):
+        with pytest.raises(bench.BriefbenchError, match="invalid check result"):
+            bench.guardrail([record], ["e"], tasks, 100, allow_unknown=True)
+        assert bench.guardrail([record], ["another"], tasks, 100)
+    with pytest.raises(bench.BriefbenchError, match="invalid check result"):
+        bench.compare(tasks, {"t":[valid,invalid]}, {"t":{"arms":{"b":valid}}})
+    with pytest.raises(bench.BriefbenchError, match="invalid check result"):
+        bench.compare(tasks, {"t":[valid,valid]}, {"t":run})
+
+
 def test_board_includes_only_matching_shared_controls_and_blocks_unmetered_retry(monkeypatch):
     task = {"sha256": "t", "id": "t", "set": "demo/1", "stratum": "x"}
     kind = {"id": "demo/1:x", "name": "x", "label": "Demo", "work": "coding", "about": "Demo",
@@ -852,6 +871,26 @@ def test_preflight_bounds_reachable_wins_and_labels_small_recipes(setup, agents)
     good, bad = {"check": {"passed": True}}, {"check": {"passed": False}}
     assert bench.max_net_wins({}, tasks, {"0": [good, good], "1": [good, bad]}, {}) == 2
     assert bench.max_net_wins({}, tasks, {"0": [good, good]}, {"0": {"arms": {"b": bad}}}) == 2
+
+
+def test_quality_stopping_bound_matches_every_completion_of_four_partial_tasks():
+    # Each task has either no controls or a complete recorded pair, and one or no treatment.
+    states = list(itertools.product([None, *itertools.product((False, True), repeat=2)], [None, False, True]))
+    possibilities = {}
+    for pair, treatment in states:
+        possibilities[pair, treatment] = [
+            1 if (a,b,c) == (False,False,True) else -1 if (a,b,c) == (True,True,False) else 0
+            for a,b,c in itertools.product((False,True), repeat=3)
+            if pair in (None,(a,b)) and treatment in (None,c)
+        ]
+    tasks = [{"sha256":str(i)} for i in range(4)]
+    def arm(value):
+        return {"check":{"passed":value}}
+    for partial in itertools.product(states, repeat=len(tasks)):
+        plain = {str(i):list(map(arm,p)) for i,(p,_) in enumerate(partial) if p is not None}
+        runs = {str(i):{"arms":{"b":arm(v)}} for i,(_,v) in enumerate(partial) if v is not None}
+        best = max(map(sum, itertools.product(*(possibilities[k] for k in partial))))
+        assert bench.max_net_wins({}, tasks, plain, runs) == best, partial
 
 
 def test_worker_environment_is_part_of_shared_control_compatibility(setup, agents):

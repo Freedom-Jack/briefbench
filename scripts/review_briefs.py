@@ -1,6 +1,4 @@
 """Review B against the request and answers without seeing trial outcomes (build plan P3)."""
-from __future__ import annotations
-
 import argparse
 import os
 import sys
@@ -12,7 +10,6 @@ from briefbench.log import append, data_dir, header, read_entries
 from briefbench.presets import secret_values
 
 def shown(trial: dict, spec: str) -> str:
-    """A brief as you review it: the request, the skill's questions with their answers, and the brief."""
     task = trial["task"]
     asked = [q for q in task.get("questions") or [] if q["skill"] == spec]
     lines = ["What the request said:", "  " + task["prompt"].replace("\n", "\n  "), ""]
@@ -34,19 +31,22 @@ def main(argv=None, stdin=None, stdout=None) -> int:
     con = Console(stdin or sys.stdin, stdout, stdout, secret_values(os.environ))
     exp = experiment.load(args.experiment, os.environ)
     path = data_dir(os.environ) / "log.jsonl"
-    queue, why = score.review_queue(exp, read_entries(path) if path.exists() else [])
+    rows = read_entries(path) if path.exists() else []
+    queue, why = score.review_queue(exp, rows, interactive=True)
     if why:
         print(why, file=sys.stderr)
         return 2
     if not queue:
         print("Every brief chosen for review has its review.", file=stdout)
         return 0
-    batch = queue[:args.limit]
+    batch, saved = queue[:args.limit], score._reviews(score._lines(exp, rows))
     print(f"{len(queue)} pending. Judge each as the requester would.\n{FIDELITY_GUIDE}", file=stdout)
     for n, trial in enumerate(batch, 1):
         print(f"\nBrief {n} of {len(batch)}.\n\n{shown(trial, exp['b']['spec'])}", file=stdout)
         try:
-            review = {key: con.pick(question, ("y", "n")) == "y" for key, question in FIDELITY}
+            prior = score._review(trial, "b", saved) or {}
+            review = {key: prior[key] if type(prior.get(key)) is bool else con.pick(question, ("y", "n")) == "y"
+                      for key, question in FIDELITY}
         except UsageError:
             print(f"\nInput ended: the {n - 1} reviews before this one are kept.", file=sys.stderr)
             return 130

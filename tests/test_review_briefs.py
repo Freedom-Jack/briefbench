@@ -27,6 +27,30 @@ def entries():
     return read_entries(path) if path.exists() else []
 
 
+def test_interactive_review_resumes_only_skipped_b_answers_without_another_trial():
+    from briefbench import log
+    path = log.prepare(os.environ)
+    exp = dict(name="exp", format=1, created="new", rule=experiment.fixed_rule(10),
+               render=experiment.RENDER, scoring="pick", b=dict(kind="skill", spec="brief"))
+    experiment.save(exp, os.environ)
+    trial = dict(kind="trial", id="one", experiment="exp", experiment_created="new",
+                 task=dict(prompt="Use the draft", questions=[dict(skill="brief", q="Which?", a="Blue")]),
+                 prompts={"b":"Blue draft"}, fidelity={"b":dict(added=True, dropped=False, changed=None)},
+                 decision={"winner":"b"})
+    log.append(path, trial, [])
+    log.append(path, dict(kind="fidelity", experiment="exp", experiment_created="old", trial="one", side="b",
+                          added=False, dropped=False, changed=False), [])
+    assert not score.review_queue(exp, entries())[0]  # unattended check cannot answer for a person
+    assert reviewed("")[0] == 130 and len(entries()) == 2
+    code, shown = reviewed("n\n")
+    assert code == 0 and "Blue draft" in shown and "A: Blue" in shown and "winner" not in shown
+    assert all((q in shown) == (key == "changed") for key,q in cli.FIDELITY)
+    saved = entries()[-1]
+    assert saved["kind"] == "fidelity" and saved["added"] is True and saved["dropped"] is saved["changed"] is False
+    assert not score.review_queue(exp, entries(), interactive=True)[0]
+    assert reviewed("")[0] == 0 and len(entries()) == 3
+
+
 def test_review_limit_resumes_without_recording_skipped_decisions(tmp_path):
     from briefbench import log
     path = log.prepare(os.environ)

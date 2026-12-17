@@ -64,7 +64,7 @@ People post prompting tricks all the time, and little of the advice is tested. I
 
 briefbench started with one question about Felix Rieseberg's essay ["How to be more ambitious: A tutorial for humans with models"](https://felixrieseberg.com/how-to-be-more-ambitious-a-tutorial-for-humans-with-models/): is its advice really useful? It treats every prompting tip as a hypothesis: write the claim down, test it on tasks where it can show an effect, and put into the skill only what helps and fits its job.
 
-The bench studies publicly documented prompt wording, settings, native command recommendations and workflows initiated through a prompt. Each comparison preserves the source’s condition and uses tasks where the proposed difference can be measured. For example, a project-rule study checks the host actually loaded the rule, and a reviewer study records the review and the resulting revision. [Research scope](docs/design.md#research-scope-and-product-boundary)
+The bench focuses on posted prompting techniques. For advice that also changes a setting, native command or workflow, report exactly which intervention ran. Each comparison preserves the source’s condition and uses tasks where the proposed difference can be measured. For example, a project-rule study checks the host actually loaded the rule, and a reviewer study records the review and the resulting revision. [Research scope](docs/design.md#research-scope-and-product-boundary)
 
 ## How the two parts fit
 
@@ -95,7 +95,7 @@ Try the sample calculator before planning a study.
 草稿与本地导入文件保留在原标签页。可逐处对照原文、恢复一段、撤销刚才的恢复。
 比较本地复核结果时，初筛和复查分别列出，公开原始记录仍为英文。
 
-**Compare** lets you inspect public evidence or open a separate local return.
+**Compare** groups techniques under the original articles. Choose **Prompt design** for changes to the request or clarification. **Mixed interventions** need separate checks for wording and execution. **Context only** keeps settings and other background visible. Open a row for the actual comparison, grader, related advice and any shared runs. Local returns stay separate.
 The **public screening log** preserves the source history. The file includes
 no private experiments. [How to read a plan or report](docs/paired-screen.md#use-brief-and-check-a-rewrite)
 
@@ -221,7 +221,7 @@ selects ten tasks from a bank of 32. A fresh checkout flags the first source rev
 the run shows its planned usage and asks whether to proceed.
 
 **Testing your own prompt-rewriting skill?** Use `uv run briefbench init my-skill --b skill:./path/to/skill`
-from the clone, replacing the path with the skill folder. The baseline is the original request.
+from the clone, replacing the path with the skill folder. The baseline is the original request. This path supplies the text of `SKILL.md` to the prompt editor. Confirm that the claim does not depend on running an external helper or loading extra files.
 Each `briefbench ab` trial compares one task. The default stopping rule is already set.
 A fixed-size study, including one scored by automated checks alone, needs a count selected in advance.
 

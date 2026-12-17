@@ -12,6 +12,15 @@ To stay cheap without lowering its bar for public claims, BriefBench separates f
 
 ## 1. The Two-Tier Funnel
 
+**Read the source and the intervention separately.** For navigation, a
+17 December review of the 60 public source entries classified 18 as
+prompt design, 17 as mixed and 25 as context. F02 changes the framing
+of a task. F08 combines an instruction with verification work that needs
+separate observation. B04 changes the model. These are editorial judgments
+about the advice. They have no role in scoring or sample selection.
+For results, use each record's actual comparison, including any grading
+limits or missing treatment. Do not count a model change as a prompt gain.
+
 The [paired-screen analysis](research/paired-screen.md) enumerates the
 directional bias of the legacy repeat filter and the sensitivity of a smaller
 development comparison. The historical rule below remains attached to its

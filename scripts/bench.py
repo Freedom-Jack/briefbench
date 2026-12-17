@@ -1,6 +1,4 @@
 """Completed development screens of posted prompting advice, with shared baselines (docs/bench.md)."""
-from __future__ import annotations
-
 import argparse
 import hashlib
 import io
@@ -245,7 +243,11 @@ def usage(found):
 
 def guardrail(found, names, tasks, limit, allow_unknown=False):
     hashes = {t["sha256"] for t in tasks}
-    spent = usage([e for e in found if e.get("experiment") in names and sha(e) in hashes])
+    scoped = [e for e in found if e.get("experiment") in names and sha(e) in hashes]
+    for e in scoped:
+        for side in {"aa":"ab", "run":"b"}.get(e.get("kind"), ""):
+            passed((e.get("arms") or {}).get(side, {}))
+    spent = usage(scoped)
     if (spent["unknown"] and not allow_unknown) or spent["tokens"] >= limit:
         print(f"Comparison incomplete: usage guardrail stopped further work ({spent['tokens']:,} known tokens, "
               f"{spent['unknown']} calls without usage; ceiling {limit:,}). Review the saved work before overriding "
@@ -684,7 +686,8 @@ def run(recipe: dict, tricks: dict, args) -> int:
 # ----------------------------------------------------------------------------- board
 
 def passed(arm: dict) -> bool:
-    return bool((arm.get("check") or {}).get("passed"))
+    require(isinstance(result := (arm or {}).get("check"), dict) and type(result.get("passed")) is bool, "Missing or invalid check result.")
+    return result["passed"]
 
 def full_check_ceiling(tasks, plains):
     return bool(tasks) and all(len(plains.get(t["sha256"], [])) == 2 and all(map(passed, plains[t["sha256"]]))
@@ -927,7 +930,7 @@ def board(recipe: dict, tricks: dict) -> str:
         related = [e for e in found if sha(e) in hashes and e.get("experiment") in names]
         usage_blocked = bool(recipe.get("screen") and usage(related)["unknown"])
         line = reading(trick, scope, plains, runs, failed,
-                       complete=(not recipe.get("screen") or completed == len(scope)) and not usage_blocked,
+                       complete=completed == len(scope) and not usage_blocked,
                        usage_blocked=usage_blocked, stop=reviewed_stop(recipe, trick, treatment, scope, found))
         if recipe.get("screen"):
             line = f"{'Full sweep' if full else 'Screen'} {completed}/{len(scope)} completed. " + line

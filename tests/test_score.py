@@ -655,7 +655,9 @@ def test_skipped_skill_review_and_missing_receipt_hold_the_same_winning_comparis
     assert result["verdict"]["state"] == "adopt" and not result["verdict"]["adopted"]
     assert result["verdict"]["blocked_by"] == ["the fidelity review is incomplete", "paired usage is incomplete"]
     assert set(result["verdict"]["blocked_by"]) <= set(result["brief"]["blocked_by"])
-    rows[0]["fidelity"]["b"]["changed"] = False
+    assert score.review_queue(exp, rows, interactive=True) == ([rows[0]], None)
+    rows.append(dict(kind="fidelity", experiment=exp["name"], trial="0", side="b", added=False, dropped=False, changed=False))
+    assert score.summary(exp, rows)["verdict"]["blocked_by"] == ["paired usage is incomplete"]
     rows[1]["arms"]["a"]["tokens"] = 1000
     assert score.summary(exp, rows)["verdict"]["adopted"]
 

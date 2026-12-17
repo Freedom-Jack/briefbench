@@ -229,6 +229,13 @@ For research and design deliverables, weigh fidelity to the request, grounding i
 
 Any yes is a fidelity failure, and a skipped question is not a pass. In a confirmatory study, answer all three for every brief. One failure among B's briefs blocks B's adoption under either rule. With two skill arms, both are reviewed; only B's failures block, and A's are reported. The review comes after the pick so it can't sway it, and it isn't blind. Acknowledging a failure doesn't repair the variant that produced it: a fix is a new candidate (section 11).
 
+To finish skipped B answers after a pick, use
+`uv run briefbench review --experiment NAME`. It shows the saved request,
+answers and B prompt and asks only the missing questions. The previous
+answers carry forward, including any failure. There is no model call
+or new trial. The original pick has already been seen. Report that
+limitation when interpreting this review.
+
 **Separate the outcome, obligation and authority.** Freeze the requested
 result, any required methods, explicit limits and remaining discretion.
 Use the user's reason to interpret a preference where the context supports

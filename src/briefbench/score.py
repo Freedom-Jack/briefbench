@@ -1,6 +1,4 @@
 """briefbench score: one experiment's report, computed from the log. Vendor-neutral."""
-from __future__ import annotations
-
 import random
 from collections import Counter
 from statistics import median
@@ -141,17 +139,17 @@ def _used(exp: dict, mine: list[dict]):
             return trials, trials[:n], None
     return trials, trials[:], None
 
-def review_queue(exp: dict, entries: list[dict]) -> tuple[list[dict], str | None]:
-    """B's briefs awaiting review, including single-arm bench runs, without turning runs into paired evidence."""
-    if not (policy := _policy(exp)):
-        return [], f"{exp['name']} has no briefs to review apart from the outcomes. Interactive reviews happen in the trial."
+def review_queue(exp: dict, entries: list[dict], *, interactive=False) -> tuple[list[dict], str | None]:
+    """Only the human review command may resume answers skipped after an interactive pick."""
+    if not (policy := _policy(exp)) and not (interactive and exp["b"].get("kind") == "skill"):
+        return [], f"{exp['name']} has no briefs to review with this method."
     mine = _lines(exp, entries)
     _trials, used, stopped = _used(exp, mine)
-    runs = [e for e in mine if e.get("kind") == "run" and e.get("side") == "b"]
+    runs = [e for e in mine if policy and e.get("kind") == "run" and e.get("side") == "b"]
     if runs and policy["sample"]:
         return [], "Single-arm runs require review of every brief; the paired-trial sampling policy cannot select them."
     used += runs
-    if policy["sample"] and rule_kind(exp["rule"]) == "fixed" and len(used) < exp["rule"]["trials"] and not stopped:
+    if policy and policy["sample"] and rule_kind(exp["rule"]) == "fixed" and len(used) < exp["rule"]["trials"] and not stopped:
         return [], (f"the {policy['sample']} briefs to review are drawn once all {exp['rule']['trials']} trials are in "
                     f"({len(used)} so far): review them then, before you read the score.")
     made = _reviews(mine)

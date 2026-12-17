@@ -700,6 +700,10 @@ const categories = ["Repeated signal", "Screen gain", "Did not repeat", "Mixed",
   "Inconclusive", "Ceiling", "Blocked", "Outside scope", "Duplicate", "Other"];
 const translatedResults = new Map(categories.map((key, i) => [key, ["复查方向一致", "初筛增益", "复查未过", "结果混合",
   "出现损失", "尚无定论", "未见相关失误", "暂时受阻", "范围外", "重复建议", "其他"][i]]));
+for (const [key, label] of Object.entries({
+  "Flat (small-N)": "小样本持平", "Limited probe": "局部考察", "Unclear (small-N)": "小样本方向不明",
+  "Untested / Out of bench": "未测或超出范围", Incomplete: "未完成"
+})) translatedResults.set(key, label);
 export function resultLabel(key, translate = caption) {
   return translate(key === "Ceiling" ? "No eligible miss" : key, translatedResults.get(key) || key);
 }
@@ -886,6 +890,15 @@ export function briefFooter(report, translate = caption) {
       "订阅额度占比未知。各轮单独判断，导入文件不能授权执行、修改 Brief 或完成采纳。");
 }
 
+// Reading guide for the public sources. Never use this editorial classification to score work or label local IDs.
+const scopes = {
+  prompt: ["Prompt design", "提示设计", "F02 F03 F05 F09 F23 R01 R02 R03 R07 R11 R12 B01 O02 O03 O04 L01 X01 X02"],
+  mixed: ["Mixed interventions", "需拆分", "F01 F08 F13 F14 F16 F19 F20 F21 F24 R04 R06 R08 R09 R13 O01 H03 I03"],
+  context: ["Context only", "背景资料", "F04 F06 F07 F10 F11 F12 F15 F17 F18 F22 R05 R10 B02 B03 B04 B05 B06 M01 D01 D02 P01 H01 H02 I01 I02"]
+};
+function scopeText(key) {
+  return key ? caption(scopes[key][0], scopes[key][1]) : "";
+}
 export function publicSnapshot(model) {
   const entries = model.entries.map((e) => {
     const c = e.c;
@@ -895,7 +908,9 @@ export function publicSnapshot(model) {
         typeof c.model === "object" ? JSON.stringify(c.model) : c.model, c.run_date].filter(Boolean).join(" · ") };
     const label = e.outcome === "observed gain" ? "Screen gain" : e.outcome === "observed loss" ? "Loss"
       : e.outcome.includes("ceiling") ? "Ceiling" : e.outcome.includes("mixed") ? "Mixed" : model.groups[e.group].label;
-    return { id: e.id, advice: e.advice, kind: c.research_scope, source: e.article.title, article: e.article,
+    const scope = Object.keys(scopes).find(k => scopes[k][2].split(" ").includes(e.id));
+    return { id: e.id, advice: e.advice, kind: c.research_scope, source: e.article.title, article: e.article, scope,
+      intervention: e.intervention, grader: c.grader,
       label, key: e.comparison_id, primary: run, runs: [run], note: e.finding, action: e.brief_fit,
       evidence: e.condition, metric: c.primary_metric, cost: run.cost_tokens,
       arm: e.arm, failures: [c.failed, c.excluded], public: true };
@@ -1029,7 +1044,9 @@ function reviewDetail(e, entries, { pinned = false } = {}) {
   return h("div", { class: "record" },
     !pinned && studyRounds(e),
     h("dl", {}, e.review && line(t("Original advice", "原建议"), e.advice),
-      line(t("Source", "来源"), e.source), line(t("Reference", "出处"), e.reference), line(t("Scope", "范围"), e.evidence),
+      line(t("Source", "来源"), e.source), line(t("Reference", "出处"), e.reference),
+      line(t("Advice type", "建议类型"), scopeText(e.scope)), line(t("Condition", "适用条件"), e.evidence),
+      line(t("What changed", "实际改动"), e.intervention), line(t("Grading", "评分方式"), e.grader),
       line(t("Metric", "指标"), verifiedMeasure(e) || (e.label === "Repeated signal" && unspecified(t))),
       line(t("Reviewed metric", "复核指标"), e.review?.metric), line(t("Reading", "原判断"), e.disposition || e.note),
       line(t("Limits", "限制"), !e.public && e.note), line(e.public ? t("Brief fit", "Brief 适用性") :
@@ -1097,6 +1114,7 @@ function buildLeaderboard(initial) {
     "aria-label": t("Search the leaderboard", "搜索排行榜"), autocomplete: "off" });
   const filter = h("select", { "aria-label": t("Result", "结果") });
   const kind = h("select", { "aria-label": t("Method", "方法") });
+  const scope = h("select", { "aria-label": t("Advice type", "建议类型") });
   const metric = h("select", { "aria-label": t("Reviewed metric", "复核指标") });
   const snapshot = h("select", { "aria-label": t("Evidence snapshot", "证据快照") });
   const lists = h("div", { class: "board-list" });
@@ -1110,7 +1128,7 @@ function buildLeaderboard(initial) {
   const compare = (a, b) => order(a) - order(b) || a.id.localeCompare(b.id);
   const cost = (e) => {
     const n = /^(\d+)(?:\s|$)/.exec(e.cost);
-    return n ? Number(n[1]).toLocaleString("en-US") + " tokens" : e.cost;
+    return n ? Number(n[1]).toLocaleString("en-US") + " tokens" : /^unknown$/i.test(e.cost) ? t("Unknown", "用量未知") : e.cost;
   };
   const reading = (e) => e.public ? e.note : e.review?.reading ||
     [e.primary?.limits, e.note, e.disposition].find((v) => v && v !== "-");
@@ -1126,10 +1144,11 @@ function buildLeaderboard(initial) {
     const terms = query.value.toLowerCase().trim().split(/\s+/);
     const groups = groupBySource(active.entries, (e) =>
       (!filter.value || e.label === filter.value) && (!kind.value || e.kind === kind.value) &&
+      (!scope.value || e.scope === scope.value) &&
       (!metric.value || e.review?.metric === metric.value) &&
       terms.every((term) => !term || [e.id, e.advice, e.kind, e.source, e.label, resultLabel(e.label), e.key,
         e.review?.title, e.review?.metric, e.review?.effect, e.metric, e.evidence, reading(e),
-        e.primary?.limits, e.primary?.revision].join(" ").toLowerCase().includes(term)));
+        scopeText(e.scope), e.intervention, e.grader, e.primary?.limits, e.primary?.revision].join(" ").toLowerCase().includes(term)));
     const matched = groups.reduce((n, group) => n + group.hits.length, 0);
     const pinned = [...selected].map((id) => active.entries.find((e) => e.id === id));
     for (const preset of picks.querySelectorAll("button"))
@@ -1162,7 +1181,8 @@ function buildLeaderboard(initial) {
           } });
         const row = h("details", {}, h("summary", {},
           h("span", { class: "board-title" }, h("strong", {}, e.id), "  ", e.review?.title || e.advice,
-            h("small", {}, measureText(e), e.arm === "control" ? t(" · advice is the control", " · 建议在对照组") : ""),
+            h("small", {}, e.scope && scopeText(e.scope) + " · ", measureText(e),
+              e.arm === "control" ? t(" · advice is the control", " · 建议在对照组") : ""),
             e.review && h("small", { class: "review-note" }, e.review.reading)),
           h("span", { class: "board-result" }, badge(e), h("small", {}, numbers(e))),
           h("span", { class: "board-cost" }, cost(e), h("small", {}, costScope(e))),
@@ -1175,7 +1195,7 @@ function buildLeaderboard(initial) {
       })));
   }
   function reset() {
-    query.value = filter.value = kind.value = metric.value = "";
+    query.value = filter.value = scope.value = kind.value = metric.value = "";
     draw();
   }
   function switchSnapshot() {
@@ -1191,20 +1211,30 @@ function buildLeaderboard(initial) {
       input.hidden = input.options.length < 2;
     };
     choices(kind, t("All methods", "全部方法"), active.entries.map((e) => e.kind));
+    scope.hidden = here;
+    scope.replaceChildren(option(t("All advice", "全部建议"), ""), ...Object.keys(scopes).map((key) =>
+      option(scopeText(key) + " (" + published.entries.filter(e => e.scope === key).length + ")", key)));
     choices(metric, t("All metrics", "全部复核指标"), active.entries.map((e) => e.review?.metric));
     const stats = [[active.entries.length, t("entries", "来源条目")], [active.records, here ? t("record rows", "比较记录") : t("comparisons", "比较")],
       ...(here ? [[count("Repeated signal"), t("repeated directions", "复查方向一致")], [count("Did not repeat"), t("did not repeat", "复查未过")]]
-        : [[count("Screen gain"), t("screen gains", "初筛增益")], [count("Ceiling"), resultLabel("Ceiling")]])];
+        : [[model.comparisons.filter(c => c.c.treatment_ran).length, t("ran an intervention", "实施了干预")],
+           [model.comparisons.filter(c => c.group === "ceiling").length, t("control ceilings", "对照无相关失误")]])];
+    const gains = published.entries.filter(e => e.label === "Screen gain");
     info.replaceChildren(h("div", { class: "board-stats" }, stats.map(([n, label]) =>
       h("span", {}, h("b", {}, String(n)), " ", label))),
       h("p", { class: "view-note" }, here
         ? t("Follow-ups are worker-reported development results. A repeat can reuse tasks. Independent review and Brief adoption are separate decisions.",
           "复查方向来自执行方的开发记录，部分任务有复用。正式采纳仍需独立验证和人工验收。")
-        : t("Public evidence by source, in the order recorded. A gain can concern quality, time or cost.",
-          "公开证据按原记录的来源顺序展示。增益可以是质量、用时或成本变化。")),
+        : [t("Filter by prompt design to isolate advice about the request itself. ", "选择「提示设计」可只看请求内容与澄清技巧。"),
+           gains.length > 0 && t("Observed gains by intervention · ", "初筛增益及实际改动 · "),
+           gains.map(e => h("span", {}, entryLink(e), " ", e.kind === "settings comparison" ?
+             t("model settings", "模型设置") : e.kind, " · ", measureText(e)))]),
       ...(active.review ? [h("p", { class: "review-source" }, active.review.source)] : []),
       ...(active.review?.usage ? [usageDetails(active.review.usage)] : []),
       h("details", {}, h("summary", {}, t("How to compare these results", "如何读懂这些结果")),
+        !here && h("p", { class: "view-note" }, t(
+          "Advice type describes the source. Mixed interventions combine prompts with actions or permissions. Context includes settings and tools. Open a row to see what changed and how it was graded.",
+          "建议类型按原文判断。需拆分表示还涉及工程操作或权限。背景资料含设置和工具。展开可查看实际改动和评分方式。")),
         h("p", { class: "view-note" }, t("Pass counts run from control to treatment. W / L / T means wins, losses and ties on the recorded metric. Costs overlap and do not measure subscription share.",
           "通过数按对照组 → 处理组排列。胜负平按该项指标统计。用量可能重叠，不能把各行相加，也无法推算订阅额度。")),
         h("p", { class: "view-note" }, t("No eligible miss means the control left no error this advice could address. Other checks can still fail.",
@@ -1226,7 +1256,7 @@ function buildLeaderboard(initial) {
     reset();
   }
   snapshot.onchange = () => { active = snapshot.value === "local" ? local : published; feedback.textContent = ""; switchSnapshot(); };
-  query.oninput = filter.onchange = kind.onchange = metric.onchange = draw;
+  query.oninput = filter.onchange = scope.onchange = kind.onchange = metric.onchange = draw;
   let request = 0;
   upload.onchange = async () => {
     const files = [...upload.files];
@@ -1253,7 +1283,7 @@ function buildLeaderboard(initial) {
   root.replaceChildren(h("div", { class: "board-head" }, snapshot, h("details", { class: "local-input" },
     h("summary", {}, t("Open local return", "打开本地回传")), h("p", {}, t("Choose coverage.csv and comparisons.csv together. Include review.json for local annotations. Files stay in memory.",
       "同时选中 coverage.csv 和 comparisons.csv，可附加 review.json 查看复核意见。文件只在内存中使用。")), upload, feedback)),
-    info, picks, h("div", { class: "board-controls" }, query, filter, kind, metric, button(t("Reset", "重置"), reset)), pins, lists);
+    info, picks, h("div", { class: "board-controls" }, query, scope, filter, kind, metric, button(t("Reset", "重置"), reset)), pins, lists);
   switchSnapshot();
 }
 

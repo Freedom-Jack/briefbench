@@ -212,6 +212,14 @@ should specify whether a report is required, permitted or out of scope
 before seeing any output. The clear case diagnoses excess editing.
 It does not show that the underlying task changed.
 
+**Cost preference.** Both replies left the verification method open
+and allowed additional local runtime. The reference attached the cost
+concern directly to repeated whole-library transcription. The candidate
+also discouraged restarting verification from scratch. That could be
+read more broadly than intended. Both reviewers accepted the reply
+under the frozen criteria. This case gives no reason to prefer the
+candidate's wording about cost.
+
 | Version | First replies | Processed tokens including cache | Sum of measured seconds |
 | --- | ---: | ---: | ---: |
 | 0.2.1 | 4 | 24,231 | 24.281 |
