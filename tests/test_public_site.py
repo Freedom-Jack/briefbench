@@ -472,6 +472,13 @@ for (const [w,l,t,n,p,d,bound] of JSON.parse(readFileSync("scenarios.json"))) {
 for (const counts of [[1,0,0,0],[0,0,0,1],[999,0,0,2],[3,1.1,0,2],[-1,3,0,2]]) assert.equal(briefScenario(...counts),null);
 assert.deepEqual(literalChanges("保留 10% 和 src/old.py", "保留 110% 和 src/new.py"),
   {missing:["10%","src/old.py"],added:["110%","src/new.py"]});
+assert.deepEqual(literalChanges("Read sample.csv. Save “汇总.XLSX”。", "Read sample.xlsx. Save 汇总.xls。"),
+  {missing:["sample.csv","汇总.XLSX"],added:["sample.xlsx","汇总.xls"]});
+assert.deepEqual(literalChanges("数据/报告.csv 和 C:\\\\原文\\\\资料.md", "数据/报告.csv 和 C:\\\\新稿\\\\资料.md"),
+  {missing:["C:\\\\原文\\\\资料.md"],added:["C:\\\\新稿\\\\资料.md"]});
+assert.deepEqual(literalChanges("Read src/old.py at https://example.com/src/new.py", "See example.com"),
+  {missing:["src/old.py","https://example.com/src/new.py"],added:[]});
+assert.deepEqual(literalChanges("file.csv.example.com me@reports.csv", ""), {missing:[],added:[]});
 assert.deepEqual(literalChanges("use a paired t-test", "use a t-test", ["paired t-test"]),
   {missing:["paired t-test"],added:[]});
 for (const [draft, rewrite] of [["先做 A，再做 B。","先做 B，再做 A。"], ["One. Two. One.", "One. Two."],

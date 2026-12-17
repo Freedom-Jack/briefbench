@@ -195,6 +195,35 @@ def test_bench_paired_command_plans_before_login_and_reports_both_grades(tmp_pat
     assert len(workers.calls) == 32 and len(host_status["checks"]) == 1
 
 
+@pytest.mark.parametrize("staged", [False, True])
+def test_shared_callbacks_preserve_the_grader_inputs_and_saved_diff(tmp_path, monkeypatch, staged):
+    module = runpy.run_path(str(bench.ROOT / "scripts/paired_screen.py"))
+    callbacks = module["callbacks"]
+    work, out, task = tmp_path/"work", tmp_path/"result", {"commit":"original"}
+    expected, saved = {"feature":True, "retained":False}, []
+    grader = tmp_path/"staged.py" if staged else None
+    details = ("tree",2,out) if staged else ()
+    def session(study, agent, executable, worker, env, output):
+        if staged:
+            assert output is None
+        else:
+            output[work] = out
+        return "factory"
+    def load(script):
+        assert script == str(grader or module["GRADER"])
+        def grade(agent, executable, env, case, workspace, *info):
+            assert (agent, executable, env, case, workspace) == ("worker","path",{},task,work)
+            assert info == (details if staged else (out,))
+            return expected
+        return {"grade":grade}
+    monkeypatch.setattr(runpy, "run_path", load)
+    monkeypatch.setattr(module["runner"], "save_diff", lambda *args:saved.append(args))
+    monkeypatch.setitem(callbacks.__globals__, "session_factory", session)
+    factory, check = callbacks(None, "worker", "path", {}, {}, grader)
+    assert factory == "factory" and check(task, work, *details) == expected
+    assert saved == ([] if staged else [(work,"original",out/"change.diff")])
+
+
 def test_session_worker_checks_startup_and_uses_each_stages_permissions(tmp_path):
     agent = presets.AGENTS["codex"]
     slots = {"schema_json": "{}", "model": "fixture-model", "effort": "medium"}

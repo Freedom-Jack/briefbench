@@ -18,7 +18,7 @@ from pathlib import Path
 
 from . import (entrypoints, experiment, feedback, handoff, judge, log, maintenance, native_guide, native_review, operational_replay,
                runner, score, settings_policy, tasks, treatments, __version__)
-from .errors import AgentError, BriefbenchError, ConfigError, UsageError, require
+from .errors import AgentError, BriefbenchError, ConfigError, UsageError, invalid_if, require
 from .log import append, data_dir, display_path, header, prepare, protect, read_entries, utc_now
 from .presets import AGENTS, PRIVATE_PLACES, agent_env, read_deny_rules, secret_values
 from .redact import scrub, strip_controls
@@ -217,8 +217,7 @@ def cmd_maintenance(args, con, environ, cwd, secrets):
 def _screen_pair(pool, environ, daily=False, *, saved=None, pending=None):
     home = data_dir(environ)/"bench"/"interactive"/experiment.check_name(pool)
     try:
-        if any(map(log.linked, (home/"growth.json", home, *home.parents[:3]))):
-            raise ValueError
+        invalid_if(any(map(log.linked, (home/"growth.json", home, *home.parents[:3]))))
         record = log.json_object((home/"growth.json").read_bytes())
         screen = runpy.run_path(str(entrypoints.ROOT/"scripts/screen.py"))
         frozen, ledger = screen["replay_article"](entrypoints.ROOT, home, record["article"])
@@ -235,8 +234,7 @@ def _screen_pair(pool, environ, daily=False, *, saved=None, pending=None):
             record = record | dict(daily=True, incumbent=frozen["daily"]["incumbent"], candidate=frozen["daily"]["candidate"])
         original, candidate = treatments.brief_files(left), treatments.brief_files(right)
         for package,key in ((original,"incumbent"), (candidate,"candidate")):
-            if (daily or record[key] != "original") and (not package or treatments.files_sha256(package) != record[key]):
-                raise ValueError
+            invalid_if((daily or record[key] != "original") and (not package or treatments.files_sha256(package) != record[key]))
         if daily:
             base = None if saved else treatments.daily_base(maintenance.ROOT, environ)
             key = saved["incumbent"] if saved else treatments.files_sha256(base)
@@ -759,8 +757,7 @@ def cmd_ab(args, con, environ, cwd, secrets) -> int:
             for side, spec in specs.items():
                 if spec["kind"] == "system":
                     data = Path(spec["path"]).read_bytes()
-                    if hashlib.sha256(data).hexdigest() != spec["sha256"]:
-                        raise ConfigError("The frozen system instruction changed before launch.")
+                    ConfigError.reject_if(hashlib.sha256(data).hexdigest() != spec["sha256"], "The frozen system instruction changed before launch.")
                     settings["system_instructions"] = {side: treatments.system_text(data)}
             workers = {s: exp.get("workers", {}).get("a" if args.aa else s, exp["worker"]) for s in specs}
             if policy and "b" in specs and not args.aa:

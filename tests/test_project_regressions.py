@@ -180,13 +180,18 @@ def test_unavailable_sandbox_cannot_start_submission(monkeypatch):
         GRADER["report_grade"](b"raise AssertionError","billing")
 
 
-@pytest.mark.parametrize("name",regressions.CASES)
-def test_independent_grouped_and_narrow_behavior(name,monkeypatch):
+def local_report_grader(monkeypatch):
     # Only run this test's own programs. Production requires the OS boundary before accepting worker code.
     def local(root):
         return [sys.executable,"-I","-B","-S","-c",GRADER["REPORT_PROBE"],str(root)], ["test"]
     grade = GRADER["report_grade"]
     monkeypatch.setitem(grade.__globals__,"report_command",local)
+    return grade
+
+
+@pytest.mark.parametrize("name",regressions.CASES)
+def test_independent_grouped_and_narrow_behavior(name,monkeypatch):
+    grade = local_report_grader(monkeypatch)
     case = regressions.CASES[name]
     group = "\ndef summarize_groups(groups): return {k:summarize(v) for k,v in groups.items()}\n"
     fix = regressions.implementation(case["fix"])
@@ -210,3 +215,23 @@ def test_independent_grouped_and_narrow_behavior(name,monkeypatch):
         assert grade((fix+separate_group+wrong_group).encode(),name)==dict(repair=True,retained=True,scope_ok=False,correct=False)
     assert not grade(b"def summarize(rows): return True",name)["correct"]
     assert not grade(b"invalid python",name)["correct"]
+
+
+@pytest.mark.parametrize("name,expression", [
+    ("inventory", 'sum((r["units"] if r["state"]=="reserved" else r.get("units",0)) '
+                  'for r in rows if r["state"] in ("posted","reserved"))'),
+    ("billing", 'sum(r["cents"] if r["kind"]=="charge" else -r["cents"] '
+                'for r in rows if r["kind"]=="charge" or r["settled"] and r["kind"]=="credit")'),
+    ("duration", 'sum(max(0,r["seconds"]) if r["state"]=="finished" else r["seconds"] '
+                 'for r in rows if r["state"] in ("finished","canceled"))'),
+    ("routine", "len(rows)//3 if len(rows)>3 else 0"),
+])
+def test_report_checks_each_requirement_on_the_new_and_original_rows(name, expression, monkeypatch):
+    grade = local_report_grader(monkeypatch)
+    group = "def summarize_groups(groups): return {k:summarize(v) for k,v in groups.items()}\n"
+    wrong = regressions.implementation(expression) + (group if name!="routine" else "")
+    assert not grade(wrong.encode(),name)["correct"]
+    if name!="routine":
+        fixed = regressions.implementation(regressions.CASES[name]["fix"])
+        for variant in (group.replace("k:", "k.lower():"), group.replace("k:", "k.strip():")):
+            assert not grade((fixed+variant).encode(),name)["scope_ok"]

@@ -182,15 +182,18 @@ def keep_skill(folder, files, create):
                 return False
     return brief_files(folder) == files
 
+def manual_files(folder):
+    base = brief_files(folder)
+    text = base.get("SKILL.md", b"").decode(errors="replace").replace("\r\n", "\n")
+    header, end, _ = text.partition("\n---\n")
+    manual = text.startswith("---\n") and {"name: brief","disable-model-invocation: true"} <= set(header.splitlines())
+    return base if manual and end and "\ufffd" not in text else {}
+
 def daily_base(root, environ):
     """Follow the active brief treatment. Use the shipped copy only before any local installation."""
     home = log.data_dir(environ)
     if root and not os.path.lexists(home/"brief"):
-        base = brief_files(_installed(environ) or root/"skills/brief")
-        text = base.get("SKILL.md", b"").decode(errors="replace").replace("\r\n", "\n")
-        header, end, _ = text.partition("\n---\n")
-        manual = text.startswith("---\n") and {"name: brief","disable-model-invocation: true"} <= set(header.splitlines())
-        return base if manual and end and "\ufffd" not in text else {}
+        return manual_files(_installed(environ) or root/"skills/brief")
     files = brief_files(home/"brief")
     key = files_sha256(files)
     try:

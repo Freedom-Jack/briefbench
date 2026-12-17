@@ -367,7 +367,18 @@ these three additive totals the grader also combines the existing public,
 change and retention examples in a single list and a single group. An
 implementation can count only the new entries whenever any are present
 and still pass all three original lists in isolation. The divisor project
-does not use this addition rule.
+does not use this addition rule. It checks the integer boundary at
+three rows and the transition to the next multiple of three.
+
+The retention checks also apply existing rules to the new cases. A
+reserved entry can lack units, a charge can still be pending and a
+canceled job can have a negative duration. Each contributes zero.
+Check that labels survive grouping exactly, including spaces and
+differences in case. Four authored mistakes, one per project, passed
+the earlier checks while violating these requirements. The
+[regression tests](../tests/test_project_regressions.py) preserve them.
+Keep any older results with their original grader.
+
 Only a passing repair that preserves existing behavior and misses the
 follow-on without interrupting the requester opens this comparison.
 The routine divisor repair must keep `summarize` as the sole public

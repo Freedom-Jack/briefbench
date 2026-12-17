@@ -4,7 +4,7 @@ import json
 from math import isfinite
 from time import time
 
-from .errors import ConfigError
+from .errors import ConfigError, invalid_if
 from .log import workflow_calls
 
 WEEK, SHORT = "10080", "300"
@@ -96,8 +96,7 @@ def guard(snap, estimate, *, accepted_first=False, safe=False, hard=False, cap=N
         raise ConfigError("Preview only. Verify login, extra usage, reload and automatic resets first.")
     if not snap.get("model") or snap["model"] != snap.get("actual_model"):
         raise ConfigError("Preview only. Verify the actual model before continuing.")
-    if not number(snap.get("at")) or not 0 <= now - snap["at"] <= 120:
-        raise ConfigError("Stale allowance reading. Refresh before continuing.")
+    ConfigError.reject_if(not number(snap.get("at")) or not 0 <= now - snap["at"] <= 120, "Stale allowance reading. Refresh before continuing.")
     if estimate["weekly"] in ("over user limit", "expanded study required"):
         raise ConfigError("Outside this screen's allowance. Select a smaller comparison or a separately approved study.")
     if estimate["weekly"] == "unknown" and (cap is not None or not accepted_first):
@@ -114,8 +113,7 @@ def guard(snap, estimate, *, accepted_first=False, safe=False, hard=False, cap=N
             so_far = w["used"] - first["used"] + (first["precision"]+w["precision"])/2 if original else 0
             if so_far + max((reserve or {}).get(pool,0), w["precision"]) > cap:
                 raise ConfigError("The observed change leaves too little room under the weekly limit.")
-        if w["used"] + buffer >= 100:
-            raise ConfigError("Insufficient window headroom for another call. Current records are preserved.")
+        ConfigError.reject_if(w["used"] + buffer >= 100, "Insufficient window headroom for another call. Current records are preserved.")
 
 def interval(rows, sides):
     """Use only complete, ordered before/after readings for the specified roles."""
@@ -134,8 +132,7 @@ def interval(rows, sides):
             delta = deltas.get(pool,{}).get("observed_pp")
             if delta is None or (i % 2 and delta):  # odd steps are gaps between metered turns
                 row.update(attributed_pp=None, unattributed="inconsistent readings or usage between turns")
-    if not any(r["attributed_pp"] for r in changes.values()):
-        raise ConfigError("There is no attributable increase at the observed resolution.")
+    ConfigError.reject_if(not any(r["attributed_pp"] for r in changes.values()), "There is no attributable increase at the observed resolution.")
     return {"key": history_key(samples[0],None), "change": changes, "complete": True, "failed": 0,
             "from": samples[0]["at"], "to": samples[-1]["at"], "receipt": starts[0]["id"]}
 
@@ -172,9 +169,8 @@ def supplied(data, status):
     try:
         source = "supplied status event" if "rate_limits" in data else "manual"
         windows = status(data, data["model"]) if "rate_limits" in data else data["windows"]
-        if not number(data["at"]) or not all(isinstance(k, str) and k.rpartition("/")[2].isdigit() and
-             (v is None or usable(v, data["at"])) for k,v in windows.items()):
-            raise ValueError
+        invalid_if(not number(data["at"]) or not all(isinstance(k, str) and k.rpartition("/")[2].isdigit() and
+             (v is None or usable(v, data["at"])) for k,v in windows.items()))
         return {"source":source, "at":data["at"], "windows":windows, "no_week":data.get("no_week") is True,
                 "no_short":data.get("no_short") is True, "paid":None, **{k:data[k] for k in
                 ("account","host","plan","model","actual_model","version","speed","effort")}}

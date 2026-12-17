@@ -103,8 +103,9 @@ text to copy manually. Hosted pages show a read-only example.
 
 Select a phrase in the draft or an answer and mark it to keep verbatim.
 Click a flagged change to locate the first occurrence. This literal check
-covers phrases, numbers, simple paths and inline code. A wording change can
-be harmless. The separate change viewer compares the draft to the
+covers marked phrases, numbers, common filenames such as `sales.csv`, simple
+paths and inline code. Mark names with spaces or unusual extensions yourself.
+A wording change can be harmless. The separate change viewer compares the draft to the
 rewrite in order. Use **Previous** and **Next** to inspect both contexts,
 including changed assignments such as two deadlines traded between tasks.
 Click a side to select the exact passage. Restore only the passage you
@@ -436,11 +437,16 @@ uv run briefbench bench screen R07 --report --json
 **Which version would I test?** `preview --daily` reads the active private
 Brief and verifies its approval if one exists. Otherwise it follows the
 bench's installation order. If both locations are present, the first wins.
+Read each location's hash next to the selected package. Different bytes
+can have the same version number. The JSON field `installation_sha256`
+maps each detected location to its folder hash. A null value calls for
+inspection of that copy. An unreadable or unsupported secondary package
+does not change the selection.
 A machine without either uses the checkout for the daily baseline. In that
 case use `skill:skills/brief` from the checkout in a new experiment. The
 `brief` alias itself requires a local installation or an approved package.
-Check the folder hash even if versions match. A damaged approval or
-unsupported layout needs inspection. This lookup cannot identify a host's
+A damaged approval or unsupported selected layout needs inspection.
+This lookup cannot identify a host's
 active plugin, install files or switch versions.
 
 **Which results apply?** `preview --history` lists the public snapshot.

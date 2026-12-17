@@ -21,7 +21,8 @@ uv run briefbench bench preview F19 --history
 uv run briefbench bench article https://code.claude.com/docs/en/best-practices
 ```
 
-The first lookup identifies the Brief the bench would use. F01 and F13
+The first lookup identifies the Brief the bench would use and flags
+differences between installed copies even at the same version. F01 and F13
 share six controls and one usage group. F19 shows why a tie on written
 specifications leaves implementation quality open. The article lookup
 groups two research questions under one four-task control estimate.

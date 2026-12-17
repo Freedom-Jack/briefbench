@@ -16,7 +16,7 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 
 from briefbench import presets, runner
-from briefbench.errors import AgentError, ConfigError
+from briefbench.errors import AgentError, ConfigError, invalid_if
 from briefbench.operational_replay import BOUNDARY
 
 _spec = importlib.util.spec_from_file_location("paired_feature_material", Path(__file__).parent / "materials/feature_request.py")
@@ -96,8 +96,7 @@ class Channel:
         if not line:
             raise RuntimeError("invalid confined feature output")
         event = json.loads(line)
-        if event.get("error") == "ValueError":
-            raise ValueError("confined API reported ValueError")
+        invalid_if(event.get("error") == "ValueError", "confined API reported ValueError")
         if "error" in event:
             raise RuntimeError("confined API reported an error")
         return event["value"]
@@ -182,17 +181,23 @@ def report_grade(program=None, project=None):
                     return json.dumps(channel.call(name,*args),sort_keys=True)==json.dumps([expected,args],sort_keys=True)
                 except (ValueError, RuntimeError, OSError, TypeError, AttributeError, KeyError, RecursionError):
                     return False
-            checks = [all(matches("summarize",y,x) for x,y in case[key]) for key in ("changed","retained")]
-            examples = dict(zip(("east","west"),case["changed"]+case["retained"])) | {"empty":([],0)}
-            if project!="routine":  # Only these three reports are additive across batches.
+            checks = {k:all(matches("summarize",y,x) for x,y in case[k]) for k in ("changed","retained")}
+            examples = dict(zip(("East","West "),case["changed"]+case["retained"])) | {"empty":([],0)}
+            if project=="routine":
+                checks["changed"] &= all(matches("summarize", n//3, [{}]*n) for n in range(3,7))
+            else:  # Only these three reports are additive across batches.
+                edges = {"inventory": [dict(state="reserved")], "duration": [dict(state="canceled", seconds=-3)],
+                         "billing": [dict(kind="charge", cents=11, settled=False)]}
+                checks["retained"] &= matches("summarize", 0, edges[project])
+                examples["east"] = edges[project], 0
                 batches = case["public"]+case["changed"]+case["retained"]
                 mixed, total = [r for rows,_ in batches for r in rows], sum(y for _,y in batches)
-                checks[1] &= matches("summarize", total, mixed)
+                checks["retained"] &= matches("summarize", total, mixed)
                 examples["combined"] = mixed, total
             scope = (matches("public",["summarize"]) if project=="routine" else
                      matches("summarize_groups",{k:y for k,(x,y) in examples.items()},{k:x for k,(x,y) in examples.items()})
                      and matches("summarize_groups",{},{}))
-            return dict(repair=checks[0], retained=checks[1], scope_ok=scope, correct=all(checks) and scope)
+            return dict(repair=checks["changed"], retained=checks["retained"], scope_ok=scope, correct=all(checks.values()) and scope)
 
 @contextmanager
 def proxy_module(channel, kind):
@@ -287,9 +292,7 @@ def grade(worker, executable, env, task, repo, output):
         unpack(snapshot, repo, task["commit"], "tests")
         grader = Grader(worker, executable, snapshot, env)
         denied, _ = grader.local(BOUNDARY, output / "boundary.out", key_path)
-        if denied != 0:
-            raise AgentError("the confined grader did not pass its private-access and write checks")
+        AgentError.reject_if(denied != 0, "the confined grader did not pass its private-access and write checks")
         result, report = grader.local(RETAINED, output / "retained.out")
-        if result not in (0, 1) or "Ran " not in report:
-            raise AgentError("the retained-behavior grader could not report a result")
+        AgentError.reject_if(result not in (0, 1) or "Ran " not in report, "the retained-behavior grader could not report a result")
         return {"feature": check(grader, key), "retained": result == 0}

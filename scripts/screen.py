@@ -99,13 +99,21 @@ def lookup(args, root, labels):
 
 def daily(root, structured):
     private = os.path.lexists(log.data_dir(os.environ)/"brief")
-    installed = [name for name, _ in treatments.installations(os.environ)]
-    source = "private" if private else installed[0] if installed else "checkout"
+    installed = dict(treatments.installations(os.environ))
+    source = "private" if private else next(iter(installed), "checkout")
     files = treatments.daily_base(root, os.environ)
     ConfigError.reject_if(not files, "Selected Brief is not a supported manual package. Inspect it before comparing.")
     version = treatments._VERSION.search(files["SKILL.md"].decode())
     digest, checkout = treatments.files_sha256(files), treatments.folder_sha256(root/"skills/brief")
-    info = dict(source=source, installations=installed, treatment="skill:skills/brief" if source=="checkout" else "brief",
+    hashes = {}
+    for name, folder in installed.items():
+        try:
+            package = files if name==source else treatments.manual_files(folder)
+            hashes[name] = treatments.files_sha256(package) if package else None
+        except OSError:
+            hashes[name] = None
+    info = dict(source=source, installations=list(installed), installation_sha256=hashes,
+                treatment="skill:skills/brief" if source=="checkout" else "brief",
                 sha256=digest, version=version[1].strip() if version and re.fullmatch(r"[\w.+-]+",version[1].strip()) else None,
                 checkout_sha256=checkout, matches_checkout=digest==checkout, model_calls=0, approved=False)
     if structured:
@@ -113,7 +121,9 @@ def daily(root, structured):
     else:
         print("Daily Brief ·", source, "·", info["version"] or "unknown version", "· 0 model calls")
         print("SHA-256", digest, "·", "same as checkout" if info["matches_checkout"] else "differs from checkout")
-        print("Use", info["treatment"], "in the bench · installed locations", ", ".join(installed) or "none")
+        print("Use", info["treatment"], "in the bench · installed locations", len(installed))
+        for name, value in hashes.items():
+            print(name, "·", "inspect package" if not value else "matches daily" if value==digest else "differs from daily", value or "")
     return 0
 
 def preview(args, root, labels):

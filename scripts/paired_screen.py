@@ -122,15 +122,15 @@ def session_factory(study, agent, executable, worker, env, output=None):
 
     return factory
 
-def callbacks(study, agent, executable, worker, env):
-    grade_snapshot = runpy.run_path(str(GRADER))["grade"]
-    output = {}
-    def grade(task, workspace):
-        folder = output[workspace]
-        runner.save_diff(workspace, task["commit"], folder / "change.diff")
-        return grade_snapshot(agent, executable, env, task, workspace, folder)
-
-    return session_factory(study, agent, executable, worker, env, output), grade
+def callbacks(study, agent, executable, worker, env, grader=None):
+    grade = runpy.run_path(str(grader or GRADER))["grade"]
+    output = {} if not grader else None
+    def evaluate(task, workspace, *details):
+        if output is not None:
+            runner.save_diff(workspace, task["commit"], output[workspace] / "change.diff")
+            details = (output[workspace],)
+        return grade(agent, executable, env, task, workspace, *details)
+    return session_factory(study, agent, executable, worker, env, output), evaluate
 
 def run(recipe, tasks, args, env, agreed, usage, fallback):
     return run_fixed(recipe, args, env, agreed, usage, fallback, "bench-2-codex", ID, "F16", worker_settings,
@@ -157,12 +157,7 @@ def run_fixed(recipe, args, env, agreed, usage, fallback, bank, study_id, label,
     if agreed(args, estimate) and missing:
         checked, executable = cli._ready(worker["agent"], env)
         ConfigError.reject_if(settings(recipe,checked,executable,env)!=worker, "The paired worker changed after the estimate.")
-        if grader:
-            grade = runpy.run_path(str(grader))["grade"]
-            factory = session_factory(study, checked, executable, worker, env)
-            outcome = study.run(factory, lambda *values: grade(checked, executable, env, *values))
-        else:
-            outcome = study.run(*callbacks(study, checked, executable, worker, env))
+        outcome = study.run(*callbacks(study, checked, executable, worker, env, grader))
         print(f"{label}: {outcome}. The bench board shows the saved grades and usage.")
     return 0
 

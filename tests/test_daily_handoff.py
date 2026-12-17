@@ -91,6 +91,7 @@ def test_daily_preview_uses_the_alias_order_without_installing_or_writing(agents
     shipped = treatments.brief_files(ROOT/"skills/brief")
     result = _daily()
     assert result["source"] == "checkout" and not result["installations"] and result["matches_checkout"]
+    assert result["installation_sha256"] == {}
     assert result["treatment"] == "skill:skills/brief" and result["version"] == "0.2.1"
     assert "skill:skills/brief" in _daily(text=True)
     first, second = [Path(name).expanduser() for name in treatments.SKILL_DIRS]
@@ -102,10 +103,39 @@ def test_daily_preview_uses_the_alias_order_without_installing_or_writing(agents
         assert result["sha256"] == treatments.parse("brief", os.environ, ROOT)["sha256"]
         assert result["treatment"] == "brief"
     assert result["installations"] == list(treatments.SKILL_DIRS) and not result["matches_checkout"]
-    assert "differs from checkout" in _daily(text=True)
+    locations = list(treatments.SKILL_DIRS)
+    assert result["installation_sha256"] == dict(zip(locations, [result["sha256"], result["checkout_sha256"]]))
+    text = _daily(text=True)
+    assert "differs from checkout" in text and "differs from daily" in text and "matches daily" in text
     (first/"unexpected").write_text("Local line")
     assert "supported manual package" in _daily(fails=True)
     assert treatments.brief_files(second) == shipped and set(home.rglob("*")) == prior and not agents()
+
+
+def test_daily_detects_same_version_with_different_bytes_or_bad_alternate(monkeypatch, agents):
+    first, second = [Path(name).expanduser() for name in treatments.SKILL_DIRS]
+    for folder in (first, second):
+        folder.parent.mkdir(parents=True)
+        assert treatments.keep_skill(folder, treatments.brief_files(ROOT/"skills/brief"), True)
+    equal = _daily()
+    assert set(equal["installation_sha256"].values()) == {equal["sha256"]}
+    path = second/"SKILL.md"
+    path.write_bytes(path.read_bytes()+b"Local line.\n")
+    changed = _daily()
+    assert changed["matches_checkout"] and changed["sha256"] == equal["sha256"]
+    assert len(set(changed["installation_sha256"].values())) == 2
+    assert "differs from daily" in _daily(text=True)
+    path.write_bytes(b"Unsupported")
+    assert _daily()["installation_sha256"][treatments.SKILL_DIRS[1]] is None
+    assert "inspect package" in _daily(text=True)
+    read = treatments.manual_files
+    def denied(folder):
+        if folder == second.resolve():
+            raise PermissionError
+        return read(folder)
+    monkeypatch.setattr(treatments, "manual_files", denied)
+    assert _daily()["installation_sha256"] == dict(zip(treatments.SKILL_DIRS, [equal["sha256"], None]))
+    assert path.read_bytes() == b"Unsupported" and not agents()
 
 
 @pytest.mark.parametrize("extra",[["--history"],["F01"],["--skill","."],["--against","original"],["--measure","score"]])
@@ -145,6 +175,8 @@ def test_metadata_keeps_shipped_installed_and_approved_selection(tmp_path):
     assert treatments.require_daily(root, os.environ, key) == candidate
     status = _daily()
     assert status["source"] == "private" and status["sha256"] == key and status["treatment"] == "brief"
+    assert status["installation_sha256"] == {"~/.agents/skills/brief":treatments.files_sha256(custom)}
+    assert "differs from daily" in _daily(text=True)
     assert not status["matches_checkout"]
     _drop(active/".DS_Store")
     _put(active/".DS_Store", "link")

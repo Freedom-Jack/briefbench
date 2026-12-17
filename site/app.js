@@ -1508,9 +1508,12 @@ export function literalChanges(source, brief, selected = []) {
   function literals(text) {
     const found = new Set();
     for (const pattern of [/`[^`\r\n]{1,240}`/g, /[+-]?[0-9]+(?:[.,][0-9]+)*(?:[%％])?/g,
-      /(?:https?:\/\/|[A-Za-z]:\\|[./\\~\w-]{1,96}[/\\])[\w./~:%?=+&#\\-]+/g]) {
+      /(?:https?:\/\/|[A-Za-z]:\\|[./\\~\p{L}\p{M}\p{N}_-]{1,96}[/\\])[\p{L}\p{M}\p{N}_./~:%?=+&#\\-]+/gu]) {
       for (const [value] of text.matchAll(pattern)) found.add(value.replace(/[.,]+$/, ""));
     }
+    // A bare file is common in prompts. Keep paths whole and avoid matching arbitrary domains.
+    const file = /(?:^|[\s([{"'“‘「〈《:：,，、])([\p{L}\p{M}\p{N}_.-]{1,128}\.(?:csv|tsv|xlsx?|docx?|pptx?|pdf|md|txt|jsonl?|ya?ml|toml|xml|html?|css|sql|py|[jt]sx?|sh|png|jpe?g|svg|zip))(?=$|[\s)\]}"'”’」〉》,:;!?。，、：；！？]|\.(?=\s|$))/giu;
+    for (const [, name] of text.matchAll(file)) found.add(name);
     return found;
   }
   const a = literals(source), b = literals(brief);
@@ -1736,8 +1739,8 @@ function briefCheck(host, tools) {
       h("div", {}, h("label", {}, t("2 · Review and edit the rewrite", "2 · 核对并编辑改写结果"), brief),
         local && h("div", {class:"brief-tools"}, rewriteCopy, example, clear))),
     local && [copied, fallback], saved, inspector, hint, changes, note,
-    h("p", {class:"brief-hint"}, t("The comparison uses your draft. Answers help check selected text, numbers, simple paths and inline code. Verify meaning and scope yourself. No fidelity vote is recorded.",
-      "逐处核对以原草稿为准。选中片段、数字、简单路径和行内代码还会对照补充回答。请另行判断含义和范围。这里不会记入正式保真审核。")));
+    h("p", {class:"brief-hint"}, t("The comparison uses your draft. Answers help check selected text, numbers, common filenames, simple paths and inline code. Verify meaning and scope yourself. No fidelity vote is recorded.",
+      "逐处核对以原草稿为准。选中片段、数字、常见文件名、简单路径和行内代码还会对照补充回答。请另行判断含义和范围。这里不会记入正式保真审核。")));
 }
 
 // The file name covers the exact JSON bytes. This catches edits, not a forged study.

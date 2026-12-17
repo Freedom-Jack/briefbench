@@ -362,9 +362,8 @@ def freeze(name: str, recipe: dict, spec: str, tasks: int, skill: bool, settings
     if settings:
         BriefbenchError.reject_if(not worker.get("effort"), "Settings screens require an explicit shared worker effort in the recipe.")
         for side, values in settings.items():
-            if (side not in ("a", "b") or set(values) - {"model", "effort", "policy", "review"}
-                    or (side == "a" and set(values) & {"policy", "review"})):
-                raise BriefbenchError("Arms accept model/effort, or a settings policy/native review for B.")
+            BriefbenchError.reject_if((side not in ("a", "b") or set(values) - {"model", "effort", "policy", "review"}
+                    or (side == "a" and set(values) & {"policy", "review"})), "Arms accept model/effort, or a settings policy/native review for B.")
             for key, value in values.items():
                 if key == "review":
                     BriefbenchError.reject_if(value is not True, "Native review must be explicitly true.")
@@ -1465,9 +1464,8 @@ def interactive_screen(recipe, tasks, args):
         recipe.get("interactive_handoffs", {}).get(task["sha256"], {}), task, worker, skill) for task in cases for side, skill in arms.items()}
     def selected():
         return [r for r in rows if (r["pair"], r["side"]) in permissions]
-    if any(r["kind"] == "interactive-assigned" and r["allowed_handoff"] != permissions[r["pair"], r["side"]]
-           for r in selected()):
-        raise BriefbenchError("The frozen handoff eligibility for a selected arm changed.")
+    BriefbenchError.reject_if(any(r["kind"] == "interactive-assigned" and r["allowed_handoff"] != permissions[r["pair"], r["side"]]
+           for r in selected()), "The frozen handoff eligibility for a selected arm changed.")
     def completed():
         return {(r["pair"], r["side"]): r for r in rows if r["kind"] == "interactive-result" and r["status"] == "complete"}
     complete = completed()
