@@ -351,13 +351,17 @@ content. Keep the original copies and evidence when investigating a refusal.
    separately approved study. The same plan, calibration, matched settings,
    applicable and harm groups, fidelity and replication rules above apply.
    An older approval lacking the pair cannot establish this comparison.
+   The bench checks the source records and both treatment hashes again
+   after the freeze prompt and after task setup, before starting a trial.
+   If the daily version changed, preview again against the new version.
 2. Run `uv run briefbench score REPLICA --stage-brief` and inspect the
    package and evidence as described above. After verifying the source,
    independent trials, harms, costs, interactions and host acceptance,
    use `uv run briefbench score REPLICA --adopt-brief EVIDENCE` with the
    exact filename printed by staging. Type `adopt` only to approve that
-   version. Both scores, original records, the staged package, the
-   evidence index and the current baseline are checked again.
+   version. After you type `adopt`, the bench recomputes both scores from
+   the original records and checks the staged package, evidence file and
+   current baseline again. An edit during review stops activation.
 3. The approved folder is `brief/` under `BRIEFBENCH_HOME` (normally
    `~/.briefbench/brief`). The `brief` treatment now reads it. To use it
    directly in a host that follows directory links, point that host's
@@ -373,6 +377,9 @@ that it reproduces the old candidate exactly before applying it to your
 current Brief in memory. The preview shows the old hashes under
 `rebased_from` and the new pair under `baseline` and `candidate`. A
 duplicate rule, incompatible layout or size limit stops the change.
+If either snapshot already exists, both must match the expected bytes
+before preview or freeze. Preserve incomplete and conflicting copies for
+inspection. The bench never fills in the missing half.
 Choose a fresh experiment name and keep the new pair through a fresh
 test and independent replication. Scores from the earlier pair cannot
 qualify the combination. The old study remains available for review.

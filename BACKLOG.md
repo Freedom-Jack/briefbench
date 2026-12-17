@@ -10,6 +10,27 @@ The five-article set comes from [More case studies: famous practitioners](docs/r
 
 ## Resume here
 
+**17 December 2026 · Recheck a daily change after human input.**
+On top of `514b897`, reproduced stale input during freeze, trial setup and
+private adoption in temporary homes. Recheck the linked pair after input
+and the content-addressed evidence after confirmation. A damaged or
+incomplete pair stops [preview and freeze](docs/paired-screen.md#activate-a-reviewed-daily-brief).
+The synthetic two-rule regression preserves the first report after the
+second activation. No real Brief was changed.
+
+Reviewed the [offline return](https://github.com/Freedom-Jack/briefbench/blob/3e7d9fbcb23d4097c354751895c26a15f006ebfe/orders/20261216-222614-1897/RESULT.md)
+and [decision audit](https://github.com/Freedom-Jack/briefbench/blob/3e7d9fbcb23d4097c354751895c26a15f006ebfe/orders/20261216-222614-1897/artifacts/decision-audit.md).
+Accepted the assignment. The old combined patch conflicted on its pin.
+The current branch incorporates the decisions without applying that
+combination. On `514b897`, 1,066 offline checks passed on each of Python
+3.11 and 3.14. Each skipped two Windows checks and deselected ten live
+checks. The new guards passed 102 focused checks, including an ordered
+task test that can now run independently of the maintenance tests.
+
+**Next.** Verify the new guards and the integrated branch on both Python
+versions. Keep the six-case stop and first-response hold. Earlier next
+actions below are historical where superseded.
+
 **17 December 2026 · Confirmation before a new interactive arm.**
 Integrated the [offline assignment](https://github.com/Freedom-Jack/briefbench/blob/e7324725d2393742cc141d78f554e40825efa6ce/orders/20261216-222614-1897/ORDER.md)
 decision on top of `dfb81df`. The patch for `4d7bb0e` predates the reporting
@@ -24,6 +45,7 @@ Eleven focused offline checks passed, plus the unchanged line limit.
 **Next.** Finish the independent return review and run the integrated
 offline suite on both supported Python versions. Keep the six-case stop
 and first-response hold in force.
+
 **17 December 2026 · Audit of saved answers and the first-response route.**
 After `67e0a03`, the [saved comparison](docs/bench.md#review-a-saved-interactive-comparison)
 distinguishes answers with citations, references to the missing decision

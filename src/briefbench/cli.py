@@ -245,7 +245,7 @@ def _screen_pair(pool, environ, daily=False, *, saved=None, pending=None):
                 left, right = home/f"daily-base-{key}", home/f"brief-candidate-{key}"
                 base = treatments.brief_files(left) if saved else base
                 updated = screen["reapply"](original, candidate, base, record["article"])
-                if pending is not None:
+                if pending is not None and not any(map(os.path.lexists, (left, right))):
                     pending.update({left:base, right:updated})
                 elif treatments.brief_files(left) != base or treatments.brief_files(right) != updated:
                     raise ValueError
@@ -255,6 +255,14 @@ def _screen_pair(pool, environ, daily=False, *, saved=None, pending=None):
         return a, "skill:"+str(right), record
     except (OSError, KeyError, ValueError, AttributeError, TypeError, ConfigError):
         raise UsageError("Expected an unchanged, completed local article pool and its private study pair.") from None
+
+def _check_growth(exp, environ, *, saved=False, pending=None):
+    if growth := exp.get("growth"):
+        pair = _screen_pair(growth["pool"], environ, growth.get("daily"), saved=growth if saved else None, pending=pending)
+        hashes = exp["a"].get("sha256") or exp["a"]["spec"], exp["b"]["sha256"]
+        ConfigError.reject_if(pair[2] != growth or hashes != (growth["incumbent"], growth["candidate"]),
+                              "The daily Brief, frozen pair or original private article records changed.")
+    return growth
 
 def _case(task, commit=None):
     rev = (commit or task["commit"] or "HEAD") + "^{tree}"
@@ -323,7 +331,7 @@ def cmd_init(args, con, environ, cwd, secrets) -> int:
             study["cap_percent"] = args.cap
         first, entries = _previous(args.replicates, environ) if args.replicates else (None, [])
         plan = score.brief_plan(study, inventory, first, entries)
-        if pending:
+        if args.from_screen and "rebased_from" in growth:
             plan["rebased_from"] = growth["rebased_from"]
             plan["warnings"].append("Same screened rule on a new daily Brief. Repeat the comparison and replication.")
         if args.preview:
@@ -430,11 +438,10 @@ def cmd_init(args, con, environ, cwd, secrets) -> int:
     if not args.yes and con.pick("Freeze this experiment?", ("y", "n"), "y") != "y":
         con.say("Nothing was saved.")
         return 0
-    prepare(environ)                                         # the data folder, private, before anything goes in it
-    if pending:
-        treatments.require_daily(maintenance.ROOT, environ, growth["incumbent"])
-        if not all(treatments.keep_skill(folder, files, True) for folder,files in pending.items()):
-            raise ConfigError("Preserve the existing daily comparison. Check for local edits.")
+    _check_growth(frozen, environ, pending=pending or None)
+    prepare(environ)
+    if not all(treatments.keep_skill(folder, files, True) for folder,files in pending.items()):
+        raise ConfigError("Preserve the existing daily comparison. Check for local edits.")
     path = experiment.save(frozen, environ)
     next_step = "briefbench ab --task <file> or briefbench tasks" if args.scoring == "check" else "briefbench ab"
     con.say(f"Frozen in {display_path(path, environ)}. Next, use {next_step} in the task repository.")
@@ -561,8 +568,7 @@ def _ready(name: str, environ):
     """The agent and its executable, once its login is checked: briefbench runs only on a plan login."""
     agent = AGENTS[name]
     executable = agent.find()
-    if not executable:
-        raise ConfigError(f"{name} isn't installed, or isn't on PATH. {agent.login_fix}")
+    ConfigError.reject_if(not executable, f"{name} isn't installed, or isn't on PATH. {agent.login_fix}")
     report = subprocess.run([executable, *agent.login], capture_output=True, text=True, stdin=subprocess.DEVNULL,
                             env=agent_env(environ), timeout=60)
     if report.returncode or not agent.on_plan(report.stdout + report.stderr):
@@ -645,8 +651,7 @@ def cmd_ab(args, con, environ, cwd, secrets) -> int:
     task_file = _task_file(args, exp)
     if expected and (not task_file or expected != task_file["sha256"]):
         raise UsageError("Use the next frozen task in order. A matching reserve requires two failed attempts.")
-    if (growth := exp.get("growth")) and _screen_pair(growth["pool"], environ, growth.get("daily"))[2] != growth:
-        raise ConfigError("The original private article records changed.")
+    _check_growth(exp, environ)
     if exp["b"]["kind"] == "system":
         flag = AGENTS[exp["worker"]["agent"]].system_append_flag
         if not flag or flag != exp.get("system_append_flag"):
@@ -668,17 +673,12 @@ def cmd_ab(args, con, environ, cwd, secrets) -> int:
     commit = runner.commit(root, task_file["commit"]) if task_file and task_file["commit"] else runner.head(root)
     prompt = task_file["prompt"] if task_file else _read_prompt(args, con)
     log_path = prepare(environ)
-    # With --only, one arm runs, once: a run, which the bench compares with other runs on the same task file
-    # (docs/bench.md). Otherwise both arms run, as a trial, or A twice as a noise check.
     specs = ({args.only: exp[args.only]} if args.only else {"a": exp["a"], "b": exp["a"] if args.aa else exp["b"]})
     first = next(iter(specs))                   # the skill's headless calls run in this arm's folder
     base = {"experiment": exp["name"], "experiment_created": exp.get("created"), "repo": {"root": str(root), "commit": commit}}
     if exp.get("workers"):
         base["workers"] = {s: exp["workers"]["a" if args.aa else s] for s in "ab"}
-    if exp.get("worker_environment"):
-        base["worker_environment"] = exp["worker_environment"]
-    if "native_guide" in exp:
-        base["native_guide"] = exp["native_guide"]
+    base.update({k:exp[k] for k in ("worker_environment", "native_guide") if exp.get(k)})
     con.say(f"Experiment {exp['name']}: " + (f"only arm {args.only.upper()} runs, {specs[args.only]['spec']}."
                                              if args.only else f"A is {exp['a']['spec']}, B is {specs['b']['spec']}"
                                              + (" (noise check: A in both arms)." if args.aa else ".")))
@@ -720,25 +720,22 @@ def cmd_ab(args, con, environ, cwd, secrets) -> int:
             experiment.save_repo_settings(root, settings, environ)
     if scoring == "check" and not answers["check"]:
         raise UsageError(f"experiment {exp['name']} is scored by the check alone, so every trial needs a check.")
+    _check_growth(exp, environ)
     trial = header("run" if args.only else "aa" if args.aa else "trial") | base
     (data_dir(environ) / "trials").mkdir(mode=0o700, exist_ok=True)    # private, like the data folder it is in
     out = data_dir(environ) / "trials" / trial["id"] / "output"
     out.parent.mkdir(mode=0o700)
     out.mkdir(mode=0o700)
     if task_file:
-        # Materials with an answer key: each arm gets its own clone in a randomly named folder under
-        # ~/.cache/briefbench-runs, outside the data folder and outside temp, so no git link, sibling or parent leads
-        # to the key, the other arm or the records, and a sandboxed worker can't write to the other arm. Each arm also
-        # gets a temporary folder of its own, so the two can't see each other's scratch files, and so do the skill's
-        # headless calls (h).
+        # Independent clones outside data and temp keep Git links away from keys, records and the other arm.
+        # Give each arm and the headless calls (h) separate scratch space.
         worktrees = runner.add_clones(root, commit, _runs_folder(environ), sides=tuple(specs))
         temps = {s: runner.temp_folder() for s in (*specs, "h")}
         meta = {"root": str(root), "commit": commit, "clones": {s: str(p) for s, p in worktrees.items()},
                 "temps": {s: str(p) for s, p in temps.items()}}
         experiment.write_private(out / "meta.json", meta | {"pid": os.getpid()})
     else:
-        # The worktrees live in a private temporary folder outside the data folder, so an agent looking around,
-        # even a few folders up, finds neither the trial's output (the brief, your answers) nor the saved check.
+        # Keep the worktrees outside the data folder containing trial outputs and the saved check.
         place = protect(Path(tempfile.mkdtemp(prefix=f"briefbench-{trial['id']}-")))
         meta = {"root": str(root), "commit": commit, "worktrees": str(place)}
         experiment.write_private(out / "meta.json", meta | {"pid": os.getpid()})
@@ -1371,13 +1368,17 @@ def _report_run(run, out, con, environ) -> None:
     con.say(f"Logged as a run in {display_path(out, environ)}. The clone stays until briefbench clean.")
 
 def cmd_score(args, con, environ, cwd, secrets) -> int:
+    # Validate the exact evidence again after waiting for the human decision.
+    if args.adopt_brief:
+        _score_pass(args, con, environ, secrets, confirm_only=True)
+    return _score_pass(args, con, environ, secrets, confirm_only=False)
+
+def _score_pass(args, con, environ, secrets, *, confirm_only):
     exp = experiment.load(args.name, environ)
-    path = data_dir(environ) / "log.jsonl"
     first, entries = _previous(exp.get("replicates") if exp["b"].get("kind") == "skill" else None, environ)
     result = score.summary(exp, entries, first=first)
     if args.brief_report or args.stage_brief or args.adopt_brief:
-        if (growth := exp.get("growth")) and _screen_pair(growth["pool"], environ, growth.get("daily"), saved=growth)[2] != growth:
-            raise ConfigError("The original private article records changed.")
+        growth = _check_growth(exp, environ, saved=True)
         for study in (first, exp):
             if study and score._policy(study):
                 queue, why = score.review_queue(study, entries)
@@ -1393,12 +1394,11 @@ def cmd_score(args, con, environ, cwd, secrets) -> int:
         require(route.get("action") == "review", "No eligible Brief comparison. Check the stage, baseline and score blockers.")
         for side in "ab":
             treatments.check_unchanged(exp[side])
-        target = path.parent / ("brief-review-" + route["candidate"])
         try:
             draft = treatments.brief_files(Path(exp["b"]["path"]))
             if not draft or treatments.files_sha256(draft) != route["candidate"]:
                 raise UsageError("Expected the frozen SKILL.md (up to 150 lines) and only the optional shipped interface.")
-            prepare(environ)
+            target = prepare(environ).parent / ("brief-review-" + route["candidate"])
             if not treatments.keep_skill(target, draft, args.stage_brief):
                 raise ConfigError("Keep the matching Brief review package outside version control. Check for local edits.")
             studies = [dict(name=s["name"], stage=s["stage"], plan=s["plan"]["commit"], frozen=maintenance.digest(s),
@@ -1406,33 +1406,32 @@ def cmd_score(args, con, environ, cwd, secrets) -> int:
             receipt = dict(format=1, studies=studies, rollback=route["baseline"], report=report, **route)
             if growth:
                 receipt["growth"] = growth
-            record = path.parent / ("brief-evidence-" + maintenance.digest(receipt) + ".json")
+            record = target.parent / ("brief-evidence-" + maintenance.digest(receipt) + ".json")
             if not log.keep(record, json.dumps(receipt, sort_keys=True).encode(), args.stage_brief):
                 raise ConfigError("Private evidence file differs. Preserve it and review the conflict.")
-            route["evidence"] = record.name
+            route.update(evidence=record.name, private_review=target.name)
             if args.adopt_brief:
                 if (args.adopt_brief != record.name or not (growth or {}).get("daily") or exp["stage"] != "replication"
                         or growth["article"]["kind"] not in ("wording","clarification")):
                     raise UsageError("Use the exact reviewed evidence filename from a qualifying linked daily replication.")
                 treatments.require_daily(maintenance.ROOT, environ, route["baseline"], route["candidate"])
-                con.say(f"Use as the private brief treatment · {route['baseline']} → {route['candidate']} · {record.name}")
-                if con.ask("Confirm source and fit, calibration, plans, independent tasks, fidelity, harm, costs, interactions and host acceptance. Type adopt") != "adopt":
-                    raise UsageError("No daily Brief change approved.")
+                if confirm_only:
+                    con.say(f"Use as the private brief treatment · {route['baseline']} → {route['candidate']} · {record.name}")
+                    answer = con.ask("Confirm source and fit, calibration, plans, independent tasks, fidelity, harm, costs, interactions and host acceptance. Type adopt")
+                    require(answer == "adopt", "No daily Brief change approved.")
+                    return
                 treatments.adopt_daily(maintenance.ROOT, environ, draft, receipt, record.name)
                 route["daily"] = "brief"
         except OSError as error:
             raise ConfigError("Cannot stage the frozen candidate in private storage.") from error
-        route["private_review"] = target.name
-    if args.json or args.brief_report:
-        text = json.dumps(report if args.brief_report else result, indent=2, ensure_ascii=False)
-    else:
-        text = score.report(exp, entries, result=result)
+    text = (json.dumps(report if args.brief_report else result, indent=2, ensure_ascii=False)
+            if args.json or args.brief_report else score.report(exp, entries, result=result))
     if args.stage_brief and not args.json:
         text += f"\nOpen {record.name} in the offline Brief view. Check {target.name} against {route['baseline']}. Nothing installed."
         if (growth or {}).get("daily") and exp["stage"] == "replication":
             text += f"\nAfter acceptance · briefbench score {exp['name']} --adopt-brief {record.name}"
     if args.adopt_brief and not args.json:
-        text += f"\nDaily Brief ready in {path.parent/'brief'}. Public release unchanged."
+        text += f"\nDaily Brief ready in {target.parent/'brief'}. Public release unchanged."
     con.stdout.write(strip_controls(scrub(text, secrets)) + "\n")
     return 0
 

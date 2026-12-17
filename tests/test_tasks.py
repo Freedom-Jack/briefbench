@@ -372,6 +372,7 @@ def test_formal_skill_case_ignores_task_name_and_path(agents, repo, tmp_path):
 
 def test_linked_order_blocks_skipped_tasks_before_discovery_and_resumes_the_matching_reserve(repo, tmp_path, monkeypatch):
     from briefbench import experiment, log, tasks, treatments
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]))
     from scripts import run_tasks
 
     task_list = listed(tmp_path, repo, count=12, facts=FACTS)

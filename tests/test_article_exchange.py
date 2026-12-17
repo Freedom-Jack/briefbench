@@ -248,10 +248,11 @@ def _growth_fixture(screen, home, source, sha, registry):
     return manifest, control
 
 
-def test_two_reviewed_daily_rounds_activate_only_the_tested_increment(monkeypatch, tmp_path, agents):
+def test_two_reviewed_daily_rounds_activate_only_the_tested_increment(monkeypatch, repo, agents):
     import runpy
     from types import SimpleNamespace
     from briefbench import experiment, treatments
+    from test_bench import ANSWERS
     from test_score import linked_example
 
     screen = runpy.run_path(str(ROOT/"scripts/screen.py"))
@@ -319,9 +320,30 @@ def test_two_reviewed_daily_rounds_activate_only_the_tested_increment(monkeypatc
         assert cli._screen_pair(pool.name, os.environ)[0] == "original"
         return letter, pool, args, manifest, daily, drafts
 
+    def reject_edit(argv, reply, path):
+        """Change a previously verified input while the CLI waits for the maintainer."""
+        original = path.read_bytes()
+        class DuringInput(io.StringIO):
+            def readline(self, *args, **kwargs):
+                path.write_bytes(original + b"edited\n")
+                return super().readline(*args, **kwargs)
+        err = io.StringIO()
+        try:
+            code = cli.run(list(argv), stdin=DuringInput(reply), stdout=io.StringIO(), stderr=err, cwd=repo)
+            assert path.read_bytes() != original and code in (2, 3), err.getvalue()
+            return err.getvalue()
+        finally:
+            path.write_bytes(original)
+
     def exercise(letter, pool, args, manifest, daily, drafts):
         base = treatments.daily_base(ROOT, os.environ)
         target = screen["brief_drafts"](ROOT, args, manifest, base)["brief-candidate"]
+        init = ["init",letter+"daily","--from-screen",pool.name,"--daily","--worker","codex","--worker-model","",
+                "--rewriter","codex","--rewriter-model","","--judge","none","--cap","40"]
+        current = (active if active.exists() else installed)/"SKILL.md"
+        assert "Freeze this experiment" in reject_edit(init, "y\n", current)
+        assert not (home/"experiments"/(init[1]+".json")).exists()
+        err = io.StringIO()
         if base != custom:
             preview = daily["preview"].split()[1:]
             before = {p.relative_to(pool):p.read_bytes() for p in pool.rglob("*") if p.is_file()}
@@ -333,18 +355,29 @@ def test_two_reviewed_daily_rounds_activate_only_the_tested_increment(monkeypatc
             assert all(text not in json.dumps(plan) for text in (ADVICE, args.instruction, "Local instruction"))
             assert before == {p.relative_to(pool):p.read_bytes() for p in pool.rglob("*") if p.is_file()}
             assert not list(pool.glob("daily-base-*"))
-            init = ["init","refreshed","--from-screen",pool.name,"--daily","--worker","codex","--worker-model","",
-                    "--rewriter","codex","--rewriter-model","","--judge","none","--cap","40"]
-            err = io.StringIO()
             assert cli.run(init,stdin=io.StringIO("n\n"),stderr=err) == 0 and "Nothing was saved" in err.getvalue()
             assert not list(pool.glob("daily-base-*"))
-            assert cli.run(init+["-y"],stderr=err) == 0, err.getvalue()
-            frozen = experiment.load("refreshed", os.environ)
+            conflict = pool/("brief-candidate-"+plan["baseline"])
+            conflict.write_bytes(b"unrelated")
+            command(*preview, ok=False)
+            assert cli.run(init+["-y"],stderr=err) != 0
+            assert conflict.read_bytes() == b"unrelated" and not list(pool.glob("daily-base-*"))
+            conflict.rename(repo.parent/"retained-conflict")
+        assert cli.run(init+["-y"],stderr=err) == 0, err.getvalue()
+        frozen = experiment.load(init[1], os.environ)
+        if base != custom:
             assert frozen["growth"]["rebased_from"] == manifest["daily"]
             assert frozen["stage"] == "development" and frozen["b"]["sha256"] == plan["candidate"]
+            assert command(*preview) == plan
             assert treatments.daily_base(ROOT, os.environ) == base
             assert all((pool/path).read_bytes() == data for path,data in before.items())
         a,b,link = cli._screen_pair(pool.name, os.environ, True)
+        if base == custom:
+            reject_edit(["ab","--experiment",init[1],"Example"], ANSWERS, current)
+            altered = dict(frozen, name="changed-pair", a=frozen["b"])
+            experiment.save(altered, os.environ)
+            assert "frozen pair" in command("ab","--experiment",altered["name"],"Example",ok=False)
+            assert not agents() and not (home/"trials").exists()
         if base != custom:
             assert link == frozen["growth"]
             for folder in (pool/"brief-candidate", Path(frozen["b"]["path"])):
@@ -379,6 +412,12 @@ def test_two_reviewed_daily_rounds_activate_only_the_tested_increment(monkeypatc
         command(*activate,answer="adopt\n",ok=False)
         assert treatments.daily_base(ROOT, os.environ) == base
         proof.write_bytes(saved)
+        review = home/("brief-review-"+link["candidate"])/"SKILL.md"
+        for path in (proof, review, pool/"daily-base/SKILL.md", pool/"growth.json",
+                     pool/"log.jsonl", home/f"experiments/{letter}first.json"):
+            assert "Type adopt" in reject_edit(activate,"adopt\n",path)
+            assert not (home/("brief-approved-"+link["candidate"])).exists()
+            assert treatments.daily_base(ROOT, os.environ) == base
         if not active.exists():
             (installed/"SKILL.md").write_bytes(custom["SKILL.md"] + b"later edit\n")
             refusal = command(*activate,ok=False)
@@ -409,6 +448,9 @@ def test_two_reviewed_daily_rounds_activate_only_the_tested_increment(monkeypatc
     assert treatments.brief_files(installed) == custom
     assert shipped == treatments.brief_files(ROOT/"skills/brief")
     assert "Type adopt" not in command(*first,ok=False)
+    history = command("score",first[1],"--brief-report")
+    assert [r["stage"] for r in history["rounds"]] == ["test","replication"]
+    assert all(r["brief"]["baseline"] == treatments.files_sha256(custom) for r in history["rounds"])
     assert treatments.daily_base(ROOT, os.environ) == current
     (active/"SKILL.md").write_bytes(b"local edit")
     command(*second,answer="adopt\n",ok=False)
