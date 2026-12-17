@@ -19,6 +19,7 @@ Follow explicit supersession links rather than choosing a document by date alone
 
 | Document | Authority and purpose |
 | --- | --- |
+| [Project handoff](../PROJECT_HANDOFF.md) | New-machine setup, product priorities and dated decision summary. Check the live queue for changes. |
 | [Central backlog](../BACKLOG.md#resume-here) | Standing pending-work queue and continuation procedure; links to evidence without overriding the product scope, authorization or adoption rules |
 | This document | Product direction, component boundaries, the built architecture, decisions and phase order |
 | [Agent walkthrough](#agent-walkthrough) | Task-to-symbol routes, related tests and bounded search scopes; verify behavior in current source |

@@ -4,6 +4,8 @@ Guidance for AI coding agents working in this repository, such as Claude Code, C
 
 ## Start here
 
+For a new machine, new account or a general request to continue development, start with [PROJECT_HANDOFF.md](PROJECT_HANDOFF.md). It records the product goals, current decisions, one-line startup instructions and outstanding work. Check the live queue against its dated snapshot. Prioritize actual Brief outcomes, shared task coverage and evidence-backed increments. Hold new assignments and extensions until the maintainer requests them. A specific work order keeps its pinned scope.
+
 Read [docs/design.md](docs/design.md) before changing anything, then the relevant work package in [docs/build-plan.md](docs/build-plan.md). The project is going public: a portable `brief` skill, and a small bench that tests prompting claims against it on the user's own tasks. [docs/design-review.md](docs/design-review.md) explains why the design is what it is.
 
 Use the [agent walkthrough](docs/design.md#agent-walkthrough) to find behavior, symbols and relevant tests, the [methodology overview](docs/METHODOLOGY.md) for the Two-Tier Funnel and claim boundaries, and the [document authority table](docs/design.md#read-this-design-in-layers) to distinguish requirements from history.

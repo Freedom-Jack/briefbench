@@ -178,8 +178,17 @@ Since 2026-11-24, optional `checker_dependencies_sha256` maps dependency paths
 (relative to the task file, or absolute) to SHA-256 hashes. `load` verifies each
 file exists, matches and is outside the worker repository before CLI discovery.
 `freeze` requires identical dependency maps and retains the map in `materials`.
-The separately versioned integration-state/2 checker saves its reused generation
-dependency with the private keys; changes cannot silently alter its grading.
+New `integration-state/2` keys bind `_integration_base.py`, its companion JSON
+and `bank.py`. The `combined-journals/1` checker also binds `integration_public.py`
+and the two private journal keys. The set name alone cannot identify a control.
+Identical starter commits can still have different generators or grading code.
+
+Use `briefbench bench --bench RECIPE board` to inspect a preserved bank.
+The board verifies the saved screen manifest against its own files. Reuse
+also checks the shared files against the active checkout. For historical
+`missing-fact/1` fidelity reviews use the original checkout and original task
+files. The current check verifies the logged task hash, generator, checker and
+dependency map before recording any review. Keep earlier keys and logs intact.
 
 ## Where trial files live
 

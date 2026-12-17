@@ -1,5 +1,7 @@
 # briefbench
 
+**继续开发或换电脑**　[Codex 与 Claude Code 接手指南](PROJECT_HANDOFF.md) · [当前进度与下一步](BACKLOG.md#resume-here)
+
 **briefbench** compares prompting advice on matched tasks using your existing Claude Code or Codex subscription. The bench removes API key variables from the agent environment. Before a run, verify that paid overflow, automatic purchases and extra resets are off. [Preview the cost and evidence](docs/paired-screen.md) without a model call. Each arm starts from the same commit in its own workspace. The grading goal and check stay out of both prompts.
 
 It ships with **`brief`**, a prompt-rewriting skill that serves as the reference treatment under test.

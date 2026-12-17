@@ -1,6 +1,6 @@
 # Candidate queue
 
-Updated 13 Dec 2026. **This is the standing work queue for upcoming bench candidates.** It holds the five practitioner articles the repository names, three maintainer proposals and the other suggestions recorded elsewhere. Bench work resumes from this list. The sources are recorded here once.
+Updated 17 Dec 2026. **This is the standing work queue for upcoming bench candidates.** It holds the five practitioner articles the repository names, three maintainer proposals and the other suggestions recorded elsewhere. Bench work resumes from this list. The sources are recorded here once.
 
 There are **24 suggestions from the five practitioner case studies, three maintainer proposals, and 33 additional source entries** below. These are **60 source-attributed entries, not 60 independent tricks**: repeated advice retains its source, and some existing claim cards combine more than one entry. This inventory does not filter items out because of age, present skill fit or missing evaluation support. Those remain separate decisions under [the design](docs/design.md).
 
@@ -9,6 +9,20 @@ The five-article set comes from [More case studies: famous practitioners](docs/r
 **What is public here.** Entries link public evidence: the [screening log](bench/campaign.md), its [audited evidence](bench/public-evidence.json), claim cards and dated reports. Per-run logs, boards, task-level tables and working records stay on the maintainer's machine. An entry names such a record in plain text, marked "(local only)", and links the matching screening-log entry where there is one. Before 8 December the screening log was called the leaderboard.
 
 ## Resume here
+
+**17 December 2026 · [New machine and project handoff](PROJECT_HANDOFF.md).**
+The [first-response return](https://github.com/Freedom-Jack/briefbench/blob/288115908ab290fb3a7d6211f61d48be80ad8262/orders/20261216-184902-270/RESULT.md)
+is reviewed and held. Both package hashes match `15b045e`. All 16 rows
+were held before inference because extra usage was enabled even at its cap.
+No measured responses, no skill decision, no retry. Private driver and
+offline route checks remain outstanding. Keep the six-task stop in force.
+
+**Next.** Check the [existing offline assignment](https://github.com/Freedom-Jack/briefbench/blob/e7324725d2393742cc141d78f554e40825efa6ce/orders/20261216-222614-1897/ORDER.md)
+for its return before touching the consent patch. Independently trace N10
+through shared coverage, scoring and private candidate generation using
+existing synthetic examples. Preserve the documented-default guard.
+Do not extend or duplicate orders, start live runs or publish a release.
+Older next actions below are historical where superseded.
 
 **16 December 2026 · Identify the recipient of a missing decision.**
 The [read-only report](docs/bench.md#review-a-saved-interactive-comparison)
@@ -312,6 +326,14 @@ cost measure, and N27 needs a context-matched command comparison. Do not
 replay the A1 ceiling or treat shorter diffs as better task outcomes.
 Use the [private candidate path](docs/paired-screen.md#review-a-brief-candidate)
 only when the original reviewed wording or clarification screen qualifies.
+
+**14 December 2026 · Material integrity.** The three failures on `22b158e`
+reproduced on Windows. Eight focused offline checks passed on Python 3.11 for
+the material and review changes included in `f16c566`. The full retest on a
+different build covers only that build. At the next evidence review, match
+the tested revision and [frozen dependencies](docs/data-formats.md#task-files-format-1)
+before comparing results. Preserve the old keys, H/U locks and closed I panel.
+Host acceptance and human judgments remain open.
 
 **13 December 2026 · Continuous handoff.** [Claude Code starts here](docs/CLAUDE-HANDOFF.md).
 Resume the latest verified checkpoint. Claude Code owns all tests, routine fixes,

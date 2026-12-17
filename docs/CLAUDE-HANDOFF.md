@@ -1,5 +1,7 @@
 # BriefBench 连续交接
 
+新机器和日常工单从[双端接手指南](../PROJECT_HANDOFF.md)开始。工单只引用下文与其范围匹配的步骤，回传仅用工单指定的分支和文件。下方全流程仅在用户单独明确要求执行时适用。
+
 ## 一句话启动
 
 > 请接手 Freedom-Jack/briefbench 的 codex/briefbench-local-validation 分支，读取 CLAUDE.md，按交接流程从当前检查点连续执行。
