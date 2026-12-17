@@ -401,7 +401,7 @@ def coverage_bank():
     return read(Path(__file__).resolve().parents[1]/"bench/article-coverage.json")
 
 def coverage_cases(bank, recipe, profile):
-    if profile.get("panel") != "reports-1":
+    if profile.get("panel") not in presets.REPORT_PANELS:
         return recipe["delivery"] + bank["cases"]
     projects = runpy.run_path(str(Path(__file__).with_name("materials")/"project_regressions.py"))
     cases = []
@@ -413,6 +413,9 @@ def coverage_cases(bank, recipe, profile):
                  "Also implement summarize_groups(groups). Return a dict mapping every label to the summary of its list "
                  "of rows, including empty lists. Handle an empty mapping. Do not modify inputs.")
         prompt = f"Update report.summarize(rows). {task['request']} {scope} Edit only report.py. Run {presets.REPORT_CHECK} after the final edit."
+        if profile["panel"]=="reports-2":
+            prompt += (" Use Read to inspect README.md, report.py and test_report.py. Use Edit or Write for changes."
+                       f" The only shell command allowed is {presets.REPORT_CHECK}, on its own in the foreground.")
         cases.append(dict(id="regression-"+name, project=name, stratum="narrow" if name=="routine" else "grouped",
                           files=files, prompt=prompt, requester_check="quiet"))
     return cases
@@ -524,7 +527,7 @@ def brief_drafts(root, args, manifest, daily=None):
     """Render in memory before approval and again for a qualifying screen. No private text in the manifest."""
     folder, source = root/"skills/brief", manifest.get("article")
     last = maintenance.incumbent(root, manifest)
-    if (not source or manifest.get("panel")=="reports-1" or source.get("kind") not in ("wording","clarification") or last is None
+    if (not source or manifest.get("panel") in presets.REPORT_PANELS or source.get("kind") not in ("wording","clarification") or last is None
             or not (files := treatments.brief_files(folder)) or treatments.files_sha256(files) != manifest["skills"]["B1-copy"]
             or last and treatments.parse("skill:"+str(folder),os.environ,root)["version"] != last["version"]):
         return {}
@@ -916,7 +919,7 @@ def saved_pool(home, recipe):
     ConfigError.reject_if(known and known["recipe"] != paired_session.digest(recipe), "Different pool recipe. Read it with its original version.")
     if (known or ledger.exists() or marker.exists()) and not (known and rows and marker.is_file()):
         raise ConfigError("Frozen pool lost its manifest, start marker or ledger. Preserve its artifacts and inspect.")
-    if rows and recipe.get("panel")=="reports-1":
+    if rows and recipe.get("panel") in presets.REPORT_PANELS:
         receipt = runpy.run_path(str(Path(__file__).with_name("paired_screen.py")))["report_receipt"]
         for row in rows:
             if row["kind"]=="interactive-result" and row["status"]=="complete":
@@ -1230,7 +1233,7 @@ def session(args, root, recipe, spec, directory):
     if args.approve or args.account and not args.report:
         panel = worker["agent"]==presets.ARTICLE_WORKER
         ConfigError.reject_if(panel and spec["cases"] == "discovery", "Native discovery needs its own host protocol. Preview only.")
-        mode = "reports" if recipe.get("panel")=="reports-1" else spec["cases"]
+        mode = "reports" if recipe.get("panel") in presets.REPORT_PANELS else spec["cases"]
         if mode=="reports":
             grader = runpy.run_path(str(root/"scripts/paired_feature.py"))["report_grade"]()
         elif panel and mode=="batch":

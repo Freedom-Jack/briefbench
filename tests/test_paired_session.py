@@ -308,3 +308,40 @@ def test_paired_grader_loads_the_saved_feature_assertions():
     grader = runpy.run_path(str(bench.ROOT / "scripts/paired_feature.py"))
     assert set(grader["feature"].RUN) == {"ratelimit", "paging", "retry"}
     compile(grader["CHILD"], "<confined-feature-probe>", "exec")
+
+
+@pytest.mark.parametrize("subtype,denied", [("thinking_tokens",False),("permission_denied",True)])
+def test_text_notifications_do_not_swallow_terminal_usage(tmp_path,subtype,denied):
+    """A host diagnostic is neither a tool result nor a reason to discard metering."""
+    wire = presets.AGENTS[presets.ARTICLE_WORKER].interactive_session(
+        tmp_path, dict(role="task-session-worker",panel="reports",model="fixture",fixed_schema=True))
+    wire.message("task")
+    command=presets.REPORT_CHECK
+    notice=dict(type="system",subtype=subtype,message="Host notice",tool_use_id="check")
+    answer=dict(action="done",message="Finished")
+    events=[
+        dict(type="assistant",message=dict(model="fixture",content=[
+            dict(type="tool_use",name="Bash",id="check",input=dict(command=command))])),
+        notice,
+        dict(type="user",message=dict(content=[
+            dict(type="tool_result",tool_use_id="check",is_error=denied,content="denied" if denied else "ok")])),
+        dict(type="result",session_id="private",usage={k:1 for k in presets._CLAUDE_TURN_COUNTS.values()},
+             modelUsage={"fixture":{k:1 for k in presets._CLAUDE_MODEL_COUNTS.values()}},structured_output=answer),
+    ]
+    raw=[json.dumps(event) for event in events]
+    for line in raw[:-1]:
+        wire.receive(line)
+        assert not wire.finished
+    assert wire.finish().reply.tokens is None  # A partial stream cannot be costed from intermediate counters.
+    wire.receive(raw[-1])
+    assert wire.finished
+    reply=wire.reply()
+    assert reply.tokens==4 and sum(reply.usage.values())==4
+    assert len(wire.actions)==1
+    if denied:
+        assert "forbidden" in reply.error
+        with pytest.raises(ValueError):
+            presets.report_trace(["\n".join(raw)])
+    else:
+        assert not reply.error
+        assert presets.report_trace(["\n".join(raw)])==("passed","ok",0,answer,1)

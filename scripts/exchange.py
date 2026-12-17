@@ -95,7 +95,7 @@ def restore(data, recipe, studies, jobs):
         if kind=="interactive-result":
             require("status" in row and type(row["resolved"]) is bool)
             require("retrieved" not in fields or "panel" in recipe)
-            require(recipe.get("panel")=="reports-1" or fields.isdisjoint(PROJECT | {"suite","proof"}))
+            require(recipe.get("panel") in presets.REPORT_PANELS or fields.isdisjoint(PROJECT | {"suite","proof"}))
             for k in fields:
                 v = row[k]
                 if v is None and k in (METRICS | COUNTS | {"activated","reported_checks_passed","path"}):

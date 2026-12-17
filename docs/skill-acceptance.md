@@ -291,15 +291,32 @@ on each host. Give the reference the benefit of unresolved reviewer
 disagreements. Record literal-only changes separately. Keep failed
 assignments, incomplete pairs and known costs visible.
 
-**Current decision.** Retain 0.2.1. The opening control selected the
+**Original stop.** The opening control selected the
 registered skill but could not read its body. The invocation is an
 excluded infrastructure failure, with no scored pair. An offline
 transport check reproduced the missing body through the executable
 link and verified the exact instructions after resolving the same-name
 binary. That check cannot establish how the model will respond.
-Preserve the original stop and require an explicitly authorized
-continuation before another attempt. Installation, product adoption,
-owner acceptance and downstream task quality remain separate decisions.
+The original receipt and its cost remain in the private record.
+
+**Decision after the authorized change of scope.** Retain 0.2.1. Verify
+loading on both supported hosts. Use one designated host for comparisons.
+The owner narrowed the study before scoring. Set aside the other host's
+partial answers, keep their costs, and reuse the already completed Claude
+Code answers. The original per-host rule still requires every proposed
+reply to pass, no losses and at least one recovery. This narrower screen
+cannot pass the original two-host quality gate.
+
+The complete Claude Code comparison failed that rule. Both readers
+found a regression when a necessary input was absent and an omission
+of a later correction. They also saw recoveries on the ready draft
+and the optional engineering suggestion. The latter still had extra
+commentary. Whether the cost preference was sufficiently precise was
+disputed and does not change the decision. Reviewers saw randomized
+pairs without version labels. A separate session on the same provider
+is a second reading, with correlated model limitations. Only private
+records contain per-case judgments and cost details. No release, install
+change, owner acceptance or downstream improvement follows.
 
 ### Evidence by check
 

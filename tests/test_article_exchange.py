@@ -938,6 +938,14 @@ def test_reports_grader_is_frozen_in_both_control_recipes(tmp_path):
     base = screen["read"](ROOT/"bench/paired-1.json")
     evidence, scope = (screen["article_recipe"](base, dict(scope=k), True) for k in ("reports-1","scope-2"))
     assert evidence == scope
+    current, ambition = (screen["article_recipe"](base,dict(scope=k),True) for k in ("reports-2","scope-3"))
+    assert current == ambition and current != evidence
+    assert current["studies"]["ordinary"]["pool"] == "reports-2"
+    assert current["studies"]["ordinary"]["grader"] == "reports/2"
+    assert evidence["studies"]["ordinary"]["pool"] == "reports-1"
+    for archived, now in zip(evidence["delivery"],current["delivery"],strict=True):
+        assert now | {"prompt":archived["prompt"]} == archived
+        assert now["prompt"].startswith(archived["prompt"]+" Use Read")
     old = json.loads(json.dumps(evidence))
     assert old["studies"]["ordinary"].pop("grader") == "reports/2"
     manifest = tmp_path/"experiment.json"
@@ -971,11 +979,11 @@ def _report_round_trip(panel, tmp_path, monkeypatch):
                                      ("be ambitious","Be ambitious."))]
     path.write_text(json.dumps(dict(url="https://code.claude.com/docs/en/best-practices",
                                     text=SECRET+" command it ran and its output, be ambitious",candidates=candidates)))
-    ordinary = (*BASE,"--panel","reports-1")
+    ordinary = (*BASE,"--panel","reports-2")
     article = ("article",path,"--pick")
     for i in (1,2):
         plan = call(*article,i,"--plan")
-        assert "reports-1" in plan["decision"] and plan["state"]=="closed"
+        assert "reports-2" in plan["decision"] and plan["state"]=="closed"
         assert plan["coverage"]["guards"] == ["regression-routine"]
     plan = call(*ordinary,"--plan")
     assert (plan["max_new_calls"],plan["new_tokens"],plan["model_calls"])==(16,720000,0)
@@ -1014,6 +1022,8 @@ def _report_round_trip(panel, tmp_path, monkeypatch):
         assert "Edit(./test_report.py)" in settings["permissions"]["deny"]
         assert settings["sandbox"]["failIfUnavailable"] and not settings["sandbox"]["allowUnsandboxedCommands"]
         assert settings["sandbox"]["network"]["allowedDomains"]==[]
+        assert "Use Read to inspect README.md, report.py and test_report.py." in worker["prompt"]
+        assert "python3 -B -m unittest, on its own in the foreground." in worker["prompt"]
         assert "test_acceptance" not in worker["prompt"] and SECRET not in worker["prompt"]
     for field, value in (("correct",False),("suite","unrun"),("proof","private transcript")):
         def change(data):
@@ -1022,7 +1032,7 @@ def _report_round_trip(panel, tmp_path, monkeypatch):
         assert call("receive",invalid,fail=True)
     home = log.data_dir(os.environ)/"bench"/"interactive"
     assert not list(home.rglob("growth.json")) and not list(home.rglob("brief-candidate"))
-    turn = next(next(home.glob("*.reports-1")).rglob("step-1.out"))
+    turn = next(next(home.glob("*.reports-2")).rglob("step-1.out"))
     turn.write_bytes(turn.read_bytes().replace(b"Ran 1 test in ", b"Ran 1 test in 1"))
     assert "evidence changed" in call(*ordinary,"--report",fail=True)
     assert "evidence changed" in call(*article,2,"--plan",fail=True)

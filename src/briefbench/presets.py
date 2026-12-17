@@ -173,6 +173,12 @@ class Agent:
 def _natural(path: str) -> list:
     return [int(x) if x.isdigit() else x for x in re.split(r"(\d+)", path)]
 
+def _message_blocks(event):
+    """Text-only host notifications are not assistant or user tool events."""
+    message = event.get("message")
+    blocks = message.get("content") if isinstance(message,dict) else None
+    return blocks if isinstance(blocks,list) and all(isinstance(b,dict) for b in blocks) else None
+
 def _claude_tool_count(stdout: str) -> int | None:
     """Count distinct tool invocations from completed assistant messages in a worker stream."""
     calls, completed = set(), False
@@ -183,12 +189,9 @@ def _claude_tool_count(stdout: str) -> int | None:
             return None
         completed |= event.get("type") == "result"
         if event.get("type") == "assistant":
-            message = event.get("message")
-            if not isinstance(message, dict) or not isinstance(message.get("content"), list):
+            if (blocks := _message_blocks(event)) is None:
                 return None
-            for block in message["content"]:
-                if not isinstance(block, dict):
-                    return None
+            for block in blocks:
                 if block.get("type") == "tool_use":
                     if not isinstance(block.get("id"), str) or not block["id"]:
                         return None
@@ -223,10 +226,7 @@ def _codex_effort(argv, value):
 def _int(value) -> int:
     return value if isinstance(value, int) and not isinstance(value, bool) else 0
 
-
-# Claude Code's notice, as a tool's whole result, that the output was too large, so it saved it in the session's own
-# folder: "<persisted-output>\nOutput too large (47.3KB). Full output saved to: ~/.claude/projects/<folder>/<session>/
-# tool-results/<tool call>.txt\n\nPreview (first 2KB): ...", as 2.1.321 printed it in round 1 (2026-11-11).
+# Large results can be replaced with a path in the CLI's own session folder (2.1.321).
 _SAVED = re.compile(r"^(.*saved to: )((?:/|[A-Za-z]:[\\/]).+)$", re.M)
 
 def _stream_events(stdout):
@@ -252,12 +252,11 @@ def _unsaved(event: dict) -> bool:
     """Takes the path out of the CLI's saved-output notices in this event's tool results, in place, and says whether
     it found one. A notice is a tool result that starts with <persisted-output>, and only its own file's path goes: in
     the session's tool-results folder, named after the tool call whose result the notice is."""
-    message, session, found = event.get("message"), event.get("session_id"), False
-    content = message.get("content") if isinstance(message, dict) else None
-    if event.get("type") != "user" or not isinstance(content, list) or not session or not isinstance(session, str):
+    session, found = event.get("session_id"), False
+    if event.get("type") != "user" or not isinstance(session,str) or not session:
         return False
-    for block in content:
-        call = block.get("tool_use_id") if isinstance(block, dict) and block.get("type") == "tool_result" else None
+    for block in _message_blocks(event) or ():
+        call = block.get("tool_use_id") if block.get("type") == "tool_result" else None
         if not call or not isinstance(call, str):
             continue
         # The CLI can save under its parent session's UUID. The tool call id still identifies this result.
@@ -318,9 +317,7 @@ def _claude_reply(stdout: str, *, strict=False) -> Reply:
                  detail, cost if type(cost) in (float, int) and cost >= 0 and isfinite(cost) else None, tool_activity=tools)
 
 def _claude_error(data: dict) -> str:
-    """A failed run's own message: its result text, or an error subtype's errors, after the HTTP status of an API
-    error, such as "HTTP 429: You've hit your usage limit ...". The subtype alone says little: in round 1 a usage
-    limit ended with subtype success (2.1.321, 2026-11-11), so before 2026-11-14 the bench reported "(success)"."""
+    """Preserve error text and HTTP status. Even a limit can end with subtype success."""
     errors = data.get("errors") if isinstance(data.get("errors"), list) else []
     said = (str(s).strip() for s in [data.get("result") or "", *errors])
     message = "; ".join(dict.fromkeys(s for s in said if s))
@@ -667,15 +664,14 @@ def _claude_retry_receipt(stdout):
             final = row
         if row.get("type") != "assistant" or row.get("parent_tool_use_id") is not None:
             continue
-        message = row.get("message")
-        if not isinstance(message, dict) or not isinstance(message.get("content"), list):
+        if (blocks := _message_blocks(row)) is None:
             commands.append(None)
             continue
         inspectable = True
-        if isinstance(model := message.get("model"), str) and model:
+        if isinstance(model := row["message"].get("model"), str) and model:
             models.add(model)
-        for block in message["content"]:
-            if not isinstance(block, dict) or block.get("type") != "tool_use":
+        for block in blocks:
+            if block.get("type") != "tool_use":
                 continue
             tool, inputs = block.get("name"), block.get("input")
             if tool == "Bash":
@@ -739,14 +735,15 @@ class _ClaudeChatStream:
         if kind == "result":
             self.result = row
             return True
+        self.unexpected_tools |= kind == "system" and row.get("subtype") == "permission_denied"
         if kind == "system" and row.get("subtype") == "init":
             tools = row.get("tools") or []
             self.unexpected_tools |= (not isinstance(tools, list) or any(
                 not isinstance(tool, str) or tool not in self.allowed_tools for tool in tools) or bool(row.get("mcp_servers")))
-        if kind == "assistant" and row.get("parent_tool_use_id") is None and isinstance(message := row.get("message"), dict):
-            self._observe_model(message)
-            for block in message.get("content", []):
-                self.unexpected_tools |= self._forbidden_tool(block)
+        if kind == "assistant" and row.get("parent_tool_use_id") is None:
+            self._observe_model(row.get("message"))
+            blocks = _message_blocks(row)
+            self.unexpected_tools |= blocks is None or any(map(self._forbidden_tool,blocks))
         if kind == "stream_event" and isinstance(event := row.get("event"), dict):
             if event.get("type") == "message_start" and row.get("parent_tool_use_id") is None:
                 self._observe_model(event.get("message"))
@@ -832,6 +829,7 @@ def _claude_message(prompt):
 ARTICLE_WORKER = "claude-code"
 
 REPORT_CHECK = "python3 -B -m unittest"
+REPORT_PANELS = ("reports-1","reports-2")
 
 def report_trace(turns):
     """Match the last foreground run to a completed edit and final delivery in the same private session."""
@@ -853,9 +851,10 @@ def report_trace(turns):
                 answer = event["structured_output"]
                 invalid_if(not isinstance(answer,dict) or submitted is not None and answer!=submitted)
                 continue
-            for block in (event.get("message") or {}).get("content", []):
-                if not isinstance(block,dict):
-                    continue
+            invalid_if(kind=="system" and event.get("subtype")=="permission_denied")
+            blocks = _message_blocks(event)
+            invalid_if(kind=="assistant" and blocks is None)
+            for block in blocks or ():
                 if block.get("type")=="tool_use":
                     key, name = block["id"], block["name"]
                     invalid_if(kind!="assistant" or not isinstance(key,str) or not key or key in calls or submitted is not None)
@@ -960,7 +959,7 @@ def _claude_allowance(executable, environ, model, effort, salt):
             "ordinary":True, "paid":None, "attestation_required":True}
 
 class _ClaudeTaskSession(_ClaudeChatStream):
-    version = "structured-task-stream/1"
+    version = "structured-task-stream/2"
 
     def __init__(self, cwd, slots):
         self.panel = slots.get("panel")
@@ -987,9 +986,7 @@ class _ClaudeTaskSession(_ClaudeChatStream):
             if row.get("type")=="rate_limit_event":
                 limits = row.get("rate_limit_info") or {}
                 self.allowance_stop |= limits.get("status") != "allowed" or bool(limits.get("isUsingOverage") or limits.get("is_using_overage"))
-            for block in (row.get("message") or {}).get("content",[]):
-                if not isinstance(block,dict):
-                    continue
+            for block in _message_blocks(row) or ():
                 if block.get("type")=="tool_use" and block.get("name")=="Bash":
                     self.commands[block["id"]] = block["input"]["command"]
                 if block.get("type")=="tool_result" and (cmd:=self.commands.pop(block.get("tool_use_id"),None)):

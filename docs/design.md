@@ -44,6 +44,12 @@ Follow explicit supersession links rather than choosing a document by date alone
 
 ### Prompting techniques, 17 December 2026
 
+Check installation and loading on both supported hosts. Use a single
+designated host for each new prompting comparison. Reuse compatible
+work. Keep host-specific claims within their measured scope.
+[Report protocol changes](bench.md#article-coverage-before-running-controls)
+preserve stopped ledgers and require a new approval after a failure.
+
 Start with the change to the prompt. Record who would use it, under
 what condition, the ordinary request, the change and an observable
 outcome. An article, a prompt collection and a skill can describe the

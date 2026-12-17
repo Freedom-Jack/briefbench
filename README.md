@@ -12,9 +12,9 @@ skill rankings are outside the [scope](docs/design.md#research-scope-and-product
 
 > **Development status, 17 Dec 2026.** `brief` 0.2.1 is the hand-written **experimental reference skill under test**. It passed the missing-input check in both hosts. Four real requests await their requester's judgment. The separate growth track starts empty and has adopted zero posted tricks through Tier 2. The public results snapshot is dated 9 Dec. New comparisons for project context, verification reports and scope are available for offline planning. No release has been published. [Skill checks](docs/skill-acceptance.md#required-input-29-november) · [Adoption bar](docs/design.md#the-skill-grows-from-empty)
 
-**Compare the daily candidate without installing it.** [Brief 0.2.2](variants/faithful-daily/brief/SKILL.md)
+**Keep 0.2.1 for daily use.** [Brief 0.2.2](variants/faithful-daily/brief/SKILL.md)
 separates a cost preference from a ban on checks and an engineering
-suggestion from a new reporting obligation. [Build the exact package and
+suggestion from a new reporting obligation. It failed the single-host screen on a missing-input case. [Build the exact package and
 check its status](docs/skill-acceptance.md#daily-candidate-022-17-december-2026).
 The [four-case result](docs/skill-acceptance.md#faithful-editing-17-december-2026)
 applies to the earlier [0.2.2-rc.1](variants/faithful-edit/brief/SKILL.md)

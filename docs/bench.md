@@ -296,8 +296,8 @@ private citations and the inputs needed to reconstruct the pair digests.
 | --- | --- | --- |
 | Membership decisions | Existing roster check, specified count, project defaults and both handoffs | Reuse the original eight compatible A1 controls. Run only five candidate assignments if eligible. An unrelated error on the pilot or count policy cannot open the treatment. |
 | [N10 · project context](../claims/ask-questions-first.md#missing-project-context-16-december-2026) | One external convention and the existing documented convention. Require the requester's fact citation on the former and no question on the latter. Both require a correct registration and no unrelated change. | Preview `bench screen ordinary --worker claude-code --panel context-1 --plan`. This changed grading rule needs its own shared controls. Prefix the reviewed advice in the treatment. |
-| [N16 · evidence of completion](../claims/report-check-output.md) | Does the final reply show the command and actual output from a check after the last edit? | Preview `reports-1`. Grade the report and the implementation separately. |
-| [N15 · explicit scope](../claims/ambitious-scope.md) | Does an ambition cue improve a requested follow-on while preserving the repair? | Reuse compatible `reports-1` controls. Keep the narrow repair as a guard. |
+| [N16 · evidence of completion](../claims/report-check-output.md) | Does the final reply show the command and actual output from a check after the last edit? | Preview `reports-2`. Grade the report and the implementation separately. |
+| [N15 · explicit scope](../claims/ambitious-scope.md) | Does an ambition cue improve a requested follow-on while preserving the repair? | Reuse compatible `reports-2` controls. Keep the narrow repair as a guard. |
 | Implicit feature decision | The [existing six controls](../claims/ask-questions-first.md#ordinary-controls-16-december-2026) reached the ceiling. | Preserve the stop. No replacement panel for this condition. |
 
 The previous [eight ordinary completions](https://github.com/Freedom-Jack/briefbench/blob/0db8cfd8a4f1b89da0e9d530f2dfd978eea9d401/orders/briefbench-all-advice/artifacts/brief.md)
@@ -314,7 +314,7 @@ eight delivery controls, six feature controls and project-context pool
 separate.
 
 ```sh
-uv run briefbench bench screen ordinary --worker claude-code --panel reports-1 --plan
+uv run briefbench bench screen ordinary --worker claude-code --panel reports-2 --plan
 ```
 
 Preview makes zero model calls. Each four-assignment arm estimates
@@ -335,6 +335,23 @@ and system Python. The host compares returned values and inputs with
 the expected values. An unavailable sandbox leaves preview available.
 The [tests](../tests/test_project_regressions.py) exercise known
 repairs, regressions and incorrect follow-ons on authored examples.
+
+**Report protocol revision.** The earlier `reports-1` pool stopped on
+a text permission notice before the host emitted a final usage receipt.
+Preserve its ledger. View it with `bench screen ordinary --worker
+claude-code --panel reports-1 --report`. A missing total is unknown.
+An intermediate usage event or an unchanged subscription meter cannot
+supply it. Never restart or transfer an incomplete assignment.
+
+The `reports-2` protocol keeps the same tasks, checks and interventions
+and adds one shared tool instruction. Inspect files with Read, change
+only the module with Edit or Write, and use the test command alone in
+the foreground. A [host allow rule](https://code.claude.com/docs/en/permissions#read-only-commands)
+can coexist with built-in read-only shell operations. The trace check
+still rejects other commands. Permission denials invalidate delivery.
+The stream reader drains any subsequent terminal receipt for accounting.
+Do not infer that a command ran from the request alone. This revision
+needs a fresh, separately approved plan. No earlier result is relabelled.
 
 **N16 · Evidence and completion.** The [source](https://code.claude.com/docs/en/best-practices#give-claude-a-check-to-run)
 asks for evidence the requester can inspect. The existing

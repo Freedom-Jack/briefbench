@@ -12,11 +12,11 @@ The five-article set comes from [More case studies: famous practitioners](docs/r
 
 **17 December 2026 · Current development status.** The
 [0.2.2 daily candidate](docs/skill-acceptance.md#daily-candidate-022-17-december-2026)
-is packaged separately. Keep 0.2.1 as the daily reference. The initial
-native control failed before valid skill delivery. Preserve that excluded
-receipt and its spend. Resume only with explicit permission for the
-modified attempt schedule. The earlier four examples below used a
-different package and renderer.
+is packaged separately. Keep 0.2.1 as the daily reference. Both hosts loaded the skill. The single-host comparison
+found a missing-input regression. Keep the initial excluded receipt
+and set-aside work in the private account. Do not repeat the screen on
+another host. The earlier four examples below used a different package
+and renderer.
 
 **Prompting research.** The local 28-item review separates the effect on
 a request, the missing incremental comparison against daily Brief and the
@@ -27,10 +27,13 @@ sources use [offline consolidation and selection](docs/technique-selection.md)
 before allocating a model budget. Unknown or mixed mechanisms may need
 [batch interpretation](docs/technique-selection.md#resolve-uncertain-interpretations-in-one-batch).
 The four-case diagnostic is offline. Keep the ten-task default and use
-the new `reports/2` checker only on its own fresh controls. Do not reuse
+the `reports/2` checker only with matching controls. Do not reuse
 older scores under a new grader. Read the [existing control rule](docs/bench.md#article-coverage-before-running-controls)
-for the verification and scope questions. If a matched ordinary screen
-becomes eligible, inspect its ledger and use the same four assignments
+for the verification and scope questions. The original
+`reports-1` pool stopped without a terminal receipt. Keep it locked.
+The new `reports-2` protocol states the restricted tool contract in both
+arms. Preview separately and require specific approval for new work.
+If eligible, inspect its ledger and use the same four assignments
 for both questions. Stop separately for a missing proof opportunity, a
 closed scope comparison or an integrity flag. No automatic experiment,
 retry or installation change follows from this handoff.
@@ -129,7 +132,7 @@ The 16 first-response rows still have no model results.
 The [project context](claims/ask-questions-first.md#missing-project-context-16-december-2026)
 and report comparisons need separate approval for real controls.
 Preview the four controls shared by N15 and N16 with
-`uv run --locked briefbench bench screen ordinary --worker claude-code --panel reports-1 --plan`.
+`uv run --locked briefbench bench screen ordinary --worker claude-code --panel reports-2 --plan`.
 Allow for 720,000 processed tokens and up to 16 worker turns. Verify
 a relevant gap on compatible controls before considering either
 follow-up. Preserve the six- and eight-control stops, missing usage
