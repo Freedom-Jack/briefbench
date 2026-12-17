@@ -122,6 +122,30 @@ def test_make_refuses_tasks_that_no_longer_match_the_recipe(setup):
     assert code == 1 and "don't match the recipe" in said
 
 
+def test_screen_loads_only_the_verified_tasks_once_per_operation(setup,monkeypatch):
+    recipe = screen_recipe(setup)
+    original, seen = bench.load, []
+    def marked(path, **options):
+        task = original(path, **options)
+        seen.append(task)
+        return task
+    monkeypatch.setattr(bench, "load", marked)
+    for _ in range(2):
+        assert main(setup, "make")[0] == 0
+        assert len(seen) == len({t["file"] for t in seen}) == 9
+        seen.clear()
+        loaded = bench.bench_tasks(recipe, verbatim=True)
+        assert loaded == seen and len(loaded) == 9
+        assert all(a is b for a,b in zip(loaded,seen))
+        assert all(t["prompt"]==json.loads(Path(t["file"]).read_bytes())["prompt"] for t in loaded)
+        seen.clear()
+    listing = bench.home(recipe)/"tasks.txt"
+    rows = listing.read_bytes().splitlines(keepends=True)
+    listing.write_bytes(b"".join(reversed(rows)))
+    with pytest.raises(bench.BriefbenchError,match="shared task list"):
+        bench.bench_tasks(recipe)
+
+
 def test_the_plain_prompt_asks_first_then_runs_twice_on_each_task_and_picks_up_where_it_stopped(setup):
     assert main(setup, "make")[0] == 0
     code, said = main(setup, "plain")

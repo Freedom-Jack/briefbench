@@ -1061,6 +1061,26 @@ def test_article_scope_and_history_are_inert(panel,tmp_path):
     assert not agents()
 
 
+def test_matching_words_do_not_merge_different_interventions_or_conditions(panel,tmp_path):
+    call, agents = panel
+    path = original(tmp_path)
+    draft = json.loads(path.read_bytes())
+    base = draft["candidates"][0]
+    draft["candidates"] = [base, base | {"condition":"  AMBIGUOUS    REQUEST "},
+                           base | {"condition":"different population"},
+                           base | {"effect":"feature-decision"}, base | {"kind":"workflow"},
+                           base | {"match":"F19"}]
+    path.write_text(json.dumps(draft))
+    report = call("article",path)
+    rows = report["candidates"]
+    assert rows[1]["disposition"] == "duplicate of 1"
+    assert rows[2]["coverage"] == rows[0]["coverage"] and rows[2]["coverage"]
+    assert rows[3]["coverage"]["state"] == "control ceiling"
+    assert "separate protocol" in rows[4]["disposition"] and "reuse record F19" in rows[5]["disposition"]
+    assert report["cold_controls"][0]["for"] == [1,3]
+    assert not agents() and "different population" not in json.dumps(report)
+
+
 @pytest.mark.parametrize("flag", ["FAKE_REQUESTER_UNKNOWN","FAKE_OVERAGE"])
 def test_lost_usage_or_limit_signal_locks_original_pool(panel,monkeypatch,flag,tmp_path):
     call, agents = panel

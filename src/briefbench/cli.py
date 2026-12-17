@@ -219,7 +219,7 @@ def _screen_pair(pool, environ, daily=False, *, saved=None, pending=None):
     try:
         if any(map(log.linked, (home/"growth.json", home, *home.parents[:3]))):
             raise ValueError
-        record = json.loads((home/"growth.json").read_bytes())
+        record = log.json_object((home/"growth.json").read_bytes())
         screen = runpy.run_path(str(entrypoints.ROOT/"scripts/screen.py"))
         frozen, ledger = screen["replay_article"](entrypoints.ROOT, home, record["article"])
         last = maintenance.incumbent(maintenance.ROOT, frozen)
@@ -295,15 +295,15 @@ def cmd_init(args, con, environ, cwd, secrets) -> int:
     if args.net_min is not None or args.alpha is not None:
         require(experiment.rule_kind(rule) == "fixed", "--net-min and --alpha require --rule fixed:N.")
         require(args.alpha is None or 0 < args.alpha <= 0.5, "--alpha must be above 0 and at most 0.5.")
-        rule = experiment.fixed_rule(rule["trials"], alpha=rule["alpha"] if args.alpha is None else args.alpha,
-                                     net_min=rule["net_min"] if args.net_min is None else args.net_min)
+        rule = rule | {k:v for k in ("alpha","net_min") if (v := getattr(args,k)) is not None}
     if args.futility_at is not None:
         if experiment.rule_kind(rule) != "fixed" or not 1 <= args.futility_at < rule["trials"]:
             raise UsageError("--futility-at K sets a fixed rule's halfway look: K from 1 to fewer than its N trials.")
         rule = rule | {"futility_at": args.futility_at}
     require(not check or args.net_min is not None, "With --scoring check, declare --net-min. A public test declares 0.")
     review = None
-    has_skill = any(t["kind"] == "skill" for t in sides.values())
+    kinds = {t["kind"] for t in sides.values()}
+    has_skill = "skill" in kinds
     if check and has_skill:
         review = {"sample": args.review_sample, "max_unfaithful": args.unfaithful_max or 0}
         if (args.review_sample is not None and args.review_sample < 1) or review["max_unfaithful"] < 0:
@@ -354,17 +354,14 @@ def cmd_init(args, con, environ, cwd, secrets) -> int:
                                       getattr(args, f"{s}_worker_effort") or effort, role) for s in "ab"}
     require(not check or AGENTS[name].confines_reads, f"{name} can't yet be kept from reading other folders. Choose another worker.")
     policy = roles["selector"] = roles["reviewer"] = None
+    selectable = check and kinds == {"original"} and not (args.b_worker_model or args.b_worker_effort)
     if args.b_worker_review:
-        if (args.scoring != "check" or any(s["kind"] != "original" for s in sides.values())
-                or args.b_worker_policy or args.b_worker_model or args.b_worker_effort):
-            raise UsageError("native review requires check-scored original prompts, no policy and no fixed B overrides.")
+        require(selectable and not args.b_worker_policy, "native review requires check-scored original prompts, no policy and no fixed B overrides.")
         require("task-reviewer" in AGENTS[name].roles, "this agent has no supported confined native-review preset")
         roles["reviewer"] = _worker_variant(roles["worker"], None, args.worker_effort, "task-reviewer")
         roles["reviewer"]["timeout_s"] = TIMEOUT_S["reviewer"]
     if args.b_worker_policy:
-        if (args.scoring != "check" or any(s["kind"] != "original" for s in sides.values())
-                or args.b_worker_model or args.b_worker_effort):
-            raise UsageError("a settings policy requires check-scored original prompts and no fixed B overrides.")
+        require(selectable, "a settings policy requires check-scored original prompts and no fixed B overrides.")
         definition = settings_policy.freeze(cwd / args.b_worker_policy)
         policy = {"definition": definition, "workers": {name: _worker_variant(roles["worker"], p["model"], p["effort"], "task-worker")
                               for name, p in definition["content"]["profiles"].items()}}
@@ -400,20 +397,18 @@ def cmd_init(args, con, environ, cwd, secrets) -> int:
                             "judge": judge.prompt_sha256() if roles["judge"] else None,
                             "answerer": treatments.answers_sha256() if roles["answerer"] else None}}
     require(not (workers and args.from_screen) or workers["a"] == workers["b"], "Keep worker settings matched for both arms of a screen follow-up.")
-    if any(s["kind"] == "system" for s in sides.values()):
+    matched = check and args.stage == "development" and workers and workers["a"] == workers["b"] and not (roles["reviewer"] or policy)
+    if "system" in kinds:
         flag = AGENTS[roles["worker"]["agent"]].system_append_flag
-        if (not flag or args.scoring != "check" or args.stage != "development" or not workers or not args.worker_model
-                or sides["a"]["kind"] != "original" or workers["a"] != workers["b"] or policy or roles["reviewer"]):
-            raise UsageError("System-instruction screens need an original control and identical pinned development workers.")
+        require(flag and matched and args.worker_model and sides["a"]["kind"] == "original",
+                "System-instruction screens need an original control and identical pinned development workers.")
         frozen["system_append_flag"] = flag
     frozen.update({k:v for k,v in (("workers",workers),("worker_environment",worker_environment),("worker_policy",policy)) if v})
     if roles["reviewer"]:
         frozen["native_review"] = {"renderer_sha256": native_review.sha256()}
     if args.native_guide:
-        if (args.scoring != "check" or args.stage != "development" or not args.worker_effort
-                or any(item["kind"] != "original" for item in sides.values())
-                or roles["judge"] or roles["reviewer"] or policy or workers["a"] != workers["b"]):
-            raise UsageError("Native project guides need equal pinned check-scored development workers and original tasks.")
+        require(matched and kinds == {"original"} and not roles["judge"],
+                "Native project guides need equal pinned check-scored development workers and original tasks.")
         frozen["native_guide"] = native_guide.identity(AGENTS[roles["worker"]["agent"]])
     if formal and args.replicates and (issues := list(score._replication(frozen, first, entries))):
         raise UsageError(" ".join(issues))
@@ -1214,11 +1209,10 @@ def _run_arms(prompts, worker, exp, settings, check, worktrees, commit, out, env
             arms[s]["check"] = {"exit_code": d.code, "seconds": d.seconds, "passed": d.code == 0 and not arms[s]["protected_changed"]}
             if metrics := settings.get("check_metrics"):
                 try:
-                    reported = json.loads(runner.tail(out / f"{s}.check.log", 1))
-                except ValueError:
-                    reported = None
-                arms[s]["check"]["metrics"] = {k: reported[k] for k in metrics if isinstance(reported, dict)
-                                               and type(reported.get(k)) is bool}
+                    reported = log.json_object(runner.tail(out / f"{s}.check.log", 1))
+                except (ValueError, RecursionError):
+                    reported = {}
+                arms[s]["check"]["metrics"] = {k: reported[k] for k in metrics if type(reported.get(k)) is bool}
                 if settings.get("strict_check_metrics") and (d.code not in (0, 1) or set(arms[s]["check"]["metrics"]) != set(metrics)):
                     arms[s]["error"] = arms[s]["error"] or "the independent final check did not report all grades"
     return arms

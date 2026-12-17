@@ -18,7 +18,7 @@ from statistics import median
 
 from briefbench import cli, experiment, interactive, maintenance, native_guide, native_review, runner, score, settings_policy, treatments
 from briefbench.errors import BriefbenchError, ConfigError
-from briefbench.log import data_dir, exclusive, linked, prepare, workflow_calls
+from briefbench.log import TOKEN_FIELDS, data_dir, exclusive, linked, metered, prepare, workflow_calls
 from briefbench.tasks import load, require_check
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -68,49 +68,55 @@ def check_sources(keys, generator, *extra):
         if saved.is_file() and (not source.is_file() or saved.read_bytes() != source.read_bytes()):
             raise BriefbenchError(f"The shared generator or dependency {name} changed. Keep the old bank for reports only.")
 
-def bench_tasks(recipe: dict, *, verbatim=False, archive=False) -> list[dict]:
-    """The bench's task files, loaded, in the list's order; none before `make`."""
-    listed = home(recipe) / "tasks.txt"
-    if not listed.exists():
-        return []
-    if recipe.get("screen"):
-        expected = []
-        for s in recipe["sets"]:
-            target, generator = set_home(recipe, s), ROOT / s["generator"]
-            if (target / "keys" / "tasks.txt").exists():
-                if (not generator.is_file() or not (target / "recipe.json").is_file()
-                        or read(target / "recipe.json") != material_identity(s, target, generator, archive=archive)):
-                    raise BriefbenchError("The frozen task materials or recipe changed. Use a new bench name.")
-                keys = target / "keys"
-                expected.extend((keys / n.strip()).resolve() for n in (keys / "tasks.txt").read_text(encoding="utf-8").splitlines()
-                                if n.strip())
-        actual = [(listed.parent / n.strip()).resolve() for n in listed.read_text(encoding="utf-8").splitlines() if n.strip()]
-        BriefbenchError.reject_if(expected != actual or len(set(actual)) != len(actual), "The shared task list differs from its frozen material sets.")
-    elif not archive:
-        # Earlier banks have no recipe.json to bind the generator itself.
-        for spec in recipe["sets"]:
-            generator = ROOT / spec["generator"]
-            check_sources(set_home(recipe, spec) / "keys", generator, generator.name)
-    return [load(listed.parent / line.strip(), verbatim=verbatim) for line in listed.read_text(encoding="utf-8").splitlines() if line.strip()]
+def task_names(folder):
+    return [n.strip() for n in (folder / "tasks.txt").read_text(encoding="utf-8").splitlines() if n.strip()]
 
-def material_identity(spec, target, generator, *, archive=False):
+def load_set(spec, target, generator, *, screen, create=False, archive=False, verbatim=False):
+    """Use the same objects for the fingerprint, packet preparation and delivery."""
+    names = task_names(target / "keys")
+    tasks = [load(target / "keys" / name, verbatim=verbatim) for name in names]
+    if screen:
+        manifest, error = target / "recipe.json", "The frozen task materials or recipe changed. Use a new bench name."
+        BriefbenchError.reject_if(not generator.is_file() or not (create or manifest.is_file()), error)
+        identity = material_identity(spec, target, generator, archive=archive, tasks=tasks)
+        BriefbenchError.reject_if(not create and read(manifest) != identity, error)
+        if create:
+            manifest.write_text(json.dumps(identity, sort_keys=True))
+    return names, tasks
+
+def bench_tasks(recipe: dict, *, verbatim=False, archive=False) -> list[dict]:
+    """Return the exact verified objects in the frozen order."""
+    folder = home(recipe)
+    if not (folder / "tasks.txt").exists():
+        return []
+    files = [folder / name for name in task_names(folder)]
+    sets = [(s, set_home(recipe, s), ROOT / s["generator"]) for s in recipe["sets"]]
+    if not recipe.get("screen"):
+        if not archive:
+            for _, target, generator in sets:
+                check_sources(target / "keys", generator, generator.name)
+        return [load(path, verbatim=verbatim) for path in files]
+    tasks = [task for spec, target, generator in sets if (target / "keys/tasks.txt").exists()
+             for task in load_set(spec, target, generator, screen=True, archive=archive, verbatim=verbatim)[1]]
+    actual = [str(path.resolve()) for path in files]
+    BriefbenchError.reject_if([t["file"] for t in tasks] != actual or len(set(actual)) != len(actual),
+                              "The shared task list differs from its frozen material sets.")
+    return tasks
+
+def material_identity(spec, target, generator, *, archive=False, tasks=None):
     keys = target / "keys"
-    names = [n.strip() for n in (keys / "tasks.txt").read_text(encoding="utf-8").splitlines() if n.strip()]
-    tasks = [load(keys / n) for n in names]
+    if tasks is None:
+        tasks = [load(keys / n) for n in task_names(keys)]
     digest = hashlib.sha256()
     for path in sorted(p for p in keys.rglob("*") if p.is_file() and "__pycache__" not in p.parts):
         digest.update(str(path.relative_to(keys)).encode() + b"\0" + path.read_bytes() + b"\0")
     generator_hash = hashlib.sha256(generator.read_bytes()).hexdigest()
-    if archive and (copy := keys / generator.name).is_file():
-        stored = hashlib.sha256(copy.read_bytes()).hexdigest()
-        if {t["generator_sha256"] for t in tasks} == {stored}:
-            generator_hash = stored
+    source, versions = keys / generator.name, {t["generator_sha256"] for t in tasks}
     if not archive:
         check_sources(keys, generator)
-    if (spec["set"] == "retail-appendix/1" and generator_hash == RETAIL_GRADER_WITH_VENV
-            and {t["generator_sha256"] for t in tasks} == {RETAIL_GRADER_WITHOUT_VENV}
-            and hashlib.sha256((keys / generator.name).read_bytes()).hexdigest() == RETAIL_GRADER_WITHOUT_VENV):
-        generator_hash = RETAIL_GRADER_WITHOUT_VENV
+    compatible = spec["set"] == "retail-appendix/1" and generator_hash == RETAIL_GRADER_WITH_VENV and versions == {RETAIL_GRADER_WITHOUT_VENV}
+    if (archive or compatible) and source.is_file() and versions == {stored := hashlib.sha256(source.read_bytes()).hexdigest()}:
+        generator_hash = stored
     return {"set": {k: v for k, v in spec.items() if k != "reuse_from"},
             **({"handoff_observer_sha256": next(t["handoff_observer_sha256"] for t in tasks if t.get("handoff"))}
                if any(t.get("handoff") for t in tasks) else {}), "generator_sha256": generator_hash,
@@ -230,8 +236,8 @@ def usage(found):
     calls = [c for e in found for c in [*(e.get("arms") or {}).values(), *((e.get("task") or {}).get("headless") or [])]]
     calls += workflow_calls(found)
     calls += [{} for e in found if e.get("usage_incomplete") or (e.get("kind") == "failed" and e.get("stage") == "run" and not e.get("arms"))]
-    detail = {key: sum((c.get("usage") or {}).get(key, 0) for c in calls)
-              for key in ("input", "cache_write", "cache_read", "output")}
+    calls = [c if metered(c) else c | {"tokens":None, "usage":None} for c in calls]
+    detail = {key: sum((c.get("usage") or {}).get(key, 0) for c in calls) for key in TOKEN_FIELDS}
     return {"tokens": sum(c.get("tokens") or 0 for c in calls), "usage": detail,
             "undetailed": sum(c.get("usage") is None for c in calls), "unknown": sum(c.get("tokens") is None for c in calls),
             "cost_usd": sum(c.get("cost_usd") or 0 for c in calls),
@@ -260,21 +266,18 @@ def make(recipe: dict) -> int:
     prepare(os.environ)                                    # the data folder, private, before anything goes in it
     folder = home(recipe)
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-    listed, waiting = [], []
+    listed, waiting, tasks = [], [], []
     for s in recipe["sets"]:
         target, generator = set_home(recipe, s), ROOT / s["generator"]
         if generator.stem in {"focused_edit", "feed_reconciliation", "project_handoff", "support_chat", "desk_decisions",
                               "order_exports", "project_regressions", "report_contracts", "task_record", "cohort_followup"}:
             print(f"{s['set']}: fixed scenarios. A new seed alone cannot establish a fresh population.")
-        manifest = target / "recipe.json"
-        if s.get("reuse_from") and not (target / "keys" / "tasks.txt").is_file():
+        fresh = not (target / "keys/tasks.txt").is_file()
+        if s.get("reuse_from") and fresh:
             raise BriefbenchError("The explicitly reused material set is missing; it will not be generated or replaced.")
-        if recipe.get("screen") and (target / "keys" / "tasks.txt").exists():
-            if not generator.is_file() or not manifest.exists() or read(manifest) != material_identity(s, target, generator):
-                raise BriefbenchError("The task recipe or generator changed. Use a new bench name; existing tasks stay frozen.")
         # A generator writes its list of tasks last, so a set without one was stopped partway: it is made again. The
         # task files name their repos and keys by absolute path, so a set is made where it stays.
-        if not (target / "keys" / "tasks.txt").is_file():
+        if fresh:
             if not generator.is_file():
                 waiting.append(s["set"])
                 print(f"{s['set']}: waits for {s['generator']}, which isn't in this checkout yet.")
@@ -288,10 +291,8 @@ def make(recipe: dict) -> int:
                 shutil.rmtree(target, ignore_errors=True)         # so that the next make tries again
                 print(f"{s['set']}: the generator failed:\n{done.stderr or done.stdout}", file=sys.stderr)
                 return 1
-            if recipe.get("screen"):
-                manifest.write_text(json.dumps(material_identity(s, target, generator), sort_keys=True))
-        names = [line.strip() for line in (target / "keys" / "tasks.txt").read_text(encoding="utf-8").splitlines() if line.strip()]
-        made = [load(target / "keys" / name) for name in names]
+        names, made = load_set(s, target, generator, screen=recipe.get("screen"), create=fresh)
+        tasks.extend(made)
         wanted = {k["name"]: k["tasks"] for k in s["kinds"]}
         if {t["set"] for t in made} != {s["set"]} or Counter(t["stratum"] for t in made) != Counter(wanted):
             print(f"{s['set']}: the tasks in {target} don't match the recipe ({dict(wanted)}). A set once made is "
@@ -303,7 +304,7 @@ def make(recipe: dict) -> int:
     if recipe.get("tricks") and not waiting:
         for trick in read(ROOT / recipe["tricks"])["tricks"]:
             if trick.get("packet"):
-                write_packet(recipe, trick, [load(folder / name) for name in listed])
+                write_packet(recipe, trick, tasks)
     print(f"The bench {recipe['name']} has {len(listed)} tasks, listed in {folder / 'tasks.txt'}."
           + (f" Waiting for their generator: {', '.join(waiting)}." if waiting else ""))
     return 0

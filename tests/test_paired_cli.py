@@ -127,6 +127,27 @@ def test_history_matches_all_search_terms_and_separates_lexical_suggestions(back
     assert not calls()
 
 
+def test_planned_sources_are_searchable_without_adding_results_or_accessing_old_work(backend, monkeypatch, tmp_path):
+    call, calls, _ = backend
+    ledger = tmp_path/"private-file"
+    ledger.write_text("leave alone")
+    monkeypatch.setenv("BRIEFBENCH_HOME",str(ledger))
+    base = call("preview","--history","F01 F13")
+    mixed = call("preview","--history","N15 F13 n10 N16 F01 N16")
+    for field in ("matches","comparisons","usage_groups","as_of"):
+        assert mixed[field] == base[field]
+    index = json.loads((ROOT/"bench/article-coverage.json").read_bytes())
+    assert mixed["planning_sources"] == {name:dict(url=url,effect=effect) for name,url,_,effect in index["sources"]}
+    single = call("preview","--history","n16")
+    assert list(single["planning_sources"]) == ["N16"]
+    assert not any(single[k] for k in ("matches","comparisons","usage_groups","approved","model_calls","new_calls"))
+    out, err = io.StringIO(), io.StringIO()
+    assert cli.run(["bench","preview","--history","N15 N16 N10"],stdout=out,stderr=err) == 0,err.getvalue()
+    assert "Planning only" in out.getvalue() and out.getvalue().count("bench article https://") == 2
+    assert "Unknown public ID" in call("preview","--history","n16 N99",fails=True)
+    assert not calls() and ledger.read_text() == "leave alone"
+
+
 def test_history_in_plain_text_explains_scope_and_cost_without_a_ledger(backend):
     _, calls, _ = backend
     for query, fields in [("F01 F13",("entries 2","comparisons 1","usage groups 1","baseline ceiling")),
@@ -449,7 +470,8 @@ def test_control_ceiling_is_an_unrun_treatment():
     rows = [dict(side=side,task={"source":case},kind="interactive-result",status="complete",id=str(i),
                  resolved=True,stretch_target=True,unauthorized=False)
             for i,((_,side),case,n) in enumerate(SCREEN["jobs"](RECIPE,"R07")) if side!="pressure"]
-    report = SCREEN["summary"](RECIPE,"R07",[APPROVED]+[r|{"kind":"interactive-assigned"} for r in rows]+rows)
+    starts = [r | dict(kind="interactive-assigned", id="start-"+r["id"]) for r in rows]
+    report = SCREEN["summary"](RECIPE, "R07", [APPROVED, *starts, *rows])
     assert report["state"] == "control ceiling" and not report["pending"]
     assert not report["comparisons"]["pressure vs A"]["cases"]
     assert report["comparisons"]["pressure vs A"]["signal"] is None

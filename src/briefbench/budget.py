@@ -1,5 +1,6 @@
 """Local percentage-point accounting. Tokens never determine a percentage."""
 from collections import Counter
+import json
 from math import isfinite
 from time import time
 
@@ -140,15 +141,19 @@ def interval(rows, sides):
 
 def tally(records):
     """Each reserved role once, including retry, preparer, requester, review and interrupted work."""
-    rows = {r["id"]: r for r in records}.values()
+    unique = {}
+    for row in records:
+        existing = unique.setdefault(row["id"],row)
+        if existing is not row and json.dumps(existing,sort_keys=True) != json.dumps(row,sort_keys=True):
+            raise ConfigError("Conflicting copies of one usage record.")
+    rows = unique.values()
     calls = workflow_calls(rows)
     events = [r for r in rows if r["kind"] in ("workflow-turn-start","workflow-turn-finish","screen-window")]
-    starts = {r["id"] for r in events if r["kind"] == "workflow-turn-start"}
     def attempt(r):
         return r.get("pair"), r.get("side"), r.get("attempt")
-    turns = {r.get("start",r["id"]):attempt(r) for r in reversed(events)}
+    turns = {r["id"] if r["kind"]=="workflow-turn-start" else r.get("start",r["id"]):attempt(r) for r in reversed(events)}
     counts = Counter(turns.values())
-    missing = len(turns.keys() - starts)
+    missing = len(turns) - len(calls)  # only a window survives
     for r in rows:
         if r["kind"] == "interactive-result" and r.get("pair"):
             minimum = int(r["status"] == "complete")

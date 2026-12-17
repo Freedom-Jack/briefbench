@@ -31,7 +31,7 @@ def response(text, key, *, required=False):
 
 def read(path):
     try:
-        return json.loads(path.read_bytes())
+        return json.loads(path.read_bytes(), object_pairs_hook=log.unique_fields)
     except (OSError, ValueError) as exc:
         raise ConfigError(f"The private study file {path.name} is unavailable or invalid.") from exc
 
@@ -99,7 +99,7 @@ class Study(Ledger):
         ConfigError.reject_if(log.linked(path), "Refusing a linked experiment manifest")
         if path.exists():
             # The interactive refusal distinguishes parse failures from a well-formed, different protocol.
-            ConfigError.reject_if(json.loads(path.read_bytes()) != self.manifest, "paired session experiment changed since it was frozen")
+            ConfigError.reject_if(log.json_object(path.read_bytes()) != self.manifest, "paired session experiment changed since it was frozen")
         elif self.records() and not repair:
             raise ConfigError("paired session records exist without their frozen experiment")
         elif create:
@@ -136,9 +136,9 @@ class Study(Ledger):
         fields = scope | {"phase": phase}
         start = self.add("workflow-turn-start", fields)
         done, reply = agent.turn(phase, prompt)
-        self.add("workflow-turn-finish", fields | {"start": start, "seconds": done.seconds, "tokens": reply.tokens,
-                 "usage": reply.usage, "cost_usd": reply.cost_usd})
-        if done.code != 0 or reply.error or type(reply.tokens) is not int or reply.tokens <= 0:
+        receipt = dict(start=start, seconds=done.seconds, tokens=reply.tokens, usage=reply.usage, cost_usd=reply.cost_usd)
+        self.add("workflow-turn-finish", fields | receipt)
+        if done.code != 0 or reply.error or not log.metered(receipt):
             raise AgentError(f"paired workflow stopped during {phase}; review the saved turn")
         return reply.text
 

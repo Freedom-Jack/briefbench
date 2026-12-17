@@ -26,6 +26,9 @@ share six controls and one usage group. F19 shows why a tie on written
 specifications leaves implementation quality open. The article lookup
 groups two research questions under one four-task control estimate.
 Use the printed plan to check local progress before budgeting any work.
+For a mix of published records and planned studies, try
+`uv run briefbench bench preview --history "F19 N10 N15 N16"`.
+The three research entries point to two sources and add no historical runs.
 [Browse all results offline](#how-the-two-parts-fit) · [Read a comparison](docs/paired-screen.md#try-it-without-a-model)
 
 **What the bench has found so far**

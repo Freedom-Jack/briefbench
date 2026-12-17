@@ -8,7 +8,7 @@ from pathlib import Path
 import sys
 import time
 
-from . import budget, cli, experiment, paired_session, presets, runner, treatments
+from . import budget, cli, experiment, log, paired_session, presets, runner, treatments
 from .errors import AgentError, ConfigError, UsageError
 
 CAP = 3
@@ -96,11 +96,10 @@ class Study(paired_session.Study):
         try:
             yield receipt
         finally:
-            tokens = receipt.get("tokens")
-            known = type(tokens) is int and tokens > 0
+            known = log.metered(receipt)
             self.add("workflow-turn-finish", fields | {"start": start, "seconds": round(time.monotonic() - begin, 3),
                      "actual_model": receipt.get("model"), "usage": receipt.get("usage"),
-                     "cost_usd": receipt.get("cost_usd"), "tokens": tokens if known else None})
+                     "cost_usd": receipt.get("cost_usd"), "tokens": receipt["tokens"] if known else None})
             if meter:
                 meter(fields["allowance_before"], start, scope)
         AgentError.reject_if(not known, f"Unknown usage during {role}; the pool is stopped.")

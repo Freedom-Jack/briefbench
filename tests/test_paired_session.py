@@ -27,6 +27,22 @@ WORKER = {"agent": "fixture", "model": "fixture-model", "effort": "medium", "ver
           "argv": ["fixture", "serve"], "session_version": "fixture/2"}
 
 
+@pytest.mark.parametrize("tokens,detail", [
+    (10, {"input":10,"output":5}), (3, {"input":4,"output":-1}),
+    (3, {"input":True,"output":2}), (8, {"other":8}), (True,None), (0,None),
+    (12, []), (7, {"input":7,"cache_read":"unknown"}),
+])
+def test_arm_and_turn_totals_withhold_unreconciled_usage(tokens,detail):
+    usage = dict(tokens=tokens,usage=detail)
+    arm = dict(kind="trial",arms={"b":usage})
+    start = dict(id="s",kind="workflow-turn-start")
+    end = usage | dict(id="f", kind="workflow-turn-finish",start="s")
+    for events in ([arm],[start,end], [dict(kind="failed",task={"headless":[usage]})]):
+        result = bench.usage(events)
+        assert result["calls"] == result["unknown"] == 1
+        assert not result["tokens"] and not any(result["usage"].values())
+
+
 class FakeWorkers:
     def __init__(self, rejects_control=True):
         self.calls = []
@@ -101,7 +117,7 @@ def test_workflow_rejects_a_rewritten_plan_or_frozen_worker(freeze):
     assert len(workers.calls) == 12
 
 
-@pytest.mark.parametrize("state", ["ceiling", "interrupted", "duplicate"])
+@pytest.mark.parametrize("state", ["ceiling", "interrupted", "duplicate", "lost-start", "out-of-order"])
 def test_stops_survive_reopening_and_share_bench_accounting(freeze, state):
     workers, first = FakeWorkers(), freeze(limit=12)
     if state == "ceiling":
@@ -117,6 +133,13 @@ def test_stops_survive_reopening_and_share_bench_accounting(freeze, state):
             receipt = scope | {"start": started, "tokens": 12, "usage": {"input": 10, "output": 2}}
             first.add("workflow-turn-finish", receipt)
             first.add("workflow-turn-finish", receipt)
+        if state in ("lost-start", "out-of-order"):
+            reserved = first.log_path.read_bytes()
+            first.log_path.write_bytes(b"")
+            first.add("workflow-turn-finish", scope | {"start":started, "tokens":5})
+            if state == "out-of-order":
+                first.log_path.write_bytes(first.log_path.read_bytes()+reserved)
+                first.add("workflow-turn-finish", scope | {"start":started, "tokens":5})
         error, known, unknown = "unknown usage", 0, 1
     with pytest.raises(AgentError, match=error):
         freeze(limit=12).run(workers.factory, workers.grade)

@@ -455,6 +455,16 @@ readings. F01 and F13 refer to one six-run control series. Count it once.
 Different usage groups can overlap. An unknown amount stays unknown.
 Existing overlap with the hand-written skill and formal adoption are separate.
 
+**What if a study has no public result?** In the full checkout try
+`uv run briefbench bench preview --history "F19 N10 N15 N16"`.
+F19 has a published comparison. N10, N15 and N16 have entries in the
+[coverage index](../bench/article-coverage.json). The printed lookup
+commands group them by source. Open the article to see which controls
+they share. The `planning_sources` object carries the source URL and the
+effect being considered. Those plans add no observations or usage groups
+to the snapshot. For an existing private return use `--coverage` with
+one exact ID. Keep the original files for any decision about reuse.
+
 These commands use zero model turns. `--history` and `--daily` are read-only.
 Other previews and plans can open a local maintenance ticket when a review is
 due. Repeated previews leave it open. Verify the passage

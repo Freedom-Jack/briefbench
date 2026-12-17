@@ -241,6 +241,24 @@ def test_duplicate_receipt_with_conflicting_role_never_restores_spending():
         assert budget.tally(records)["unknown"] == 1
 
 
+def test_conflicting_copies_cannot_replace_missing_or_larger_usage():
+    start = dict(id="s", kind="workflow-turn-start")
+    end = dict(id="f", kind="workflow-turn-finish", start="s", tokens=42, seconds=4)
+    for change in ({"tokens":0}, {"tokens":1}, {"seconds":2}, {"role":"preparer"}):
+        for a,b in ((end, end | change), (end | change, end)):
+            with pytest.raises(ConfigError, match="Conflicting"):
+                budget.tally([start,a,b])
+    assert budget.tally([start,end,*map(dict,[start,end])])["known_tokens"] == 42
+
+
+def test_lost_and_out_of_order_turns_cost_one_unknown_even_with_window():
+    start = dict(id="s", kind="workflow-turn-start")
+    end = dict(id="f", kind="workflow-turn-finish", start="s", tokens=42, seconds=4)
+    window = dict(id="w", kind="screen-window", start="s")
+    for rows in ([end], [end,start,end | dict(id="next")], [end,window], [window], [start,window]):
+        assert budget.tally(rows) == dict(calls=1, unknown=1, known_tokens=0, seconds=None)
+
+
 def test_duration_union_and_conflicts_across_subscription_readings(monkeypatch):
     data = fake_service("pro")
     monkeypatch.setattr(presets, "_codex_info", lambda *a: data)

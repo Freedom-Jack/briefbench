@@ -226,6 +226,20 @@ Only valid in-range integers contribute a fact, once per answer.
 Retain any usage receipt when rejecting a malformed response.
 These checks leave the request templates and stored log fields unchanged.
 
+The same unique-field check applies to task files, frozen experiment
+objects, workflow ledgers and named check results. A torn JSONL fragment
+can still be skipped after a crash. A complete entry with repeated keys
+blocks reading, even when the duplicate is nested. An ambiguous strict
+grade leaves a failed attempt and the metered worker call in the log.
+
+An out-of-order finish reserves one unknown turn until the original
+records are inspected. A late start cannot make it metered. Identical
+records in overlapping summaries count once. Conflicting records with
+the same ID cannot replace one another. For a cumulative usage event,
+cached reads and writes must fit inside input and any reported total
+must equal input plus output. Per-turn and cumulative readings from
+different transports cannot be added together.
+
 ## Additions on 2026-11-23
 
 - New experiments use `skill-interview/2` (with `+stand-in/1` for task files), and freeze `interview` (`fresh` or `session`) and `pin_versions` (boolean). Version 2 adds a schema returning either questions or a finished brief; its template and schema are part of the render hash. Older renders remain scoreable but cannot resume under changed templates. Session mode freezes `task-interviewer` as the asker's command. Worker commands also changed, requiring new baselines.

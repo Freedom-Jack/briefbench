@@ -7,7 +7,7 @@ import re
 import runpy
 import sys
 
-from briefbench import cli, feedback, paired_session, presets, runner, treatments
+from briefbench import cli, feedback, log, paired_session, presets, runner, treatments
 from briefbench.errors import AgentError, ConfigError, invalid_if, require
 
 ROLE = "task-session-worker"
@@ -227,7 +227,7 @@ def sample_verdict(case, actions, metrics, *, python="python"):
             continue
         try:
             line, = (s for s in out.splitlines() if s.lstrip().startswith("{"))
-            value = json.loads(line, object_pairs_hook=treatments.unique_fields)
+            value = log.json_object(line)
         except (ValueError, RecursionError):
             continue
         if (len(value)==3 and value.get("mode")==case and type(value.get("median_ms")) in (int,float)
@@ -271,7 +271,7 @@ def report_receipt(folder, count, changed):
         with ExitStack() as stack:
             directory = feedback.pin(stack, folder)
             turns = [feedback.read_at(directory,f"step-{i}.out",16*1024**2) for i in range(1,count+1)]
-            suite, output, edits, answer, tools = presets.report_trace(turns, unique_fields=treatments.unique_fields)
+            suite, output, edits, answer, tools = presets.report_trace(turns)
             invalid_if((changed and not edits or answer["action"] not in ("done","handoff")
                     or answer["message"].encode()!=feedback.read_at(directory,"answer.txt",1024*1024)))
             proof = report_verdict(suite,output,answer["message"])

@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Mapping
 
 from .errors import ConfigError, UsageError
-from .log import data_dir
+from .log import data_dir, json_object
 
 FORMAT = 1
 # Legacy rules without a kind use the two-step boundaries (docs/design.md, Decision rules).
@@ -45,14 +45,12 @@ TASK_TYPES = ("code", "writing", "research", "analysis", "other")
 _NAME = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")
 
 def check_name(name: str) -> str:
-    if not _NAME.fullmatch(name):
-        raise UsageError("an experiment name is 1-64 lower-case letters, digits, dots, dashes or underscores.")
+    UsageError.reject_if(not _NAME.fullmatch(name), "an experiment name is 1-64 lower-case letters, digits, dots, dashes or underscores.")
     return name
 
 def save(experiment: dict, environ: Mapping[str, str]) -> Path:
     path = data_dir(environ) / "experiments" / f"{check_name(experiment['name'])}.json"
-    if path.exists():
-        raise UsageError(f"Experiment {experiment['name']} is frozen. Pick another name.")
+    UsageError.reject_if(path.exists(), f"Experiment {experiment['name']} is frozen. Pick another name.")
     write_private(path, experiment)
     return path
 
@@ -61,18 +59,18 @@ def load(name: str | None, environ: Mapping[str, str]) -> dict:
     folder = data_dir(environ) / "experiments"
     if name:
         path = folder / f"{check_name(name)}.json"
-        if not path.exists():
-            raise ConfigError(f"there is no experiment called {name}. `briefbench init {name}` makes one.")
+        ConfigError.reject_if(not path.exists(), f"there is no experiment called {name}. `briefbench init {name}` makes one.")
     else:
-        found = sorted(folder.glob("*.json"), key=lambda p: json.loads(p.read_text())["created"]) if folder.is_dir() else []
-        if not found:
-            raise ConfigError("there is no experiment yet. Make one with `briefbench init <name>`.")
-        path = found[-1]
+        try:
+            path = max(folder.glob("*.json"), key=lambda p: json_object(p.read_bytes())["created"], default=None)
+        except (OSError, KeyError, TypeError, ValueError, RecursionError):
+            raise ConfigError("Cannot read frozen experiments. Specify a name or inspect the original plans.") from None
+        ConfigError.reject_if(not path, "there is no experiment yet. Make one with `briefbench init <name>`.")
     try:
-        experiment = json.loads(path.read_bytes())
-    except (OSError, ValueError) as error:
+        experiment = json_object(path.read_bytes())
+    except (OSError, ValueError, RecursionError) as error:
         raise ConfigError(f"Cannot read frozen experiment {path.stem}.") from error
-    if not isinstance(experiment, dict) or experiment.get("format") != FORMAT:
+    if type(experiment.get("format")) is not int or experiment["format"] != FORMAT:
         raise ConfigError(f"{path} is not an experiment this version of briefbench can read.")
     return experiment
 

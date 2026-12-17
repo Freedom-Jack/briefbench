@@ -241,8 +241,13 @@ For a cost check before selecting a treatment, run
 `uv run briefbench bench article https://code.claude.com/docs/en/best-practices --json`.
 `cold_controls` groups sources by the complete ordinary recipe, including
 the worker, selected tasks and grading conditions. With a private draft
-it groups eligible pick numbers instead. Repeated wording, registered
-matches, held effects and separate protocols add no group. The report
+it groups eligible pick numbers instead. A duplicate needs matching
+wording, condition, intervention kind, effect and registration. Case and
+spacing are ignored for the wording and condition. The same phrase can
+have different uses. Review each separately. A matching wording hash
+can locate a previous run, but reuse still requires the frozen evidence
+and scope. Duplicates, registered matches, held effects and separate
+protocols add no group. The report
 questions N16 and N15 share four assignments, estimated at 720,000
 processed tokens and up to 16 role turns in total. This estimate covers
 ordinary work only. Run each printed `plan` to inspect the saved pool.
@@ -486,6 +491,12 @@ Text-only tricks skip tasks marked as requiring private answers; they cannot obt
 
 ## Execution and reuse
 
+For a frozen screen, the bench parses the tasks in each material set
+once per load. It checks the recipe, generator, keys, commits and combined
+task order before handing those same tasks to the comparison. A saved
+bank with missing, repeated or reordered entries cannot be substituted
+for the reviewed list. A new invocation checks the files again.
+
 The separate [settings-1-codex recipe](../bench/settings-1-codex.json) declares a
 fixed ten-task development scope: four fully specified features, four integration/
 state repairs and two mechanical edits. Its first components compare Sol medium
@@ -570,6 +581,13 @@ The board reports screen completion separately. Unexamined kinds remain blank. T
 `briefbench review --experiment NAME` can review every brief from a screen's B-only runs with outcomes withheld. Reviews stay attached to their original run ids; the runs do not become paired confirmatory trials. A policy requesting a sample of paired trials is refused for single-arm runs. Review labels must come from the human reviewer.
 
 ## Usage and guardrails
+
+An unmatched start or finish counts as an unmetered turn, including
+when a completion arrives before its reservation. A second receipt cannot
+repair the first. Matching copies shared across summaries count once.
+Conflicting copies require inspection. A positive total with a breakdown
+must reconcile with its nonnegative integer components. Missing usage
+stays visible even when every submitted file passed its check.
 
 The board's execution totals include workers, all interview turns, stand-in answers and logged failed attempts. New records retain disjoint input, cache-write, cache-read and output token counts plus the CLI's dollar estimate. Cache reads still count as processed tokens. Dollar estimates are not subscription bills; unknown usage or prices remain explicitly unknown. The existing median extra-cost statistic excludes stand-in answers because it describes the user's workflow; execution totals include them because the bench actually spends them.
 

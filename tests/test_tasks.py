@@ -77,6 +77,29 @@ def test_an_incomplete_strict_grade_retains_usage_but_counts_as_a_failed_attempt
     assert attempt["arms"]["b"]["check"]["metrics"] == {"correct": True}
 
 
+def test_conflicting_strict_grades_fail_without_losing_worker_usage(agents, tmp_path, repo, tip):
+    assert init(repo, f"snippet:{tip}", *CHECK)[0] == 0
+    path = task_file(tmp_path, repo, "printf '%s\\n' '{\"correct\": false,\"correct\": true}'",
+                     check_metrics=["correct"], strict_check_metrics=True)
+    code, message = bench(["ab", "--task", str(path), "--only", "b"], cwd=repo)
+    assert code and "independent final check" in message
+    row, = entries()
+    assert row["kind"] == "failed" and row["arms"]["b"]["tokens"] > 0
+    assert row["arms"]["b"]["check"]["metrics"] == {}
+
+
+@pytest.mark.parametrize("document", ["task","experiment"])
+def test_ambiguous_task_or_frozen_plan_never_launches_a_worker(agents, tmp_path, repo, tip,document):
+    assert init(repo, f"snippet:{tip}", *CHECK)[0] == 0
+    task = task_file(tmp_path, repo)
+    path = task if document=="task" else Path(os.environ["BRIEFBENCH_HOME"])/"experiments/exp.json"
+    path.write_text('{"format":7,'+path.read_text()[1:])
+    before = agents()
+    code, message = bench(["ab", "--task", str(task), "--only", "b"], cwd=repo)
+    assert code and "read" in message and "Traceback" not in message
+    assert agents() == before and not entries()
+
+
 def test_a_threshold_belongs_to_a_fixed_rule(agents, repo, tip):
     assert init(repo, f"snippet:{tip}", "--net-min", "0.05")[0] == 2
     assert init(repo, f"snippet:{tip}", "--rule", "fixed:30", "--alpha", "0")[0] == 2

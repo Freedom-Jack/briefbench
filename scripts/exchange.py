@@ -89,11 +89,9 @@ def restore(data, recipe, studies, jobs):
         if kind==END:
             require(row["model"] in ("matched","missing","other") and number(row["seconds"])
                     and (row.get("cost_usd") is None or number(row["cost_usd"]))
-                    and (row["tokens"] is None or type(row["tokens"]) is int and row["tokens"]>0))
-            usage = row.get("usage")
-            if usage is not None:
-                require(set(usage)=={"input","output","cache_read","cache_write"}
-                        and all(type(v) is int and v>=0 for v in usage.values()) and sum(usage.values())==row["tokens"])
+                    and (row["tokens"] is None and row.get("usage") is None or log.metered(row)))
+            if row.get("usage") is not None:
+                require(set(row["usage"]) == set(log.TOKEN_FIELDS))
         if kind=="interactive-result":
             require("status" in row and type(row["resolved"]) is bool)
             require("retrieved" not in fields or "panel" in recipe)

@@ -34,6 +34,15 @@ def test_read_entries_skips_a_torn_last_line(tmp_path):
     assert read_entries(path) == [{"a": 1}, {"c": 3}]
 
 
+@pytest.mark.parametrize("record", [b'{"tokens":300,"tokens":1}', b'{"task":{"id":"first","id":"second"}}', b'[]'])
+def test_ambiguous_log_entries_cannot_lower_cost_or_redirect_a_task(tmp_path,record):
+    ledger = tmp_path/"log.jsonl"
+    ledger.write_bytes(record+b"\n")
+    with pytest.raises(ConfigError,match="ledger"):
+        read_entries(ledger)
+    assert ledger.read_bytes() == record+b"\n"
+
+
 @pytest.mark.parametrize("before", [b'{"a":1}\n{"b":', b'{"a":1}\n{"b":2}'], ids=["torn", "newline-lost"])
 def test_an_entry_after_a_line_cut_short_stays_readable(before):
     path = prepare(os.environ)

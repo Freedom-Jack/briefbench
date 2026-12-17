@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Callable, Mapping
 
 from . import log
+from .log import unique_fields  # Used by the inventory timing grader.
 from .errors import AgentError, ConfigError, UsageError, invalid_if, require
 from .presets import BRIEF_INTERFACE, BRIEF_INTERFACE_SHA256, SKILL_DIRS
 
@@ -93,18 +94,14 @@ def packet_entries(data: bytes) -> dict[str, str]:
     """Only literal user-facing text keyed by the exact task. A packet cannot reference any file."""
     return _packet(data)["tasks"]
 
-def unique_fields(pairs):
-    invalid_if(len(value := dict(pairs)) != len(pairs), "Repeated JSON field")
-    return value
-
 def reply_fields(text, *keys):
-    data = json.loads(text, object_pairs_hook=unique_fields)
-    invalid_if(not isinstance(data, dict) or data.keys() != set(keys))
+    data = log.json_object(text)
+    invalid_if(data.keys() != set(keys))
     return data
 
 def _packet(data):
     try:
-        record = json.loads(data, object_pairs_hook=unique_fields)
+        record = log.json_object(data)
         entries = record["tasks"]
         if (set(record) != {"format", "tasks"} or record["format"] not in ("prompt-packet/1", "prompt-packet/2")
                 or not isinstance(entries, dict) or not entries
@@ -202,7 +199,7 @@ def daily_base(root, environ):
         if re.fullmatch(r"brief-evidence-[a-f0-9]{64}\.json", name):
             with log.file_in(home/name, "rb") as record:
                 raw = record.read()
-            proof = json.loads(raw)
+            proof = log.json_object(raw)
             if (files and name == f"brief-evidence-{_sha256(raw)}.json" and proof["candidate"] == key
                     and proof["growth"]["daily"] is True and proof["next"] == "maintainer review"
                     and [s["stage"] for s in proof["studies"]] == ["test","replication"]):

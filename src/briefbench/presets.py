@@ -21,6 +21,7 @@ from typing import Callable, Mapping
 from uuid import UUID
 
 from .errors import invalid_if
+from .log import json_object
 from .redact import MIN_SECRET
 
 # briefbench never uses these. It removes them from every agent CLI's environment, so the CLI runs on your
@@ -171,16 +172,11 @@ def _natural(path: str) -> list:
 
 def _claude_tool_count(stdout: str) -> int | None:
     """Count distinct tool invocations from completed assistant messages in a worker stream."""
-    calls = set()
-    completed = False
-    for line in stdout.splitlines():
+    calls, completed = set(), False
+    for line, event in _stream_events(stdout):
         if not line.strip():
             continue
-        try:
-            event = json.loads(line)
-        except ValueError:
-            return None
-        if not isinstance(event, dict):
+        if event is None:
             return None
         completed |= event.get("type") == "result"
         if event.get("type") == "assistant":
@@ -234,12 +230,12 @@ def _int(value) -> int:
 _SAVED = re.compile(r"^(.*saved to: )((?:/|[A-Za-z]:[\\/]).+)$", re.M)
 
 def _stream_events(stdout):
-    for line in stdout.splitlines():
+    for line in stdout.rstrip("\n").split("\n"):
         try:
-            event = json.loads(line)
-        except ValueError:
+            event = json_object(line)
+        except (ValueError, RecursionError):
             event = None
-        yield line, event if isinstance(event, dict) else None
+        yield line, event
 
 def _claude_actions(stdout: str) -> str:
     """Exclude CLI initialization and the auto-save notice's own path from stream-json.
@@ -283,32 +279,29 @@ def _active_counts(value):
     return bool(value)
 
 def _claude_reply(stdout: str, *, strict=False) -> Reply:
-    """json prints one result object; stream-json prints events and then the same result object. A run cut off before
-    its result, at the timeout or by a crash, has no result: that is an error, whatever came before it."""
+    """A complete one-shot response has one final result, with or without preceding events."""
     data = None
-    for line in reversed(stdout.strip().splitlines()):
-        try:
-            found = json.loads(line)
-        except ValueError:
-            continue
-        if isinstance(found, dict) and found.get("type", "result") == "result":     # every stream event has a type
+    for line, found in _stream_events(stdout):
+        if found is None and line.lstrip().startswith("{"):
+            return Reply("", None, None, "ambiguous stream event")
+        if found is not None and found.get("type", "result") == "result":
+            if data is not None:
+                return Reply("", None, None, "multiple results for one call")
             data = found
-            break
-    if not isinstance(data, dict):
+    if data is None:
         return Reply("", None, None, "no JSON result on stdout")
     usage = data.get("usage") if isinstance(data.get("usage"), dict) else {}
     matching_models = []
     # Recent clients report all model calls since the prior result separately from the main loop.
     if strict or "model_usage_since_last_result" in data:
         main = _reported_counts(usage, _CLAUDE_TURN_COUNTS)
-        cumulative = _claude_counts_by_model(data.get("modelUsage"))
         by_model = _claude_counts_by_model(data.get("model_usage_since_last_result", data.get("modelUsage")))
-        if strict and by_model != cumulative:  # this requester process served exactly one turn
+        if strict and by_model != _claude_counts_by_model(data.get("modelUsage")):
             by_model = None
         detail = _claude_accounted_usage(main, by_model)
         matching_models = [name for name, counts in (by_model or {}).items() if counts == main]
     else:
-        detail = {component: _int(usage.get(field)) for component, field in _CLAUDE_TURN_COUNTS.items()} if usage else None
+        detail = _reported_counts(dict.fromkeys(_CLAUDE_TURN_COUNTS.values(), 0) | usage, _CLAUDE_TURN_COUNTS) if usage else None
     models = data.get("modelUsage")
     if len(matching_models) == 1:
         model = matching_models[0]
@@ -322,7 +315,7 @@ def _claude_reply(stdout: str, *, strict=False) -> Reply:
     tools = bool(data.get("permission_denials")) or _active_counts(data.get("subagent_stats")) or _active_counts(
         usage.get("server_tool_use"))
     return Reply(text, tokens or None, model, _claude_error(data) if data.get("is_error") else None,
-                 detail, cost if type(cost) in (float, int) else None, tool_activity=tools)
+                 detail, cost if type(cost) in (float, int) and cost >= 0 and isfinite(cost) else None, tool_activity=tools)
 
 def _claude_error(data: dict) -> str:
     """A failed run's own message: its result text, or an error subtype's errors, after the HTTP status of an API
@@ -336,14 +329,13 @@ def _claude_error(data: dict) -> str:
     return f"{label}: {message}" if label and message else message or label or "error"
 
 def _codex_reply(stdout: str) -> Reply:
-    text, tokens, error = "", 0, None
-    detail = None
+    text, error, detail = "", None, {}
     complete, session_usage = False, None
     tool_activity = False
-    for line in stdout.splitlines():                          # --json or the session's JSON-RPC notifications
-        try:
-            event = json.loads(line)
-        except ValueError:
+    for line, event in _stream_events(stdout):
+        if event is None:
+            if line.lstrip().startswith("{"):
+                return Reply("", None, None, "ambiguous stream event")
             continue
         kind, item = event.get("type"), event.get("item") or {}
         if kind in ("item.started", "item.updated", "item.completed") and item.get("type") not in {
@@ -365,23 +357,15 @@ def _codex_reply(stdout: str) -> Reply:
             text = str(item.get("text") or "")
         elif kind == "turn.completed":
             complete = True
-            usage = event.get("usage") or {}
-            tokens += _int(usage.get("input_tokens")) + _int(usage.get("output_tokens"))   # cached are inside input
-            detail = detail or dict.fromkeys(("input", "cache_write", "cache_read", "output"), 0)
-            cached = _int(usage.get("cached_input_tokens"))
-            detail["input"] += _int(usage.get("input_tokens")) - cached
-            detail["cache_read"] += cached
-            detail["output"] += _int(usage.get("output_tokens"))
+            counts = _codex_usage(event.get("usage"), stream=True)
+            detail = {k:detail.get(k,0)+v for k,v in counts.items()} if counts and detail is not None else None
         elif kind in ("turn.failed", "error"):
             error = str((event.get("error") or {}).get("message") or event.get("message") or kind)
-    if session_usage:
-        cached, written = _int(session_usage.get("cachedInputTokens")), _int(session_usage.get("cacheWriteInputTokens"))
-        detail = {"input": _int(session_usage.get("inputTokens")) - cached - written,
-                  "cache_write": written, "cache_read": cached, "output": _int(session_usage.get("outputTokens"))}
-        tokens = sum(detail.values())
+    if session_usage is not None:
+        detail = _codex_usage(session_usage, legacy=True) if detail == {} else None
     if not complete and not error:
         error = "no completed turn on stdout"
-    return Reply(text, tokens or None, None, error, detail, tool_activity=tool_activity)
+    return Reply(text, sum((detail or {}).values()) or None, None, error, detail or None, tool_activity=tool_activity)
 
 
 # Check-scored roles use an explicit allowlist of readable runtime paths and their own workspace/temp.
@@ -460,15 +444,19 @@ class _CodexTurn:
     usage: dict | None = None
     error: str | None = None
 
-def _codex_session_usage(total):
+def _codex_usage(total, *, stream=False, legacy=False):
     if not isinstance(total, dict):
         return None
-    inputs, output = total.get("inputTokens"), total.get("outputTokens")
-    cached, written = total.get("cachedInputTokens"), total.get("cacheWriteInputTokens", 0)
-    reported = total.get("totalTokens")
-    if any(type(value) is not int or value < 0 for value in (inputs, output, cached, written, reported)):
+    if stream:
+        inputs, output = total.get("input_tokens"), total.get("output_tokens")
+        cached, written, reported = total.get("cached_input_tokens",0), 0, total.get("total_tokens")
+    else:
+        inputs, output = total.get("inputTokens"), total.get("outputTokens")
+        cached, written, reported = total.get("cachedInputTokens"), total.get("cacheWriteInputTokens",0), total.get("totalTokens")
+    if any(type(v) is not int or v < 0 for v in (inputs, output, cached, written)):
         return None
-    if cached + written > inputs or reported != inputs + output:
+    missing = ("total_tokens" if stream else "totalTokens") not in total
+    if cached + written > inputs or not (missing and (legacy or stream) or type(reported) is int and reported == inputs+output):
         return None
     return {"input": inputs - cached - written, "cache_write": written, "cache_read": cached, "output": output}
 
@@ -509,7 +497,7 @@ class _CodexSession:
             "clientInfo": {"name": "briefbench", "version": "1"}, "capabilities": {"experimentalApi": True}})]
 
     def receive(self, line):
-        event = json.loads(line)
+        event = json_object(line)
         if "method" in event and "id" in event:
             return [json.dumps({"id": event["id"], "error": {"code": -32601, "message": "Unattended requests are refused"}})]
         if event.get("id") == self.serial and "error" in event:
@@ -549,7 +537,7 @@ class _CodexSession:
         if not turn_id or method not in ("turn/completed", "item/completed", "thread/tokenUsage/updated"):
             return
         if method == "thread/tokenUsage/updated":
-            usage = _codex_session_usage((params.get("tokenUsage") or {}).get("total"))
+            usage = _codex_usage((params.get("tokenUsage") or {}).get("total"))
             if turn_id in self.accounted:
                 prior = self.accounted[turn_id]
                 if usage is None or any(value > prior[key] for key, value in usage.items()):
@@ -628,21 +616,14 @@ def _reported_counts(value, fields):
 def _claude_counts_by_model(reported):
     if not isinstance(reported, dict):
         return None
-    found = {}
-    for model, fields in reported.items():
-        counts = _reported_counts(fields, _CLAUDE_MODEL_COUNTS)
-        if counts is None:
-            return None
-        found[model] = counts
-    return found
+    found = {model: _reported_counts(fields, _CLAUDE_MODEL_COUNTS) for model, fields in reported.items()}
+    return found if all(found.values()) else None
 
 def _claude_accounted_usage(main, by_model):
     if not main or not by_model:
         return None
     total = {key: sum(counts[key] for counts in by_model.values()) for key in _CLAUDE_TURN_COUNTS}
-    if any(total[key] < value for key, value in main.items()):
-        return None
-    return total
+    return total if all(total[k] >= v for k,v in main.items()) else None
 
 def _claude_test_run(commands):
     """Only a positive observed run or an unambiguous absence supplies eligibility evidence."""
@@ -679,12 +660,8 @@ def _claude_retry_receipt(stdout):
     """Account from this result's model receipts, excluding any restored baseline total."""
     final, models, commands = {}, set(), []
     inspectable = False
-    for line in stdout.splitlines():
-        try:
-            row = json.loads(line)
-        except ValueError:
-            continue
-        if not isinstance(row, dict):
+    for line, row in _stream_events(stdout):
+        if row is None:
             continue
         if row.get("type") == "result":
             final = row
@@ -755,10 +732,8 @@ class _ClaudeChatStream:
 
     def __call__(self, line):
         try:
-            row = json.loads(line)
-        except ValueError:
-            return False
-        if not isinstance(row, dict):
+            row = json_object(line)
+        except (ValueError, RecursionError):
             return False
         kind = row.get("type")
         if kind == "result":
@@ -858,7 +833,7 @@ ARTICLE_WORKER = "claude-code"
 
 REPORT_CHECK = "python3 -B -m unittest"
 
-def report_trace(turns, *, unique_fields):
+def report_trace(turns):
     """Match the last foreground run to a completed edit and final delivery in the same private session."""
     calls, pending, edits, session = {}, None, 0, None
     runs = 0
@@ -867,7 +842,7 @@ def report_trace(turns, *, unique_fields):
         invalid_if(answer is not None and answer["action"] != "ask")
         answer = submitted = None
         for line in turn.splitlines():
-            event = json.loads(line, object_pairs_hook=unique_fields)
+            event = json_object(line)
             kind = event.get("type")
             invalid_if(answer is not None or event.get("parent_tool_use_id") is not None)
             if "session_id" in event:
@@ -956,7 +931,7 @@ def _claude_allowance(executable, environ, model, effort, salt):
     status = subprocess.run([executable, "auth", "status"], capture_output=True, stdin=subprocess.DEVNULL,
                             env=agent_env(environ), timeout=30, text=True)
     invalid_if(status.returncode or not _claude_on_plan(status.stdout), "unverified subscription")
-    report = json.loads(status.stdout)
+    report = json_object(status.stdout)
     plan, identity = report.get("subscriptionType"), report.get("email") or report.get("accountUuid")
     invalid_if(plan not in ("pro","max","ultra") or not identity or report.get("apiProvider") != "firstParty", "unverified personal subscription")
     owner = hashlib.sha256((salt + identity + str(report.get("orgId"))).encode()).hexdigest()
@@ -985,7 +960,7 @@ class _ClaudeTaskSession(_ClaudeChatStream):
     def receive(self, line):
         self(line)
         if self.panel:
-            row = json.loads(line)
+            row = json_object(line)
             if row.get("type")=="system" and row.get("subtype")=="init":
                 self.allowance_stop |= row.get("apiKeySource") not in (None,"","none")
             if row.get("type")=="rate_limit_event":
@@ -1026,7 +1001,9 @@ def _codex_info(executable, environ, model, effort):
         def receive():
             try:
                 for line in p.stdout:
-                    events.put(json.loads(line))
+                    events.put(json_object(line))
+            except (ValueError, RecursionError):
+                return
             finally:
                 events.put({})
         reader = threading.Thread(target=receive, daemon=True)
@@ -1119,10 +1096,10 @@ def status_windows(event, model):
 
 def _claude_on_plan(report: str) -> bool:
     try:
-        status = json.loads(report)
+        status = json_object(report)
     except ValueError:
         return False
-    return (isinstance(status, dict) and status.get("loggedIn") is True and status.get("authMethod") == "claude.ai"
+    return (status.get("loggedIn") is True and status.get("authMethod") == "claude.ai"
             and not status.get("apiKeySource") and status.get("apiProvider", "firstParty") == "firstParty")
 
 

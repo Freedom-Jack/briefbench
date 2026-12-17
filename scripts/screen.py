@@ -18,7 +18,7 @@ from briefbench import budget, cli, experiment, interactive, log, maintenance, p
 from briefbench.errors import ConfigError, UsageError, invalid_if, require
 
 def read(path):
-    return json.loads(path.read_bytes())
+    return json.loads(path.read_bytes(), object_pairs_hook=log.unique_fields)
 
 def public_history(data, query, labels):
     """Keep the recommendation's direction separate from the shared experiment and usage."""
@@ -40,8 +40,15 @@ def public_history(data, query, labels):
                 comparisons[name] = c
                 if group := c["usage_id"]:
                     usage[group] = data["usage"][group]
-    require(not by_id or len(matches)==len(terms), "Unknown public ID. Check the screening log for available entries.")
-    return dict(matches=matches, comparisons=comparisons, usage_groups=usage, brief_version=data["brief_version"], as_of=data["date"])
+    missing = terms - {e["id"].lower() for e in matches} if by_id else set()
+    try:
+        sources = coverage_bank()["sources"] if missing else ()
+    except PermissionError:
+        sources = ()  # Discovery workers have access to the public snapshot only.
+    plans = {key:dict(url=url,effect=effect) for key,url,_,effect in sources if key.lower() in missing}
+    require(len(plans)==len(missing), "Unknown public ID. Check the screening log or open the full checkout for plans.")
+    return dict(matches=matches, comparisons=comparisons, usage_groups=usage, planning_sources=plans,
+                brief_version=data["brief_version"], as_of=data["date"])
 
 def display(value):
     if isinstance(value, dict):
@@ -179,7 +186,13 @@ def preview(args, root, labels):
         for e in result["matches"]:
             c = result["comparisons"][e["comparison_id"]]
             print("{id} · {advice} · {outcome} · {comparison_id}".format(**e), "·", c["task_scope"], "· adopted",display(e["adopted"]))
-        print("Use uv run briefbench bench preview ID --history for conditions, grades and costs.")
+        if result["matches"]:
+            print("Use uv run briefbench bench preview ID --history for conditions, grades and costs.")
+        plans = defaultdict(list)
+        for key, source in result["planning_sources"].items():
+            plans[source["url"]].append(key+" "+source["effect"])
+        for url, topics in plans.items():
+            print("Planning only ·", ", ".join(topics), "· uv run briefbench bench article", url)
         return 0
     if result.get("finding"):
         print(f"Public history · {result['stage']} · {result['outcome']} · {result['finding']}")
@@ -213,8 +226,8 @@ def input_json(path):
         invalid_if(log.linked(path) or not path.is_file() or not 0 < path.stat().st_size <= 1048576)
         with log.file_in(path,"rb") as src:
             raw = src.read(1048577)
-        invalid_if(len(raw)>1048576 or not isinstance(value := json.loads(raw, object_pairs_hook=treatments.unique_fields), dict))
-        return value
+        invalid_if(len(raw)>1048576)
+        return log.json_object(raw)
     except (ValueError, OSError, RecursionError):
         raise UsageError("Use a regular JSON object file up to 1 MiB with unique fields.") from None
 
@@ -252,10 +265,11 @@ def article(args, root, recipe):
         identity = paired_session.digest(wording)
         match = c.get("match") or matches.get(wording)
         require(not match or match in {e["id"] for e in entries}, "Unknown registered match. Check the original and history first.")
-        disposition = (f"duplicate of {seen[identity]}" if identity in seen else f"reuse record {match}" if match
+        claim = (identity, c["kind"], normalized(c["condition"]), c.get("effect"), match)
+        disposition = (f"duplicate of {seen[claim]}" if claim in seen else f"reuse record {match}" if match
                        else "needs a separate protocol" if c["kind"] not in ("wording","clarification")
                        else "review source, duplicates, task fit and A1 misses")
-        seen.setdefault(identity,i)
+        seen.setdefault(claim,i)
         related = [] if args.pick else [r["id"] for r in maintenance.search(c["instruction"],4,root=root)]
         fit = coverage(bank,recipe,origin,c) if bank and disposition.startswith("review ") else {}
         items.append(dict(pick=i, kind=c["kind"], candidate=identity, disposition=disposition, related=related, coverage=fit))
@@ -266,7 +280,7 @@ def article(args, root, recipe):
         if recipe and (log.data_dir(os.environ)/"bench"/"inbox").is_dir():
             for result in exchange(root).receive(None,False)["runs"]:
                 candidate = result["run"]["article"]
-                if candidate and (candidate["source"]==paired_session.digest(origin) or candidate["candidate"] in seen):
+                if candidate and (candidate["source"]==paired_session.digest(origin) or candidate["candidate"] in {i["candidate"] for i in items}):
                     returned.append({k:result[k] for k in ("sha256","simulated","state")} | candidate)
         info = dict(registered=known, comparisons=sorted(set(known.values())), candidates=items, returned=returned, model_calls=0,
                     approved=False, next="Verify original and history. Use bench preview ID or a private draft with --pick N.")
@@ -819,7 +833,7 @@ def records(path):
         return []
     rows = log.read_entries(path)
     if (len(rows) != len(path.read_bytes().splitlines()) or any(not isinstance(r,dict) or not r.get("kind")
-            or not isinstance(r.get("id"),str) for r in rows) or len(rows) != len({r["id"] for r in rows})):
+            or not isinstance(r.get("id"),str) or not r["id"] for r in rows) or len(rows) != len({r["id"] for r in rows})):
         raise ConfigError("Incomplete or duplicate pool record. Preserve the ledger for review.")
     return rows
 

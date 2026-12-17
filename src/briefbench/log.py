@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Mapping
 
 from . import __version__
-from .errors import ConfigError
+from .errors import ConfigError, invalid_if
 from .redact import scrub
 
 SCHEMA = 1
@@ -207,28 +207,53 @@ def append(path: Path, entry: dict, secrets) -> None:
     finally:
         os.close(fd)
 
+def unique_fields(pairs):
+    invalid_if(len(value := dict(pairs)) != len(pairs), "Repeated JSON field")
+    return value
+
+def json_object(raw):
+    value = json.loads(raw, object_pairs_hook=unique_fields)
+    invalid_if(not isinstance(value,dict), "Expected a JSON object")
+    return value
+
 def read_entries(path: Path) -> list[dict]:
-    """Every complete entry. Splits on b"\\n" only; skips any line that is not valid JSON, such as one
-    cut short by a crash, which a later run leaves mid-file."""
+    """Split on LF and skip crash fragments, including mid-file. Reject ambiguous intact records."""
     entries = []
     for raw in Path(path).read_bytes().split(b"\n"):
         if raw.strip():
             try:
-                entries.append(json.loads(raw))
-            except ValueError:
+                entries.append(json_object(raw))
+            except (UnicodeError, json.JSONDecodeError):
                 continue
+            except (ValueError, RecursionError):
+                raise ConfigError("Ambiguous ledger entry. Inspect the original records before continuing.") from None
     return entries
+
+TOKEN_FIELDS = ("input", "cache_write", "cache_read", "output")
+
+def metered(call):
+    tokens, usage = call.get("tokens"), call.get("usage")
+    return type(tokens) is int and tokens > 0 and (usage is None or isinstance(usage,dict)
+            and usage.keys() <= set(TOKEN_FIELDS) and all(type(v) is int and v>=0 for v in usage.values())
+            and sum(usage.values()) == tokens)
 
 def workflow_calls(entries: list[dict]) -> list[dict]:
     """A workflow start reserves one call. Only its unique completion may supply usage."""
-    starts, receipts = {}, {}
+    starts, receipts, seen = {}, {}, set()
     for record in entries:
         kind = record.get("kind")
+        if kind not in ("workflow-turn-start","workflow-turn-finish"):
+            continue
+        key = record.get("id")
+        ConfigError.reject_if(not isinstance(key,str) or not key or key in seen, "Missing or duplicate turn record ID.")
+        seen.add(key)
         if kind == "workflow-turn-start":
-            starts[record["id"]] = record
-        elif kind == "workflow-turn-finish" and (start := starts.get(record.get("start"))):
-            same = all(record.get(k) == start.get(k) for k in ("experiment", "pair", "side", "phase", "task", "role", "attempt"))
-            tokens = record.get("tokens")
-            valid = same and record["start"] not in receipts and type(tokens) is int and tokens > 0
-            receipts[record["start"]] = record if valid else {}
+            starts[key] = record
+            continue
+        ref = record.get("start")
+        ConfigError.reject_if(not isinstance(ref,str) or not ref, "Missing turn reference.")
+        start = starts.setdefault(ref, None)  # A lost or late reservation leaves one unmetered turn.
+        valid = start and ref not in receipts and metered(record) and all(
+            record.get(k) == start.get(k) for k in ("experiment", "pair", "side", "phase", "task", "role", "attempt"))
+        receipts[ref] = record if valid else {}
     return [receipts.get(identifier, {}) for identifier in starts]

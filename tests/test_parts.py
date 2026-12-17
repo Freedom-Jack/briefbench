@@ -113,6 +113,54 @@ def test_replies_are_parsed_from_each_cli():
     assert AGENTS["codex"].parse('{"type":"turn.failed","error":{"message":"usage limit"}}').error == "usage limit"
 
 
+@pytest.mark.parametrize("host,kind", [("codex","turn.completed"),("claude-code","result")])
+@pytest.mark.parametrize("bad", ["true", "-1", "null", "1.25", '"3"', '2,"input_tokens":1'])
+def test_partial_or_ambiguous_metering_never_becomes_a_small_positive_total(host,kind,bad):
+    result = '{"type":"'+kind+'","usage":{"input_tokens":'+bad+',"output_tokens":5}}'
+    parsed = AGENTS[host].parse(result)
+    assert parsed.tokens is parsed.usage is None
+
+
+def test_process_receipts_require_coherent_cache_and_cumulative_totals():
+    parse = AGENTS["codex"].parse
+    valid = '{"type":"turn.completed","usage":{"input_tokens":30,"cached_input_tokens":13,"output_tokens":3}}'
+    assert parse(valid+"\n"+valid).tokens == 66
+    for malformed in ('{"type":"turn.completed"}', valid.replace(":13",":31"), valid.replace(":13",":true")):
+        for rows in ((valid,malformed),(malformed,valid)):
+            reply = parse("\n".join(rows))
+            assert reply.usage is reply.tokens is None
+    total = dict(inputTokens=30,outputTokens=3,cachedInputTokens=13,totalTokens=33)
+    for bad in (dict(totalTokens=32),dict(cacheWriteInputTokens=19),dict(outputTokens=True),dict(inputTokens=-1)):
+        usage = dict(method="thread/tokenUsage/updated",params=dict(tokenUsage=dict(total=total | bad)))
+        end = dict(method="turn/completed",params=dict(turn=dict(status="completed")))
+        reply = parse("\n".join(map(json.dumps,[usage,end])))
+        assert reply.usage is reply.tokens is None
+
+
+def test_nested_duplicate_fields_cannot_clear_a_login_or_result_warning():
+    agent = AGENTS["claude-code"]
+    assert not agent.on_plan('{"authMethod":"claude.ai","loggedIn":true,"apiKeySource":"other","apiKeySource":null}')
+    out = '{"type":"result","usage":{"output_tokens":12},"structured_output":{"ok":false,"ok":true}}'
+    assert agent.parse(out).error
+    for price in ("-1", "NaN", "Infinity"):
+        assert agent.parse('{"result":"done","total_cost_usd":'+price+'}').cost_usd is None
+
+
+def test_one_shot_metering_keeps_unicode_line_breaks_and_needs_one_result():
+    text = "First\u2028Second\u2029Third"
+    parse = AGENTS["claude-code"].parse
+    receipt = json.dumps(dict(type="result",usage=dict(input_tokens=4,output_tokens=6),result=text),ensure_ascii=False)
+    reply = parse(receipt+"\r\n")
+    assert reply.text == text and reply.tokens == 10
+    for second in (receipt, '{"result":"other","usage":{"output_tokens":1}}'):
+        ambiguous = parse(receipt+"\n"+second)
+        assert ambiguous.error and ambiguous.tokens is ambiguous.usage is None
+    message = json.dumps(dict(type="item.completed",item=dict(type="agent_message",text=text)),ensure_ascii=False)
+    final = '{"type":"turn.completed","usage":{"input_tokens":5,"output_tokens":8}}'
+    reply = AGENTS["codex"].parse(message+"\r\n"+final)
+    assert reply.text == text and reply.tokens == 13
+
+
 def test_the_scan_skips_the_path_in_claude_codes_notice_of_a_saved_output_but_not_a_use_of_it():
     """Claude Code saves a tool's large output in the session's own folder under ~/.claude/projects and names that file
     in the tool's result. Only that path leaves what the scan reads: the preview stays, and so does any other mention,
