@@ -6,7 +6,27 @@
 
 It ships with **`brief`**, a prompt-rewriting skill that serves as the reference treatment under test.
 
-> **Status, 9 Dec 2026.** `brief` 0.2.1 is an **experimental reference skill under test**, written by hand. It is not the skill that the adoption bar grows from empty: 0 posted tricks have passed Tier 2, so none has been adopted. 0.2.1 asks for a missing required input before rewriting, and passed that check in both hosts. Four other real requests still await their requester's judgment, and no release has been published. [Skill checks](docs/skill-acceptance.md#required-input-29-november) · [Adoption bar](docs/design.md#the-skill-grows-from-empty)
+> **Development status, 17 Dec 2026.** `brief` 0.2.1 is the hand-written **experimental reference skill under test**. It passed the missing-input check in both hosts. Four real requests await their requester's judgment. The separate growth track starts empty and has adopted zero posted tricks through Tier 2. The public results snapshot is dated 9 Dec. New comparisons for project context, verification reports and scope are available for offline planning. No release has been published. [Skill checks](docs/skill-acceptance.md#required-input-29-november) · [Adoption bar](docs/design.md#the-skill-grows-from-empty)
+
+**Start here.** To rewrite a prompt, [install the skill](#install). To check a claim
+first, [read the screening log](bench/campaign.md) or try these commands from
+a clone with Python 3.11+ and [uv](https://docs.astral.sh/uv/). After setup,
+all four lookups work without an agent login or a model call.
+
+```sh
+uv sync --locked
+uv run briefbench bench preview --daily
+uv run briefbench bench preview --history "F01 F13"
+uv run briefbench bench preview F19 --history
+uv run briefbench bench article https://code.claude.com/docs/en/best-practices
+```
+
+The first lookup identifies the Brief the bench would use. F01 and F13
+share six controls and one usage group. F19 shows why a tie on written
+specifications leaves implementation quality open. The article lookup
+groups two research questions under one four-task control estimate.
+Use the printed plan to check local progress before budgeting any work.
+[Browse all results offline](#how-the-two-parts-fit) · [Read a comparison](docs/paired-screen.md#try-it-without-a-model)
 
 **What the bench has found so far**
 
@@ -152,7 +172,7 @@ You need Python 3.11 or later, [uv](https://docs.astral.sh/uv/), git, and Claude
 
 | Command | What it does |
 |---|---|
-| `briefbench bench preview` | Look up an article or inspect a private rewriting skill or draft |
+| `briefbench bench preview` | Use `--daily` for the selected package, `--history` for public evidence, or inspect a private rewriting skill or draft |
 | `briefbench bench article URL` | Find known comparisons. Use a [private candidate draft](docs/CLAUDE-HANDOFF.md) and `--pick N --plan` for a new prompt treatment |
 | `briefbench bench receive FILE` | Check a redacted export, recompute comparisons and inspect costs offline. Add `--save` for private review |
 | `briefbench bench screen R07 --plan` | Estimate a paired screen. Add `--account` for read-only checks. Use `--report` for saved progress and cost |

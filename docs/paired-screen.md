@@ -423,6 +423,8 @@ no bench command or routing instructions.
 ## Try it without a model
 
 ```sh
+uv run briefbench bench preview --daily --json
+uv run briefbench bench preview --history "F01 F13"
 uv run briefbench bench preview R07
 uv run briefbench bench preview F19 --history
 uv run briefbench bench preview --history "planning"
@@ -431,8 +433,30 @@ uv run briefbench bench screen R07 --plan
 uv run briefbench bench screen R07 --report --json
 ```
 
-These commands use zero model turns. `--history` only reads records.
-Preview and plan can open a local maintenance ticket when a review is
+**Which version would I test?** `preview --daily` reads the active private
+Brief and verifies its approval if one exists. Otherwise it follows the
+bench's installation order. If both locations are present, the first wins.
+A machine without either uses the checkout for the daily baseline. In that
+case use `skill:skills/brief` from the checkout in a new experiment. The
+`brief` alias itself requires a local installation or an approved package.
+Check the folder hash even if versions match. A damaged approval or
+unsupported layout needs inspection. This lookup cannot identify a host's
+active plugin, install files or switch versions.
+
+**Which results apply?** `preview --history` lists the public snapshot.
+Enter search terms together in quotes to require every term. Related
+records are word matches in the wider queue. They can suggest what to
+read next. Use a quoted list of public IDs for an exact comparison or
+one ID for conditions, grading, failure counts and usage scope.
+With `--json`, a list returns `matches`, `comparisons` and `usage_groups`.
+Read each comparison in its original arm order. For example, H01 describes
+the control in I01's comparison, so the same table has two different
+readings. F01 and F13 refer to one six-run control series. Count it once.
+Different usage groups can overlap. An unknown amount stays unknown.
+Existing overlap with the hand-written skill and formal adoption are separate.
+
+These commands use zero model turns. `--history` and `--daily` are read-only.
+Other previews and plans can open a local maintenance ticket when a review is
 due. Repeated previews leave it open. Verify the passage
 and actual comparison before treating a hit as reusable. F19 measured
 specification coverage. Implementation quality is still open. F08 needs

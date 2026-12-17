@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Callable, Mapping
 
 from . import log
-from .errors import AgentError, ConfigError, UsageError, require
+from .errors import AgentError, ConfigError, UsageError, invalid_if, require
 from .presets import BRIEF_INTERFACE, BRIEF_INTERFACE_SHA256, SKILL_DIRS
 
 _SKIPPED = {".git", "__pycache__", ".DS_Store"}
@@ -30,12 +30,12 @@ def interview(t: dict, prompt: str, asked: list[dict], ask: Callable[[str], str]
     request = ("The requester's answers:\n" + _answers(asked) if asked else
                INTERVIEW_REQUEST.format(skill=_skill_text(t), prompt=prompt))
     try:
-        data = json.loads(ask(request))
+        data = reply_fields(ask(request), "questions", "brief")
         questions, brief = data["questions"], data["brief"]
         if (not isinstance(questions, list) or not all(isinstance(q, str) and q.strip() for q in questions)
                 or not isinstance(brief, str) or bool(questions) == bool(brief.strip())):
             raise ValueError()
-    except (ValueError, KeyError, TypeError):
+    except (ValueError, KeyError, TypeError, RecursionError):
         raise AgentError("the interview must return either questions or a finished brief; see its saved output.") from None
     return questions, brief.rstrip() + "\n" if brief.strip() else ""
 
@@ -43,10 +43,15 @@ def interview(t: dict, prompt: str, asked: list[dict], ask: Callable[[str], str]
 CLARIFIED = "Clarifying questions about this request, with my answers:\n{answers}\n"
 NOT_ANSWERED = "(not answered)"
 
-def _installed(environ):
+def installations(environ):
     home = environ.get("HOME") or os.path.expanduser("~")
-    paths = (Path(d.replace("~", home, 1)) for d in SKILL_DIRS)
-    return next((p.resolve() for p in paths if (p/"SKILL.md").is_file()), None)
+    for name in SKILL_DIRS:
+        path = Path(name.replace("~", home, 1))
+        if (path/"SKILL.md").is_file():
+            yield name, path.resolve()
+
+def _installed(environ):
+    return next((path for _, path in installations(environ)), None)
 
 def parse(spec: str, environ: Mapping[str, str], base: Path, *, drafts=None) -> dict:
     """Freeze a treatment and resolve paths against base."""
@@ -89,9 +94,13 @@ def packet_entries(data: bytes) -> dict[str, str]:
     return _packet(data)["tasks"]
 
 def unique_fields(pairs):
-    if len(value := dict(pairs)) != len(pairs):
-        raise ValueError("Repeated JSON field")
+    invalid_if(len(value := dict(pairs)) != len(pairs), "Repeated JSON field")
     return value
+
+def reply_fields(text, *keys):
+    data = json.loads(text, object_pairs_hook=unique_fields)
+    invalid_if(not isinstance(data, dict) or data.keys() != set(keys))
+    return data
 
 def _packet(data):
     try:
@@ -253,9 +262,10 @@ def answer_request(prompt: str, facts: list[str], asked: list[str]) -> str:
 def stand_in_answers(reply: str, asked: list[str], facts: list[str]) -> list[tuple[str, list[int]]]:
     """Return answers with the fact numbers cited for each question, in question order."""
     try:
-        chosen = [sorted({n for n in item["facts"] if type(n) is int and 1 <= n <= len(facts)})
-                  for item in json.loads(reply)["answers"]]
-    except (ValueError, KeyError, TypeError):
+        rows = reply_fields(reply, "answers")["answers"]
+        invalid_if(not isinstance(rows,list) or any(set(r)!={"facts"} or not isinstance(r["facts"],list) for r in rows))
+        chosen = [sorted({n for n in item["facts"] if type(n) is int and 1 <= n <= len(facts)}) for item in rows]
+    except (ValueError, KeyError, TypeError, RecursionError):
         chosen = None
     AgentError.reject_if(chosen is None or len(chosen) != len(asked), "the stand-in requester didn't answer each question. Check the saved JSON.")
     return [(" ".join(facts[n - 1] for n in numbers), numbers) for numbers in chosen]
@@ -275,8 +285,8 @@ def questions(t: dict, prompt: str, ask: Callable[[str], str], asked: list[dict]
     reply = ask(QUESTIONS_REQUEST.format(skill=_skill_text(t), prompt=prompt,
                                          answers=_answers(list(asked)) if asked else NOTHING_ASKED))
     try:
-        found = json.loads(reply)["questions"]
-    except (ValueError, KeyError, TypeError):
+        found = reply_fields(reply, "questions")["questions"]
+    except (ValueError, KeyError, TypeError, RecursionError):
         found = None
     if not isinstance(found, list) or not all(isinstance(q, str) for q in found):
         raise AgentError("the rewriter didn't return the skill's questions as the JSON asked for. Check its saved reply.")

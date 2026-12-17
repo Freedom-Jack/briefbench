@@ -235,6 +235,9 @@ if "--input-format" in args:
                     {"type": "tool_use", "name": tool, "input": {"file_path": path}}]}}))
             response = worker_action(turn, prompt, instructions) if worker else {
                 "questions": questions, "brief": "" if questions else "BRIEF: do it."}
+            if not worker and not requester and mode == "echo-draft":
+                draft = prompt.rsplit("<prompt>\n",1)[1].removesuffix("\n</prompt>")
+                response = {"questions":[], "brief":draft + "\r\n"}
             if requester:
                 response = {"answers":[{"facts":[1]}]}
             if env.get("FAKE_OVERAGE"):

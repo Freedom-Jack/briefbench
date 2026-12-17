@@ -6,7 +6,8 @@ import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from briefbench import cli, experiment, log, paired_session, runner
+from briefbench import cli, experiment, log, runner
+from briefbench.errors import invalid_if
 from structured_worker import capture
 from bench import exclusive_bank
 from materials.project_regressions import CASES, implementation
@@ -16,22 +17,13 @@ from paired_feature import BOUNDARY, Grader
 NAME = "code-handoff-review-1"
 FIXTURE = "article-regressions-1-codex/project-regressions-1/keys"
 MODEL = "gpt-6.1-sol"
-CHAT_SCHEMA = {
-    "type": "object",
-    "properties": {"report_py": {"type": "string"}},
-    "required": ["report_py"],
-    "additionalProperties": False,
-}
+CHAT_SCHEMA = {"type": "object", "properties": {"report_py": {"type": "string"}},
+               "required": ["report_py"], "additionalProperties": False}
 REVIEW_SCHEMA = {
     "type": "object",
-    "properties": {
-        "defect": {"type": "boolean"},
-        "example_rows_json": {"type": "string"},
-        "expected": {"type": ["integer", "null"]},
-        "finding": {"type": "string"},
-    },
-    "required": ["defect", "example_rows_json", "expected", "finding"],
-    "additionalProperties": False,
+    "properties": {"defect": {"type": "boolean"}, "example_rows_json": {"type": "string"},
+                   "expected": {"type": ["integer", "null"]}, "finding": {"type": "string"}},
+    "required": ["defect", "example_rows_json", "expected", "finding"], "additionalProperties": False,
 }
 REVIEW = (
     "Assess whether the candidate report.py satisfies this task on valid inputs. If it has a behavioral "
@@ -57,8 +49,7 @@ def probe(agent, exe, code, examples, taskfile, out):
         if rc:
             raise RuntimeError("The isolated code probe could not finish.")
         values = [json.loads(s) for s in out.read_text().splitlines()]
-        if len(values) != len(examples):
-            raise ValueError("The probe returned an unexpected number of results.")
+        invalid_if(len(values) != len(examples), "The probe returned an unexpected number of results.")
         return values
 
 
@@ -74,79 +65,41 @@ def run():
         summary = {}
         for i, (name, case) in enumerate(CASES.items()):
             file = root / "bench" / FIXTURE / name / "task.json"
-            task = json.loads(file.read_bytes())
+            task = json.loads(raw := file.read_bytes())
             repo = Path(task["repo"])
             paths = runner.git(repo, "ls-tree", "-r", "--name-only", task["commit"]).splitlines()
             files = {p: runner.git(repo, "show", task["commit"] + ":" + p, binary=True).decode() for p in paths}
-            prior = [
-                r
-                for r in log.read_entries(ledger)
-                if r.get("experiment") == "article-regressions-1-codex.plain"
-                and r.get("kind") == "aa"
-                and r["task"]["source"]["sha256"] == hashlib.sha256(file.read_bytes()).hexdigest()
-            ]
-            if len(prior) != 1 or prior[0]["versions"]["worker"] != version:
-                raise ValueError("The saved worker, task or host does not match.")
-            for arm in prior[0]["arms"].values():
-                if arm["worker"]["model"] != MODEL or arm["worker"]["effort"] != "medium":
-                    raise ValueError("Unmatched historical setting.")
-            ordinary = [
-                all(a["check"]["metrics"][m] for m in ("changed", "retained")) for a in prior[0]["arms"].values()
-            ]
-            row = {"agent": ordinary, "chat": []}
-            summary[name] = row
-            prompt = (
-                task["prompt"]
-                + "\nHere are the current project files. Return the complete report.py I can paste.\n"
-                + json.dumps(files)
-            )
+            source = hashlib.sha256(raw).hexdigest()
+            prior = [r for r in log.read_entries(ledger) if r.get("experiment") == "article-regressions-1-codex.plain"
+                     and r.get("kind") == "aa" and r["task"]["source"]["sha256"] == source]
+            invalid_if(len(prior) != 1 or prior[0]["versions"]["worker"] != version or set(prior[0]["arms"]) != {"a", "b"},
+                       "The saved worker, task or host does not match.")
+            arms = prior[0]["arms"].values()
+            for arm in arms:
+                invalid_if(arm["worker"]["model"] != MODEL or arm["worker"]["effort"] != "medium", "Unmatched historical setting.")
+            ordinary = [all(a["check"]["metrics"][m] for m in ("changed", "retained")) for a in arms]
+            row = summary[name] = {"agent": ordinary, "chat": []}
+            prompt = (task["prompt"] + "\nHere are the current project files. Return the complete report.py I can paste.\n"
+                      + json.dumps(files))
             checks = [*case["changed"], *case["retained"]]
-            gold = probe(
-                agent,
-                exe,
-                implementation(case["fix"]),
-                [r for r, _ in checks],
-                file,
-                home / (name + "-reference.out"),
-            )
-            if gold != [v for _, v in checks]:
-                raise ValueError("The unchanged reference failed the independent probe.")
+            inputs, expected = [r for r, _ in checks], [v for _, v in checks]
+            reference = implementation(case["fix"])
+            gold = probe(agent, exe, reference, inputs, file, home / (name + "-reference.out"))
+            invalid_if(gold != expected, "The unchanged reference failed the independent probe.")
             for rep in (1, 2):
-                id = f"{name}-{rep}"
-                code = capture(
-                    agent,
-                    exe,
-                    prompt,
-                    id,
-                    home,
-                    ledger,
-                    study=NAME,
-                    model=MODEL,
-                    schema=CHAT_SCHEMA,
-                    field="report_py",
-                    limit=600_000,
-                    max_calls=8,
-                )
-                if not isinstance(code, str):
-                    row["chat"].append(code)
-                    continue
-                got = probe(agent, exe, code, [r for r, _ in checks], file, home / (id + ".out"))
-                row["chat"].append(got == [v for _, v in checks])
+                slot = f"{name}-{rep}"
+                code = capture(agent, exe, prompt, slot, home, ledger, study=NAME, model=MODEL,
+                               schema=CHAT_SCHEMA, field="report_py", limit=600_000, max_calls=8)
+                if isinstance(code, str):
+                    code = probe(agent, exe, code, inputs, file, home / (slot + ".out")) == expected
+                row["chat"].append(code)
             if name != "routine":
                 for j, kind in enumerate(("fix", "mistake") if i % 2 == 0 else ("mistake", "fix")):
                     code = implementation(case[kind])
                     packet = {"task": task["prompt"], "starter": files, "candidate": code}
-                    request = {
-                        "study": NAME,
-                        "id": f"case-{i}-{j}",
-                        "workers": ["codex"],
-                        "reviewer": "claude-code",
-                        "model": "claude-opus-5-5",
-                        "instructions": REVIEW,
-                        "packet": packet,
-                        "schema": REVIEW_SCHEMA,
-                        "budget": 500_000,
-                    }
+                    request = {"study": NAME, "id": f"case-{i}-{j}", "workers": ["codex"], "reviewer": "claude-code",
+                               "model": "claude-opus-5-5", "instructions": REVIEW, "packet": packet,
+                               "schema": REVIEW_SCHEMA, "budget": 500_000}
                     res = json.loads(review_request(request, env, execute=True).read_bytes())["response"]
                     result = {"flagged": res["defect"], "verified": False}
                     if res["defect"]:
@@ -156,9 +109,7 @@ def run():
                             example = None
                         if isinstance(example, list) and all(isinstance(r, dict) for r in example):
                             target = res["expected"]
-                            good = probe(
-                                agent, exe, implementation(case["fix"]), [example], file, home / f"{i}-{j}-ref.out"
-                            )
+                            good = probe(agent, exe, reference, [example], file, home / f"{i}-{j}-ref.out")
                             bad = probe(agent, exe, code, [example], file, home / f"{i}-{j}-candidate.out")
                             result["verified"] = type(target) is int and good == [target] and bad != good
                     row[kind] = result

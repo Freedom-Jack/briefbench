@@ -1007,6 +1007,42 @@ def _report_round_trip(panel, tmp_path, monkeypatch):
     assert len(agents())==12
 
 
+def test_public_advice_shares_cold_controls_and_reproduces_the_plan(panel):
+    call, agents = panel
+    for url, items, count, tokens, turns in (
+        ("https://code.claude.com/docs/en/best-practices#write-a-specific-prompt", ["N16","N15"], 4, 720000, 16),
+        ("https://addyosmani.com/blog/ai-coding-workflow/", ["N10"], 2, 360000, 11),
+    ):
+        found = call("article",url)
+        group, = found["cold_controls"]
+        assert found["model_calls"] == 0 and found["approved"] is False
+        assert group["for"] == items and group["assignments"] == count
+        assert group["tokens"] == tokens and group["max_turns"] == turns
+        assert group["plan"].startswith("uv run briefbench bench screen ordinary ")
+        actual = call(*group["plan"].split()[4:])
+        assert actual["new_tokens"] == tokens and actual["max_new_calls"] == turns
+        assert len(actual["pending"]) == count and "approval" not in actual
+    assert not agents()
+
+
+def test_private_draft_groups_only_eligible_scopes_without_echoing_the_draft(panel,tmp_path):
+    call, agents = panel
+    path = original(tmp_path)
+    data = json.loads(path.read_bytes())
+    base = data["candidates"][0]
+    for effect in ("counting-rule","project-context","feature-decision","unavailable"):
+        data["candidates"].append(base | {"instruction":SECRET+effect, "effect":effect})
+    path.write_text(json.dumps(data))
+    info = call("article",path)
+    assert [g["for"] for g in info["cold_controls"]] == [[1,5],[6]]
+    assert [g["tokens"] for g in info["cold_controls"]] == [1440000,360000]
+    assert info["candidates"][-2]["coverage"]["state"] == "control ceiling"
+    assert SECRET not in json.dumps(info) and not agents()
+    data["candidates"] = data["candidates"][-2:]
+    path.write_text(json.dumps(data))
+    assert call("article",path)["cold_controls"] == [] and not agents()
+
+
 def test_article_scope_and_history_are_inert(panel,tmp_path):
     call, agents = panel
     url = json.loads((ROOT/"bench/public-evidence.json").read_bytes())["articles"][0]["sources"][0]

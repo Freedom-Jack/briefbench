@@ -216,6 +216,16 @@ Only log lines are scrubbed of key values. The files in a trial's output folder 
 - Readers ignore unknown fields and kinds.
 - A retired kind's name is never reused for something else.
 
+## Reading structured responses
+
+The interview, question, stand-in and interactive decoders require
+unique fields and the keys declared in their response schemas. A later
+copy of a field cannot erase an earlier question, selected fact or
+action. A stand-in must supply one list of fact numbers per question.
+Only valid in-range integers contribute a fact, once per answer.
+Retain any usage receipt when rejecting a malformed response.
+These checks leave the request templates and stored log fields unchanged.
+
 ## Additions on 2026-11-23
 
 - New experiments use `skill-interview/2` (with `+stand-in/1` for task files), and freeze `interview` (`fresh` or `session`) and `pin_versions` (boolean). Version 2 adds a schema returning either questions or a finished brief; its template and schema are part of the render hash. Older renders remain scoreable but cannot resume under changed templates. Session mode freezes `task-interviewer` as the asker's command. Worker commands also changed, requiring new baselines.

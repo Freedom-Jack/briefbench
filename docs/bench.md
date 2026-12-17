@@ -237,6 +237,19 @@ a supported `effect` for other sources with the same mechanism. Conflicts
 and unsupported effects wait for review. Neither the host nor a submitted
 article chooses individual tasks by looking at results.
 
+For a cost check before selecting a treatment, run
+`uv run briefbench bench article https://code.claude.com/docs/en/best-practices --json`.
+`cold_controls` groups sources by the complete ordinary recipe, including
+the worker, selected tasks and grading conditions. With a private draft
+it groups eligible pick numbers instead. Repeated wording, registered
+matches, held effects and separate protocols add no group. The report
+questions N16 and N15 share four assignments, estimated at 720,000
+processed tokens and up to 16 role turns in total. This estimate covers
+ordinary work only. Run each printed `plan` to inspect the saved pool.
+Preserve earlier stops. A cold estimate cannot authorize work, establish
+compatibility or show that any treatment is needed. Recheck each
+candidate separately with `--pick N --plan` after reviewing actual gaps.
+
 `bench article FILE --pick N --plan --json` resolves the effect through
 the [shared index](../bench/article-coverage.json). A target miss must
 be relevant and safe. A miss on a guard alone cannot open a comparison.

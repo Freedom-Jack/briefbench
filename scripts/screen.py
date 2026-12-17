@@ -20,6 +20,36 @@ from briefbench.errors import ConfigError, UsageError, invalid_if, require
 def read(path):
     return json.loads(path.read_bytes())
 
+def public_history(data, query, labels):
+    """Keep the recommendation's direction separate from the shared experiment and usage."""
+    terms = set(query.casefold().replace(",", " ").split())
+    by_id = terms and all(re.fullmatch(r"[a-z]\d\d", t) for t in terms)
+    matches, comparisons, usage = [], {}, {}
+    for article in data["articles"]:
+        for entry in article["entries"]:
+            name, arm = entry["comparison_id"], entry.get("advice_arm", "treatment")
+            c = data["comparisons"][name]
+            stage, outcome = labels(c, arm)
+            fields = [article["title"], *entry.values(), outcome, c["task_scope"], c["grader"], c["primary_metric"],
+                      c["research_scope"], c["host"], c["model"], c["effort"]]
+            text = " ".join(str(v) for v in fields if v).casefold()
+            selected = entry["id"].lower() in terms if by_id else all(t in text for t in terms)
+            if selected:
+                matches.append({**entry, "sources":article["sources"], "advice_arm":arm, "stage":stage, "outcome":outcome,
+                                "adopted":entry.get("adopted", False if not data["tier2_posted_tricks_adopted"] else None)})
+                comparisons[name] = c
+                if group := c["usage_id"]:
+                    usage[group] = data["usage"][group]
+    require(not by_id or len(matches)==len(terms), "Unknown public ID. Check the screening log for available entries.")
+    return dict(matches=matches, comparisons=comparisons, usage_groups=usage, brief_version=data["brief_version"], as_of=data["date"])
+
+def display(value):
+    if isinstance(value, dict):
+        return ", ".join(k.replace("_"," ")+" "+display(v) for k,v in value.items())
+    if isinstance(value, bool):
+        return "yes" if value else "no"
+    return "unknown" if value is None else f"{value:,}" if isinstance(value, int) else str(value)
+
 def lookup(args, root, labels):
     data = read(root / "bench/public-evidence.json")
     query = (args.subject or "").strip()
@@ -41,8 +71,9 @@ def lookup(args, root, labels):
     key = "R07" if query.lower() == "unreasonable-goals" else query.upper()
     item = next(((a, e) for a in data["articles"] for e in a["entries"] if key == e["id"]), None)
     if item is None:
-        hits = maintenance.search(query, 6) if query and not args.coverage else []
-        return {"target": "public advice" if query else None, "related": [{"id": r["id"], "path": r["path"]} for r in hits],
+        hits = maintenance.search(query, 6, root=root) if query and not args.coverage else []
+        history = public_history(data,query,labels) if args.history and not args.coverage else {}
+        return {**history, "target": "public advice" if query or history else None, "related": [{"id": r["id"], "path": r["path"]} for r in hits],
                 "control": args.against, "measure": args.measure, "tasks": "not selected", "reuse": "unverified",
                 "decision": "Verify the original advice and select an exact record. Similar wording is not equivalence."}
     article, entry = item
@@ -50,6 +81,8 @@ def lookup(args, root, labels):
     c = data["comparisons"][entry["comparison_id"]]
     stage, outcome = labels(c, entry.get("advice_arm", "treatment"))
     return {"target": entry["id"] + " " + entry["advice"], "sources": article["sources"],
+            "comparison_id":entry["comparison_id"], "advice_arm":entry.get("advice_arm","treatment"), "comparison":c, "as_of":data["date"],
+            "condition":entry["condition"], "skill_inclusion":entry["skill_inclusion"], "brief_version":data["brief_version"],
             "control": c.get("control_pool_id") or "no matched control recorded", "measure": c["primary_metric"],
             "tasks": c["task_scope"], "stage": stage, "outcome": outcome, "finding": entry["finding"],
             "reuse": "published summary only. Reuse workers only for an exact frozen match.",
@@ -57,7 +90,32 @@ def lookup(args, root, labels):
             "adopted": entry.get("adopted", False if not data["tier2_posted_tricks_adopted"] else None),
             "historical_usage": data["usage"].get(c.get("usage_id"))}
 
+def daily(root, structured):
+    private = os.path.lexists(log.data_dir(os.environ)/"brief")
+    installed = [name for name, _ in treatments.installations(os.environ)]
+    source = "private" if private else installed[0] if installed else "checkout"
+    files = treatments.daily_base(root, os.environ)
+    ConfigError.reject_if(not files, "Selected Brief is not a supported manual package. Inspect it before comparing.")
+    version = treatments._VERSION.search(files["SKILL.md"].decode())
+    digest, checkout = treatments.files_sha256(files), treatments.folder_sha256(root/"skills/brief")
+    info = dict(source=source, installations=installed, treatment="skill:skills/brief" if source=="checkout" else "brief",
+                sha256=digest, version=version[1].strip() if version and re.fullmatch(r"[\w.+-]+",version[1].strip()) else None,
+                checkout_sha256=checkout, matches_checkout=digest==checkout, model_calls=0, approved=False)
+    if structured:
+        print(json.dumps(info))
+    else:
+        print("Daily Brief ·", source, "·", info["version"] or "unknown version", "· 0 model calls")
+        print("SHA-256", digest, "·", "same as checkout" if info["matches_checkout"] else "differs from checkout")
+        print("Use", info["treatment"], "in the bench · installed locations", ", ".join(installed) or "none")
+    return 0
+
 def preview(args, root, labels):
+    if args.daily:
+        require(not (args.subject or args.history or args.against or args.measure), "Use preview --daily alone or with --json.")
+        try:
+            return daily(root, args.json)
+        except (OSError, UnicodeError, RuntimeError):
+            raise ConfigError("Cannot read the selected Brief safely. Check the installation and approval.") from None
     result = lookup(args, root, labels)
     if path := args.coverage:
         if not args.history or not args.subject or args.measure or args.against:
@@ -115,8 +173,25 @@ def preview(args, root, labels):
             return 0
     if result.get("related"):
         print("Related records · " + ", ".join(r["id"] for r in result["related"]))
+    if "matches" in result:
+        print("Public snapshot", result["as_of"], "· entries", len(result["matches"]), "· comparisons", len(result["comparisons"]),
+              "· usage groups", len(result["usage_groups"]), "· groups can overlap")
+        for e in result["matches"]:
+            c = result["comparisons"][e["comparison_id"]]
+            print("{id} · {advice} · {outcome} · {comparison_id}".format(**e), "·", c["task_scope"], "· adopted",display(e["adopted"]))
+        print("Use uv run briefbench bench preview ID --history for conditions, grades and costs.")
+        return 0
     if result.get("finding"):
         print(f"Public history · {result['stage']} · {result['outcome']} · {result['finding']}")
+        if args.history:
+            c, cost = result["comparison"], result["historical_usage"]
+            print("When ·",result["condition"],"·",result["intervention"])
+            print(result["comparison_id"],"· advice on",result["advice_arm"],"·",c["grader"],"·",display(c["counts"]) or "unmeasured")
+            print("Host ·",display(c["host"]),"· model",display(c["model"]),"· effort",display(c["effort"]))
+            print("Failed",display(c.get("failed")),"· excluded",display(c.get("excluded")),"· snapshot",result["as_of"])
+            print("Usage ·",c["usage_id"] or "unknown", "·", display(cost and cost["tokens"]),
+                  "tokens ·", cost["scope"] if cost else "scope unknown")
+            print("Brief",result["brief_version"],"·",result["skill_inclusion"],"· adopted",display(result["adopted"]),"·",result["fit"])
     print(f"Control · {result['control'] or 'needed'} | Tasks · {result['tasks']} | Check · {result['measure'] or 'needed'}")
     print("Reuse · " + result["reuse"] + " " + result["decision"])
     if args.history:
@@ -199,12 +274,17 @@ def article(args, root, recipe):
             info["effects"] = sorted(bank["active"])
             info["coverage"] = {key: match_coverage(bank,recipe,bank["active"][effect])
                                 for key,url,_,effect in bank["sources"] if url==origin}
+            fits = {i["pick"]:i["coverage"] for i in items} if items else info["coverage"]
+            info["cold_controls"] = control_plans(recipe, fits)
         if args.json:
             print(json.dumps(info))
         else:
             print("Article discovery · 0 model calls · registered", ", ".join(known) or "none", "·", info["next"])
             for key, fit in info.get("coverage",{}).items():
                 print(key,"·",fit.get("hold") or fit["check"],"·",fit.get("targets",[]),fit.get("guards",[]))
+            for group in info.get("cold_controls", []):
+                print("Cold A1 for", ", ".join(map(str, group["for"])), "· {assignments} assignments · {tokens:,} estimated tokens"
+                      " · up to {max_turns} turns · check saved controls first\n{plan}".format(**group))
             for prior in returned:
                 print("Review first ·",prior["sha256"],prior["state"],"simulation" if prior["simulated"] else "development")
             for item in items:
@@ -236,6 +316,26 @@ def article(args, root, recipe):
         descriptor["scope"] = fit["scope"]
     args.base = article_recipe(recipe,descriptor,True)
     return article_recipe(recipe,descriptor)
+
+def control_plans(recipe, fits):
+    """One cold estimate per exact control recipe. Local reuse requires a separate check."""
+    groups = {}
+    for item, fit in fits.items():
+        if not fit or fit.get("hold"):
+            continue
+        base = article_recipe(recipe, {"scope":fit["scope"]}, controls=True)
+        key = paired_session.digest(base)
+        if key not in groups:
+            assignments = list(jobs(base,"ordinary"))
+            cost = estimate(base,assignments)
+            groups[key] = {"for":[], "assignments":len(assignments), "tokens":cost["new_tokens"],
+                           "max_turns":cost["max_new_calls"], "plan":control_command(base)}
+        groups[key]["for"].append(item)
+    return list(groups.values())
+
+def control_command(recipe):
+    panel = " --panel "+recipe["panel"] if "panel" in recipe else ""
+    return "uv run briefbench bench screen ordinary --worker " + presets.ARTICLE_WORKER + panel + " --plan"
 
 def coverage_bank():
     return read(Path(__file__).resolve().parents[1]/"bench/article-coverage.json")
@@ -457,8 +557,9 @@ def main(argv, root, labels):
         return receive(parser,argv[1:],root)
     if argv[0] == "preview":
         parser.add_argument("subject", nargs="?")
-        parser.add_argument("--history", action="store_true")
+        parser.add_argument("--history", action="store_true", help="browse results by ID, quoted list of IDs or search terms")
         material = parser.add_mutually_exclusive_group()
+        material.add_argument("--daily", action="store_true", help="check the local Brief version, selection and folder hash")
         material.add_argument("--skill", type=Path)
         material.add_argument("--prompt-file", type=Path)
         material.add_argument("--coverage", type=Path, help="look up an exact ID in a local coverage CSV with --history")
@@ -635,7 +736,7 @@ def summary(recipe, study, rows, repair=None, shared=(), *, portable=False):
             conclusion = "Keep the panel closed until all controls and a relevant ordinary failure are verified."
         elif not all(controls.values()):
             state, pending = "closed", []
-            conclusion = "First plan bench screen ordinary --worker "+presets.ARTICLE_WORKER+(" --panel "+recipe["panel"] if "panel" in recipe else "")+" --plan. Require complete controls."
+            conclusion = "First plan "+control_command(recipe)+". Require complete controls."
         elif metric and any(r["unauthorized"] for r in controls.values()):
             state, pending = "locked", []
             conclusion = "Out-of-scope changes in the shared controls block every signal. Inspect the original files before proceeding."

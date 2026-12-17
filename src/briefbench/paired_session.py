@@ -5,7 +5,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from . import experiment, log, presets
+from . import experiment, log, presets, treatments
 from .errors import AgentError, ConfigError
 from .redact import scrub
 
@@ -21,10 +21,10 @@ def request(instruction, value):
 
 def response(text, key, *, required=False):
     try:
-        data = json.loads(text)
-    except ValueError:
+        data = treatments.reply_fields(text, key)
+    except (TypeError, ValueError, RecursionError):
         data = None
-    if (not isinstance(data, dict) or set(data) != {key} or not isinstance(data[key], list)
+    if (not data or not isinstance(data[key], list)
             or (required and not data[key]) or any(not isinstance(x, str) or not x.strip() for x in data[key])):
         raise AgentError(f"invalid {key} response from the worker session")
     return data[key]

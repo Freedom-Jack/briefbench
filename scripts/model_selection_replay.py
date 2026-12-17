@@ -25,19 +25,10 @@ def task_table(ledger, task_hashes):
         arms = row["arms"]
         if name in cells[key] or set(arms) != ({"a", "b"} if name == "Opus" else {"b"}):
             raise ValueError("Expected unique matched receipts and the frozen repeats.")
-        cells[key][name] = {
-            metric: mean(values)
-            for metric, values in {
-                "passes": [int(a["check"]["passed"]) for a in arms.values()],
-                "seconds": [a["seconds"] for a in arms.values()],
-                "tokens": [a["tokens"] for a in arms.values()],
-            }.items()
-        }
-    if (
-        len(cells) != len(task_hashes)
-        or len(task_hashes) != 8
-        or any(set(cell) != {"Opus", "Sonnet"} for cell in cells.values())
-    ):
+        cells[key][name] = {"passes": mean(int(a["check"]["passed"]) for a in arms.values()),
+                            "seconds": mean(a["seconds"] for a in arms.values()),
+                            "tokens": mean(a["tokens"] for a in arms.values())}
+    if len(cells) != len(task_hashes) or len(task_hashes) != 8 or any(set(c) != {"Opus", "Sonnet"} for c in cells.values()):
         raise ValueError("The matched eight-task ledger is incomplete.")
     return cells
 
@@ -47,14 +38,9 @@ def replay(cells, objective):
     choices = {}
     for family in sorted({k[0] for k in cells}):
         training = [cell for k, cell in cells.items() if k[0] != family]
-        selected = min(
-            ("Opus", "Sonnet"),
-            key=lambda name: (
-                -sum(c[name]["passes"] for c in training),
-                sum(c[name][objective] for c in training),
-                name,
-            ),
-        )
+        def rank(name):
+            return -sum(c[name]["passes"] for c in training), sum(c[name][objective] for c in training), name
+        selected = min(("Opus", "Sonnet"), key=rank)
         choices[family] = selected
         for k, cell in cells.items():
             if k[0] == family:

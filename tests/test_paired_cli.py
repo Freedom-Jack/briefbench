@@ -85,6 +85,60 @@ def test_personal_history_and_ambiguous_requests_never_call(backend, tmp_path, m
     assert not calls()
 
 
+def test_history_browses_all_evidence_once_per_comparison_or_usage_group(backend, monkeypatch, tmp_path):
+    call, calls, _ = backend
+    blocked = tmp_path/"private-file"
+    blocked.write_text("no ledger access")
+    monkeypatch.setenv("BRIEFBENCH_HOME",str(blocked))
+    data = json.loads((ROOT/"bench/public-evidence.json").read_bytes())
+    all_rows = call("preview","--history")
+    assert len(all_rows["matches"]) == sum(len(a["entries"]) for a in data["articles"]) == 60
+    assert all_rows["comparisons"] == data["comparisons"] and all_rows["usage_groups"] == data["usage"]
+    assert all_rows["as_of"] == data["date"] and all_rows["model_calls"] == all_rows["new_calls"] == 0
+    assert all(e["adopted"] is False for e in all_rows["matches"])
+    for entry in all_rows["matches"]:
+        found = call("preview",entry["id"],"--history")
+        original = data["comparisons"][entry["comparison_id"]]
+        assert found["comparison"] == original and found["historical_usage"] == data["usage"].get(original["usage_id"])
+        for k in ("stage","outcome","advice_arm","adopted","comparison_id","skill_inclusion","condition","sources"):
+            assert found[k] == entry[k]
+    assert blocked.read_text() == "no ledger access" and not calls()
+
+
+def test_history_distinguishes_opposite_advice_shared_controls_and_unknown_usage(backend):
+    call, calls, _ = backend
+    found = call("preview","--history","H01, i01 H01")
+    assert len(found["matches"]) == 2 and len(found["comparisons"]) == len(found["usage_groups"]) == 1
+    assert {e["advice_arm"]:e["outcome"] for e in found["matches"]} == {"control":"limited probe","treatment":"observed loss"}
+    found = call("preview","F01 F13","--history")
+    assert list(found["usage_groups"]) == ["verifier-controls"] and len(found["comparisons"]) == 1
+    assert all(e["outcome"] == "baseline ceiling" for e in found["matches"])
+    assert call("preview","--history","I02")["historical_usage"]["tokens"] is None
+    assert "Unknown public ID" in call("preview","--history","F01 F99",fails=True)
+    assert not calls()
+
+
+def test_history_matches_all_search_terms_and_separates_lexical_suggestions(backend):
+    call, calls, _ = backend
+    found = call("preview","--history","UnSeTTled AUTOMATED specifications")
+    assert "F19" in {r["id"] for r in found["matches"]}
+    missing = call("preview","--history","planning MASKED_PRIVATE_QUERY")
+    assert missing["related"] and missing["matches"] == [] and "MASKED_PRIVATE_QUERY" not in json.dumps(missing)
+    assert not calls()
+
+
+def test_history_in_plain_text_explains_scope_and_cost_without_a_ledger(backend):
+    _, calls, _ = backend
+    for query, fields in [("F01 F13",("entries 2","comparisons 1","usage groups 1","baseline ceiling")),
+                          ("F19",("automated check","When ·","adopted no","356,483 tokens","4 requests")),
+                          ("I02",("unknown tokens","incomplete")), ("I03",("unmeasured","effect unknown"))]:
+        out, err = io.StringIO(), io.StringIO()
+        assert cli.run(["bench","preview",query,"--history"],stdout=out,stderr=err) == 0, err.getvalue()
+        text = out.getvalue()
+        assert all(k in text for k in fields) and "0 model calls" in text and "None" not in text
+    assert not calls()
+
+
 def test_no_silent_control_override_or_approval_with_insufficient_allowance(backend):
     call, calls, status = backend
     for flag in ("--measure","--against"):

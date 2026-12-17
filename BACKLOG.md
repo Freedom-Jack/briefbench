@@ -14,8 +14,9 @@ The five-article set comes from [More case studies: famous practitioners](docs/r
 Both Python versions identified the same seven integration failures on
 `1417c64`. Revision `1a5b9ca` passed 285 targeted checks, including
 the card list, the older daily report and the damaged-manifest refusal.
-Python 3.11.17 passed all 1,152 applicable offline tests. The independent
-3.14.8 run is in progress. No model experiment, private adoption or release.
+Python 3.11.17 and an independent 3.14.8 run each passed 1,152 offline
+tests, skipped two Windows checks and deselected ten live tests.
+No model experiment, private adoption or release.
 
 The [N16 evidence](claims/report-check-output.md) and [N15 scope](claims/ambitious-scope.md)
 comparisons use the same four [report projects](docs/bench.md#article-coverage-before-running-controls).
@@ -37,8 +38,14 @@ unknown. The offline checks cover these cases and reject a batch count
 that disagrees with the worker turns. A retry can measure additional
 work but cannot establish how much effort a person saved.
 
-**Next.** Check the selected Brief, shared control costs and reusable
-public findings before requesting any experimental work.
+**Read-only checks.** [Preview the daily package and public comparisons](docs/paired-screen.md#try-it-without-a-model).
+The [first-response regression](docs/skill-acceptance.md#preserving-a-clear-request-16-december)
+now exercises both packages with scripted replies. Public entries and
+shared usage groups can be checked without loading a private ledger.
+The [article lookup](docs/bench.md#article-coverage-before-running-controls)
+groups the two report suggestions under one cold control estimate.
+
+**Next.** Finish offline validation of these routes on the integrated version.
 Real controls require separate authorization. Preview with
 `bench screen ordinary --worker claude-code --panel reports-1 --plan`.
 Allow for 720,000 processed tokens and up to 16 worker turns. Verify

@@ -60,10 +60,16 @@ uv run --locked --python 3.14 --isolated pytest -m "not live"
 ```sh
 uv run briefbench maintenance
 uv run briefbench bench receive
-uv run briefbench bench article "https://example.org/article"
+uv run briefbench bench preview --daily
+uv run briefbench bench article https://code.claude.com/docs/en/best-practices --json
+uv run briefbench bench preview --history "F01 F13"
 uv run briefbench bench preview F19 --history
 uv run briefbench bench preview --history "ask before acting"
 ```
+
+先看 `--daily` 选中了哪份 Brief 以及和仓库的哈希是否一致。它只说明 Bench 选择的副本，插件实际载入情况需在宿主确认。用 `--history` 查多条建议时按比较编号、用量组和共用对照去重。例如 F01 与 F13 共用六次普通运行。H01 与 I01 引用相同的表，建议所在的组不同。
+
+`cold_controls` 按完整对照方案分组。网址返回来源编号，私有草稿返回可评审的候选序号，跳过重复、已有结果和暂缓项。N16 和 N15 共用 `reports-1`，普通对照合计预估 72 万处理 Token，最多 16 回合。先用返回的 `plan` 核对本地状态。保留原停止条件，只有对照存在相关失误时才另行评估处理组预算。
 
 首次使用可能出现 `Maintenance due`。仍可零调用浏览。只有认真完成对应清单，并记录变更、限制与下一步后才可按 [维护说明](maintenance.md) 的 `--complete` 流程登记。禁止代签或复制旧的完成记录。
 

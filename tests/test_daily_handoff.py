@@ -1,5 +1,6 @@
 """Focused daily-handoff regressions: Finder metadata, unfrozen daily pairs and legacy reports. Offline, no agents."""
 import hashlib
+import io
 import json
 import os
 import runpy
@@ -8,7 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from briefbench import log, maintenance, treatments
+from briefbench import cli, log, maintenance, treatments
 from test_article_exchange import ADVICE, ROOT, _growth_fixture
 
 META = b"\0\0\0\1Bud1"
@@ -66,6 +67,52 @@ def test_only_an_ordinary_metadata_file_is_ignored_and_never_copied(tmp_path):
     assert treatments.brief_files(package) == shipped and treatments.brief_files(single) == standalone
 
 
+def _daily(*extra, fails=False, text=False):
+    out, err = io.StringIO(), io.StringIO()
+    args = ["bench", "preview", "--daily", *extra]
+    rc = cli.run(args if text else args + ["--json"], stdout=out, stderr=err)
+    output = out.getvalue() + err.getvalue()
+    assert str(Path.home()) not in output and "Local line" not in output
+    if fails:
+        assert rc and not out.getvalue()
+        return err.getvalue()
+    assert rc == 0, err.getvalue()
+    if text:
+        return out.getvalue()
+    data = json.loads(out.getvalue())
+    assert data["model_calls"] == 0 and not data["approved"]
+    assert data["checkout_sha256"] == treatments.folder_sha256(ROOT/"skills/brief")
+    return data
+
+
+def test_daily_preview_uses_the_alias_order_without_installing_or_writing(agents):
+    home = log.data_dir(os.environ)
+    prior = set(home.rglob("*"))
+    shipped = treatments.brief_files(ROOT/"skills/brief")
+    result = _daily()
+    assert result["source"] == "checkout" and not result["installations"] and result["matches_checkout"]
+    assert result["treatment"] == "skill:skills/brief" and result["version"] == "0.2.1"
+    assert "skill:skills/brief" in _daily(text=True)
+    first, second = [Path(name).expanduser() for name in treatments.SKILL_DIRS]
+    for folder, files in [(second, shipped), (first, {"SKILL.md": shipped["SKILL.md"]+b"\nLocal line.\n"})]:
+        folder.parent.mkdir(parents=True)
+        assert treatments.keep_skill(folder, files, True)
+        result = _daily()
+        assert result["source"] == "~/" + folder.relative_to(Path.home()).as_posix()
+        assert result["sha256"] == treatments.parse("brief", os.environ, ROOT)["sha256"]
+        assert result["treatment"] == "brief"
+    assert result["installations"] == list(treatments.SKILL_DIRS) and not result["matches_checkout"]
+    assert "differs from checkout" in _daily(text=True)
+    (first/"unexpected").write_text("Local line")
+    assert "supported manual package" in _daily(fails=True)
+    assert treatments.brief_files(second) == shipped and set(home.rglob("*")) == prior and not agents()
+
+
+@pytest.mark.parametrize("extra",[["--history"],["F01"],["--skill","."],["--against","original"],["--measure","score"]])
+def test_daily_status_stays_separate_from_planning(extra):
+    assert _daily(*extra, fails=True)
+
+
 def test_metadata_keeps_shipped_installed_and_approved_selection(tmp_path):
     shipped = treatments.brief_files(ROOT/"skills/brief")
     root = tmp_path/"checkout"
@@ -96,11 +143,79 @@ def test_metadata_keeps_shipped_installed_and_approved_selection(tmp_path):
     assert treatments.daily_base(root, os.environ) == candidate == treatments.brief_files(active)
     assert treatments.parse("brief", os.environ, root)["sha256"] == key
     assert treatments.require_daily(root, os.environ, key) == candidate
+    status = _daily()
+    assert status["source"] == "private" and status["sha256"] == key and status["treatment"] == "brief"
+    assert not status["matches_checkout"]
     _drop(active/".DS_Store")
     _put(active/".DS_Store", "link")
     with pytest.raises(treatments.ConfigError, match="Daily Brief or its approval changed"):
         treatments.parse("brief", os.environ, root)
+    assert "Daily Brief or its approval changed" in _daily(fails=True)
     assert (active/".DS_Store").is_symlink() and treatments.brief_files(installed) == custom
+
+
+def test_first_response_route_uses_only_the_frozen_draft_and_starter(monkeypatch,agents,tmp_path):
+    """Exercise both packages with synthetic replies. No rewrite is graded as evidence."""
+    from briefbench import interactive, presets, runner
+    screen = runpy.run_path(str(ROOT/"scripts/screen.py"))
+    launcher = runpy.run_path(str(ROOT/"scripts/paired_screen.py"))
+    recipe = screen["read"](ROOT/"bench/paired-1.json")
+    delivery = {c["id"]:c for c in recipe["delivery"]}
+    cases = ("clear","constraint","eligibility","limits","cutoff","premise","translate","shorten")
+    edits = {"translate":("clear","Translate the draft into Simplified Chinese.\n\n"),
+             "shorten":("premise","Shorten the draft without changing its requirements.\n\n")}
+    packages = [("skills/brief","b2771211b6b8bb83675adf1c38cb06cdce1262f5e58d4ba248a95716a24b46b8"),
+                ("variants/minimal-edit/brief","3968262bc9fff940880f17ea870faadbfbd8c38a745f903ff46d9a8a51464f3d")]
+    monkeypatch.setenv("FAKE_PANEL","1")
+    monkeypatch.setenv("FAKE_VERSION","2.1.332")
+    for key in ("CLAUDE_CONFIG_DIR","CLAUDE_CODE_OAUTH_TOKEN"):
+        monkeypatch.delenv(key,raising=False)
+    agent = presets.AGENTS["claude-code"]
+    exe = agent.find()
+    assert exe and Path(exe).parent == tmp_path/"bin"
+    recipe["worker"].update(agent=agent.name,model=agent.default_model)
+    worker = launcher["worker_settings"](recipe,agent,exe,os.environ,interactive=True) | {"panel":"delivery"}
+    study = interactive.Study("first-response-test",worker,10000,os.environ)
+    study.home.mkdir(parents=True)
+    study.freeze()
+    factory = launcher["session_factory"](study,agent,exe,worker,os.environ)
+    for path,digest in packages:
+        skill = treatments.parse("skill:"+path,os.environ,ROOT)
+        assert skill["sha256"] == digest == treatments.files_sha256(treatments.brief_files(ROOT/path))
+        for slot in cases:
+            source,prefix = edits.get(slot,(slot,""))
+            case = delivery[source]
+            task = screen["build"](ROOT,study.home,recipe,"delivery",case,None)
+            scope = dict(pair=slot,side=digest[:8],attempt=1)
+            gap = slot in ("eligibility","limits","cutoff")
+            monkeypatch.setenv("FAKE_ASKER","one" if gap else "none" if prefix else "echo-draft")
+            def capture(request):
+                with factory(task,slot,scope["side"],purpose="preparer",schema=treatments.INTERVIEW_SCHEMA) as arm:
+                    assert set(runner.git(arm.workspace,"ls-files").splitlines()) == set(case["files"])
+                    with study.metered(scope,"preparer-1","preparer",{}) as receipt:
+                        done,reply = arm.turn("questions",prefix+request)
+                        assert done.code==0 and not reply.error
+                        receipt.update(tokens=reply.tokens,usage=reply.usage,cost_usd=reply.cost_usd,model=reply.model)
+                    arm.assert_planning_unchanged()
+                    raw = treatments.reply_fields(reply.text,"questions","brief")
+                    if slot in ("clear","constraint"):
+                        assert raw["brief"].replace("\r\n","\n").removesuffix("\n") == case["prompt"].removesuffix("\n")
+                return reply.text
+            questions,brief = treatments.interview(skill,case["prompt"],[],capture)
+            assert bool(questions)==gap and bool(brief)!=gap
+            call = agents()[-1]
+            assert call["role"] == "asker" and not call["keys"]
+            assert call["prompt"] == prefix+treatments.INTERVIEW_REQUEST.format(
+                skill=(ROOT/path/"SKILL.md").read_text().strip(),prompt=case["prompt"])
+            argv = call["argv"]
+            assert "--restricted" in argv and argv[argv.index("--tools")+1] == "Read"
+            assert json.loads(argv[argv.index("--json-schema")+1]) == treatments.INTERVIEW_SCHEMA
+    calls, turns = agents(), log.workflow_calls(study.records())
+    assert len(calls) == len(turns) == 16
+    assert len({c["cwd"] for c in calls}) == 16
+    assert all(t["tokens"] > 0 and t["role"] == "preparer" for t in turns)
+    assert [c["prompt"].rsplit("<prompt>\n",1)[1] for c in calls[:8]] == [
+        c["prompt"].rsplit("<prompt>\n",1)[1] for c in calls[8:]]
 
 
 def _report(screen, brief, capsys):

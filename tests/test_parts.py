@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from briefbench import runner, treatments
+from briefbench import interactive, paired_session, runner, treatments
 from briefbench.errors import AgentError, ConfigError, UsageError
 from briefbench.presets import AGENTS, agent_env
 
@@ -32,11 +32,39 @@ def test_conversation_saves_turn_output_and_closes_on_eof_or_timeout(tmp_path, m
 
 
 @pytest.mark.parametrize("reply", ['{}', '{"questions": [], "brief": ""}',
-                                   '{"questions": ["Q?"], "brief": "B"}', '{"questions": "Q?", "brief": ""}'])
+                                   '{"questions": ["Q?"], "brief": "B"}', '{"questions": "Q?", "brief": ""}',
+                                   '{"questions":["Who?"],"questions":[],"brief":"B"}',
+                                   '{"questions":[],"brief":"","brief":"B"}',
+                                   '{"questions":[],"brief":"B","other":"unexpected"}',
+                                   "["*2000 + "]"*2000])
 def test_session_requires_questions_or_a_finished_brief(tmp_path, reply):
     skill = treatments.parse(f"skill:{SKILL}", {}, tmp_path)
     with pytest.raises(AgentError, match="either questions or a finished brief"):
         treatments.interview(skill, "P", [], lambda request: reply)
+
+
+@pytest.mark.parametrize("reply", [
+    '{"answers":[{"facts":[2],"facts":[1]}]}',
+    '{"answers":[],"answers":[{"facts":[1]}]}',
+    '{"answers":[{"facts":[1],"text":"extra"}]}',
+    '{"answers":[{"facts":"1"}]}',
+    '{"answers":[{"facts":{}}]}',
+    '{"answers": []}', '{"answers": null}', '[]',
+])
+def test_ambiguous_fact_receipts_do_not_resolve_questions(reply):
+    with pytest.raises(AgentError,match="stand-in requester"):
+        treatments.stand_in_answers(reply, ["Which?"], ["first","second"])
+
+
+def test_shared_decoders_preserve_unambiguous_content_and_reject_duplicate_decisions():
+    action = dict(action="done",questions=[],trigger="none",message="done",activated=False)
+    text = json.dumps(action)
+    assert interactive.action(text) == action
+    with pytest.raises(AgentError, match="Invalid interactive"):
+        interactive.action('{"action":"ask",'+text[1:])
+    with pytest.raises(AgentError, match="invalid questions"):
+        paired_session.response('{"questions":["Q?"],"questions":[]}', "questions")
+    assert treatments.stand_in_answers('{"answers":[{"facts":[2,2,0,true,1]}]}',["Which?"],["one","two"]) == [("one two",[1,2])]
 
 
 def test_optional_arguments_need_their_slots():
@@ -167,7 +195,7 @@ def test_a_later_turn_sees_the_questions_asked_before_and_their_answers(tmp_path
 
 
 @pytest.mark.parametrize("reply", ["Why do you want it?", '{"questions": "Why?"}', '{"asks": []}', "[]",
-                                   '{"questions": [1, 2]}'])
+                                   '{"questions": [1, 2]}','{"questions":[],"other":"text"}','{"questions":[1],"questions":[]}'])
 def test_a_reply_that_isnt_the_questions_json_fails(reply, tmp_path):
     skill = treatments.parse(f"skill:{SKILL}", {}, tmp_path)
     with pytest.raises(AgentError):

@@ -35,14 +35,13 @@ def skill_text(skill):
 
 def action(text):
     try:
-        data = json.loads(text)
-        if (not isinstance(data, dict) or set(data) != set(_FIELDS)
-                or data["action"] not in _FIELDS["action"]["enum"] or type(data["activated"]) is not bool
+        data = treatments.reply_fields(text, *_FIELDS)
+        if (data["action"] not in _FIELDS["action"]["enum"] or type(data["activated"]) is not bool
                 or data["trigger"] not in _FIELDS["trigger"]["enum"] or not isinstance(data["message"], str)
                 or not isinstance(data["questions"], list) or not all(isinstance(q, str) and q.strip() for q in data["questions"])
                 or bool(data["questions"]) != (data["action"] == "ask") or (data["trigger"] != "none") != (data["action"] == "handoff")):
             raise ValueError
-    except (ValueError, TypeError):
+    except (ValueError, TypeError, RecursionError):
         raise AgentError("Invalid interactive worker response.") from None
     return data
 

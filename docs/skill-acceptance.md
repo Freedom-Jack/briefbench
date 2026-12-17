@@ -139,6 +139,22 @@ The replies were scripted. The [original first-response comparison](https://gith
 remains on hold with all 16 rows unmeasured. This check neither tested
 live billing controls nor scored either package.
 
+**Repeatable check.** Run this from a checkout to exercise both packages
+without an account. The test uses a fresh read-only stand-in for each
+of the 16 inputs, including both edits. It checks the folder hashes,
+starter files, exact rendered requests, response schema and turn receipts.
+It compares the decoded copies before the normal interview trimming.
+Both packages run in this regression so changes to either route are visible.
+Keep the control-first stop above for any authorized real comparison.
+
+```sh
+uv run --locked pytest tests/test_daily_handoff.py -k first_response_route
+```
+
+The scripted questions and output are test fixtures. Deciding whether
+questions cover the missing choices, a translation preserves every
+requirement or the shorter text keeps uncertainty needs actual responses.
+
 ### Evidence by check
 
 - Packaging validation checks the skill's structure and metadata. `uv run python scripts/package_skill.py` builds the release ZIP and prints the hash the bench records for the folder.
