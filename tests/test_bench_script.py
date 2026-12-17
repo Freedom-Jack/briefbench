@@ -670,7 +670,7 @@ def test_board_includes_only_matching_shared_controls_and_blocks_unmetered_retry
               "controls_experiment": "shared.plain", "screen": {"selection": "declared-kinds"}}
     trick = {"id": "tip", "treatment": "original", "kinds": [kind["id"]], "settings": {"b": {"review": True}}}
     control = {"experiment": "shared.plain", "kind": "aa", "task": {"source": {"sha256": "t"}},
-               "arms": {"a": {"tokens": 5}, "b": {"tokens": 7}}}
+               "arms": {"a": {"tokens": 5, "check": {"passed": False}}, "b": {"tokens": 7, "check": {"passed": True}}}}
     failed = {"experiment": "report.tip-none", "kind": "failed", "stage": "native-review", "arms": {},
               "task": {"source": {"sha256": "t"}, "headless": [{"step": "review-b", "tokens": None}]}}
     unrelated = {"experiment": "shared.plain", "kind": "aa", "task": {"source": {"sha256": "outside"}},
@@ -687,6 +687,9 @@ def test_board_includes_only_matching_shared_controls_and_blocks_unmetered_retry
     assert "Unknown usage stops execution" in text and "waits for a retry" not in text
     assert "known subtotals" in text and "999,999" not in text
     assert "named a folder it must not read" not in text
+    del control["arms"]["a"]["check"]
+    with pytest.raises(bench.BriefbenchError, match="invalid check result"):
+        bench.board(recipe, {"tricks": [trick]})
 
 
 # ----------------------------------------------------------------------------- the repository's own bench
@@ -1017,9 +1020,9 @@ def test_campaign_counts_shared_controls_once_and_retains_prior_usage_stops(monk
     banks = [recipe, recipe | {"name": "b", "tricks": str(b_tricks)}]
     source = {"source": {"sha256": "warm"}}
     entries = [{"experiment": "shared.plain", "kind": "aa", "task": source,
-                "arms": {"a": {"tokens": 40}, "b": {"tokens": 60}}},
+                "arms": {"a": {"tokens": 40, "check": {"passed": False}}, "b": {"tokens": 60, "check": {"passed": False}}}},
                {"experiment": "a.capped-86753090", "kind": "run", "task": source,
-                "arms": {"b": {"tokens": 100}}},
+                "arms": {"b": {"tokens": 100, "check": {"passed": True}}}},
                {"experiment": "b.unknown-11223344", "kind": "failed", "task": source, "stage": "run"}]
     monkeypatch.setattr(bench, "bench_tasks", lambda _: tasks)
     monkeypatch.setattr(bench, "kinds", lambda _: [kind])
@@ -1031,6 +1034,8 @@ def test_campaign_counts_shared_controls_once_and_retains_prior_usage_stops(monk
     assert (controls, treatments, tokens, unavailable) == (2, 4, 300, [])
     assert states["a", "capped"] == "Stopped at the usage ceiling."
     assert states["b", "unknown"] == "Stopped for unknown usage."
+    del entries[0]["arms"]["b"]["check"]
+    assert bench.campaign_batch(banks, entries)[1:] == (0, 0, 0, ["a", "b"])
 
 
 def test_shared_pool_excludes_concurrent_runs(setup, agents):

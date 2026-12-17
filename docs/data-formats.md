@@ -100,6 +100,12 @@ A `trial` or `aa` line also has:
 | `fidelity` | null or `{side: {added, dropped, changed}}` | Added 2026-11-05: your review of each arm's brief, after the pick, for each arm whose treatment is a skill (one arm in a noise check). Since 2026-11-10, in a trial scored by the check alone nobody reviews during the trial: each brief is recorded unreviewed, every answer null, for a review apart from the outcomes, and under the stand-in `score` adopts nothing while any of B's briefs is unreviewed. Each answer is true (a failure), false, or null when skipped. null when no arm got a brief. |
 | `output` | str | The trial's folder of prompts, diffs and logs. |
 
+For `scoring: check`, both arms of a `trial` or `aa` need a boolean
+`check.passed`. Resumption and scoring recheck the winner and tie
+kind against those two values. Older records may store a check tie
+in `tie`. An absent or inconsistent grade stops the operation. A
+human pick can still be recorded on a task with no check command.
+
 An `excluded` line has `experiment`, `experiment_created`, `repo`, `reasons` (any of `leans_on_chat`, `side_effects`, `steered`) and `task` (`{prompt}`).
 
 A `failed` line has `experiment`, `experiment_created`, `repo`, `aa` (true for a noise check), since 2026-11-20 `only` (the side of a failed run, and missing otherwise; `score` leaves such lines out), `stage` (`questions`, `rewrite` or `run`: setup, the arms, or saving their results), `task` (as in a trial, with whatever was asked before the failure), `treatments`, `versions`, `error` (the message `ab` printed) and `output`. `score` counts a failed trial as rerun when a later trial of the same experiment has the same prompt, repo and commit; a failed trial that wasn't rerun blocks adoption.

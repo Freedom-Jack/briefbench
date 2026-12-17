@@ -487,8 +487,9 @@ def test_brief_view_reads_the_real_plan_and_aggregates_but_never_adopts(tmp_path
     study = dict(name="fx", stage="test", a={"spec":"original", "kind":"original"},
                  b=dict(spec="brief", kind="skill", sha256=plan["candidate"], version=plan["version"]),
                  cap_percent=50, scoring="check", plan={"commit":"a"*40}, rule=experiment.fixed_rule(10))
-    arm = {"seconds":10, "tokens":50, "model":"test", "diff":{"bytes":1}}
-    trials = [dict(id=str(i), experiment="fx", kind="trial", arms={"a":arm, "b":arm},
+    arm = {"seconds":10, "tokens":50, "model":"test", "diff":{"bytes":1}, "check":{"passed":False}}
+    winner = arm | {"check":{"passed":True}}
+    trials = [dict(id=str(i), experiment="fx", kind="trial", arms={"a":arm, "b":winner},
                    decision={"winner":"b", "by":"check"}, fidelity={"b":dict(added=False,dropped=False,changed=False)})
               for i in range(10)]
     def export(exp, rows):
@@ -496,9 +497,10 @@ def test_brief_view_reads_the_real_plan_and_aggregates_but_never_adopts(tmp_path
     interim = export(study, trials[:3])
     first = export(study, trials)
     assert first["rounds"][0]["brief"]["next"] == "independent replication"
-    limited = export(study, [trials[0] | {"arms":{"a":arm,"b":arm | {"tokens":None}}}, *trials[1:]])
+    limited = export(study, [trials[0] | {"arms":{"a":arm,"b":winner | {"tokens":None}}}, *trials[1:]])
     stopped = export(study | {"rule":study["rule"] | {"futility_at":5}},
-                     [row | {"decision":{"winner":"tie","by":"check","check_tie":"both_failed"}} for row in trials[:5]])
+                     [row | {"decision":{"winner":"tie","by":"check","check_tie":"both_failed"},
+                             "arms":{"a":arm,"b":arm}} for row in trials[:5]])
     assert stopped["rounds"][0]["interval_note"] and limited["rounds"][0]["resource_pairs"]["tokens"]["unavailable"] == 1
     sources = [dict(case_sha256=f"case-{i}",sha256=f"file-{i}",stratum="gap" if i<6 or i==10 else "clear")
                for i in range(11)]

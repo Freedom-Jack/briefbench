@@ -4,6 +4,7 @@ from collections import Counter
 from statistics import median
 
 from . import __version__
+from .errors import require
 from .experiment import RENDERS_STAND_IN, rule_kind, stage_text
 from .log import metered
 from .stats import decide, decide_fixed, interval, median_interval, net_interval, sign_test, tango_interval
@@ -31,10 +32,18 @@ def _changes(trials, field) -> list[float]:
     pairs = [(_cost(t["arms"]["a"], field), _cost(t["arms"]["b"], field)) for t in trials]
     return [(b - a) / a * 100 for a, b in pairs if a and b is not None]
 
+def passed(arm) -> bool:
+    check = arm.get("check") if isinstance(arm, dict) else None
+    require(isinstance(check, dict) and type(check.get("passed")) is bool, "Missing or invalid check result.")
+    return check["passed"]
+
+def check_outcome(arms):
+    a, b = (passed(arms.get(s) if isinstance(arms, dict) else None) for s in "ab")
+    return ("tie", "both_passed" if a else "both_failed") if a == b else ("a" if a else "b", None)
+
 def _pass_rates(trials) -> dict:
-    passed = {s: sum(bool((t["arms"][s].get("check") or {}).get("passed")) for t in trials) for s in "ab"}
-    return {s: {"passed": passed[s], "of": len(trials), "interval": list(interval(passed[s], len(trials)))}
-            for s in "ab"}
+    counts = {s: sum(passed(t["arms"][s]) for t in trials) for s in "ab"}
+    return {s: {"passed": n, "of": len(trials), "interval": list(interval(n, len(trials)))} for s, n in counts.items()}
 
 def _source(row):
     return (row.get("task") or {}).get("source") or {}
@@ -50,7 +59,7 @@ def _noise(checks) -> dict:
     """Calibrate plain-prompt failures and disagreement between two controls, overall and by stratum."""
     def counts(group):
         return {"count": len(group), "with_winner": sum(e["decision"]["winner"] != "tie" for e in group), "runs": 2 * len(group),
-                "runs_passed": sum(bool((e["arms"][s].get("check") or {}).get("passed")) for e in group for s in "ab")}
+                "runs_passed": sum((e["arms"][s].get("check") or {}).get("passed") is True for e in group for s in "ab")}
     return _grouped(checks, counts)
 
 def _effect(trials, interim: bool, check_only: bool) -> dict:
@@ -128,6 +137,12 @@ def _lines(exp: dict, entries: list[dict]) -> list[dict]:
 def _used(exp: dict, mine: list[dict]):
     """The experiment's trials, those its rule uses, and where a halfway look stopped it."""
     trials, rule = [e for e in mine if e.get("kind") == "trial"], exp["rule"]
+    if exp.get("scoring") == "check":
+        for row in (e for e in mine if e.get("kind") in ("trial", "aa")):
+            decision = row.get("decision")
+            require(isinstance(decision, dict) and decision.get("by") == "check"
+                    and (decision.get("winner"), _tie_kind(decision)) == check_outcome(row.get("arms")),
+                    "Recorded decision disagrees with check results.")
     if rule_kind(rule) == "fixed":
         stopped = _halfway(trials, rule, exp.get("strata"))
         return trials, trials[:stopped["after_trials"] if stopped else rule["trials"]], stopped
@@ -185,6 +200,7 @@ def _interviews(exp, trials):
 def summary(exp: dict, entries: list[dict], *, first=None) -> dict:
     """Every number in the report, from the log lines of one experiment. `score --json` prints this."""
     mine = _lines(exp, entries)
+    aa = [e for e in mine if e.get("kind") == "aa"]
     trials, used, stopped = _used(exp, mine)
     rule, kind = exp["rule"], rule_kind(exp["rule"])
     interim = kind == "fixed" and len(used) < rule["trials"] and not stopped   # no test before all N are in
@@ -257,7 +273,6 @@ def summary(exp: dict, entries: list[dict], *, first=None) -> dict:
     longer = sum(t["arms"][t["decision"]["winner"]]["diff"]["bytes"]
                  == max(t["arms"]["a"]["diff"]["bytes"], t["arms"]["b"]["diff"]["bytes"]) for t in sized)
     guesses = [t for t in used if t["decision"].get("guess")]
-    aa = [e for e in mine if e.get("kind") == "aa"]
     worker_versions = sorted({v for t in trials if (v := (t.get("versions") or {}).get("worker"))}
                              | {v for v in [(exp.get("worker") or {}).get("version")] if v})
     interviews, preservation = _interviews(exp, used)

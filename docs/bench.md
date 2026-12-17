@@ -627,6 +627,13 @@ The board reports screen completion separately. Unexamined kinds remain blank. T
 
 ## Usage and guardrails
 
+Campaign estimates, screen runs and the board check every recorded
+grade for the selected comparison. A missing result or a string like
+`"false"` cannot count as a failed control or a successful treatment.
+Inspect the original record before continuing. Acknowledging missing
+usage cannot waive this check. A failed attempt still counts toward
+consumption, even though it has no grade.
+
 An unmatched start or finish counts as an unmetered turn, including
 when a completion arrives before its reservation. A second receipt cannot
 repair the first. Matching copies shared across summaries count once.

@@ -1242,13 +1242,10 @@ def _confinement(worktrees, temps, keys, environ) -> dict:
     return found
 
 def _decide(arms, sides, check, specs, out, con, scoring="pick") -> dict:
-    if check and arms["a"]["check"]["passed"] != arms["b"]["check"]["passed"]:
-        return {"by": "check", "winner": "a" if arms["a"]["check"]["passed"] else "b", "sides": sides,
-                "pick": None, "guess": None, "tie": None}
-    if scoring == "check":            # the check alone: both passing or both failing is a tie, and nobody picks.
-        # tie stays null, as it is whenever nobody picked; check_tie records what the check found.
-        return {"by": "check", "winner": "tie", "sides": sides, "pick": None, "guess": None, "tie": None,
-                "check_tie": "both_passed" if arms["a"]["check"]["passed"] else "both_failed"}
+    if check or scoring == "check":
+        winner, tie = score.check_outcome(arms)
+        if not tie or scoring == "check":
+            return dict(by="check", winner=winner, sides=sides, pick=None, guess=None, tie=None) | ({"check_tie": tie} if tie else {})
     con.say("\nYour blind pick. The sides are in random order; look at the diffs, not at the agents' own words.")
     for n, s in sides.items():
         arm, d = arms[s], arms[s]["diff"]

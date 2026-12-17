@@ -176,9 +176,9 @@ def test_ties_are_shown_by_kind():
 def test_check_scored_ties_are_named_by_the_check():
     """With the check alone nobody judged whether a result was good enough, so ties say what the check found."""
     exp = EXPERIMENT | {"scoring": "check", "rule": fixed_rule(10, net_min=0.05)}
-    entries = [trial("b", by="check") for _ in range(3)] + [trial("tie", by="check") for _ in range(7)]
-    for t, kind in zip(entries[3:], ["both_passed"] * 5 + ["both_failed"] * 2):
-        t["decision"]["tie"] = kind
+    entries = check_log(3, 0, 5, 2)
+    for t in entries[3:]:
+        t["decision"]["tie"] = t["decision"].pop("check_tie")  # historical tie field
     s = score.summary(exp, entries)
     assert s["scoring"] == "check" and s["decided_by"] == {"check": 10, "you": 0}
     assert s["ties_by_kind"] == {"both_acceptable": 0, "both_unacceptable": 0, "both_passed": 5, "both_failed": 2,
@@ -205,6 +205,31 @@ def check_log(wins, losses, passed, failed):
 
 
 CHECKED = EXPERIMENT | {"scoring": "check", "rule": fixed_rule(10, net_min=0)}
+
+
+@pytest.mark.parametrize("kind", ["trial", "aa"])
+@pytest.mark.parametrize("invalid", [None, {}, "true", {"passed": "false"}, {"passed": 0}, {"passed": True}])
+def test_check_only_reports_and_resumption_require_matching_grades(kind, invalid):
+    from briefbench import cli
+    from briefbench.errors import BriefbenchError
+    row = checked("b", kind=kind)
+    row["arms"]["a"]["check"] = invalid
+    for consume in (score.summary, cli.next_task):
+        with pytest.raises(BriefbenchError, match="check result"):
+            consume(CHECKED, [row])
+
+
+def test_contradictory_grade_cannot_support_a_positive_report():
+    from briefbench.errors import BriefbenchError
+    rows = check_log(10, 0, 0, 0)
+    assert score.summary(CHECKED, rows)["wins_b"] == 10
+    for altered in ({"winner": "a"}, {"by": "you"}, {"check_tie": "both_failed"}):
+        with pytest.raises(BriefbenchError, match="decision disagrees"):
+            score.summary(CHECKED, [rows[0] | {"decision": rows[0]["decision"] | altered}, *rows[1:]])
+    tie = checked("tie", "both_passed")
+    tie["decision"]["check_tie"] = "both_failed"
+    with pytest.raises(BriefbenchError, match="decision disagrees"):
+        score.summary(CHECKED, [tie])
 
 
 def test_each_arms_pass_rate_has_its_exact_interval():
@@ -859,6 +884,7 @@ def test_linked_schedule_distinguishes_stopping_from_missing_or_out_of_order_cas
     assert "All 41" in cli.next_task(study, rows)[1]
     study["rule"]["futility_at"] = 1
     rows[0]["decision"]["winner"] = "a"
+    rows[0]["arms"]["a"], rows[0]["arms"]["b"] = rows[0]["arms"]["b"], rows[0]["arms"]["a"]
     assert "halfway" in cli.next_task(study, rows[:1])[1]
 
 
@@ -943,7 +969,7 @@ def test_replication_links_two_positive_studies_without_pooling_or_adopting(tmp_
                                    materials=materials))
         for tid, sha in zip(ids, materials["tasks"]):
             source = dict(id=tid, sha256=sha, case_sha256=maintenance.digest(["tree",tid]))
-            rows.append(trial("b", "check", experiment=name) | dict(id=tid,task=dict(source=source),
+            rows.append(checked("b", experiment=name) | dict(id=tid,task=dict(source=source),
                         fidelity={"b":dict(added=False,changed=False,dropped=False)}))
     first, replica = studies
     def route(original=first, data=rows):

@@ -17,6 +17,7 @@ from statistics import median
 from briefbench import cli, experiment, interactive, maintenance, native_guide, native_review, runner, score, settings_policy, treatments
 from briefbench.errors import AgentError, BriefbenchError, ConfigError, UsageError, require
 from briefbench.log import TOKEN_FIELDS, data_dir, exclusive, linked, metered, prepare, workflow_calls
+from briefbench.score import passed
 from briefbench.tasks import load, require_check
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -51,10 +52,7 @@ def home(recipe: dict) -> Path:
 
 def set_home(recipe, spec):
     source = experiment.check_name(spec.get("reuse_from", recipe["name"]))
-    return data_dir(os.environ) / "bench" / source / slug(spec["set"])
-
-def slug(name: str) -> str:
-    return name.replace("/", "-")
+    return data_dir(os.environ) / "bench" / source / spec["set"].replace("/", "-")
 
 def check_sources(keys, generator, *extra):
     """A saved checker can still be intact after its source dependencies have changed."""
@@ -241,13 +239,16 @@ def usage(found):
             "cost_usd": sum(c.get("cost_usd") or 0 for c in calls),
             "unpriced": sum(c.get("cost_usd") is None for c in calls), "calls": len(calls)}
 
-def guardrail(found, names, tasks, limit, allow_unknown=False):
+def comparison_usage(found, names, tasks):
     hashes = {t["sha256"] for t in tasks}
     scoped = [e for e in found if e.get("experiment") in names and sha(e) in hashes]
     for e in scoped:
         for side in {"aa":"ab", "run":"b"}.get(e.get("kind"), ""):
-            passed((e.get("arms") or {}).get(side, {}))
-    spent = usage(scoped)
+            passed(e["arms"].get(side) if isinstance(e.get("arms"), dict) else None)
+    return usage(scoped)
+
+def guardrail(found, names, tasks, limit, allow_unknown=False):
+    spent = comparison_usage(found, names, tasks)
     if (spent["unknown"] and not allow_unknown) or spent["tokens"] >= limit:
         print(f"Comparison incomplete: usage guardrail stopped further work ({spent['tokens']:,} known tokens, "
               f"{spent['unknown']} calls without usage; ceiling {limit:,}). Review the saved work before overriding "
@@ -300,8 +301,7 @@ def make(recipe: dict) -> int:
             print(f"{s['set']}: the tasks in {target} don't match the recipe ({dict(wanted)}). A set once made is "
                   "never changed: a new recipe needs a new bench.", file=sys.stderr)
             return 1
-        listed += [str(target / "keys" / name) if s.get("reuse_from") else f"{slug(s['set'])}/keys/{name}"
-                   for name in names]
+        listed += [str(target / "keys" / name) if s.get("reuse_from") else f"{target.name}/keys/{name}" for name in names]
     (folder / "tasks.txt").write_bytes("".join(f"{line}\n" for line in listed).encode())
     if recipe.get("tricks") and not waiting:
         for trick in read(ROOT / recipe["tricks"])["tricks"]:
@@ -431,8 +431,7 @@ def control_rates(tasks, attempts):
     found, kinds_by_hash = {}, {t["sha256"]: kind_of(t) for t in tasks}
     for line in attempts:
         if line.get("kind") == "aa" and sha(line) in kinds_by_hash:
-            for arm in line["arms"].values():
-                found.setdefault(kinds_by_hash[sha(line)], []).append(arm)
+            found.setdefault(kinds_by_hash[sha(line)], []).extend(line["arms"].values())
     return {kind: {key: median(v) if (v := [a[key] for a in arms if a.get(key)]) else GUESS[key] for key in GUESS}
             for kind, arms in found.items()}
 
@@ -685,10 +684,6 @@ def run(recipe: dict, tricks: dict, args) -> int:
 
 # ----------------------------------------------------------------------------- board
 
-def passed(arm: dict) -> bool:
-    require(isinstance(result := (arm or {}).get("check"), dict) and type(result.get("passed")) is bool, "Missing or invalid check result.")
-    return result["passed"]
-
 def full_check_ceiling(tasks, plains):
     return bool(tasks) and all(len(plains.get(t["sha256"], [])) == 2 and all(map(passed, plains[t["sha256"]]))
                                for t in tasks)
@@ -696,7 +691,7 @@ def full_check_ceiling(tasks, plains):
 def focus_pass(trick, task, arm):
     names = trick["focus"].get(task["set"])
     results = (arm.get("check") or {}).get("metrics", {})
-    return all(results[k] for k in names) if names and all(type(results.get(k)) is bool for k in names) else None
+    return all(results[k] for k in names) if names and isinstance(results, dict) and all(type(results.get(k)) is bool for k in names) else None
 
 def focus_controls(trick, tasks, plains):
     return [value for task in tasks for value in ([focus_pass(trick, task, arm) for arm in plains[task["sha256"]]]
@@ -790,7 +785,9 @@ def reading(trick: dict, tasks: list[dict], plains: dict, runs: dict, failed: di
     focus_ceiling = False
     if trick.get("focus"):
         controls = focus_controls(trick, own, plains)
-        measured = [focus_pass(trick, t, runs[t["sha256"]]["arms"]["b"]) for t in own if t["sha256"] in runs]
+        paired = [(focus_controls(trick, [t], plains), focus_pass(trick, t, runs[key]["arms"]["b"]))
+                  for t in own if (key := t["sha256"]) in runs]
+        measured = [grade for _, grade in paired]
         if stop and not any(c is not None for c in controls + measured):
             words.append("The original ledger contains no source-task grades.")
         else:
@@ -804,20 +801,14 @@ def reading(trick: dict, tasks: list[dict], plains: dict, runs: dict, failed: di
         if None in measured or (runs and None in controls):
             words.append("Missing claim-specific grades require review.")
             complete = False
-        gains = losses = 0
-        for t in own:
-            if t["sha256"] not in runs:
-                continue
-            pair = focus_controls(trick, [t], plains)
-            outcome = focus_pass(trick, t, runs[t["sha256"]]["arms"]["b"])
-            gains += pair == [False, False] and outcome is True
-            losses += pair == [True, True] and outcome is False
+        gains = sum(pair == [False, False] and grade is True for pair, grade in paired)
+        losses = sum(pair == [True, True] and grade is False for pair, grade in paired)
         if measured:
             words.append(f"Claim-specific gains {gains}, losses {losses}.")
+    lost = compare(tasks, plains, runs)["lost"]
     if not quality:
-        losses = compare(tasks, plains, runs)["lost"]
         words.append("Execution comparison incomplete; no conclusion yet." if not complete else
-                     "Frozen-check regressions observed; audit validity and correctness before recommending settings." if losses else
+                     "Frozen-check regressions observed; audit validity and correctness before recommending settings." if lost else
                      "Execution comparison complete; quality and resources reported separately. No equivalence or adoption established.")
     elif not trick.get("focus") and full_check_ceiling(own, plains):
         words.append("No room: the plain prompt passed every task of its kind both times.")
@@ -835,7 +826,7 @@ def reading(trick: dict, tasks: list[dict], plains: dict, runs: dict, failed: di
                            "Exploratory observations only.")))
     if quality and len(own) >= WORTH and maximum < WORTH and not complete and runs:
         words.append(probe_note(maximum))
-    if (lost := compare(tasks, plains, runs)["lost"]) >= HURT:
+    if lost >= HURT:
         words.append(f"Frozen checks failed on {lost} tasks that the plain prompt passed both times."
                      if trick.get("settings") else
                      f"It hurt: it failed {lost} tasks that the plain prompt passed both times.")
@@ -925,10 +916,8 @@ def board(recipe: dict, tricks: dict) -> str:
         scope = selected(recipe, trick, treatment, tasks, full=full)
         tally = compare(scope, plains, runs)
         completed = tally["paired"]
-        hashes = {t["sha256"] for t in scope}
         names = comparison_experiments(recipe, trick, treatment, found)
-        related = [e for e in found if sha(e) in hashes and e.get("experiment") in names]
-        usage_blocked = bool(recipe.get("screen") and usage(related)["unknown"])
+        usage_blocked = bool(recipe.get("screen") and comparison_usage(found, names, scope)["unknown"])
         line = reading(trick, scope, plains, runs, failed,
                        complete=completed == len(scope) and not usage_blocked,
                        usage_blocked=usage_blocked, stop=reviewed_stop(recipe, trick, treatment, scope, found))
@@ -1037,7 +1026,6 @@ def board(recipe: dict, tricks: dict) -> str:
                 out.append(f"| {task['id']} | {label} | {decision} | {arm.get('protected_changed', '—')} | "
                            f"{arm.get('seconds', '—')} | {arm.get('tokens') if arm.get('tokens') is not None else '—'} | "
                            f"{calls if calls is not None else '—'} |")
-    hashes = {t["sha256"] for t in tasks}
     integration_workflows = {"bench-3-codex.stage-test-and-commit": "staged_screen.py", "bench-3-codex.fresh-code-review": "review_screen.py"}
     spending = [e for e in found if
                 (e.get("experiment", "").startswith((recipe["name"] + ".", bank_record_prefix(recipe["name"]) + "."))
@@ -1094,7 +1082,7 @@ def campaign_bank(recipe, found, tasks=None):
         plan = home(recipe) / f"{name}.screen.json"
         hashes = {t["sha256"] for t in scope}
         names = comparison_experiments(recipe, trick, treatment, found)
-        spent = usage([e for e in found if sha(e) in hashes and e.get("experiment") in names])
+        spent = comparison_usage(found, names, scope)
         plain_todo = [t for t in scope if not done(control, t, "aa", found)]
         eligible = set(plains) | {t["sha256"] for t in plain_todo}
         treatment_todo = [t for t in scope if t["sha256"] in eligible and not done(exp, t, "run", found)]
@@ -1177,7 +1165,7 @@ def campaign_batch(recipes, found):
             human_treatment += treatments
             human_tokens += tokens
         except (BriefbenchError, OSError, ValueError):
-            states[name, "materials"] = "Cannot verify this bank. Check the frozen recipe, packet, keys and dependencies."
+            states[name, "materials"] = "Cannot verify this bank. Check the frozen recipe, packet, keys, grades and dependencies."
             unavailable.append(name)
     tokens = sum(missing.values()) + sum(remaining.values()) + human_tokens
     return states, 2 * len(missing) + human_plain, len(remaining) + human_treatment, tokens, unavailable

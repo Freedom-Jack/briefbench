@@ -421,7 +421,10 @@ def test_linked_order_blocks_skipped_tasks_before_discovery_and_resumes_the_matc
     rows = []
     for i in [0, *range(10)]:
         source = dict(sha256=m["tasks"][i],case_sha256=m["cases"][i],stratum=m["case_strata"][i])
-        rows.append(dict(id=str(len(rows)), experiment="exp",kind="failed" if not i else "trial", task=dict(source=source)))
+        row = dict(id=str(len(rows)), experiment="exp", kind="failed" if not i else "trial", task=dict(source=source))
+        if i:
+            row.update(arms={s: {"check": {"passed": s == "b"}} for s in "ab"}, decision=dict(by="check", winner="b"))
+        rows.append(row)
     for row in rows:
         log.append(log.data_dir(os.environ)/"log.jsonl", row, [])
     seen = []

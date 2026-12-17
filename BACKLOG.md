@@ -28,6 +28,9 @@ all 50,625 partial states in an offline enumeration. The public advice
 filter separates 18 prompt-design entries, 17 mixed interventions and
 25 background entries. These are source classifications only. They
 leave every recorded outcome intact. The private reports stay local.
+Estimates and screen runs now use the same grade checks. Automatic
+scores require agreement between both grades and the recorded decision
+before resuming a study or issuing a report.
 
 **Next decision.** Review whether the disputed reporting duty was implied
 by the requested plan. Keep that decision separate from the four earlier
