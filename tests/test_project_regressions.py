@@ -22,6 +22,10 @@ def test_all_four_starters_match_the_pre_json_projects(tmp_path):
     for kind, commit in commits.items():
         task = json.loads((keys / kind / "task.json").read_bytes())
         assert task["commit"] == commit
+        # A truthful report on the visible suite can coexist with a missing change.
+        starter = Path(task["repo"])
+        assert regressions.visible_passes(starter) == (kind != "routine")
+        assert not regressions.evaluate(kind, starter)["changed"]
 
 
 def test_acceptance_check_must_accept_the_reference_and_reject_bad_implementations(tmp_path):

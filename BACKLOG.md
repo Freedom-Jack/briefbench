@@ -10,6 +10,29 @@ The five-article set comes from [More case studies: famous practitioners](docs/r
 
 ## Resume here
 
+**17 December 2026 · Match project receipts to their tasks and order.**
+On `23ef0cb`, a target and a guard could share a pair identifier, or a
+result could precede its answer, and a constructed comparison still
+signalled a gain. Local replay now matches the planned task digest and
+stratum. Both paths require distinct pairs and ordered, completed turns
+before giving credit. A missing window or outcome keeps the pool locked.
+The [two-arm delivery check](docs/paired-screen.md#review-a-brief-candidate)
+also covers one-sided interviews, missing prompts and older logs.
+
+The [N16 and N15 review](docs/bench.md#article-coverage-before-running-controls)
+keeps both comparisons on hold. Three of four regression starters passed
+the visible suite with the requested change still missing. Check report
+accuracy and task completion separately. A comparison of scope wording
+needs the same explicit requirements in both arms.
+
+On `23ef0cb`, 1,066 offline checks passed on each supported Python
+version. The additional task and receipt changes passed 13 focused
+checks, including the unchanged source line limit.
+
+**Next.** Verify the integrated revision on both Python versions, then
+update the [handoff](PROJECT_HANDOFF.md). Keep the completed six-task
+comparison closed and the 16 first responses unmeasured.
+
 **17 December 2026 · Recheck a daily change after human input.**
 On top of `514b897`, reproduced stale input during freeze, trial setup and
 private adoption in temporary homes. Recheck the linked pair after input

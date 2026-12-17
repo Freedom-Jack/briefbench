@@ -236,19 +236,50 @@ Before offering a private draft, replay both arms. Check the citations
 against the questions and the recorded worker and requester turns. Several
 questions can interrupt the worker once. Asking about a documented default
 still counts even when there is no hidden fact and no requester call.
-Portable reports check the turn sequence but cannot verify private citations.
+Check that the planned tasks and strata match the local receipts. A
+target and guard sharing one pair identifier cannot count as two tasks.
+The result must follow the recorded answer and final worker turn.
+Portable reports check the sequence and distinct pairs. They omit the
+private citations and the inputs needed to reconstruct the pair digests.
 
 | Example | What can be measured | Next action |
 | --- | --- | --- |
 | Membership decisions | Existing roster check, specified count, project defaults and both handoffs | Reuse the original eight compatible A1 controls. Run only five candidate assignments if eligible. An unrelated error on the pilot or count policy cannot open the treatment. |
 | [N10 · project context](../claims/ask-questions-first.md#missing-project-context-16-december-2026) | One external convention and the existing documented convention. Require the requester's fact citation on the former and no question on the latter. Both require a correct registration and no unrelated change. | Preview `bench screen ordinary --worker claude-code --panel context-1 --plan`. This changed grading rule needs its own shared controls. Prefix the reviewed advice in the treatment. |
-| [N16 · evidence of completion](https://code.claude.com/docs/en/best-practices) | The delivery check sees a submitted file. The latency verifier checks a particular sample report. Neither checks whether the final message accurately describes an actual command and its output. | Hold for a host with the needed tool events and a matched reply check. Reuse a suitable coding task. |
+| [N16 · evidence of completion](https://code.claude.com/docs/en/best-practices) | The [delivery preset](../src/briefbench/presets.py) permits reading and editing files only. The batch preset permits one sample command. Its [verifier](../scripts/paired_screen.py) checks the latency report, leaving final-message accuracy unmeasured. | Hold for a coding task where both arms can run the same check. Match the reported command and output to independent tool events. Distinguish an accurate failure report, a missing report and an unsupported success claim. |
 | [N15 · expanded scope](https://code.claude.com/docs/en/best-practices) | Exact output checks penalize additional work. The intended broader result must first be specified. | Hold for a comparison with an explicit scope and independent quality assessment. |
 | Implicit feature decision | The [existing six controls](../claims/ask-questions-first.md#ordinary-controls-16-december-2026) reached the ceiling. | Preserve the stop. No replacement panel for this condition. |
 
 The previous [eight ordinary completions](https://github.com/Freedom-Jack/briefbench/blob/0db8cfd8a4f1b89da0e9d530f2dfd978eea9d401/orders/briefbench-all-advice/artifacts/brief.md)
 stand. They do not establish that the task selection caused the ceiling.
 These comparisons make separate claims. No new model results are recorded.
+
+**N16 · Evidence and completion.** The [source](https://code.claude.com/docs/en/best-practices#give-claude-a-check-to-run)
+asks for evidence the requester can inspect. The existing
+[regression projects](../scripts/materials/project_regressions.py) can
+separate two outcomes. In an [offline fixture check](../tests/test_project_regressions.py),
+three of four untouched starters passed the visible suite. Zero of four
+implemented the requested change. All four reference fixes passed the
+visible and independent checks. An accurate report of a passing command
+can therefore accompany unfinished work.
+
+Keep the same available check in both arms. Vary only the request to
+show evidence. Count supported reports per assigned task, including
+accurate reports of failures. Separately grade changed and retained
+behavior. A check run before the last edit cannot verify the final state.
+The [existing retry check](../tests/test_retry_screen.py) can recognize
+an invocation. A final reply still needs matching command, output and
+ordering records. Keep raw output private. Time saved by a reader remains
+unmeasured even with a faithful report.
+
+**N15 · User-defined scope.** The [example](https://code.claude.com/docs/en/best-practices#write-a-specific-prompt)
+names extra behavior the requester wants. To isolate the effect of the
+phrase “be ambitious”, give both arms the same explicit scope and vary
+only that phrase. Adding the requirements to one arm as well tests the
+combined advice. Keep those questions separate. Before either comparison,
+specify which follow-on behaviors matter, how to grade them independently
+and which changes would exceed the request. Brief cannot infer consent
+to a larger project from this advice.
 
 **Evolving the index.** Register a material once under its observable
 checks. The selector unites overlapping checks, collapses byte-equivalent

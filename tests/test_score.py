@@ -310,6 +310,30 @@ def test_delivery_preservation_counts_only_quiet_trials_without_exporting_the_dr
     assert "prompt_preservation" not in score.brief_report(result, None, entries)["rounds"][0]
 
 
+def test_preservation_is_per_skill_and_ignores_legacy_trials():
+    exp = CHECKED | {"a": {"spec": "skill:u", "kind": "skill"}, "b": {"spec": "skill:v", "kind": "skill"}}
+    entries = []
+    for kind, a, b in (("clear",0,0), ("gap",1,0), ("gap",0,1), ("older",None,None)):
+        row = of_kind(checked("tie","both_passed"), kind)
+        row["task"]["prompt"] = "draft"
+        row["prompts"] = {"a":"draft\r\n", "b":"revised"}
+        if a is not None:
+            row["task"]["interview"] = {spec:{"turns":n,"capped":False} for spec,n in (("skill:u",a),("skill:v",b))}
+            row["task"]["questions"] = [{"skill":spec} for spec,n in (("skill:u",a),("skill:v",b)) if n]
+        entries.append(row)
+    # One recorded interview with no delivered prompt, and one old trial without interview metadata.
+    del entries[2]["prompts"]["a"]
+    result = score.summary(exp, entries)
+    assert result["trials"] == 4
+    for side in "ab":
+        assert result["interviews"][side]["trials"] == 3
+        assert result["interviews"][side]["started"] == result["interviews"][side]["questions"] == 1
+    a, b = (result["prompt_preservation"][side] for side in "ab")
+    assert a["by_stratum"] == {"clear":dict(unchanged=1,changed=0,unknown=0), "gap":dict(unchanged=0,changed=0,unknown=1)}
+    assert b["by_stratum"] == {k:dict(unchanged=0,changed=1,unknown=0) for k in ("clear","gap")}
+    assert score.summary(exp, entries[-1:])["prompt_preservation"] is None
+
+
 def test_score_says_how_often_the_interview_started_and_was_stopped_for_each_kind_of_task():
     exp = CHECKED | {"b": {"spec": "skill:v", "kind": "skill"}}
     entries = [interviewed(checked("b"), "gap", 2, asked=3),

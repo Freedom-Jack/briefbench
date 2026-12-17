@@ -259,6 +259,8 @@ separates unchanged, changed and unknown counts per skill and task stratum.
 It compares the recorded request with the prompt sent to the worker,
 normalizing CRLF and ignoring at most one final newline. A missing text is
 unknown. Trials without recorded interview status stay out of this count.
+With two skills, each arm uses its own interview. One skill asking a
+question does not remove the other skill's quiet delivery from its count.
 Check clear requests separately from explicit edit requests. A change can
 be appropriate. These counts do not affect scoring or the approval record.
 

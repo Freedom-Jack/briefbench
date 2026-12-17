@@ -656,6 +656,24 @@ def test_only_a_relevant_control_miss_can_open_a_scoped_comparison(tmp_path):
         comparison()
 
 
+@pytest.mark.parametrize("field, value", [("sha256", "0"*64), ("stratum", "convention")])
+def test_context_control_matches_the_planned_task_before_reuse(tmp_path, field, value):
+    import runpy
+    screen = runpy.run_path(str(ROOT/"scripts/screen.py"))
+    source = dict(scope="context-1", candidate="a"*64, kind="clarification")
+    recipe = screen["article_recipe"](screen["read"](ROOT/"bench/paired-1.json"), source, True)
+    _, control = _growth_fixture(screen, tmp_path/"candidate", source, "a"*64, [])
+    rows = screen["records"](control/"log.jsonl")
+    assert screen["summary"](recipe,"ordinary",rows)["state"] == "complete"
+    for row in rows:
+        if "task" in row and screen["key"](row)[0] == "external-owner":
+            task = row["task"]["source"]
+            task[field] = value
+            row["pair"] = screen["interactive"].task_key(task)
+    with pytest.raises(cli.ConfigError, match="panel task"):
+        screen["summary"](recipe,"ordinary",rows)
+
+
 def test_context_citations_gate_private_drafts_and_daily_preview(monkeypatch, agents):
     """Construct receipts in the temporary home only. Simulated CLI runs remain ineligible."""
     import runpy
@@ -683,9 +701,28 @@ def test_context_citations_gate_private_drafts_and_daily_preview(monkeypatch, ag
     assert result["comparisons"]["advice vs A1"]["counts"] == {"win":1,"both passed":1}
     assert result["comparisons"]["advice vs A1"]["correct_files"] == {"A1":2,"advice":2}
 
+    for missing in ("screen-window", "interactive-result"):
+        rows = [json.loads(line) for line in original.splitlines()]
+        rows.remove(next(r for r in rows if r["kind"] == missing))
+        stopped = screen["summary"](recipe, "article", rows, shared=shared)
+        assert stopped["state"] == "locked" and not stopped["max_new_calls"]
+        assert stopped["comparisons"]["advice vs A1"]["signal"] is None
+
     def follow():
         screen["brief_followup"](result, (ROOT,home,args,manifest))
         return result["brief"]
+
+    # All calls are still present, but the answer or the delivery is out of order.
+    for kind in ("interactive-result", "workflow-turn-finish"):
+        rows = [json.loads(line) for line in original.splitlines()]
+        target = next(r for r in rows if r.get("retrieved"))
+        answer = next(r for r in rows if r.get("role")=="requester" and r["kind"]=="workflow-turn-finish")
+        early, late = (target, answer) if kind=="interactive-result" else (answer, target)
+        rows.remove(early)
+        rows.insert(rows.index(late), early)
+        ledger.write_text("".join(json.dumps(r)+"\n" for r in rows))
+        assert follow()["action"] == "check original article and control records"
+        assert not (home/"growth.json").exists()
 
     for citations in (None, [], [[]], [[True]], [[1.0]], [[2]], [[1,1]], [[1],[]]):
         rows = [json.loads(line) for line in original.splitlines()]
@@ -805,6 +842,12 @@ def test_scoped_project_controls_retrieval_and_portable_replay(panel, tmp_path, 
                 event["pair"] = "f"*64
     other = altered(packet,tmp_path/"other.json",different_pair)
     assert "panel task" in call("receive",other,"--save",fail=True)
+    def reused_pair(data):
+        for event in data["events"] + data["controls"]:
+            if "case" in event:
+                event["pair"] = "f"*64
+    collision = altered(packet,tmp_path/"collision.json",reused_pair)
+    assert "multiple panel tasks" in call("receive",collision,"--save",fail=True)
     assert not (log.data_dir(os.environ)/"bench/inbox").exists()
     ordinary_pool = log.data_dir(os.environ)/"bench/interactive/paired-1.context-1"
     ledger = ordinary_pool/"log.jsonl"

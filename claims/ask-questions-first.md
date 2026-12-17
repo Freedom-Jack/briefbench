@@ -170,9 +170,14 @@ distinguish the three interruptions from the six individual answers.
 Four answers cited the omitted decision. Three cited the standing
 permission to choose an unspecified detail. One answer cited both,
 giving seven references across six answers. The earlier wording
-“each reply” applies to each batch of answers. These counts do not
-tell us whether every question was necessary. The stopping decision
-is unchanged.
+“each reply” applies to each batch of answers.
+
+The [read-only decision audit](https://github.com/Freedom-Jack/briefbench/blob/3e7d9fbcb23d4097c354751895c26a15f006ebfe/orders/20261216-222614-1897/artifacts/decision-audit.md)
+provisionally classified three questions as requests for a missing
+decision, two as possible preference or method questions and one as
+unclear. The classification concerns the primary purpose of each
+question. A citation alone cannot establish necessity. The stopping
+decision is unchanged.
 
 ## Status
 

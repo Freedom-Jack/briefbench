@@ -437,9 +437,13 @@ the approval, raw events and private source on the execution machine.
   question, empty for an unanswered question or `[1]` for the sole
   external fact. Zero questions need no list. The portable outcome omits
   these indexes and retains the boolean, question count and correctness.
-  Both forms require matching task pair digests across arms and check the
-  turn sequence per attempt. Local checks recompute the pair from the
-  task, starter commit and checker digests. Each interruption
+  Both forms require one distinct pair digest per case, shared by the
+  two arms. Before counting a recovery, verify that the assignment
+  precedes each turn's start, finish and allowance receipt, with the
+  outcome last. A missing receipt or unfinished assignment locks the pool.
+  Local replay also checks the stratum, reconstructs the task digest from
+  the case, starter files and recipe seed, then recomputes the pair from
+  that digest, the starter commit and the checker digest. Each interruption
   requires another worker turn and, only on the external case, one
   requester turn before that worker resumes.
   A correct guess alone fails the recovery check. The accessible counterpart

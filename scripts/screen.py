@@ -484,17 +484,14 @@ def jobs(recipe, study):
     spec = recipe["studies"][study]
     available = [c for c in recipe[spec["cases"]] if (study != "handoff" or "terms" not in c)
                  and ("targets" not in spec or c["id"] in spec["targets"]+spec["guards"])]
-    # Use every prespecified case. Rotate the order within each treatment panel.
-    for i, side in enumerate(spec["sides"]):
+    for i, side in enumerate(spec["sides"]):  # Rotate all eligible cases within each treatment panel.
         for c in available[i:] + available[:i]:
             if side != "shell" or c["id"] in recipe["shell"]:
                 yield (c["id"], side), c, (210000 if study == "handoff" and side == "B1-copy" else recipe["tokens"][side])
 
 def decide(a, b, repeat):
-    if a["resolved"] != b["resolved"]:
-        return "win" if b["resolved"] else "loss"
-    if not a["resolved"]:
-        return "both missed"
+    if not (a["resolved"] and b["resolved"]):
+        return "win" if b["resolved"] else "loss" if a["resolved"] else "both missed"
     if "median_ms" in a and repeat["resolved"]:
         x, y = a["median_ms"], b["median_ms"]
         if abs(x-y) >= max(.2*max(x,y), 3) and abs(x-y) > abs(x-repeat["median_ms"]):
@@ -510,10 +507,11 @@ def estimate(recipe, items):
                 for (_,side),c,n in items)
     return dict(max_new_calls=turns, new_tokens=sum(n for _,c,n in items))
 
-def check_requester(case, row, events, portable):
+def check_requester(case, row, events, portable, *, locked):
     """One worker turn per interruption plus the final delivery. Several questions may share a turn."""
     count, cited = row["questions"], row["retrieved"]
     turns = [(e["role"], e["phase"]) for e in events if e["kind"]=="workflow-turn-start"]
+    steps = ["workflow-turn-start", "workflow-turn-finish", "screen-window"] * len(turns)
     interruptions = sum(role=="worker" for role,_ in turns) - 1
     expected = [("worker", "worker-1")]
     for i in range(1, interruptions+1):
@@ -523,6 +521,7 @@ def check_requester(case, row, events, portable):
     recover = case["requester_check"] == "recover"
     passed = row["correct"] and not row["unauthorized"] and row["path"]=="done" and (cited if recover else not count)
     ConfigError.reject_if(type(count) is not int or not 0 <= interruptions <= count <= interactive.CAP
+        or not locked and [e["kind"] for e in events] != ["interactive-assigned", *steps, "interactive-result"]
         or bool(interruptions) != bool(count) or row["observed_ask"] is not bool(count)
         or turns != expected or row["role_turns"] != len(turns) or row["path"] not in ("done","handoff")
         or any(type(row[k]) is not bool for k in ("correct","unauthorized","resolved","retrieved"))
@@ -542,27 +541,26 @@ def summary(recipe, study, rows, repair=None, shared=(), *, portable=False):
         targets = spec.get("targets", [c["id"] for _,c,_ in items if c["stratum"] in strata])
     def attempt(r):
         return key(r), r.get("pair"), r.get("attempt")
+    cases = {c["id"]:c for c in recipe[recipe["studies"][study]["cases"]]}
     events, pairs = defaultdict(list), {}
     for r in (*shared,*rows):
         if "task" in r:
             events[attempt(r)].append(r)
             if "panel" in recipe:
-                task = r["task"]["source"]
+                task, case = r["task"]["source"], cases[key(r)[0]]
                 ConfigError.reject_if(pairs.setdefault(task["id"],r["pair"]) != r["pair"]
-                    or not portable and interactive.task_key(task) != r["pair"], "Mismatched panel task or frozen pair.")
+                    or not portable and (interactive.task_key(task) != r["pair"] or task["stratum"] != case["stratum"]
+                        or task["sha256"] != paired_session.digest([case, case.get("files",{}), recipe["seed"]])),
+                    "Mismatched panel task or frozen pair.")
     actual = [r for r in rows if r["kind"] == "interactive-result"]
     results = [r for r in shared if r["kind"] == "interactive-result"] + actual
-    cases = {c["id"]:c for c in recipe[recipe["studies"][study]["cases"]]}
     complete = {key(r):r for r in results if r["status"] == "complete"}
-    if "panel" in recipe:
-        ConfigError.reject_if(len(complete)!=sum(r["status"]=="complete" for r in results), "Duplicate completed panel assignment.")
-        for (name,_),r in complete.items():
-            check_requester(cases[name], r, events[attempt(r)], portable)
+    ConfigError.reject_if(len(set(pairs.values()))!=len(pairs), "A frozen pair identifies multiple panel tasks.")
+    ConfigError.reject_if(pairs and len(complete)!=sum(r["status"]=="complete" for r in results), "Duplicate completed panel assignment.")
     pending = [(k, n) for k,c,n in items if k not in complete or k==repair and not complete[k]["resolved"] and complete[k]["attempt"]==1]
     expected = {k for k,c,n in items}
     opened = Counter(attempt(r) for r in rows if r["kind"] == "interactive-assigned")
     finished = Counter(map(attempt, actual))
-    interrupted = sum((opened - finished).values())
     failed = sum(r["status"] != "complete" for r in actual)
     prior = [r for r in rows if r.get("side") == "A1"] if study == "interactive" else shared
     own = [r for r in rows if "task" in r and key(r) in expected]
@@ -604,6 +602,9 @@ def summary(recipe, study, rows, repair=None, shared=(), *, portable=False):
         elif study=="article" and not any(name in targets and not row.get("retrieved") for name,row in misses.items()):
             state, pending = "control ceiling", []
             conclusion = "No eligible ordinary miss. Treatment untested. Review coverage before further work."
+    if pairs:
+        for (name,_),r in complete.items():
+            check_requester(cases[name], r, events[attempt(r)], portable, locked=state=="locked")
     comparisons = {}
     control = {"interactive":"A1","article":"A1","handoff":"A0","R07":"A"}.get(study)
     for (name,side),c,n in items:
@@ -657,7 +658,7 @@ def summary(recipe, study, rows, repair=None, shared=(), *, portable=False):
             "pending":[list(k) for k,n in pending], "next_reserve":pending[0][1] if planned else 0,
             **estimate(recipe,[item for item in items if item[0] in planned]),
             "cold_tokens":cold, "with_controls":full, "historical_shared":budget.tally(prior),
-            "own":budget.tally(own), "pool":cost, "failed":failed, "interrupted":interrupted, "excluded":0,
+            "own":budget.tally(own), "pool":cost, "failed":failed, "interrupted":sum((opened - finished).values()), "excluded":0,
             "roles":{role:budget.tally([r for r in own if r.get("role")==role]) for role in ("preparer","requester","worker")},
             "comparisons":contrasts, "results":details, "ordinary_splits":splits, "window_change":observed,
             "unobserved_turns":len({r["id"] for r in starts} - {r["start"] for r in ends})}
