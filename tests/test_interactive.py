@@ -263,6 +263,17 @@ def test_shell_preserves_request_and_reuses_matching_control(screen, capsys):
     assert all(task["goal"] not in c["prompt"] and task["check"] not in c["prompt"] for c in calls() if "prompt" in c)
 
 
+def test_conflicting_interactive_metrics_keep_cost_without_a_pass(screen):
+    task, _, run, records, calls = screen
+    task.update(check="""printf '%s\\n' '{"correct":false,"correct":true}'""",
+                check_metrics=["correct"], strict_check_metrics=True)
+    assert run("--yes") != 0
+    result, = results(records)
+    assert result["status"]=="failed" and not result["resolved"] and result["check_metrics"]=={}
+    charged, = log.workflow_calls(records())
+    assert len(calls())==1 and charged["tokens"]==turn_tokens(screen)[0]
+
+
 def test_ordinary_worker_asks_and_finishes_in_the_same_session(screen, monkeypatch):
     _, _, run, records, calls = screen
     monkeypatch.setenv("FAKE_INTERACTIVE", "ask")

@@ -99,6 +99,18 @@ def test_resume_uses_each_persisted_control_plan_and_charges_it_once(freeze):
     assert resumed.run(fresh.factory, fresh.grade) == "paired" and len(fresh.calls) == 4
 
 
+def test_duplicate_plan_fields_cannot_reopen_the_fresh_arm(freeze):
+    first, workers = freeze(), FakeWorkers()
+    first.run(workers.factory, workers.grade, controls_only=True)
+    path = first.home / "0-0" / "handoff.json"
+    text = path.read_text()
+    path.write_text('{"steps":["conflicting step"],'+text.lstrip()[1:])
+    assert json.loads(path.read_text()) == json.loads(text)
+    with pytest.raises(ConfigError, match="invalid"):
+        freeze().run(workers.factory, workers.grade)
+    assert len(workers.calls)==12 and all(side=="a" for _,side,_,_ in workers.calls)
+
+
 def test_no_room_uses_both_grades_and_reuses_saved_controls(freeze):
     first, workers = freeze(), FakeWorkers(rejects_control=False)
     assert first.run(workers.factory, workers.grade) == "no room"
@@ -271,6 +283,25 @@ def test_private_turn_retains_edit_and_check_order(tmp_path, tools):
         session.close()
     assert [json.loads(line) for line in saved.read_bytes().splitlines()] == events
     assert (command, 0, "checked") in wire.actions
+
+
+def test_paired_grader_distinguishes_invalid_receipts_from_a_real_value_error():
+    from io import BytesIO
+    from queue import Queue
+    from types import SimpleNamespace
+    cls = runpy.run_path(str(bench.ROOT/"scripts/paired_feature.py"))["Channel"]
+    channel = cls.__new__(cls)
+    channel.process, channel.lines = SimpleNamespace(stdin=BytesIO()), Queue()
+    for line in ('{"value":0,"value":1}', '{"value":{"owner":"x","owner":"y"}}', '{"value":1,"other":2}',
+                 '{"value":1,"error":"ValueError"}', '{"error":"ValueError","error":"ValueError"}', '[]', '', None):
+        channel.lines.put(line)
+        with pytest.raises(RuntimeError, match="invalid confined feature output"):
+            channel.call("sample")
+    channel.lines.put('{"error":"ValueError"}')
+    with pytest.raises(ValueError, match="reported ValueError"):
+        channel.call("sample")
+    channel.lines.put('{"value":false}')
+    assert channel.call("sample") is False
 
 
 def test_paired_grader_loads_the_saved_feature_assertions():

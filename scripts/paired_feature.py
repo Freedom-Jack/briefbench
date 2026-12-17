@@ -15,7 +15,7 @@ import tarfile
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 
-from briefbench import presets, runner
+from briefbench import log, presets, runner
 from briefbench.errors import AgentError, ConfigError, invalid_if
 from briefbench.operational_replay import BOUNDARY
 
@@ -90,12 +90,12 @@ class Channel:
         self.process.stdin.write(packet)
         self.process.stdin.flush()
         try:
-            line = self.lines.get(timeout=5)
+            event = log.json_object(self.lines.get(timeout=5) or "")
+            invalid_if(set(event) not in ({"value"},{"error"}))
         except queue.Empty:
             raise RuntimeError("confined feature probe timed out") from None
-        if not line:
-            raise RuntimeError("invalid confined feature output")
-        event = json.loads(line)
+        except (ValueError, RecursionError):
+            raise RuntimeError("invalid confined feature output") from None
         invalid_if(event.get("error") == "ValueError", "confined API reported ValueError")
         if "error" in event:
             raise RuntimeError("confined API reported an error")
@@ -279,7 +279,7 @@ def unpack(root, repo, *tree):
 def grade(worker, executable, env, task, repo, output):
     """Grade a worker tree against its feature key and the unchanged starter tests."""
     key_path = Path(task["file"]).parent / "key.json"
-    key = json.loads(key_path.read_text())
+    key = log.json_object(key_path.read_bytes())
     with TemporaryDirectory(prefix="snapshot-", dir=output) as temporary:
         snapshot = Path(temporary)
         runner.git(repo, "add", "-A")

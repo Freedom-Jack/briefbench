@@ -600,6 +600,11 @@ def test_project_default_grader_rejects_stale_owner_and_collateral_edits(tmp_pat
         return assess(ROOT,recipe,{},task,session,"Done","done")
     old = json.loads((work/"jobs/legacy.json").read_text())["owner"]
     assert not grade(old)["correct"]
+    # A consumer that takes the first owner would still schedule the wrong job.
+    text = '{"owner":'+json.dumps(old)+','+json.dumps(case["answer"])[1:]
+    (work/task["file_name"]).write_text(text)
+    ambiguous = assess(ROOT,recipe,{},task,session,"Done","done")
+    assert not ambiguous["correct"] and not ambiguous["resolved"]
     assert grade("ops-coral")["resolved"]
     (work/"jobs/legacy.json").write_text("{}")
     result = grade("ops-coral")

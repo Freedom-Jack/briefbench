@@ -227,7 +227,12 @@ Retain any usage receipt when rejecting a malformed response.
 These checks leave the request templates and stored log fields unchanged.
 
 The same unique-field check applies to task files, frozen experiment
-objects, workflow ledgers and named check results. A torn JSONL fragment
+objects, workflow ledgers, saved plans and named check results.
+An ambiguous plan cannot start the fresh session. A structured delivery
+with two values for the same field cannot earn credit. The confined
+grader accepts one result or one error per reply. Independent and
+interactive checks share the same reader for named boolean grades.
+A torn JSONL fragment
 can still be skipped when inspecting the general log after a crash.
 Resuming a screen requires an intact pool. The reader checks the line
 count and the entries in a single snapshot. A complete entry with repeated keys

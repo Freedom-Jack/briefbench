@@ -338,7 +338,10 @@ matched report per assignment, including an accurate report of a failed
 check. The [matcher](../scripts/paired_screen.py) expects the exact command
 on its own line, optionally labelled as the command run, and the complete
 captured output. The four projects each have a single public test.
-Extra summaries, skipped tests or conflicting session IDs require review.
+Any exit status reported alongside the command must agree with its
+result. Extra summaries, skipped tests or conflicting session IDs
+require review. A report that denies running the test contradicts
+the captured output.
 Quoted mentions, conflicting verdicts and a run before the final edit
 cannot establish a match. Summaries and paraphrases can miss this strict
 test. Inspect disputed wording locally. Time saved by a reader remains

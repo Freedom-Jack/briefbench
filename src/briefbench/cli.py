@@ -1093,6 +1093,14 @@ def _briefing(t, exp, headless) -> dict | None:
     tokens = [c["tokens"] for c in calls]
     return {"seconds": round(sum(c["seconds"] for c in calls), 1), "tokens": None if any(x is None for x in tokens) else sum(tokens)}
 
+def _check_metrics(path, metrics):
+    """Use the same final-line contract for independent and interactive checks."""
+    try:
+        reported = log.json_object(runner.tail(path, 1))
+    except (ValueError, RecursionError):
+        return {}
+    return {k:reported[k] for k in metrics if type(reported.get(k)) is bool}
+
 def _run_arms(prompts, worker, exp, settings, check, worktrees, commit, out, environ, con, role="worker",
               keys=None, temps=None, workers=None) -> dict:
     """Run the selected arms concurrently in separate worktrees and check each result.
@@ -1205,11 +1213,7 @@ def _run_arms(prompts, worker, exp, settings, check, worktrees, commit, out, env
         for s, d in zip(sides, done):
             arms[s]["check"] = {"exit_code": d.code, "seconds": d.seconds, "passed": d.code == 0 and not arms[s]["protected_changed"]}
             if metrics := settings.get("check_metrics"):
-                try:
-                    reported = log.json_object(runner.tail(out / f"{s}.check.log", 1))
-                except (ValueError, RecursionError):
-                    reported = {}
-                arms[s]["check"]["metrics"] = {k: reported[k] for k in metrics if type(reported.get(k)) is bool}
+                arms[s]["check"]["metrics"] = _check_metrics(out / f"{s}.check.log", metrics)
                 if settings.get("strict_check_metrics") and (d.code not in (0, 1) or set(arms[s]["check"]["metrics"]) != set(metrics)):
                     arms[s]["error"] = arms[s]["error"] or "the independent final check did not report all grades"
     return arms

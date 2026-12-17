@@ -3,7 +3,6 @@ from __future__ import annotations
 
 from contextlib import contextmanager, ExitStack
 import hashlib
-import json
 from pathlib import Path
 import sys
 import time
@@ -270,12 +269,7 @@ class Study(paired_session.Study):
                                           session.output / "check.log")], cli.TIMEOUT_S["check"])
         AgentError.reject_if(done.code not in (0, 1), "The independent task check did not finish normally.")
         if metrics := task.get("check_metrics"):
-            try:
-                reported = json.loads(runner.tail(session.output / "check.log", 1))
-            except ValueError:
-                reported = {}
-            stats["check_metrics"] = {k: reported[k] for k in metrics
-                                      if isinstance(reported, dict) and type(reported.get(k)) is bool}
+            stats["check_metrics"] = cli._check_metrics(session.output / "check.log", metrics)
             if task.get("strict_check_metrics") and set(stats["check_metrics"]) != set(metrics):
                 raise AgentError("The independent task check omitted a required metric.")
         stats.update(resolved=done.code == 0 and not modified, protected_changed=bool(modified))

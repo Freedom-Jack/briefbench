@@ -32,7 +32,7 @@ def response(text, key, *, required=False):
 def read(path):
     try:
         return json.loads(path.read_bytes(), object_pairs_hook=log.unique_fields)
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, RecursionError) as exc:
         raise ConfigError(f"The private study file {path.name} is unavailable or invalid.") from exc
 
 class Ledger:
@@ -176,7 +176,7 @@ class Study(Ledger):
         facts = {"request": task["prompt"], "clarifications": task["facts"]}
         if side == "b":
             control = completed["a"]
-            handoff = json.loads(handoff_path.read_text()) if handoff_path.is_file() else None
+            handoff = read(handoff_path) if handoff_path.is_file() else None
             ConfigError.reject_if(digest(handoff) != control["handoff_sha256"], "saved planning handoff differs from the completed control")
             prompt = request(EXECUTE, handoff)
             ConfigError.reject_if(digest(prompt) != control["execution_sha256"], "fresh execution differs from the retained execution request")
