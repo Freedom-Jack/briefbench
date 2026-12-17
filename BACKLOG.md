@@ -10,6 +10,31 @@ The five-article set comes from [More case studies: famous practitioners](docs/r
 
 ## Resume here
 
+**17 December 2026 · Current development status.** The
+[0.2.2 daily candidate](docs/skill-acceptance.md#daily-candidate-022-17-december-2026)
+is packaged separately. Keep 0.2.1 as the daily reference. The initial
+native control failed before valid skill delivery. Preserve that excluded
+receipt and its spend. Resume only with explicit permission for the
+modified attempt schedule. The earlier four examples below used a
+different package and renderer.
+
+**Prompting research.** The local 28-item review separates the effect on
+a request, the missing incremental comparison against daily Brief and the
+adoption gate. It retains old grades and records exploratory checks
+separately. Do not infer an effect from a control-only result. Keep all
+personal source inventories, receipts and comparisons local. For new
+sources use [offline consolidation and selection](docs/technique-selection.md)
+before allocating a model budget. Unknown or mixed mechanisms may need
+[batch interpretation](docs/technique-selection.md#resolve-uncertain-interpretations-in-one-batch).
+The four-case diagnostic is offline. Keep the ten-task default and use
+the new `reports/2` checker only on its own fresh controls. Do not reuse
+older scores under a new grader. Read the [existing control rule](docs/bench.md#article-coverage-before-running-controls)
+for the verification and scope questions. If a matched ordinary screen
+becomes eligible, inspect its ledger and use the same four assignments
+for both questions. Stop separately for a missing proof opportunity, a
+closed scope comparison or an integrity flag. No automatic experiment,
+retry or installation change follows from this handoff.
+
 **17 December 2026 · [Brief 0.2.2-rc.1](docs/skill-acceptance.md#faithful-editing-17-december-2026).**
 The four-case development check finished all eight first responses
 (44,992 processed tokens, no retries). The candidate passed all four.

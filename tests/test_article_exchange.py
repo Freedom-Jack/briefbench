@@ -930,6 +930,23 @@ def test_no_room_and_harm_checks_are_specific_to_the_report_question(tmp_path,sc
         plan()
 
 
+def test_reports_grader_is_frozen_in_both_control_recipes(tmp_path):
+    import runpy
+    from briefbench import paired_session
+
+    screen = runpy.run_path(str(ROOT/"scripts/screen.py"))
+    base = screen["read"](ROOT/"bench/paired-1.json")
+    evidence, scope = (screen["article_recipe"](base, dict(scope=k), True) for k in ("reports-1","scope-2"))
+    assert evidence == scope
+    old = json.loads(json.dumps(evidence))
+    assert old["studies"]["ordinary"].pop("grader") == "reports/2"
+    manifest = tmp_path/"experiment.json"
+    manifest.write_text(json.dumps(dict(recipe=paired_session.digest(old), limit=1, weekly_cap=1)))
+    with pytest.raises(cli.ConfigError,match="Different pool recipe"):
+        screen["saved_pool"](tmp_path,evidence)
+    assert json.loads(manifest.read_text())["recipe"] == paired_session.digest(old)
+
+
 def test_shared_report_controls_and_distinct_outcomes(panel, tmp_path, monkeypatch):
     """Exercise both real grades with programs authored in fake_agent. Test the native boundary separately."""
     import runpy
@@ -1036,7 +1053,8 @@ def test_private_draft_groups_only_eligible_scopes_without_echoing_the_draft(pan
     data = json.loads(path.read_bytes())
     base = data["candidates"][0]
     for effect in ("counting-rule","project-context","feature-decision","unavailable"):
-        data["candidates"].append(base | {"instruction":SECRET+effect, "effect":effect})
+        instruction = {"counting-rule":"Ask about the counting rule.", "project-context":"Ask for missing project context."}.get(effect,effect)
+        data["candidates"].append(base | {"instruction":SECRET+" "+instruction, "effect":effect})
     path.write_text(json.dumps(data))
     info = call("article",path)
     assert [g["for"] for g in info["cold_controls"]] == [[1,5],[6]]
@@ -1093,6 +1111,7 @@ def test_a_quote_with_a_reviewed_effect_survives_a_nearby_unmatched_quote(panel,
     first = doc["candidates"][0]
     del first["effect"]
     phrase = "codebase context is missing"
+    first["instruction"] = "Ask about missing project context."
     doc.update(url="https://addyosmani.com/blog/ai-coding-workflow/", text=doc["text"]+" "+phrase,
                candidates=[first, first | dict(quote=phrase), first | dict(quote=phrase, effect="project-context")])
     path.write_text(json.dumps(doc))
@@ -1117,6 +1136,8 @@ def test_matching_words_do_not_merge_different_interventions_or_conditions(panel
     report = call("article",path)
     rows = report["candidates"]
     assert rows[1]["disposition"] == "duplicate of 1"
+    assert rows[1]["comparison"]==rows[0]["comparison"]!=rows[2]["comparison"]
+    assert rows[0]["candidate"]==rows[2]["candidate"]
     assert rows[2]["coverage"] == rows[0]["coverage"] and rows[2]["coverage"]
     assert rows[3]["coverage"]["state"] == "control ceiling"
     assert "separate protocol" in rows[4]["disposition"] and "reuse record F19" in rows[5]["disposition"]

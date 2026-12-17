@@ -12,6 +12,28 @@ from briefbench.log import read_entries
 ROOT = Path(__file__).resolve().parents[1]
 
 
+@pytest.mark.skipif(os.name == "nt", reason="POSIX executable links")
+@pytest.mark.parametrize("target", ["codex", "launcher"])
+def test_confined_session_resolves_a_native_link_but_preserves_named_wrappers(tmp_path, monkeypatch, target):
+    host = presets.AGENTS["codex"]
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    binary = tmp_path / "installed" / target
+    binary.parent.mkdir()
+    binary.write_text("#!/bin/sh\nexit 1\n")
+    binary.chmod(0o700)
+    link = bindir / "codex"
+    link.symlink_to(Path("..") / "installed" / target)
+    monkeypatch.setenv("PATH", str(bindir))
+    executable = host.find()
+    assert executable == str(binary.resolve() if target == "codex" else link)
+    args = host.argv(executable, "task-interviewer", model="test-model", deny="[]")
+    assert args[:2] == [executable, "app-server"]
+    profile = tomllib.loads(next(s for s in args if s.startswith("permissions.briefbench=")))
+    assert profile["permissions"]["briefbench"]["filesystem"][":root"] == "deny"
+    assert str(binary.parent) not in profile["permissions"]["briefbench"]["filesystem"]
+
+
 @pytest.mark.parametrize("agent,init", [
     ("codex", {"id":2,"result":{"private":"startup"}}),
     ("claude-code", {"type":"system","subtype":"init","private":"startup"}),

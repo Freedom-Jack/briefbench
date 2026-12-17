@@ -32,10 +32,11 @@ def _drop(path):
     path.rmdir() if path.is_dir() and not path.is_symlink() else path.unlink()
 
 
-def test_daily_rules_rebase_on_the_review_candidate_without_inheriting_prior_evidence(agents):
+@pytest.mark.parametrize("variant", ["faithful-edit", "faithful-daily"])
+def test_daily_rules_rebase_on_the_review_candidate_without_inheriting_prior_evidence(agents, variant):
     screen = runpy.run_path(str(ROOT / "scripts" / "screen.py"))
     original = treatments.manual_files(ROOT / "skills" / "brief")
-    rc = treatments.manual_files(ROOT / "variants" / "faithful-edit" / "brief")
+    rc = treatments.manual_files(ROOT / "variants" / variant / "brief")
     rule = f"Only when this condition holds ({CONDITION}), apply this advice. {ADVICE}"
     source = {"condition":CONDITION}
     old = screen["increment"](original, rule, source)

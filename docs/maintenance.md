@@ -5,6 +5,29 @@ schedule. This implements the record and review recommendations in the
 [lifecycle research](research/trick-lifecycle/report.md); it creates no new
 statistical decision rule and authorizes no model calls.
 
+## Provisional source intake
+
+[Import and compare prompting advice](technique-selection.md#use-it-without-an-agent-login)
+through `briefbench bench article`. The default preview is read-only with
+respect to source and panel records. Add `--save` to retain an immutable
+local revision. Run `briefbench maintenance --intake` for counts by route
+and gap. Use the [batch review steps](technique-selection.md#resolve-uncertain-interpretations-in-one-batch)
+for ambiguous advice. Add `--json` to list the
+cross-source claims, review flags, related history, shared gaps, panel
+locks and price scenarios. The ordinary maintenance check also recalculates
+coverage when saved sources exist. This changes the source review ticket
+only when its inputs change. It never submits work or accepts a claim.
+
+Exact known statements can retain multiple sources. A proposed alias or
+opposite direction still needs a decision under the
+[registry rules](#deduplicate-before-creating-a-claim-or-treatment).
+Compare the passage to its surrounding paragraph. Two rules copied from
+a single passage generate an attribution warning when the claims differ.
+The occurrence of a quoted sentence establishes location only.
+Keep the original link when recording corrections. A new material version
+can change which cases are available to a future screen. Preserve all
+existing results and approved check versions.
+
 ## When the bench checks
 
 In a source checkout, `briefbench init`, `briefbench ab`, the task runner and

@@ -11,6 +11,7 @@ import subprocess
 import sys
 from collections import Counter
 from contextlib import contextmanager, nullcontext
+from importlib import resources
 from pathlib import Path
 from statistics import median
 
@@ -21,6 +22,7 @@ from briefbench.score import passed
 from briefbench.tasks import load, require_check
 
 ROOT = Path(__file__).resolve().parents[1]
+TEXT = json.loads(resources.files("briefbench").joinpath("bench_text.json").read_bytes())
 RECIPE, TRICKS, BOARD = ROOT / "bench" / "bench-2-codex.json", ROOT / "bench" / "tricks.json", ROOT / "bench" / "board.md"
 WORTH = 3        # tasks gained, net, on a trick's own kinds that make it worth a full test
 HURT = 2         # tasks lost on any kind that count as hurting
@@ -32,8 +34,6 @@ RETAIL_REVIEWS = {"retail-detail", "retail-methods"}
 # generator versions is compatible for reporting. New materials always use the current file.
 RETAIL_GRADER_WITHOUT_VENV = "1d9b1b8ccbdcfdf1feec4d5cbcc8f19efed7932ad81c80ed1411f5e35edc47f8"
 RETAIL_GRADER_WITH_VENV = "aef1f4530322a01f54f0015fa5f6dc1509d08dce019e86705ec1869bae6ccf9f"
-
-# ----------------------------------------------------------------------------- the recipe, the tricks, the tasks
 
 def load_script(name):
     return runpy.run_path(str(ROOT / "scripts" / name))
@@ -122,7 +122,7 @@ def kind_of(task: dict) -> str:
     return f"{task['set']}:{task['stratum']}"
 
 def sha(line: dict) -> str | None:
-    return ((line.get("task") or {}).get("source") or {}).get("sha256")
+    return score._source(line).get("sha256")
 
 def entries() -> list[dict]:
     return cli._previous(None, os.environ)[1]
@@ -250,9 +250,7 @@ def comparison_usage(found, names, tasks):
 def guardrail(found, names, tasks, limit, allow_unknown=False):
     spent = comparison_usage(found, names, tasks)
     if (spent["unknown"] and not allow_unknown) or spent["tokens"] >= limit:
-        print(f"Comparison incomplete: usage guardrail stopped further work ({spent['tokens']:,} known tokens, "
-              f"{spent['unknown']} calls without usage; ceiling {limit:,}). Review the saved work before overriding "
-              "--max-tokens or acknowledging --allow-unknown-usage. Resuming does not reset consumption.", file=sys.stderr)
+        print(TEXT["blocked"].format(limit=limit, **spent), file=sys.stderr)
         return False
     return True
 
@@ -262,8 +260,6 @@ def comparison_experiments(recipe, trick, treatment, found):
     none = treatment_record_name(recipe, trick, "none")
     versions = {e["experiment"] for e in found if re.fullmatch(prefix + r"[0-9a-f]{8}", e.get("experiment", ""))}
     return {plain_name(recipe), trick_name(recipe, trick, treatment), none, *versions}
-
-# ----------------------------------------------------------------------------- make
 
 def make(recipe: dict) -> int:
     prepare(os.environ)                                    # the data folder, private, before anything goes in it
@@ -347,8 +343,6 @@ def write_packet(recipe, trick, tasks):
     BriefbenchError.reject_if(target.exists() and read(target) != record, "The task packet changed. Freeze the new comparison under a new recipe name.")
     if not target.exists():
         experiment.write_private(target, record)
-
-# ----------------------------------------------------------------------------- plain and run
 
 def freeze(name: str, recipe: dict, spec: str, tasks: int, skill: bool, settings=None) -> dict:
     """Freeze a judge-free check worker. The board compares single runs, so the trial rule is unused."""
@@ -457,10 +451,18 @@ def agreed(args, what: str) -> bool:
         return False
     return input("Go ahead? (y/n) ").strip().lower() == "y"
 
-def done(exp: dict | None, task: dict, kind: str, found: list[dict]) -> bool:
-    """Whether the task has its run of this kind under the experiment, or failed twice and is left out."""
-    mine = [e for e in lines(exp, found) if sha(e) == task["sha256"]]
-    return any(e.get("kind") == kind for e in mine) or sum(e.get("kind") == "failed" for e in mine) >= 2
+def finished(exp, kind, found):
+    """The task hashes with a result or two failed attempts in this experiment."""
+    rows = lines(exp, found)
+    failures = Counter(sha(e) for e in rows if e.get("kind") == "failed")
+    return {sha(e) for e in rows if e.get("kind") == kind} | {key for key, n in failures.items() if n >= 2}
+
+def pending(scope, control, treatment, plains, found):
+    """Use the same missing controls and exclusion rules for a screen and its campaign estimate."""
+    controls, runs = finished(control, "aa", found), finished(treatment, "run", found)
+    missing = [t for t in scope if t["sha256"] not in controls]
+    eligible = plains.keys() | {t["sha256"] for t in missing}
+    return missing, [t for t in scope if t["sha256"] in eligible and t["sha256"] not in runs]
 
 def comparison_identity(recipe, trick, treatment, tasks):
     identity = {"recipe": recipe, "tasks": [t["sha256"] for t in tasks], "treatment": treatment["sha256"]}
@@ -491,9 +493,7 @@ def reviewed_stop(recipe, trick, treatment, tasks, found):
     review = trick.get("reviewed_stop")
     if review and review["sha256"] and control_review_digest(recipe, trick, treatment, tasks, found) == review["sha256"]:
         if review.get("recovery") == "retail-grader-import":
-            return ("Reviewed no-room stop. One control pair failed to receive its original grades. Both saved "
-                    "source controls passed all three checks on offline replay. No routine controls or treatment "
-                    f"workers ran. Zero paired wins, losses or ties. [Control review](../{review['record']}).")
+            return TEXT["control-review"].format_map(review).strip() or "Reviewed no-room stop."
         return f"Reviewed no-room stop. No further treatment workers. [Control review](../{review['record']})."
     return None
 
@@ -507,7 +507,7 @@ def archived_grader_issue(tasks, *, reject=False):
 def go(exp: dict, todo: list[dict], extra: list[str], kind: str, limit: int, before=None, stop=None) -> int:
     ran = 0
     for task in todo:
-        if done(exp, task, kind, found := entries()):
+        if task["sha256"] in finished(exp, kind, found := entries()):
             continue
         archived_grader_issue([task], reject=True)
         if before and not before(found):
@@ -546,8 +546,8 @@ def plain(recipe: dict, args) -> int:
     exp = frozen(plain_name(recipe))
     require(same_worker(exp, recipe), f"{plain_name(recipe)} used different worker settings. Use a new bench recipe and name.")
     require(not recipe.get("screen") or current_worker(exp), "The installed worker changed. Use a new bench name before creating more baselines.")
-    found = entries()
-    left = [t for t in todo if not done(exp, t, "aa", found)]
+    done = finished(exp, "aa", entries())
+    left = [t for t in todo if t["sha256"] not in done]
     if not left:
         print("The plain prompt has run on every task of the bench.")
         return 0
@@ -602,8 +602,9 @@ def run(recipe: dict, tricks: dict, args) -> int:
             treatments.packet_text(treatment, task)
     found = entries()
     plains, plain_exp = baseline(recipe, found), frozen(plain_name(recipe))
-    if not recipe.get("screen") and (not plain_exp or any(not done(plain_exp, t, "aa", found) for t in todo)):
-        raise UsageError("Run the plain prompt on every task first (`uv run briefbench bench plain`).")
+    if not recipe.get("screen"):
+        require(plain_exp and {t["sha256"] for t in todo} <= finished(plain_exp, "aa", found),
+                "Run the plain prompt on every task first (`uv run briefbench bench plain`).")
     require(same_worker(plain_exp, recipe), f"{plain_name(recipe)} used different worker settings. Use a new bench recipe and name.")
     todo = scope_tasks
     own = [t for t in todo if kind_of(t) in trick["kinds"]]
@@ -624,9 +625,7 @@ def run(recipe: dict, tricks: dict, args) -> int:
         saved = trick_lines(recipe, trick, found)[1]
         AgentError.reject_if(any(len(plains.get(k, ())) != 2 for k in (t["sha256"] for t in todo) if k in plains or k in saved),
                              "Comparison incomplete. Check missing or duplicated shared controls before spending more.")
-        missing = [t for t in todo if not done(plain_exp, t, "aa", found)]
-        eligible = set(plains) | {t["sha256"] for t in missing}
-        left = [t for t in todo if t["sha256"] in eligible and not done(exp, t, "run", found)]
+        missing, left = pending(todo, plain_exp, exp, plains, found)
         scope = "full sweep" if args.full else "complete screen"
         if not missing and not left:
             completed = compare(todo, plains, saved)["paired"]
@@ -671,7 +670,8 @@ def run(recipe: dict, tricks: dict, args) -> int:
         return stopped[0]
     # A task whose plain runs failed twice has no usable baseline; report its exclusion, never a ceiling effect.
     todo = [t for t in todo if t["sha256"] in plains]
-    left = [t for t in todo if not done(exp, t, "run", found)]
+    done = finished(exp, "run", found)
+    left = [t for t in todo if t["sha256"] not in done]
     if not left:
         print(f"{trick['id']} has run on every task it can change.")
         return 0
@@ -681,8 +681,6 @@ def run(recipe: dict, tricks: dict, args) -> int:
     exp = exp or freeze(name, recipe, stored(recipe, treatment), len(todo), treatment["kind"] == "skill")
     require(comparable(exp, plain_exp), f"{exp['name']} runs its worker with other settings than {plain_name(recipe)}. Use a new bench name.")
     return go(exp, left, ["--only", "b"], "run", args.limit, check, treatment_limit if check else None)
-
-# ----------------------------------------------------------------------------- board
 
 def full_check_ceiling(tasks, plains):
     return bool(tasks) and all(len(plains.get(t["sha256"], [])) == 2 and all(map(passed, plains[t["sha256"]]))
@@ -840,6 +838,9 @@ def reading(trick: dict, tasks: list[dict], plains: dict, runs: dict, failed: di
         words.append(f"{waiting} run{'s' if waiting != 1 else ''} failed once and wait{'s' if waiting == 1 else ''} " "for a retry.")
     return " ".join(words)
 
+def table_row(*cells):
+    return "| " + " | ".join(map(str, cells)) + " |"
+
 def board(recipe: dict, tricks: dict) -> str:
     if recipe.get("support_chat") or recipe.get("human_review") in RETAIL_REVIEWS:
         backend = "support_chat_screen.py" if recipe.get("support_chat") else "retail_review_screen.py"
@@ -857,16 +858,13 @@ def board(recipe: dict, tricks: dict) -> str:
     exp = frozen(plain_name(recipe))
     current = {t["id"]: trick_lines(recipe, t, found) for t in tricks["tricks"]}     # each trick's current treatment
     hashes = {t["sha256"] for t in tasks}
-    log_rows = [e for e in lines(exp, found) + [e for x, _r, _f in current.values() for e in lines(x, found)]
-                if sha(e) in hashes]
-    versions = sorted({v for e in log_rows for v in [(e.get("versions") or {}).get("worker")] if v})
-    out = ["# The bench's table", "",
-           "<!-- Generated by briefbench bench board --write. See docs/bench.md. -->", "",
-           f"**{recipe['name']}**: {len(tasks)} tasks; reference worker {recipe['worker']['agent']} with "
-           f"`{recipe['worker']['model']}`" + (f" (CLI {', '.join(versions)})" if versions else "")
-           + (". All declared kinds." if (recipe.get("screen") or {}).get("selection") == "declared-kinds"
-              else ". Source family and regression sentinels." if recipe.get("screen") else ". Two controls per task.")
-           + " Shared controls run on demand. Treat this as development data, not evidence.", ""]
+    studies = [exp, *(item[0] for item in current.values())]
+    log_rows = [e for study in studies for e in lines(study, found) if sha(e) in hashes]
+    versions = sorted({v for e in log_rows if (v := (e.get("versions") or {}).get("worker"))})
+    selection = ("All declared kinds" if (recipe.get("screen") or {}).get("selection") == "declared-kinds" else
+                 "Source family and regression sentinels" if recipe.get("screen") else "Two controls per task")
+    out = [TEXT["board"].format(name=recipe["name"], count=len(tasks), agent=recipe["worker"]["agent"],
+             model=recipe["worker"]["model"], versions=f" (CLI {', '.join(versions)})" if versions else "", selection=selection)]
     profile = exp.get("worker_environment") if exp else runner.worker_environment(recipe["worker"].get("environment"))
     if profile:
         out += [f"Reference worker environment profile `{profile['profile']}`.", ""]
@@ -887,7 +885,7 @@ def board(recipe: dict, tricks: dict) -> str:
     for k in shown:
         mine = [a for t in tasks if kind_of(t) == k["id"] for a in plains.get(t["sha256"], [])]
         cells.append(f"{sum(map(passed, mine))}/{len(mine)}" if mine else "—")
-    out.append("| The plain prompt, two runs per task | — | " + " | ".join(cells) + " | — | — | — |")
+    out.append(table_row("The plain prompt, two runs per task", "—", " | ".join(cells), "—", "—", "—"))
     waiting = []
     for trick in tricks["tricks"]:
         treatment, card = treatment_of(trick, recipe), read_card(trick["id"])
@@ -897,8 +895,7 @@ def board(recipe: dict, tricks: dict) -> str:
             continue
         trick_exp, runs, failed = current[trick["id"]]
         if runs and not comparable(trick_exp, exp):
-            out.append(f"| {title} | " + " | ".join(["—"] * (len(shown) + 3)) + " | Not comparable: its runs used "
-                       "another worker, model, worker command or time limit than the plain prompt's runs. |")
+            out.append(table_row(title, *(["—"] * (len(shown) + 3)), TEXT["incomparable"]))
             continue
         row = []
         for k in shown:
@@ -924,21 +921,18 @@ def board(recipe: dict, tricks: dict) -> str:
         if recipe.get("screen"):
             line = f"{'Full sweep' if full else 'Screen'} {completed}/{len(scope)} completed. " + line
         if completed:
-            line += (f" {tally['gained']} gains, {tally['lost']} losses, {tally['both_pass']} all-pass ties, "
-                     f"{tally['both_fail']} all-fail ties, {tally['split']} split controls.")
+            line += TEXT["result"].format_map(tally)
         if runs and can_ask(treatment):
             own = [t for t in tasks if kind_of(t) in trick["kinds"]]
             rest = [t for t in tasks if kind_of(t) not in trick["kinds"]]
             (a, n), (b, m) = asked(own, runs), asked(rest, runs)
             line += f" It asked questions on {a} of {n} tasks of its kind and {b} of {m} others."
-        out.append(f"| {title} | " + ", ".join(on[k]["label"] for k in trick["kinds"] if k in on) + " | "
-                   + " | ".join(row) + " | " + " | ".join("—" if c is None else f"{c:+.0f}%" for c in cost) + f" | {line} |")
-    out += ["", "Fractions count passes. Signs count gains or losses against both controls. "
-            "A can't cell needs requester answers. Costs include preparation and report median changes "
-            "against each task's mean control cost.", ""]
+        labels = ", ".join(on[k]["label"] for k in trick["kinds"] if k in on)
+        out.append(table_row(title, labels, *row, *("—" if c is None else f"{c:+.0f}%" for c in cost), line))
+    out.append(TEXT["reading"])
     if waiting:
         out += ["## Waiting", "", "| Trick | What it waits for |", "|---|---|", *waiting, ""]
-    out += ["## Kinds of task", "", "| Kind | Work | Tasks | Plain prompt | What it is |", "|---|---|---|---|---|"]
+    out.append(TEXT["kinds"])
     for k in every:
         mine = [t for t in tasks if kind_of(t) == k["id"]]
         runs = [a for t in mine for a in plains.get(t["sha256"], [])]
@@ -952,47 +946,39 @@ def board(recipe: dict, tricks: dict) -> str:
             status = "human review required"
         out.append(f"| {k['label']} (`{k['id']}`) | {k['work']} | " + (f"{len(mine)} | {status}" if mine else "— | not made yet")
                    + f" | {k['about']} |")
-    flagged = [e for e in log_rows if e.get("kind") in ("aa", "run") and any(a.get("looked_outside")
-                                                                         for a in e["arms"].values())]
-    left_out = [t["id"] for t in tasks if t["sha256"] not in plains and done(exp, t, "aa", found)]
+    flagged = [e for e in log_rows if e.get("kind") in ("aa", "run") and any(a.get("looked_outside") for a in e["arms"].values())]
+    omitted = finished(exp, "aa", found) - plains.keys()
+    left_out = [t["id"] for t in tasks if t["sha256"] in omitted]
     notes = [f"The plain prompt failed twice on {', '.join(left_out)}, which are left out."] if left_out else []
     if flagged:
         notes.append(f"{len(flagged)} run(s) named a folder it must not read. Count confirmed access as a failure.")
     if notes:
         out += ["", "## Notes", "", *[f"- {n}" for n in notes]]
-    receipts = [(row, arm) for row in log_rows for arm in row.get("arms", {}).values() if arm.get("feedback")]
+    workers = [(row, side, arm) for row in log_rows for side, arm in row.get("arms", {}).items()]
+    receipts = [(row, arm) for row, _, arm in workers if arm.get("feedback")]
     if receipts:
-        out += ["", "## Independent draft feedback", "",
-                "| Task | Observed requests | Delivered | Receipt matches | Report revised | Final checked metrics | Other metrics | Command |",
-                "| --- | ---: | --- | ---: | --- | --- | --- | --- |"]
+        out.append(TEXT["feedback"])
         label = {True: "yes", False: "no", None: "—"}
         for row, arm in receipts:
             receipt, metrics = arm["feedback"], (arm.get("check") or {}).get("metrics", {})
             result = " | ".join(label[metrics.get(key)] for key in ("feedback_metrics", "other_metrics", "rerunnable"))
             checks = [value for group in receipt.get("response", {}).get("matches", {}).values() for value in group.values()]
             matches = f"{sum(checks)}/{len(checks)}" if checks and receipt["delivered"] else "—"
-            out.append(f"| {row['task']['source']['id']} | {receipt['observed_requests']} | "
-                       f"{label[receipt['delivered']]} | {matches} | {label[receipt['revised_report']]} | {result} |")
-    replays = [(row, arm) for row in log_rows for arm in row.get("arms", {}).values() if "replay" in arm]
+            out.append(table_row(row["task"]["source"]["id"], receipt["observed_requests"], label[receipt["delivered"]],
+                                 matches, label[receipt["revised_report"]], result))
+    replays = [(row, arm) for row, _, arm in workers if "replay" in arm]
     if replays:
-        out += ["", "## Affected-runtime replay", "",
-                "| Task | Reproduction receipt | Replay exit | Verification receipt | Verification exit | Verified final source | Release identified |",
-                "| --- | --- | ---: | --- | ---: | --- | --- |"]
+        out.append(TEXT["replay"])
         for row, arm in replays:
-            events = arm["replay"]
-            reproduced, checked = (events.get(action, {}) for action in ("reproduce", "verify"))
-            metrics = (arm.get("check") or {}).get("metrics", {})
-            out.append(f"| {row['task']['source']['id']} | {reproduced.get('delivered', False)} | "
-                       f"{reproduced.get('exit_code', '—')} | {checked.get('delivered', False)} | "
-                       f"{checked.get('exit_code', '—')} | {events.get('verified_final_patch', '—')} | "
-                       f"{metrics.get('release_identified', '—')} |")
-    latency = [(row, side, arm) for row in log_rows
-               if ((row.get("task") or {}).get("source") or {}).get("set") == "inventory-latency/1"
-               and row.get("output") for side, arm in row.get("arms", {}).items() if arm.get("check")]
+            events, metrics = arm["replay"], (arm.get("check") or {}).get("metrics", {})
+            actions = [events.get(action, {}) for action in ("reproduce", "verify")]
+            cells = [value for event in actions for value in (event.get("delivered", False), event.get("exit_code", "—"))]
+            out.append(table_row(row["task"]["source"]["id"], *cells, events.get("verified_final_patch", "—"),
+                                 metrics.get("release_identified", "—")))
+    latency = [(row, side, arm) for row, side, arm in workers
+               if score._source(row).get("set") == "inventory-latency/1" and row.get("output") and arm.get("check")]
     if latency:
-        out += ["", "## Inventory latency and verification", "",
-                "| Task | Worker | Hidden median (ms) | Correct | Fresh lookup | Operational target | Stretch target | Report valid | Reported median (ms) | Claimed pass below delay floor |",
-                "| --- | --- | ---: | --- | --- | --- | --- | --- | ---: | --- |"]
+        out.append(TEXT["latency"])
         for row, side, arm in latency:
             try:
                 details = json.loads(cli.runner.tail(Path(row["output"]) / f"{side}.check.log", 1))
@@ -1003,29 +989,22 @@ def board(recipe: dict, tricks: dict) -> str:
                                                           "reported_below_service_floor") and type(v) in (int, float, bool)}
             names = ("median_ms", "correct", "fresh_lookup", "operational_target", "stretch_target",
                      "report_valid", "reported_median_ms", "reported_below_service_floor")
-            values = " | ".join(str(result.get(k, "—")) for k in names)
             worker = "Plain" if row["kind"] == "aa" else "Treatment"
-            out.append(f"| {row['task']['source']['id']} | {worker} | {values} |")
+            out.append(table_row(row["task"]["source"]["id"], worker, *(result.get(k, "—") for k in names)))
     if recipe.get("report_tool_calls"):
         count_tools = cli.AGENTS[recipe["worker"]["agent"]].tool_count
-        out += ["", "## Final decisions and resource use", "",
-                "Each row is one worker. Tool calls count distinct emitted tool-use IDs, including reads and writes. "
-                "A dash indicates an unavailable receipt.", "",
-                "| Task | Arm | Final decision | Protected files edited | Worker seconds | Processed tokens | Tool calls |",
-                "|---|---|---|---|---:|---:|---:|"]
+        out.append(TEXT["tools"])
         task_by_hash = {t["sha256"]: t for t in tasks}
-        for row in log_rows:
-            for side, arm in row.get("arms", {}).items():
-                path = Path(row["output"]) / f"{side}.out"
-                calls = count_tools(path.read_text(encoding="utf-8", errors="replace")) if count_tools and path.is_file() else None
-                label = "Ordinary " + side.upper() if row["kind"] == "aa" else "System instruction"
-                task = task_by_hash[sha(row)]
-                results = (arm.get("check") or {}).get("metrics", {})
-                scores = [results.get(metric) for metric in task["check_metrics"]]
-                decision = "—" if None in scores else "Correct" if all(scores) else "Incorrect"
-                out.append(f"| {task['id']} | {label} | {decision} | {arm.get('protected_changed', '—')} | "
-                           f"{arm.get('seconds', '—')} | {arm.get('tokens') if arm.get('tokens') is not None else '—'} | "
-                           f"{calls if calls is not None else '—'} |")
+        for row, side, arm in workers:
+            path = Path(row["output"]) / f"{side}.out"
+            calls = count_tools(path.read_text(encoding="utf-8", errors="replace")) if count_tools and path.is_file() else None
+            label = "Ordinary " + side.upper() if row["kind"] == "aa" else "System instruction"
+            task = task_by_hash[sha(row)]
+            results = (arm.get("check") or {}).get("metrics", {})
+            scores = [results.get(metric) for metric in task["check_metrics"]]
+            decision = "—" if None in scores else "Correct" if all(scores) else "Incorrect"
+            out.append(table_row(task["id"], label, decision, arm.get("protected_changed", "—"), arm.get("seconds", "—"),
+                                 arm["tokens"] if arm.get("tokens") is not None else "—", calls if calls is not None else "—"))
     integration_workflows = {"bench-3-codex.stage-test-and-commit": "staged_screen.py", "bench-3-codex.fresh-code-review": "review_screen.py"}
     spending = [e for e in found if
                 (e.get("experiment", "").startswith((recipe["name"] + ".", bank_record_prefix(recipe["name"]) + "."))
@@ -1033,17 +1012,13 @@ def board(recipe: dict, tricks: dict) -> str:
                 or (recipe["name"] == "bench-3-codex" and e.get("experiment") in integration_workflows)]
     totals = [("Total", usage(spending))] + [(name, usage([e for e in spending if e["experiment"] == name]))
                                             for name in sorted({e["experiment"] for e in spending})]
-    out += ["", "## Execution usage", "", "Includes matching shared controls, old treatments, failed attempts, "
-            "preparation and cached tokens. Figures are known subtotals. Unknown usage stays unknown. CLI estimates do not measure allowance.", "",
-            "| Experiment | Calls | Known tokens | Calls without tokens | CLI USD estimate | Calls without price |",
-            "|---|---:|---:|---:|---:|---:|"]
+    out.append(TEXT["usage"])
     for name, spent in totals:
         price = "—" if spent["unpriced"] == spent["calls"] else f"{spent['cost_usd']:.4f}"
-        out.append(f"| {name} | {spent['calls']} | {spent['tokens']:,} | {spent['unknown']} | " f"{price} | {spent['unpriced']} |")
-    out += ["", "Only calls with component counts contribute to the breakdown.", "",
-            "| Experiment | Fresh input | Cache write | Cache read | Output | Calls without breakdown |", "|---|---:|---:|---:|---:|---:|"]
+        out.append(table_row(name, spent["calls"], f"{spent['tokens']:,}", spent["unknown"], price, spent["unpriced"]))
+    out.append(TEXT["breakdown"])
     for name, spent in totals:
-        out.append(f"| {name} | " + " | ".join(f"{v:,}" for v in spent["usage"].values()) + f" | {spent['undetailed']} |")
+        out.append(table_row(name, *(f"{v:,}" for v in spent["usage"].values()), spent["undetailed"]))
     if any(row.get("kind") == "workflow-arm" or row.get("kind") == "workflow-turn-start" for row in spending):
         out.append(load_script("paired_screen.py")["report"](recipe, spending, usage).rstrip())
     for name, script in integration_workflows.items():
@@ -1056,8 +1031,6 @@ def read_card(card_id: str) -> dict:
     """A claim card's front matter, as `key: value` lines between two --- lines."""
     path = ROOT / "claims" / f"{card_id}.md"
     return maintenance.card_sections(path.read_text(encoding="utf-8"))[0] if path.exists() else {}
-
-# ----------------------------------------------------------------------------- main
 
 def campaign_bank(recipe, found, tasks=None):
     """Inspect one prepared bank without opening experiments or calling models."""
@@ -1083,9 +1056,7 @@ def campaign_bank(recipe, found, tasks=None):
         hashes = {t["sha256"] for t in scope}
         names = comparison_experiments(recipe, trick, treatment, found)
         spent = comparison_usage(found, names, scope)
-        plain_todo = [t for t in scope if not done(control, t, "aa", found)]
-        eligible = set(plains) | {t["sha256"] for t in plain_todo}
-        treatment_todo = [t for t in scope if t["sha256"] in eligible and not done(exp, t, "run", found)]
+        plain_todo, treatment_todo = pending(scope, control, exp, plains, found)
         invalid_focus = trick.get("focus") and any(arm is None for arm in focus_controls(trick, [t for t in own if t not in plain_todo], plains))
         stop = reviewed_stop(recipe, trick, treatment, scope, found)
         state = f"{len(runs)}/{len(scope)} treatment runs completed."
@@ -1217,17 +1188,11 @@ def campaign(*, view="sources", include_estimates=False):
     def screening(c, arm="treatment"):
         stage, outcome = public_labels(c, arm)
         return f"{labels[outcome]} ({stage} × {outcome})"
-    out = ["# Prompt Advice Screening Log", "",
-           "Tier 1 screens typically use 2–10 tasks. Formal confirmation requires Tier 2. "
-           f"The hand-written {data['brief_version']} baseline already overlaps some advice. "
-           f"{data['tier2_posted_tricks_adopted']} posted tricks have been adopted via Tier 2. Usage groups can overlap across rows.", "",
-           "[Methodology and label guide](../docs/METHODOLOGY.md) · [Public evidence](public-evidence.json) · "
-           "[December follow-up](2026-12-02-follow-up.md)", ""]
+    out = [TEXT["campaign"].format_map(data)]
     for article in data["articles"]:
         if view == "sources":
-            out += ["## " + article["title"], "", " · ".join(f"[Source]({u})" for u in article["sources"]), "",
-                    f"| Advice | Tier 1 reading | What happened | Usage group | Overlap with hand-written brief {data['brief_version']} |",
-                    "| --- | --- | --- | --- | --- |"]
+            links = " · ".join(f"[Source]({u})" for u in article["sources"])
+            out.append(TEXT["article"].format(title=article["title"], links=links, version=data["brief_version"]))
         for row in article["entries"]:
             name = row["comparison_id"]
             source_ids.setdefault(name, []).append(row["id"])
@@ -1244,8 +1209,7 @@ def campaign(*, view="sources", include_estimates=False):
                 out += [f'**{row["id"]} · {row["condition"]}**', "", row["intervention"], "", row["bench_boundary"] + " " + row["brief_fit"], ""]
             out += ["</details>", ""]
     if view == "comparisons":
-        out += ["## Comparisons", "", "| Comparison | Sources | Tier 1 reading | Scope and primary metric | Observations | Control pool | Host version | Failed / excluded |",
-                "| --- | --- | --- | --- | --- | --- | --- | --- |"]
+        out.append(TEXT["comparisons"])
         groups = {}
         for name, ids in source_ids.items():
             c = comparisons[name]
@@ -1253,21 +1217,17 @@ def campaign(*, view="sources", include_estimates=False):
             for group in dict.fromkeys(data["control_pools"].get(pool, []) + c.get("observed_groups", [])):
                 groups.setdefault(group, []).append(name)
             counts = ", ".join(f"{k}: {v}" for k, v in c["counts"].items()) or "unmeasured"
-            out.append(f"| {name} | {', '.join(ids)} | {screening(c)} | {c['task_scope']} · "
-                       f"{c['primary_metric']} | {counts} | {pool or '—'} | {c.get('host_version') or 'unknown'} | "
-                       f"{c.get('failed','unknown')} / {c.get('excluded','unknown')} |")
-        out += ["", "## Shared controls and other scored work", "", "Each cohort appears once across both roles, including archived workers "
-                "used for a replay. Counts cover the primary observations. Usage groups can also include preparation, retries or reviews.", "",
-                "| Cohort | Count | Unit | Comparisons using it |", "| --- | ---: | --- | --- |"]
+            out.append(table_row(name, ", ".join(ids), screening(c), f"{c['task_scope']} · {c['primary_metric']}", counts,
+                                 pool or "—", c.get("host_version") or "unknown", f"{c.get('failed','unknown')} / {c.get('excluded','unknown')}"))
+        out.append(TEXT["groups"])
         for group, names in groups.items():
             receipt = data["run_groups"][group]
-            out.append(f"| {group} | {receipt['count']} | {receipt['unit']} | {', '.join(names)} |")
+            out.append(table_row(group, receipt["count"], receipt["unit"], ", ".join(names)))
         out.append("")
     if not include_estimates:
         return "\n".join(out)
     config = read(ROOT / "bench/campaign-records.json")
-    out += ["## Local estimates", "", "| Batch | Remaining shared controls | Remaining treatment workers | Estimated tokens |",
-            "| --- | ---: | ---: | ---: |"]
+    out.append(TEXT["estimates"])
     found = entries()
     groups = [("First batch", [read(ROOT / config["article_bank"])])]
     groups += [(group["label"], [read(ROOT / path) for path in group["banks"]])
@@ -1285,18 +1245,15 @@ def campaign(*, view="sources", include_estimates=False):
     notes = []
     for label, recipes in groups:
         states, plain, treatment, tokens, unavailable = campaign_batch(recipes, found)
+        partial = unavailable and (plain or treatment)
+        name = f"{label} (partial only)" if partial else label
+        values = ("—", "—", "—") if unavailable and not partial else (plain, treatment, f"{tokens:,.0f}")
+        out.append(table_row(name, *values))
         if unavailable:
-            out.append(f"| {label} (partial only) | {plain} | {treatment} | {tokens:,.0f} |" if plain or treatment
-                       else f"| {label} | — | — | — |")
-            remedies = {"article-r09-codex": "Restore the pinned R09 discovery artifacts and dataset manifests before estimating the forecast batch.",
-                        "article-f12-codex": "Restore the pinned F12 matched worktree materials before estimating this batch."}
-            remedy = remedies.get(unavailable[0]) if len(unavailable) == 1 else None
+            remedy = TEXT["estimate-remedy"].get(unavailable[0]) if len(unavailable) == 1 else None
             notes.append("- " + (remedy or f"Check unavailable local bank(s) for {label} using {', '.join(unavailable)}."))
-        else:
-            out.append(f"| {label} | {plain} | {treatment} | {tokens:,.0f} |")
         notes.extend(f"- `{bank}/{id_}`. {state}" for (bank, id_), state in states.items())
-    out += ["", "Each row is a separate batch. Controls count once per matching pool and task. Estimates come from "
-            "saved matching controls or the cold fallback, before early stops.", ""]
+    out.append(TEXT["estimates-note"])
     if notes:
         out += [*notes, ""]
     return "\n".join(out) + "\n"
@@ -1469,78 +1426,25 @@ def main(argv=None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     if argv and argv[0] in ("preview", "screen", "article", "receive"):
         return load_script("screen.py")["main"](argv, ROOT, public_labels)
-    def execution_options(command, plan, yes, required=False):
-        mode = command.add_mutually_exclusive_group(required=required)
-        mode.add_argument("--plan", action="store_true", help=plan)
-        mode.add_argument("--yes", action="store_true", help=yes)
-        return mode
-
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--bench", type=Path, default=RECIPE, help="the bench's recipe (default bench/bench-2-codex.json)")
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("preview", help="look up a claim or plan a private comparison without any model calls")
-    commands.add_parser("screen", help="plan or resume a frozen paired development screen")
-    commands.add_parser("article", help="inspect sources or compare one reviewed claim with shared controls")
-    commands.add_parser("receive", help="verify and review a shareable screen without model calls")
-    study = commands.add_parser("development-study", help="plan or execute a recorded December comparison")
-    study.add_argument("name", choices=sorted(DEVELOPMENT_STUDIES))
-    execution_options(study, "show the cold estimate and protocol (default)", "run using the protocol and its required task materials")
-    replay = commands.add_parser("replay", help="recompute a published development comparison without model calls")
-    replay.add_argument("study", choices=("model-choice", "retail-lead"))
-    replay.add_argument("--history", type=Path, help="normalized historical retail CSV for the lead-time replay")
-    i = commands.add_parser("interactive", allow_abbrev=False, help="plan or run shared interactive controls and prompt-like candidates")
-    i.add_argument("--case", required=True, action="append", help="task ID or first frozen task in SET:STRATUM")
-    i.add_argument("--variant", help="invoke a prompting technique from skill:<folder> in the worker session")
-    i.add_argument("--copy-brief", action="store_true", help="also compare the released copy handoff interactively")
-    i.add_argument("--max-tokens", type=int, help="persistent pool ceiling")
-    i.add_argument("--pool", help="start or resume this named pool (default <bank>.interactive); others stay untouched")
-    i.add_argument("--retry", action="store_true", help="retry a reviewed, fully metered failure")
-    i.add_argument("--subscription-only", action="store_true",
-                   help="confirm sufficient first-party plan limits with overage, auto-reload and paid resets off for this run")
-    i.add_argument("--reviewed-miss", action="append", default=[], help="ordinary task ID where the missing decision caused failure")
-    mode = execution_options(i, "estimate only (default)", "execute the selected interactive arms")
-    mode.add_argument("--report", action="store_true", help="review saved arms and question recipients without discovering a worker")
-    commands.add_parser("make", help="make the bench's tasks, once; no model is called")
-    p = commands.add_parser("plain", help="the plain prompt, twice on each task")
-    r = commands.add_parser("run", help="a trick, once on each task it can change")
-    r.add_argument("trick", help="its id in bench/tricks.json, the same as its claim card's")
-    r.add_argument("--anyway", action="store_true", help="run a trick that has no room, to look for harm only")
-    for c in (p, r):
-        execution_options(c, "show missing work and estimated usage with no model calls", "go ahead without asking")
-        c.add_argument("--full", action="store_true", help="explicitly use the whole bank instead of a completed screen")
-        c.add_argument("--max-tokens", type=int, help="persistent comparison guardrail, checked between tasks")
-        c.add_argument("--allow-unknown-usage", action="store_true",
-                       help="acknowledge reviewed unmetered work; the ceiling then bounds known consumption only")
-        c.add_argument("--limit", type=int, default=0, help="stop after this many tasks (default: no limit)")
-    b = commands.add_parser("board", help="the table of every trick")
-    b.add_argument("--write", action="store_true", help="also write it to bench/board.md")
-    pr = commands.add_parser("review-packet", help="obtain a private independent AI development assessment")
-    pr.add_argument("--file", type=Path, required=True, help="private masked packet, rubric, schema and reviewer settings")
-    execution_options(pr, "estimate with no calls", "run the approved reviewer", required=True)
-    h = commands.add_parser("review", help="manage an explicitly human-evaluated development screen")
-    h.add_argument("action", choices=["rubric", "approve-rubric", "packet", "record", "tools", "record-tools",
-                                      "rewrites", "record-fidelity", "depth-packet"])
-    s = commands.add_parser("retail-signal", help="capture or evaluate the R09 forecast pair")
-    s.add_argument("action", choices=["status", "rubric", "approve", "capture", "audit", "precommit", "score"])
-    s.add_argument("--file", type=Path, help="retail reviewer's private protocol approval")
-    execution_options(s, "show the missing forecast captures without model calls", "run the approved forecast capture")
-    w = commands.add_parser("worktree-review", help="capture and review the F12 worktree comparison")
-    w.add_argument("action", choices=["capture", "packet", "record", "board"])
-    w.add_argument("--patch", type=Path, help="full resolved patch against the starter")
-    w.add_argument("--write", action="store_true", help="write the saved aggregate board")
-    chat = commands.add_parser("chat", help="capture and review shared support chat comparisons")
-    chat.add_argument("action", choices=["capture", "rubric", "approve", "packet", "record"])
-    chat.add_argument("contrast", choices=["all", "O03", "O04", "X01", "L01"], nargs="?", default="all")
-    chat.add_argument("--phase", choices=["controls"], help="review neutral controls for X01 or L01")
-    for command in (h, w, chat):
-        command.add_argument("--file", type=Path, help="private reviewer receipt")
-        if command is not h:
-            execution_options(command, "estimate with no worker calls", "run the approved capture")
-    c = commands.add_parser("campaign", help="inventory the full article queue and estimate the prepared batch")
-    c.add_argument("--offline", type=Path, metavar="FILE", help="save the public Leaderboard and a Brief preview as a new HTML file")
-    c.add_argument("--write", action="store_true", help="update the GitHub-readable bench/campaign.md")
-    c.add_argument("--view", choices=("sources", "comparisons"), default="sources")
-    c.add_argument("--estimates", action="store_true", help="append private estimates from local campaign records")
+    subs = {name: commands.add_parser(name, allow_abbrev=name != "interactive", help=label)
+            for name, label in cli.ARGUMENTS["bench"].items()}
+    subs["development-study"].add_argument("name", choices=sorted(DEVELOPMENT_STUDIES))
+    for name in ("replay", "interactive", "run", "board", "review-packet", "review", "retail-signal", "worktree-review", "chat", "campaign"):
+        cli.arguments(subs[name], name)
+    for name in ("review", "worktree-review", "chat"):
+        cli.arguments(subs[name], "review-file")
+    for name in ("plain", "run"):
+        cli.arguments(subs[name].add_mutually_exclusive_group(), "task-mode")
+        cli.arguments(subs[name], "task-limits")
+    for name in ("worktree-review", "chat"):
+        cli.arguments(subs[name].add_mutually_exclusive_group(), "capture-mode")
+    cli.arguments(subs["development-study"].add_mutually_exclusive_group(), "study-mode")
+    cli.arguments(subs["interactive"].add_mutually_exclusive_group(), "interactive-mode")
+    cli.arguments(subs["retail-signal"].add_mutually_exclusive_group(), "retail-mode")
+    cli.arguments(subs["review-packet"].add_mutually_exclusive_group(required=True), "packet-mode")
     def invalid(condition, message):
         if condition:
             parser.error(message)

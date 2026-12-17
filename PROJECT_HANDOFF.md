@@ -34,10 +34,10 @@
    uv run --locked briefbench --help
    uv run --locked briefbench bench preview --daily
    uv run --locked briefbench bench preview --history "F19 N10 N15 N16"
-   uv run --locked briefbench init faithful-edit --a skill:skills/brief --b skill:variants/faithful-edit/brief --preview
+   uv run --locked briefbench init daily-review --a skill:skills/brief --b skill:variants/faithful-daily/brief --preview
    ```
 
-   日用预览显示 Bench 选中的版本和两端检测到的技能包指纹。混合查询里，F19 有公开比较，N10、N15、N16 显示研究来源。三项预览均不调用模型。最后一项中，基线指纹以 `b2771211` 开头，候选指纹以 `5f74cb85` 开头。后续改版以[冻结记录](docs/skill-acceptance.md#faithful-editing-17-december-2026)和版本历史为准。无需预装日用 Brief。
+   日用预览显示 Bench 选中的版本和两端检测到的技能包指纹。混合查询里，F19 有公开比较，N10、N15、N16 显示研究来源。三项预览均不调用模型。最后一项中，基线指纹以 `b2771211` 开头，0.2.2 候选指纹以 `da68f96f` 开头。旧 0.2.2-rc.1 的指纹以 `5f74cb85` 开头。后续改版以[冻结记录](docs/skill-acceptance.md#daily-candidate-022-17-december-2026)和版本历史为准。无需预装日用 Brief。
 
 3. 工单工具独立于本仓库。已有安装和自定义设置保留。获准初始化时只为缺失的客户端安装。核对[工具仓库](https://github.com/Freedom-Jack/agent-work-orders)后在项目外执行，Windows 用 Git Bash。安装完成后客户端若尚未识别技能，开新会话。无需把旧账号配置复制过来。
 
@@ -52,20 +52,30 @@
 
 ## 接手后先做什么
 
+**最新状态 · 12 月 17 日。** 日用版保留 0.2.1。独立候选 [0.2.2](variants/faithful-daily/brief/SKILL.md) 已补上两处边界。避免重复消耗额度的偏好允许免费检查，明确禁止的检查仍然禁止。工程建议不会自动增加执行、说明选择或解释跳过的义务。双端原生首答的首次对照未读到正文，已停并保留用量。已离线定位可执行文件链接问题。等原有调用安排得到明确续办决定后再按冻结题序继续。旧版四例不计入本轮。没有替换用户安装、发布或通过正式采纳。
+
+**本地研究。** 已按文章复核 28 条提示技巧。实测效果、加入现用版的增量、是否适合日用分开判读。运行记录、中文清单、用户原文、用量和逐题结果都只留本机。先看已有证据，补评分之前核对参考答案。优先共用 N15 和 N16 的普通组，检查汇报证据与修复结果是否分别有改善空间。此前的普通交付题无法验证命令汇报。当前已为 R07 分开显示实际性能增量、真实目标和挑战目标，旧结论不变。
+
+**新增文章。** 见[自动整合和固定预算选题](docs/technique-selection.md)。已实现导入及维护时离线分析、按条件区分主张、历史检索、缺口聚合、分层锁题、留出隔离和预算核算。自动识别会漏掉改写和隐含条件，待核查的条目可以随同一份草稿批量标注。四题探测只做诊断，原十题默认规则不变。当前新增材料的自动核验限于固定记录查询，核准后只入本机私有题库。通用评分器生成、跨域语义等价认定和小组题自动实跑均未启用。N15 和 N16 共用的新评分器为 `reports/2`，旧回执须用原启动器。
+
 先读 [AGENTS.md](AGENTS.md)、[设计与文档优先级](docs/design.md#read-this-design-in-layers)、[阶段门槛](docs/build-plan.md#1-phase-map)、[最新队列](BACKLOG.md#resume-here)和[标准续办流程](BACKLOG.md#standard-continuation-procedure)。最新队列覆盖下方快照中过时的待办。按需查[代码和测试导航](docs/design.md#agent-walkthrough)。产品维护按 `uv run --locked briefbench maintenance` 的实际提示进行，新环境可能创建本地待审票据。没有做完检查不得登记完成。没有旧账本不影响开发。
 
 1. 先查远端工单。换克隆后已读状态可能丢失，按下表的工单、提交和附件比对，别把历史回传当成新任务。增量、提问成本和订阅保护单已归档。保留原始凭证和未决项，不重复执行旧单或应用旧补丁。
-2. [N10 的离线路径](claims/ask-questions-first.md#missing-project-context-16-december-2026) 已覆盖选题、信息来源、文档已有约定时免打扰、私有候选和日用对照。优先复用 [现有合成用例](tests/test_article_exchange.py)。可用 `uv run --locked briefbench bench screen ordinary --worker claude-code --panel context-1 --plan --json` 预览两道 A1 对照题，预计处理 36 万 Token，最多 11 次角色调用。预览不调用模型。真实对照尚未获准，没有效果结论。保留已满分对照的停止原因，禁止为了得出收益改题。
-3. 继续核实 Brief 是否多改、多问、漏问，是否减少返工和总成本。[N16 和 N15](docs/bench.md#article-coverage-before-running-controls) 已有共享四题离线路径。离线整合验证已完成。先复核下方首轮分歧和四个早期真实请求的人工判断，保留原判和未决项。零调用预览用 `uv run --locked briefbench bench screen ordinary --worker claude-code --panel reports-1 --plan`。普通对照预计 72 万处理 Token，最多 16 次角色调用。未获批实跑，两项只做研究。不要扩展无关功能。
+2. [N10 的离线路径](claims/ask-questions-first.md#missing-project-context-16-december-2026) 已覆盖选题、信息来源、文档已有约定时免打扰、私有候选和日用对照。优先复用 [现有合成用例](tests/test_article_exchange.py)。可用 `uv run --locked briefbench bench screen ordinary --worker claude-code --panel context-1 --plan --json` 预览两道 A1 对照题，预计处理 36 万 Token，最多 11 次角色调用。预览不调用模型。尚未跑这组真实对照，没有效果结论。保留已满分对照的停止原因，禁止为了得出收益改题。
+3. 继续核实 Brief 是否多改、多问、漏问，是否减少返工和总成本。[N16 和 N15](docs/bench.md#article-coverage-before-running-controls) 已有共享四题离线路径。离线整合验证已完成。先复核下方首轮分歧和四个早期真实请求的人工判断，保留原判和未决项。零调用预览用 `uv run --locked briefbench bench screen ordinary --worker claude-code --panel reports-1 --plan`。普通对照预计 72 万处理 Token，最多 16 次角色调用。实际调用前按当前授权核对订阅保护、预计用量及原始凭证。不要扩展无关功能。
 4. 每轮开工简报，连续工作最多 30 分钟，完成可验证的阶段就收尾。更新 [BACKLOG](BACKLOG.md#resume-here) 顶部的版本、证据、未验证项、阻塞及下一步。目标或约束变化时同步本页。用中文简短汇报，避免让用户重复解释项目。
 
 ## 三个产品与两条演进流程
 
 | 产品 | 最终用户价值 | 当前实现与下一步 |
 | --- | --- | --- |
-| Brief | 自然地优化 Prompt，保留原意、细节、权限和显式要求，少打扰，提高下游完成质量 | 当前是手动调用的 Skill 0.2.1，核心职责是交付可用提示。待审的 0.2.2-rc.1 保留可直接使用的提示，区分工程建议、明确要求和授权。早期最小改写和 v0.3 同会话实验单独保留。 |
+| Brief | 自然地优化 Prompt，保留原意、细节、权限和显式要求，少打扰，提高下游完成质量 | 当前是手动调用的 Skill 0.2.1，核心职责是交付可用提示。待审的 0.2.2 保留可直接使用的提示，区分工程建议、明确要求和授权。早期最小改写和 v0.3 同会话实验单独保留。 |
 | Bench | 用低成本的匹配对照判断一条提示技巧何时有用。只纳入与提示相关的 Skill。单独记录设置、命令和工作流带来的影响 | 共享题库、冻结对照、独立判分、成本和复用检查已有。优先发现真实缺口，尽量少跑。记录质量、耗时、Token、订阅窗口及失败和未知量。 |
 | Leaderboard | 先看文章和技巧，再跨文章比较适用条件、效果和成本。分清技巧关联、共用运行与共用用量 | [公开数据](bench/public-evidence.json)驱动[筛选记录](bench/campaign.md)和[本地比较页](docs/paired-screen.md#browse-the-public-evidence)。本地扩展回传与公开记录分开。共享对照只算一次，未测、持平、受阻分开显示。 |
+
+**新增文章与固定预算。** 先用 `uv run --locked briefbench bench article "$SOURCE_FILE" --source-url "$PUBLIC_URL" --json` 预览。确认可以本地保留时再加 `--save`。维护时用 `uv run --locked briefbench maintenance --intake --json`。已实现原文定位、条件和干预的初步拆分、历史与费用关联、按机制合并缺口、固定种子选题、留出隔离和私有记录查找题的样例验证。不同文章即使引用同一句，也要核对是否提出了不同建议。相同原文与条件可以共用比较，近义、相反和子命题只作核对提示。未知输入不会启动模型。
+
+[固定预算设计](docs/technique-selection.md)要求选题时隔离成绩和缓存。四题是可选的离线探测，一道日常、两道适用、一道风险。每题两次普通对照时，冷启动有 12 份工作，普通对照全部兼容时只补 4 份。交互还要计追问，按现有模板最多 66 或 22 轮，均超过示例的 12 次调用预算。两道适用题不能满足三次净胜。保留十题默认方案。尚未实现任意文章的语义确认、任意新题自动生成评分器或四题自动开跑。公开题库和新实测仍须单独复核。
 
 **题库自动迭代。** 先读原文上下文、作用机制和潜在伤害，先定比较再选题。现有 [共享索引](bench/article-coverage.json) 和 [选择逻辑](scripts/screen.py) 能按已审作用选目标与保护题、合并等价覆盖、排除已登记退役题。复用现有题和评分，缺评分先补评分，确有缺口才增最小共享题。当前会区分相同措辞下的不同条件，按适用范围匹配，并且只合并使用相同题目、设置和流程的普通对照估算。后续看实际缺口再决定是否换题。退役只影响未来版本，保留原因、替代、冻结历史、对照和防退化题。原文理解和语义等价判断仍需核实。N16 从私有回合核对编辑顺序、命令、输出和最终答复。N15 只改变一句措辞，明确要求的分组功能与不得增加公开函数的保护题分开判定。只有与主张相关的对照缺口才可继续。[完整规则](docs/bench.md#article-coverage-before-running-controls)
 

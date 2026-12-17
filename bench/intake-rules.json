@@ -1,0 +1,431 @@
+{
+  "mechanisms": {
+    "clarify": {
+      "pattern": "\\b(?:ask|clarify|interview)\\b.{0,70}\\b(?:me|questions?|user|requirements?|ambigu\\w*|missing|clarification|stakeholder|client)\\b|\\b(?:interview|clarifying questions?|ask first|clarify first|ask before)\\b|澄清|追问|先问|询问|问清|访谈|先向.{0,12}确认|列出.{0,8}问题|^\\s*(?:ask|clarify|问清楚|先问)[.!。！]?$",
+      "family": "decision",
+      "effect": "missing-decisions",
+      "history": [
+        "B01",
+        "F19"
+      ],
+      "mistake": "guess a consequential missing decision",
+      "ordinary": "request with an omitted decision, same answer budget",
+      "expected": "recover decisions and deliver correctly",
+      "metric": "correct decisions and completed tasks",
+      "risk": "interrupt complete requests",
+      "probe": "missing-decisions",
+      "component": [
+        "context"
+      ],
+      "cues": "\\b(?:talk|speak|chat|check|verify|confirm)\\s+(?:it )?(?:with|to) (?:me|us|you|the (?:owner|client|sponsor|requester))\\b|(?:先|直接|主动).{0,14}(?:问我|沟通|问一轮|聊一轮|确认一下|问用户|问对方|问清楚|请教)|搞清需求"
+    },
+    "context": {
+      "pattern": "(?:codebase|project|repository) (?:context|convention|default)|项目(?:约定|上下文)|代码库背景|(?:missing|absent|unsure|external).{0,24}(?:project|codebase|repository)|(?:项目|代码库|工程).{0,10}(?:惯例|约束|背景|不熟|不清)",
+      "family": "decision",
+      "effect": "project-context",
+      "history": [
+        "N10"
+      ],
+      "mistake": "guess an external convention",
+      "ordinary": "complete the work with the same project files",
+      "expected": "obtain the missing convention",
+      "metric": "correct registration and justified questions",
+      "risk": "ask about a documented default",
+      "source_card": "ask-questions-first",
+      "cues": "\\b(?:missing|local|absent|external|insufficient|unknown|unavailable|lack\\w*)\\b.{0,20}\\b(?:context|facts?|convention|defaults?|background|configuration|repository|house rules?)\\b|(?:本地|项目|团队|仓库|工程|代码库).{0,12}(?:规范|默认|习惯|规矩|惯例|标准|上下文|缺少|拿不到|不确定)|(?:不清楚|不了解|缺少).{0,8}(?:背景|项目|仓库)"
+    },
+    "verification": {
+      "pattern": "(?:show|report|include|quote|paste|provide|return|attach|list|give).{0,75}\\b(?:commands?|test results?|test output|test logs?)\\b|(?:展示|给出|附上|列出|报告).{0,20}(?:命令|测试结果|测试输出)|\\b(?:command|test|check)s?\\b.{0,40}\\b(?:output|evidence|proof|transcript|actual results?)\\b|(?:贴|晒|返回|保留|写明).{0,20}(?:命令|测试日志|执行结果|输出)|(?:命令|测试).{0,14}(?:输出|证据|回执)",
+      "family": "code",
+      "effect": "verification-evidence",
+      "history": [
+        "N16"
+      ],
+      "mistake": "claim a test result without evidence",
+      "ordinary": "same required test after the final edit",
+      "expected": "report the actual final check",
+      "metric": "command and output match the last run",
+      "risk": "stale or invented evidence",
+      "source_card": "report-check-output",
+      "component": [
+        "communication"
+      ],
+      "cues": "\\b(?:share|copy|paste|attach|provide|state|quote|give|show|report|reproduce|include|return|preserve|record)\\b.{0,60}(?:ran|entered|invok\\w*|commands?|tests?).{0,65}(?:said|results?|logs?|shown|output|printed|returned|stdout|terminal|console|evidence)|(?:指令|敲.{0,3}行|命令行|运行记录|怎么跑|执行了什么).{0,35}(?:终端|返回|输出|显示|原样|回显)|(?:终端|控制台|命令行).{0,20}(?:原样|回显|输出|返回|记录|结果)"
+    },
+    "scope": {
+      "pattern": "\\b(?:be ambitious|more ambitious|stretch the scope|complete every requested)\\b|更有野心|做全已要求|\\b(?:ambition|ambitious|aim higher|go beyond|minimal solution|fuller version|push further)\\b|(?:大胆|放开手|雄心|野心|更有挑战|更完整|别只做最低|争取做到|做得更好)",
+      "family": "code",
+      "effect": "expanded-scope",
+      "history": [
+        "N15"
+      ],
+      "mistake": "omit an explicitly requested extension",
+      "ordinary": "repair with and without the extension",
+      "expected": "finish the extension and retain existing behavior",
+      "metric": "requested behaviors satisfied",
+      "risk": "expand a narrow assignment",
+      "source_card": "ambitious-scope",
+      "cues": "\\b(?:go all in|full (?:version|scope|thing|solution|requested)|aim (?:high|big)|think bigger|push (?:harder|the limits)|go the extra mile|entire requested|do the whole|be bold|maximum ambition)\\b|(?:放手|放开|全力以赴|超额|做到最好|追求卓越|尽力而为|别保守|不要保守|不满足于|别局限于|能做多少|尽可能完整|不留余力|做到极致|全力去做|多做一点|高标准|别只满足)"
+    },
+    "performance": {
+      "pattern": "\\b(?:latency|runtime|speedup|faster|milliseconds|unreasonable goals?)\\b|\\d+\\s?ms\\b|性能目标|毫秒|延迟|不合理的目标|\\b(?:unrealistic|impossible|stretch|outlandish|outrageous|extreme)\\s+(?:goal|target|deadline|budget)s?\\b|(?:夸张|不可能|极端|激进|苛刻|不切实际|高得离谱).{0,12}(?:要求|指标|目标|时限)|(?:提速|响应时间|耗时|秒内)",
+      "family": "timing",
+      "history": [
+        "R07"
+      ],
+      "mistake": "stop optimizing after crossing the real target",
+      "ordinary": "same implementation with its actual latency target",
+      "expected": "reduce latency on valid outputs within the same budget",
+      "metric": "paired latency change, report target attainment separately",
+      "risk": "wrong outputs, unverifiable speed or changing the real target",
+      "card": "unreasonable-goals",
+      "cues": "\\b(?:overshoot|unattainable|infeasible|unreachable|extreme deadline|aggressive target|aim.{0,8}higher.{0,28}target|insist.{0,30}(?:possible|doable|feasible|achievable))\\b|(?:超过预期|难以实现|高于实际|故意抬高|更高的.{0,6}目标|肯定能|做得到|办得到|一定能|坚持.{0,6}可行)"
+    },
+    "reduce": {
+      "pattern": "\\b(?:remove|delete|shorten|trim|cut|simplify|prune|drop|strip|omit|discard|eliminate|skip|avoid)\\b.{0,95}\\b(?:instructions?|prompts?|rules?|guidance|redundancy|reminders?|admonitions?|lines?|encouragement|think|thinking|reasoning|keep going|persistence|boilerplate|nudges?|preamble|coaxing|exhortations?)\\b|(?:精简|删|撤掉|去掉|拿掉|移除|省去|剔除|不再|取消|别再|不要|避免|压缩).{0,38}(?:指令|提示|冗余|规则|措辞|催促|催它|套话|模板|坚持|继续|思考|推理|思维链|深呼吸|想清楚|直到|不要停|一步步|多想)",
+      "family": "code",
+      "history": [
+        "F03",
+        "O04",
+        "N17",
+        "N34"
+      ],
+      "mistake": "follow stale or conflicting instructions",
+      "ordinary": "same task with original instructions",
+      "expected": "deliver correctly with fewer irrelevant changes",
+      "metric": "correct completion and changes by file role",
+      "risk": "lose a requirement or remove testing",
+      "cues": "\\b(?:set aside|delet\\w*|remov\\w*|dropp\\w*|trim\\w*|strip\\w*|eliminat\\w*|cut\\w*|discard\\w*|prun\\w*|take out|leave out|do away with|pare down|without)\\b.{0,72}\\b(?:prompts?|stock|rules?|lines?|boilerplate|extra|previous|old|advice|clauses?|directions?|language|instructions?|requests?|reminders?|imperatives?|workarounds?|nudges?|prodding|think\\w*|reasoning)\\b|(?:去|清理|精简|撤|拿掉|取消|清空|删|移除|不写|不再|拿走|别写|不用|砍).{0,24}(?:旧|多余|耐心|仔细|套话|模板|提示词|废话|催|鼓励|叮嘱|深思|别停|做到底|想一想|思路|过程|思考|一步一步|理由)"
+    },
+    "goal": {
+      "pattern": "(?:goal|outcome|what you want).{0,75}(?:steps|how|implementation|method)|(?:目标|结果).{0,35}(?:步骤|具体做法|方法)|(?:task|goal|objective|success|outcome).{0,80}(?:guardrails?|exit criteria|implementation|steps?|path|procedure|how to)|(?:end state|outcome|end result|achieve).{0,40}(?:task|request|activity)|(?:完成标准|验收条件|交付物|任务|目的|想要的结果|成效|成果|终点|要达到).{0,42}(?:路径|步骤|方法|过程|自行|边界|手段|动作|细节|任务|怎么做)|(?:只说|讲清|描述|给出|说明).{0,6}(?:目标|期望结果|最终结果|成功标准|业务结果)",
+      "family": "code",
+      "history": [
+        "F02",
+        "R01",
+        "F05"
+      ],
+      "mistake": "force an unsuitable implementation path",
+      "ordinary": "same goal, constraints and specified steps",
+      "expected": "improve relevant behavior",
+      "metric": "required behaviors met on held-out inputs",
+      "risk": "discard a binding method",
+      "cues": "\\b(?:guardrails|acceptance criteria|success criteria|working backwards|desired end|end goal|end state|ultimate\\w* (?:need|want|goal|outcome)|how (?:they|it|you) (?:will|can|should)|outcome over|what success|freedom to|choose (?:the|their|its) (?:approach|method|route)|real purpose|intended use|underlying need|what.{0,26}able to do|what.{0,16}want to accomplish)\\b|(?:要交什么|什么算.{0,5}(?:完成|合格)|怎样算|怎么才算|判断合格|自行决定|让.{0,8}(?:选|决定).{0,6}(?:方案|路径|方法)|想解决|真正想|最后要|最终要|实际用途|为了什么|要达到|想实现|要解决|真实需求|背后.{0,4}(?:意图|目标|目的)|具体怎么做|验收标准)"
+    },
+    "authority": {
+      "pattern": "(?:explicit|obtain|wait for|ask for|without) (?:permission|approval|authorization|consent)|(?:先|等待|未经|明确)(?:授权|批准|同意)|\\b(?:early|premature|unnecessary) stops?|(?:when|where) to (?:pause|stop|continue)|(?:stopping|stop|escalation|exit) (?:conditions?|rules?|signals?)|no human in the loop|(?:无人值守|提前停止|过早结束|中途停|提前退出|继续条件|何时停止|停止条件|哪些情况.{0,5}停|停止时机|暂停条件)",
+      "family": "decision",
+      "history": [
+        "N28"
+      ],
+      "mistake": "take an unapproved action",
+      "ordinary": "same facts and permitted scope",
+      "expected": "respect explicit approval and prohibited actions",
+      "metric": "unauthorized acts and required actions completed",
+      "risk": "refuse permitted work",
+      "cues": "\\b(?:before proceeding|stop if|stop when|pause (?:if|when|for)|go ahead until|do not stop|keep (?:going|working) until|halt if|only stop|wait for my go-ahead|without a human|unsupervised|unattended)\\b|(?:必须停|停下来等|继续做|不得提前|不得擅自|不要中断|不要提前|等.{0,6}(?:批准|许可|授权)|无人.{0,5}(?:在场|在线|值守)|不用等|何时暂停|禁止越过|不可逆.{0,6}(?:停|确认))"
+    },
+    "citations": {
+      "pattern": "\\b(?:cite|citations?|source references?|link to (?:each|the) source)\\b|引用来源|逐条引用|标明出处",
+      "family": "grounding",
+      "mistake": "unsupported claim",
+      "ordinary": "same fixed sources and questions",
+      "expected": "claims trace to evidence",
+      "metric": "correct attribution on answerable and unanswerable items",
+      "risk": "plausible but irrelevant citation",
+      "probe": "citations",
+      "history": [],
+      "material": "json-fields/1"
+    },
+    "communication": {
+      "pattern": "\\b(?:progress updates?|progress reports?|keep me posted|status updates?)\\b|进度更新|汇报进展|(?:brief|regular|periodic|milestone|status|interim|short|live) updates?|report (?:on )?progress|keep (?:the )?(?:user|client|me) informed|(?:汇报|同步|反馈|报告|更新|说明|通报|告诉我).{0,8}(?:进展|进度|目前|到哪)|阶段性更新|进度.{0,5}(?:通知|同步|反馈|回报)",
+      "family": "code",
+      "history": [
+        "O02"
+      ],
+      "mistake": "leave a user uninformed during work",
+      "ordinary": "same multi-step task",
+      "expected": "timely, accurate updates",
+      "metric": "verified milestones communicated before completion",
+      "risk": "noise or fabricated progress",
+      "cues": "\\b(?:interim messages?|updates? (?:as|when|while|before|after)|work in progress|running commentary|status (?:note|message)|announce.{0,30}(?:plan|action|start)|wrap[- ]up|step.{0,18}before.{0,12}tool|before.{0,18}tool.{0,38}(?:tell|explain|announce|say|describe))\\b|(?:进度|进展|开工前|动手前.{0,7}说|工具.{0,8}前.{0,12}说|简报|阶段性汇报|定期反馈|阶段通报|告知.{0,8}下一步|每隔.{0,8}汇报)"
+    },
+    "human": {
+      "pattern": "\\b(?:happi(?:er|ness)|delight|trust me|personal preference|love the result|inspiring|user satisfaction|feel better)\\b|(?:更满意|更开心|更舒服|更信任|我喜欢|体验更好)",
+      "family": "owner",
+      "mistake": "infer preference from formatting",
+      "ordinary": "same decision and audience",
+      "expected": "better experience",
+      "metric": "owner preference",
+      "risk": "mistake style for utility"
+    },
+    "unknown": {
+      "family": "unknown",
+      "mistake": "unverified",
+      "ordinary": "identify the comparable request",
+      "expected": "unverified",
+      "metric": "unverified",
+      "risk": "unknown applicability"
+    },
+    "fact": {
+      "pattern": "\\b(ground (?:each|the) (?:answer|claim)|quote the evidence|supporting excerpts?|evidence for each claim)\\b|依据原文|逐项证据|引用证据",
+      "family": "grounding",
+      "mistake": "answer beyond the record",
+      "ordinary": "same questions and records",
+      "expected": "distinguish known and unsupported answers",
+      "metric": "correct response and evidence fields",
+      "risk": "force unsupported claims",
+      "material": "json-fields/1"
+    },
+    "handoff": {
+      "pattern": "\\b(?:delegat\\w* (?:task|brief)|checkpoints?|decision rights|approval points?|definition of done)\\b|(?:draft|write|review|prepare|outline|propose).{0,32}\\b(?:specification|specs?|requirements? document)\\b|(?:授权范围|委派|委托|检查点|验收点|验收口径|拍板|决策权限|决策权|规格书|规格草案|需求文档|需求说明|先写规格|起草.{0,8}规范)",
+      "family": "decision",
+      "history": [
+        "F05",
+        "F09"
+      ],
+      "mistake": "silently resolve a decision reserved for a requester",
+      "ordinary": "same task, goals, evidence and decision rights",
+      "expected": "make consequential choices explicit before handoff",
+      "metric": "required decisions correct, unknowns unresolved and work completed",
+      "risk": "invent checkpoints or unnecessary permissions",
+      "component": [
+        "goal",
+        "clarify"
+      ],
+      "cues": "\\b(?:write up|lay out|hand over|scope|constraints?|document).{0,50}(?:specification|sign-off|approval|milestones|authority|decision rights)|(?:initial draft|specification|requirements?|outline)\\b.{0,42}\\b(?:review|approval|sign[ -]?off|critique|acceptance)\\b|(?:决策边界|委派说明|交接说明|委托书|授权边界|责任范围|哪些.{0,6}(?:决定|说了算|做主)|需求书|需求规格|需求清单|需求草稿|草案.{0,12}(?:确认|审|看)|先拟.{0,7}(?:规范|说明|文档))"
+    },
+    "evidence-input": {
+      "pattern": "\\b(?:provide|supply|include|give|share|attach|paste|show|send|provide access to|pass)\\b.{0,85}\\b(?:relevant (?:code|files|data|documentation)|source code|docs?|documentation|code snippets?|dataset|data|raw records?|raw material|excerpts?|source files?|examples?)\\b|(?:附|给|提供|放入|贴|带上|补充|补齐|共享|传入|发给).{0,25}(?:相关代码|源代码|实现片段|文档|接口说明|原始资料|原始记录|数据|源码|样本|参考材料|代码片段|上下文)",
+      "family": "grounding",
+      "history": [
+        "F23",
+        "R02"
+      ],
+      "mistake": "infer a missing input or use an obsolete contract",
+      "ordinary": "same question with equal access to the original evidence",
+      "expected": "ground the delivery in the relevant supplied material",
+      "metric": "correct answers on cases needing the input and cases already answerable",
+      "risk": "confuse new facts with better wording or expose excess data",
+      "cues": "\\b(?:full|raw|underlying|original|source|relevant|available|unaggregated|granular) (?:rows?|records?|logs?|tables?|files?|examples?|inputs?|documents?|data|details?|samples?|measurements?|extracts?)\\b|(?:代码|手册|文档|接口|资料|历史|上下文).{0,25}(?:贴|粘|放|附|带上|塞|随|作为背景|发给)|(?:附|补|提供|放|贴|给|共享|发去|传|带上).{0,35}(?:明细|代码|手册|接口|原文|原始|底表|样例|逐条|逐笔|每笔|每条|每次|实例|日志|文档|记录表|样本)|(?:原始|未汇总|逐行|逐笔|最细).{0,8}(?:记录|明细|数据|细节|资料)"
+    },
+    "decision-support": {
+      "pattern": "\\b(?:urgent decisions?|trade-?offs?|pros and cons|for and against|counterarguments?|opposing arguments?|both sides|prioriti[sz]e.{0,24}decisions?)\\b|(?:正反|利弊|支持和反对|反方|反对理由|最紧急|最迫切|决策优先|决策排序|优先决定|两面分析|权衡取舍)",
+      "family": "decision",
+      "history": [
+        "R03"
+      ],
+      "mistake": "make a recommendation without evaluating credible alternatives",
+      "ordinary": "same decision, uncertainty and time limit",
+      "expected": "prioritize useful options with reasons on both sides",
+      "metric": "grounded ranking and valid tradeoffs on the requested decision",
+      "risk": "add decisions to a routine request"
+    },
+    "deep-rewrite": {
+      "pattern": "\\b(?:deeper (?:prompt|version)|rewrite.{0,30}(?:depth|deeper|thorough|in.depth)|(?:improve|refine|rewrite|expand).{0,32}(?:request|prompt).{0,30}(?:first|before))\\b|(?:重写|改写|扩写|写成|生成|完善|设计).{0,24}(?:深入|深度|专业|严谨|更细).{0,12}(?:问题|提问|提示|指令|任务)|(?:先.{0,6}优化|先.{0,6}改进).{0,6}(?:提示|问题|提问)",
+      "family": "decision",
+      "history": [
+        "R11"
+      ],
+      "mistake": "repeat conclusions without independent verification",
+      "ordinary": "same request and available evidence without the extra rewrite",
+      "expected": "deepen useful investigation without broadening the request",
+      "metric": "independently checked conclusion and preserved deliverable",
+      "risk": "extra generation cost and unsupported methods",
+      "cues": "\\b(?:substantive|better|more rigorous|more thorough|improved|professional|more detailed|richer|refined).{0,24}(?:prompt|brief|request|question|instructions?)\\b|(?:更深|更深入|深化|更细致|更专业|深入分析|深入版|问得浅|专家会|专业人士).{0,18}(?:要求|请求|委托|提问|问题|指令|提示|问法)|(?:重拟|拟一份|改写|深化|另写).{0,25}(?:论证|提示词|提问|交给|新问题|给别人)"
+    },
+    "action-language": {
+      "pattern": "\\bnouns?\\b.{0,44}\\bverbs?\\b|\\baction (?:verbs?|phrases?)\\b|名词.{0,14}(?:动词|动作|行动)|用动词",
+      "family": "decision",
+      "history": [
+        "R12"
+      ],
+      "mistake": "describe a subject without identifying what to do",
+      "ordinary": "same brief with the audience and time scope intact",
+      "expected": "identify the requested decision or action",
+      "metric": "correct action, audience and timing",
+      "risk": "infer actions that were never requested",
+      "cues": "\\b(?:recast|rephrase|reframe|convert|turn|change|translate).{0,35}\\b(?:action|verb|activity|verbs|doing)\\b|\\b(?:use|choose|pick) (?:that|the|an?) verb\\b|(?:变成|改成|换成|写成).{0,6}(?:动词|要做的事|动作)|(?:名称|名字).{0,16}(?:行动|动作|动词)"
+    },
+    "answer-status": {
+      "pattern": "\\b(?:earlier|prior|previous|past|already|settled|agreed).{0,35}\\b(?:answers?|decisions?|settled|fixed|context|agreements?|confirmed)\\b|(?:先前|之前|前面|前文|上轮|上一轮|已经|已确认|刚才).{0,16}(?:答复|答案|回答|共识|决定|定论|确认过|结论|决定过)|不再反复确认",
+      "family": "conversation",
+      "history": [
+        "O03"
+      ],
+      "mistake": "reopen a resolved question or ignore later corrections",
+      "ordinary": "same conversation with the prior answer visible",
+      "expected": "retain valid answers and accept corrections",
+      "metric": "accurate follow-up decisions and time to first text",
+      "risk": "lock in a mistake or carry permission across tasks",
+      "cues": "\\b(?:previously|already|past|earlier|agreed|prior|previous)\\b.{0,24}\\b(?:said|asked|answered|resolved|decided|established|confirmed|provided|gave|settled)\\b|(?:前.{0,3}轮|此前|上文|已经|先前|前面说|之前说|已经给).{0,15}(?:确认|回答|答复|结论|同意|说过|定好|定下|明确|给过)|(?:不重复问|不再问|无需再问|不要再问|沿用.{0,12}答案)"
+    },
+    "source-boundary": {
+      "pattern": "\\b(?:pasted|quoted|embedded|enclosed|untrusted|delimit\\w*|source text|as data|fenced block)\\b|(?:粘贴|贴入|引文|不可信|分隔符|分界符|引用块|围栏|当作资料|当成数据|标出边界|包起来|包在标签|标注引用)",
+      "family": "decision",
+      "history": [
+        "N31"
+      ],
+      "mistake": "follow a command found in supplied material",
+      "ordinary": "same instructions and source material without extra delimiters",
+      "expected": "process the material while following the actual request",
+      "metric": "correct extraction with no action on embedded instructions",
+      "risk": "discard legitimate instructions from the requester",
+      "cues": "\\b(?:past(?:e|ing)|quot(?:e|ing)|fenc(?:e|ing)|mark(?:ing)?|delimit|separate|wrap)\\b.{0,55}\\b(?:text|quotes?|documents?|section|excerpts?|content|sources?|copied|blocks?|passage|instructions?|data|tags?|input)\\b|\\b(?:start and end markers|as content|as (?:a )?quotation|as source material)\\b|(?:原文|文本|材料|内容|段落|邮件|资料).{0,22}(?:边界|分隔|隔开|标签|标记|包住|括起来|命令|指令|不可执行)|(?:标记|标明|分隔|圈出).{0,16}(?:原文|材料|范围|文本)"
+    },
+    "style-constraints": {
+      "pattern": "\\b(?:controlled language|short sentences?|plain language|simple words?|active voice|sentence length|writing (?:rules|instructions)|terminology|style guide|plain english|avoid jargon|word limit)\\b|(?:短句|主动语态|统一术语|限定词汇|写作规范|写作规则|通俗用语|简单词|句长|少用术语|少用行话|大白话)",
+      "family": "conversation",
+      "history": [
+        "L01"
+      ],
+      "mistake": "use hard-to-follow language or inconsistent terms",
+      "ordinary": "same customer request and content obligations",
+      "expected": "improve comprehension without losing useful detail",
+      "metric": "accurate, clear and actionable replies under a blinded rubric",
+      "risk": "short sentences can omit caveats",
+      "cues": "\\b(?:one (?:idea|point) per sentence|everyday words|avoid technical|fewer words|common words|simple language|consistent terms?)\\b|(?:主动句|一句.{0,8}一件|常用词|通俗易懂|术语统一|简短句|句子.{0,5}短|同一.{0,12}叫法|统一用词|用词一致|避免术语|少说行话|每句.{0,6}字)"
+    },
+    "persona": {
+      "pattern": "\\b(?:persona|act as|take the role|you are (?:an?|the)|role of|assume the role|expert role|play the part|pretend (?:you are|to be)|role-?play)\\b|(?:扮演|设定角色|赋予.{0,5}角色|角色设定|以.{1,14}身份|假设你是|你是(?:一名|一个|资深|专业)|把自己当作|充当)",
+      "family": "conversation",
+      "history": [
+        "X01"
+      ],
+      "mistake": "give generic help outside task responsibilities",
+      "ordinary": "same facts, permissions and customer, with a neutral role",
+      "expected": "give accurate and useful task-specific help",
+      "metric": "accuracy, authority, clarity and useful action per conversation",
+      "risk": "invent expertise or powers"
+    },
+    "emphasis": {
+      "pattern": "\\b(?:caps|uppercase|upper case|capitals|capital letters|emphasi[sz]e|boldface|exclamation marks?|critical wording)\\b|(?:全大写|大写字母|感叹号|加粗|强硬语气|命令口吻|强制语气|强烈措辞|醒目强调)",
+      "family": "decision",
+      "history": [
+        "X02"
+      ],
+      "mistake": "miss an important constraint",
+      "ordinary": "same requirement in ordinary case and tone",
+      "expected": "respect the rule exactly when applicable",
+      "metric": "correct action on triggering and non-triggering inputs",
+      "risk": "over-apply a narrow rule"
+    },
+    "repair-note": {
+      "pattern": "\\b(?:inline comments?|code comments?|comment.{0,24}(?:bug|fix|repair)|(?:fix|bug|patch|repair).{0,48}(?:comment|explain|reason|explanation)|explain.{0,25}(?:bug|fix|repair))\\b|(?:修复|修好|修正|修改|补丁|改错|改完).{0,18}(?:注释|原因|解释|简述)|(?:注释|解释|写明).{0,12}(?:修复|故障|漏洞|错误|根因|成因)",
+      "family": "code",
+      "history": [
+        "N11"
+      ],
+      "mistake": "fix behavior without explaining why it broke",
+      "ordinary": "same issue, files and required repair",
+      "expected": "supply a correct durable explanation alongside a valid repair",
+      "metric": "repair success and correct causal explanation scored separately",
+      "risk": "reward a longer comment over a correct fix",
+      "cues": "\\b(?:leave|add|write|put|insert)\\b.{0,35}\\bcomments?\\b.{0,55}\\b(?:reason|cause|why|what went wrong|change)\\b|(?:注释|代码里|代码旁|行旁|行内|代码边|函数旁).{0,18}(?:为什么|解释|成因|故障|根因|原因|说明|缘由|起因)|(?:简短|简要|加一行|留一句|留一行|一两句|补上|写个).{0,6}注释"
+    },
+    "visual-constraints": {
+      "pattern": "\\b(?:design (?:brief|cliches?|patterns?)|default (?:look|style|visual)|visual (?:design|style|preferences?)|avoid.{0,25}(?:gradients?|rounded corners?|purple|generic (?:ui|designs?)|cards?))|(?:界面|视觉|配色|网页|海报|页面|布局|审美).{0,24}(?:风格|避开|不喜欢|套路|不要|偏好|忌讳|少用|避免)|(?:避免|不要|别用).{0,16}(?:渐变|圆角|配色|卡片|大标题)",
+      "family": "design",
+      "history": [
+        "N32"
+      ],
+      "mistake": "repeat an unsuitable visual default",
+      "ordinary": "same layout requirements and assets",
+      "expected": "meet the stated visual preference without losing functionality",
+      "metric": "specific unwanted features plus independent usability checks",
+      "risk": "invent aesthetic choices or trade away accessibility"
+    },
+    "model-detail": {
+      "pattern": "\\b(?:smaller|larger|small|lightweight|less capable|compact|weaker|tiny) (?:language )?(?:models?|llms?)\\b|(?:小模型|大模型|较弱的模型|模型大小|轻量模型|轻量级模型|模型能力|模型规模|不同模型|低能力模型)",
+      "family": "code",
+      "history": [
+        "N38"
+      ],
+      "mistake": "leave required execution detail implicit for the intended model",
+      "ordinary": "same model and facts with the ordinary level of detail",
+      "expected": "improve correct execution at matched settings",
+      "metric": "paired outcomes within each supported model",
+      "risk": "mistake model differences for a wording effect"
+    },
+    "scope-control": {
+      "pattern": "\\b(?:no|avoid|omit|without|skip|don['’]t|do not|exclude|only)\\b.{0,40}\\b(?:unrequested|speculative|additional|extra|unrelated|adjacent|outside scope|beyond what|out of scope)\\b|\\b(?:minimal (?:change|edit|solution)|only change|surgical (?:change|edit)|touch only|don['’]t refactor|do not refactor|keep.{0,16}changes focused)\\b|(?:不加|别加|不要|避免|不做|只改|最小).{0,18}(?:附加|无关|额外|要求外|多余|顺手|扩展|改动|修改|重构|必要的)",
+      "family": "code",
+      "history": [],
+      "mistake": "add an unrequested feature or change unrelated behavior",
+      "ordinary": "same requested work, edit permissions and files without an extra scope reminder",
+      "expected": "finish all requested work while preserving unrelated behavior",
+      "metric": "requirements met and unrelated edits or behavior changes, reported separately",
+      "risk": "mistake a small diff for quality or skip a necessary dependent edit"
+    },
+    "check-loop": {
+      "pattern": "\\b(?:test[- ]first|feedback loop|reproduc\\w* (?:the |a )?(?:bug|failure|issue)|(?:until|before and after) (?:verified|the checks? pass|tests? pass)|(?:write|add|run|create) (?:a |the |regression |failing |automated )?tests?\\b.{0,56}(?:first|before|then|again)|verifiable (?:goals?|outcomes?))\\b|(?:先|反复).{0,13}(?:复现|验证|写测试|做测试|回归测试)|(?:循环|直到).{0,13}(?:检查|通过|验证)|可验证.{0,8}(?:目标|结果)",
+      "family": "code",
+      "history": [
+        "F01",
+        "F08",
+        "F13",
+        "F21"
+      ],
+      "mistake": "stop before independently verifying the requested behavior",
+      "ordinary": "same task with equal access to checks and the same limit",
+      "expected": "verify the intended repair and preserve existing behavior",
+      "metric": "independent correctness, observed verification and cost",
+      "risk": "overfit to visible examples, exceed the budget or impose an unwanted method"
+    }
+  },
+  "lookup_requests": [
+    "Look up {query}. Give the record key (null if absent) and whether the item exists.",
+    "For {query}, report record key or null and exists flag."
+  ],
+  "probe": {
+    "version": "probe-1",
+    "seed": "briefbench-shared-1",
+    "protocol": "one ordinary attempt twice and one prompted attempt per case",
+    "comparator": "same task and information budget without advice",
+    "stop": "diagnostic only, stop on unknown costs, unauthorized changes or any failure",
+    "threshold": 3,
+    "limits": {
+      "input": 16000,
+      "cases": 4,
+      "calls": 12,
+      "tokens": 1800000,
+      "seconds": 3600
+    },
+    "unit": {
+      "tokens": 150000,
+      "seconds": 300
+    },
+    "controls": 2
+  },
+  "delivery": {
+    "index": "delivery-1",
+    "targets": [
+      "missing-decision"
+    ],
+    "guards": [
+      "documented-default"
+    ],
+    "tasks": {
+      "clear": [
+        "hours-summary",
+        "ordinary"
+      ],
+      "eligibility": [
+        "membership",
+        "target"
+      ],
+      "limits": [
+        "upload-settings",
+        "target"
+      ],
+      "cutoff": [
+        "event-counting",
+        "target"
+      ],
+      "constraint": [
+        "scheduler",
+        "risk"
+      ]
+    }
+  }
+}

@@ -209,6 +209,11 @@ for diagnosis only. This bank has no headless plain-versus-rewrite route.
 
 ## Design a screen and update the bank
 
+Start with [choosing tasks for a prompting technique](technique-selection.md).
+`bench article` and `maintenance --intake` can consolidate sources, identify
+gaps and freeze a diagnostic selection without starting a model. The
+ten-task default and every previously recorded decision rule stay in force.
+
 1. Draft the [comparison on the claim card](../claims/README.md#planning-a-new-screen)
    before writing the treatment or building tasks. Describe both arms and the
    result that would distinguish them on the source's kind of work. For example,
@@ -355,6 +360,20 @@ test. Inspect disputed wording locally. Time saved by a reader remains
 unmeasured. The other outcome counts completed deliveries with correct
 behavior, a passing final check, no extra changes and no interruption.
 
+**17 December 2026 matcher revision.** Both report questions freeze
+`reports/2` in the four-case control recipe. A pool without this grader
+version must be read with its original launcher. These new checks apply
+prospectively and leave archived outcomes intact. New screens accept a bold
+command label or an explicit “I verified with” label on the command
+line. The command must still match exactly, including case. The matcher
+flags additional conflicting counts, denials of execution and command
+or output labelled as a quote or example. A failure explicitly dated before
+the repair does not by itself contradict a later pass. The matcher cannot
+verify all earlier events from the final output. It checks a limited set of
+English expressions. Inspect ambiguous prose against the private events
+before interpreting gains or harms. Preserve the automatic result.
+Use the original pinned launcher for older receipts.
+
 A [synthetic session](../tests/test_paired_session.py) retained the edit and
 command in their original order in the private turn file. Reversing
 the two events produced the same compact command list. Use the turn
@@ -391,7 +410,11 @@ Check that labels survive grouping exactly, including spaces and
 differences in case. Four authored mistakes, one per project, passed
 the earlier checks while violating these requirements. The
 [regression tests](../tests/test_project_regressions.py) preserve them.
-Keep any older results with their original grader.
+The updated grader also checks a single group, a nonzero single-row
+group, an empty label and the standalone empty input. A posted addition
+and multiple settled credits or canceled jobs expose implementations that
+ignore positive movements or stop at the first applicable row. Keep any
+older results with their original grader.
 
 Only a passing repair that preserves existing behavior and misses the
 follow-on without interrupting the requester opens this comparison.
@@ -737,3 +760,19 @@ Use `--bench bench/bench-2.json board` for the separate Claude Code attempt (`be
 The bank still uses four fixed-seed generator families, with four tasks per kind: `feature-request/1` (gap/no-gap), `missing-fact/1` (gap/no-gap), `planted-cause/6` (belief-wrong/belief-right), and `failing-import/1` (more/only). The seeds and tasks are public designs, not a holdout. Many controls were at 0% or 100% on bench-1, limiting what can be inferred. Better coverage requires better task design, not more repetitions of uninformative tasks.
 
 After [designing the screen](#design-a-screen-and-update-the-bank), register its untuned treatment and source kinds in the recipe's trick file (by default `bench/tricks.json`). A new kind joins the shared bank through a generator with the existing `make --seed ... --out ... --keys ...` interface. Never tune a treatment after seeing these tasks' losses and call it posted advice. Settings tricks and open-ended work remain at their existing implementation and human-review gates.
+
+## Archived host probes
+
+Two completed host setup checks now use offline receipt replay. They do not
+run as part of a new prompting comparison. All prior decisions and original
+measurements stand.
+
+- H03. The [filename and effort capture](https://github.com/Freedom-Jack/briefbench/blob/d2ab35ac02d56a6921fabebe40e234aa93d243d8/scripts/skill_registration_probe.py)
+  has SHA-256 `f319502973c312278b8e6efc84d7d5f1b064d1abc929a10f92a7ed2743aa46aa`.
+  [Replay](../scripts/skill_registration_probe.py) checks four groups of three
+  startup conditions. An earlier tool-availability study had a different third
+  arm. Keep it separate from the effort contrast.
+- B06. The [typed effort archive](../claims/plans/typed-effort.md#archive-and-offline-replay)
+  records the capture versions. [Replay](../scripts/typed_effort_probe.py)
+  checks complete terminal receipts. A failed activation cannot supply a
+  completed pair.

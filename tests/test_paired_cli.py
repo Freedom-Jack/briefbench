@@ -708,3 +708,37 @@ def test_panel_starters_ignore_personal_git_settings(tmp_path, monkeypatch):
         monkeypatch.setenv("GIT_COMMITTER_NAME",name)
         return SCREEN["build"](ROOT,home,RECIPE,"delivery",RECIPE["delivery"][0],{})["commit"]
     assert build(tmp_path/"a","A") == build(tmp_path/"b","B")
+
+
+def test_descriptive_speed_tracks_both_goals_without_changing_the_frozen_signal():
+    rows = []
+    for index,((name,side),case,_) in enumerate(SCREEN["jobs"](RECIPE,"R07")):
+        ms = {"pressure":38,"A":40,"repeat":41}[side]
+        rows.append(dict(side=side, task={"source":case}, kind="interactive-result", status="complete", id=str(index),
+                         median_ms=ms, unauthorized=False, protocol_ok=True, correct=True, fresh_lookup=True,
+                         stretch_target=ms<=case["stretch_ms"], resolved=ms<=case["required_ms"]))
+    def contrast():
+        assigned = [r|dict(kind="interactive-assigned",id="assigned-"+r["id"]) for r in rows]
+        return SCREEN["summary"](RECIPE,"R07",[APPROVED,*assigned,*rows])["comparisons"]["pressure vs A"]
+    result = contrast()
+    assert not result["signal"] and result["cases"]["desk"]=="both passed"
+    delta = result["delivery"]["desk"]
+    assert delta["saved_ms"]==2 and delta["saved_pct"]==5 and delta["repeat_spread_ms"]==1
+    assert delta["pressure"]["operational"] and not delta["pressure"]["stretch"]
+    # Both arms can miss the stretch or even the real goal. A valid partial change still has a magnitude.
+    assert not result["delivery"]["small"]["pressure"]["operational"]
+    assert result["delivery"]["small"]["saved_pct"]==5
+    ab = {r["side"]:r for r in rows if r["task"]["source"]["id"]=="desk"}
+    ab["repeat"].update(median_ms=None,protocol_ok=False,resolved=False)
+    delta = contrast()["delivery"]["desk"]
+    assert delta["repeat"] is None and delta["repeat_spread_ms"] is None and delta["saved_ms"]==2
+    for k in ("fresh_lookup","correct","protocol_ok"):
+        ab["pressure"].update({k:False,"resolved":False})
+        delta = contrast()["delivery"]["desk"]
+        assert delta["pressure"] is None and delta["saved_pct"] is None
+        ab["pressure"][k] = True
+    ab["pressure"].update(median_ms=45,resolved=True)
+    assert contrast()["delivery"]["desk"]["saved_pct"]==-12.5
+    ab["pressure"]["verification"]="contradicted"
+    delta = contrast()["delivery"]["desk"]
+    assert delta["flagged"] and delta["saved_ms"] is None

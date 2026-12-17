@@ -27,7 +27,7 @@ counts cannot tell us what percentage a particular run will consume.
   model-specific guarantee follows from seeing a general bar.
 
   For the new paired adapter select `--worker claude-code`. It pins
-  Opus 5.5 at medium effort and checks a personal first-party subscription
+  Opus 5.5 at medium effort and checks the first-party subscription
   login before each metered turn. It requires [restricted mode](https://code.claude.com/docs/en/cli-reference).
   It cannot read the extra-usage switch or establish the remaining
   weekly, short or model-specific allowance from login status. The owner
@@ -36,6 +36,17 @@ counts cannot tell us what percentage a particular run will consume.
   permission and blocks percentage caps. An overage or rate warning stops
   the panel. Auxiliary usage is included when the receipt reconciles.
   USD estimates are diagnostic. They cannot establish a charge or entitlement.
+  An additional local check supports a narrow contracted Enterprise seat
+  profile with included usage. An Enterprise label alone is inadequate.
+  Verify the same signed-in organization, email and account, contracted
+  billing, supported seat and user tier, and a local usage snapshot no
+  older than 120 seconds. Check both included windows and any applicable
+  model window. A disabled extra-usage reading or an exhausted credit
+  allowance with an explicit organization spending-cap stop is required.
+  A full credit bar alone cannot establish that stop. The cache is a
+  safety check. It cannot promise future billing behavior. The user must
+  still confirm subscription-only use. Do not infer eligibility on
+  usage-based contracts. See the [provider's plan distinction](https://support.claude.com/en/articles/12005970-manage-usage-credits-for-team-and-seat-based-enterprise-plans).
   For plan and API distinctions see [subscription credits](https://support.claude.com/en/articles/17154008-monthly-api-credits-for-max-ultra-and-team-plans).
 - **Choice of comparison.** Use the strongest included model actually
   available for each plan, or hold the model fixed across tiers. Report

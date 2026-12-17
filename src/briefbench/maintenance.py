@@ -9,22 +9,16 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from .errors import ConfigError, invalid_if
-from .log import append, exclusive, linked, prepare
+from . import intake
+from .errors import ConfigError, invalid_if, require
+from .log import append, data_dir, exclusive, linked, prepare
 from .presets import secret_values
 from .redact import scrub
 
 ROOT = Path(__file__).resolve().parents[2]
 INTERVALS = {"sources": 30, "instructions": 90}
 RELATIONS = {"equivalent", "narrower", "component", "related", "conflicts", "supersedes"}
-CHECKLIST = {
-    "sources": ["Compare new advice with canonical, related and retired entries; preserve each source.",
-                "Check source wording, condition, task, environment and eligible treatment form.",
-                "Record changed sources, unresolved blockers and a concrete next action in BACKLOG.md."],
-    "instructions": ["Review each active instruction's scoped evidence, fidelity and outside-condition behavior.",
-                     "Review environment changes and interactions; after three adoptions, review the whole skill.",
-                     "Record keep, narrow, suspend or retire decisions, evidence and rollback targets.",
-                     "Estimate and authorize any model comparison separately; a screen cannot renew efficacy."]}
+CHECKLIST = json.loads(Path(__file__).with_name("bench_text.json").read_bytes())["maintenance"]
 
 def digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
@@ -181,6 +175,19 @@ def due(snap, events, now):
                           "steps": CHECKLIST[cycle]})
     return found
 
+def catalog(environ, incoming=None, *, save=False, root=None, admit=None):
+    if incoming and save:
+        body = json.dumps(incoming,ensure_ascii=False)
+        require(scrub(body,secret_values(environ))==body, "Remove credentials before saving advice.")
+    try:
+        directory = data_dir(environ)/"maintenance"
+        if not save and not admit and not directory.exists():
+            return intake.collect(root or ROOT,directory,digest,search,incoming)
+        with journal(environ) as (path,_):
+            return intake.collect(root or ROOT,path.parent,digest,search,incoming,save,admit)
+    except (OSError,ValueError,TypeError,KeyError,AttributeError,RecursionError):
+        raise ConfigError("Check the private source revisions and the current bank.") from None
+
 def check(environ, *, complete=None, token=None, note=None, flag=None, now=None):
     """Open an idempotent review ticket; only explicit completion advances its timestamp."""
     root, now = ROOT, now or datetime.now(timezone.utc)
@@ -192,6 +199,8 @@ def check(environ, *, complete=None, token=None, note=None, flag=None, now=None)
     try:
         snap = snapshot(root)
         with journal(environ) as (path, events):
+            if queue := intake.collect(root,path.parent,digest,search):
+                snap["sources"] = digest([snap["sources"],queue])
             def save(event):
                 row = json.loads(scrub(json.dumps({"format": 1, "at": now.isoformat(), **event}), secret_values(environ)))
                 append(path, row, ())
@@ -208,9 +217,13 @@ def check(environ, *, complete=None, token=None, note=None, flag=None, now=None)
                 save({**item, "event": "completed", "note": note.strip()})
                 pending = due(snap, events, now)
             for item in pending:
+                if queue and item["cycle"]=="sources":
+                    item["steps"] = [*item["steps"], f"Review {len(queue['claims'])} local claims and {len(queue['gaps'])} shared gaps with maintenance --intake."]
                 if not any(e["event"] == "opened" and e["token"] == item["token"] for e in events):
                     save({**item, "event": "opened"})
             return pending
+    except (TypeError,ValueError,KeyError,AttributeError,RecursionError):
+        raise ConfigError("Check the private source revisions and the current bank.") from None
     except OSError as e:
         raise ConfigError(f"Cannot access maintenance records: {e.strerror}") from None
 
@@ -224,21 +237,26 @@ def require_review(environ):
         raise ConfigError(notice(pending) + "\nRun `briefbench maintenance` and follow docs/maintenance.md. "
                           "Record the review before model execution; --yes does not complete it.")
 
-def search(query, limit=8, *, root=None):
-    """Lexical suggestions over public records; never merges or transfers evidence."""
+def search_index(root):
+    """Read one consistent registry for all the suggestions in a batch."""
     data, cards, entries = registry(root or ROOT)
-    words = lambda text: set(re.findall(r"[a-z0-9]+", text.lower()))
-    wanted, rows = words(query), []
+    common = set("the and from they this that but which with was are for when before what who dont don without things will were your about you have how should would some then only".split())
+    words = lambda text: set(re.findall(r"[a-z0-9]{3,}", text.lower())) - common
     texts = {key: (c["title"] + ": " + c["claim"] + "\nSource: " + c.get("source", "")
                    + " " + c.get("url", ""), f"claims/{key}.md") for key, c in cards.items()}
     texts.update({key: (text, "BACKLOG.md") for key, text in entries.items()})
     texts.update({key: (row["text"], row["path"]) for key, row in data.get("historical", {}).items()})
-    frequency = Counter(term for t,_ in texts.values() for term in words(t))
-    for key, (text, path) in texts.items():
-        tokens = words(text)
+    records = {key:(text,path,words(text)) for key,(text,path) in texts.items()}
+    return data,records,words,Counter(term for _,_,tokens in records.values() for term in tokens)
+
+def search(query, limit=8, *, root=None, index=None):
+    """Lexical suggestions over public records never merge or transfer evidence."""
+    data,records,words,frequency = index or search_index(root)
+    wanted,rows = words(query),[]
+    for key, (text, path, tokens) in records.items():
         overlap = wanted & tokens
         if overlap:
-            weight = sum(1 / frequency[word] for word in overlap)
+            weight = sum(1 / frequency[word] for word in sorted(overlap))
             rows.append({"id": key, "text": text, "path": path, "score": weight,
                          "relations": [r for r in data["relations"] if key in (r["from"], r["to"])]})
     return sorted(rows, key=lambda r: (-r["score"], r["id"]))[:limit]

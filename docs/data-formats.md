@@ -673,3 +673,24 @@ the approval, raw events and private source on the execution machine.
   They cannot be opened as a new index. Use the separate aggregate report
   for these studies. Preserve the source folder, both ledgers and private
   copies for independent review. No raw brief is embedded in the index.
+
+## Article and diagnostic records, 17 December 2026
+
+For article runs, `article.candidate` retains its historical normalized
+wording hash. New descriptors can additionally carry a 64-hex
+`article.comparison` hash for the wording, form, condition, effect,
+coverage hold, registered match and any explicitly supplied contrast
+fields. New pool names take the first 32 hex digits of the comparison
+hash. A legacy pool retains the wording-based name. An exact evidence
+fingerprint is required to read that original private draft. The source,
+evidence, recipe and control checks remain mandatory. Similar inputs
+never substitute for verified control receipts.
+
+[Diagnostic imports](technique-selection.md) live under the private
+`maintenance` directory. Files named `source-<digest>.json` contain
+the local document. An `admitted-<digest>` marker confirms that exact
+material packet. A `panel-<lock>.json` record preserves reviewed
+metadata, assignments, exclusions, the seed, limits and price scenarios.
+These files are separate from the trial ledger. Keep them private.
+The R07 [descriptive delivery fields](paired-screen.md) are computed
+at report time and leave every original receipt and rule unchanged.

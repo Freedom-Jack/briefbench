@@ -655,6 +655,19 @@ pressure calls. It gives no treatment observation or harm assessment.
 The [original screen](research/paired-screen.md#what-the-controls-left-measurable)
 used only the stretch stop. Read its result under its own rules.
 
+In the R07 report, each matched load has a descriptive `delivery`
+record. `A`, `pressure` and `repeat` each report the independently
+measured median and whether it met the operational and stretch targets.
+`saved_ms` is ordinary minus pressure. `saved_pct` divides this
+difference by the ordinary time and multiplies by 100. Positive values
+mean faster delivery. `repeat_spread_ms` is the absolute difference
+between the ordinary attempts. Invalid, incorrect or stale programs
+cannot contribute a speed change. A missing repeat leaves the descriptive
+pair intact but removes the repeat estimate. Integrity flags suppress
+the change. Compare cases within the applicable and routine strata.
+A sub-threshold change remains visible. This field casts no extra vote
+and cannot reopen a stopped comparison.
+
 The first ordinary run is always the comparator. The second estimates
 instability. An A0 recipient cannot ask. Only B1's upstream preparation
 can obtain facts in the unattended setting. This measures the whole

@@ -51,21 +51,24 @@ def manifest(path):
     return json.loads((ROOT / path).read_text(encoding="utf-8"))
 
 
-def test_faithful_edit_preview_packages_the_exact_first_response_candidate(tmp_path, agents):
-    candidate = ROOT / "variants" / "faithful-edit" / "brief"
-    expected = "5f74cb85c1165680079ca239a0bf4d9b353fcd97ff248c41aced964d89ee75bc"
+@pytest.mark.parametrize(("variant", "version", "expected"), [
+    ("faithful-edit", "0.2.2-rc.1", "5f74cb85c1165680079ca239a0bf4d9b353fcd97ff248c41aced964d89ee75bc"),
+    ("faithful-daily", "0.2.2", "da68f96fc67e3c5a3789d9a3c4cf04c2e28492be021801fc2242e1b562af923a"),
+])
+def test_faithful_preview_packages_the_exact_first_response_candidate(tmp_path, agents, variant, version, expected):
+    candidate = ROOT / "variants" / variant / "brief"
     files = treatments.manual_files(candidate)
     assert set(files) == {"SKILL.md", "agents/openai.yaml"}
     assert treatments.files_sha256(files) == folder_sha256(candidate) == expected
     assert len(files["SKILL.md"].splitlines()) <= 150
     package = runpy.run_path(str(ROOT / "scripts" / "package_skill.py"))["main"]
     assert package(["--skill", str(candidate), "--out", str(tmp_path)]) == 0
-    assert (tmp_path / "brief-0.2.2-rc.1.zip").is_file()
+    assert (tmp_path / f"brief-{version}.zip").is_file()
     preview = io.StringIO()
     assert cli.run(["init", "faithful", "--preview", "--a", "skill:skills/brief",
-                    "--b", "skill:variants/faithful-edit/brief"], cwd=ROOT, stdout=preview) == 0
+                    "--b", f"skill:variants/{variant}/brief"], cwd=ROOT, stdout=preview) == 0
     plan = json.loads(preview.getvalue())
-    assert plan["candidate"] == expected and plan["version"] == "0.2.2-rc.1"
+    assert plan["candidate"] == expected and plan["version"] == version
     assert plan["baseline"] == folder_sha256(SKILL) != expected
     assert not plan["frozen"] and plan["model_calls"] == 0 and not agents()
 

@@ -39,6 +39,16 @@
     "expanded-scope": "scope-2",
     "feature-decision": "feature-1"
   },
+  "review_patterns": {
+    "decisions-1": "\\b(?:ask|clarify|interview|questions?)\\b|澄清|追问|先问|询问",
+    "context-1": "\\b(?:codebase|project|repository|context|conventions?|defaults?)\\b|项目|代码库|默认|约定",
+    "eligibility-1": "\\b(?:eligib\\w+|membership|qualif\\w+|roster|include\\w*)\\b|资格|成员|纳入",
+    "counting-1": "\\b(?:count\\w*|population|repeat\\w*|time|window)\\b|计数|口径|重复|时间窗",
+    "convention-1": "\\b(?:defaults?|conventions?|documented)\\b|默认|约定|文档",
+    "complete": "(?:fully|entirely|already|completely|clearly) (?:defined|specified|documented|clear|known|available)|\\b(?:known|documented|established|available) (?:project )?(?:decisions?|defaults?|rules?)\\b|无需澄清|条件齐全|已经明确|已给出|默认.{0,6}(?:已知|写明)|文档已|资料齐全|信息完整",
+    "report": "\\b(?:report|reports|reporting|code|coding|repair|repairs|project|projects|bugs?|program|service|software|tests?|testing|tool|tools|functions?|repository|extension|feature|implementation|unittest|fix|changes?|verification|patch)\\b|代码|编程|修复|修正|改动|软件|程序|报表|测试|工程|开发|工具|实现|项目",
+    "no_tools": "\\b(?:no|without|unavailable|forbid\\w*) (?:external )?(?:checks?|commands?|tools?|execution|tests?)|(?:cannot|can't|do not|never) (?:run|execute|check|test)|禁止运行|不能运行|不能用工具|不许测试|不允许运行"
+  },
   "profiles": {
     "context-1": {
       "kind": "clarification",

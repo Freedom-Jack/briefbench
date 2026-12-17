@@ -75,7 +75,7 @@ class Study(paired_session.Study):
         self.limit = limit
         self.home = self.log_path.parent / "bench" / "interactive" / self.name
         files = (Path(__file__), Path(paired_session.__file__), Path(presets.__file__), Path(cli.__file__),
-                 Path(treatments.__file__), treatments.REQUESTS, Path(runner.__file__))
+                 Path(treatments.__file__), treatments.REQUESTS, Path(runner.__file__), Path(cli.__file__).with_name("arguments.json"))
         self.manifest = {"name": name, "worker": worker, "estimand": "interactive",
                          "question_cap": CAP, "requester": treatments.answers_sha256(),
                          "answerer": {"agent": worker["agent"], "model": worker["model"], "effort": worker["effort"],

@@ -1,0 +1,231 @@
+{
+  "commands": {
+    "init": "freeze a new experiment",
+    "ab": "run one trial in the current repo",
+    "score": "the report on an experiment",
+    "clean": "remove finished trials' worktrees; diffs and logs stay",
+    "maintenance": "check due reviews, find overlaps, or record review completion"
+  },
+  "init": {
+    "name": {},
+    "--preview": {"action": "store_true", "help": "print a Brief study plan as JSON without discovering agents or saving"},
+    "--from-screen": {"metavar": "POOL", "help": "freeze both arms from a reviewed local article candidate"},
+    "--daily": {"action": "store_true", "help": "with --from-screen, test the same change against your current daily Brief"},
+    "--a": {"metavar": "TREATMENT", "help": "original (default), clarified, brief, skill:<folder>, snippet:<file> or packet:<file>"},
+    "--b": {"metavar": "TREATMENT", "help": "candidate (default: brief). Use skill:<folder> for prompt rewriting only"},
+    "--worker": {"help": "the agent CLI that does the task in both arms"},
+    "--worker-model": {"metavar": "MODEL"},
+    "--rewriter": {"help": "the agent CLI that edits the prompt using SKILL.md"},
+    "--rewriter-model": {"metavar": "MODEL"},
+    "--judge": {"help": "the agent CLI that rules after your blind pick, from a third vendor; or none"},
+    "--judge-model": {"metavar": "MODEL"},
+    "--worker-effort": {"metavar": "EFFORT", "help": "explicit reasoning effort for both worker arms"},
+    "--worker-environment": {"help": "local profile shared by check-scored arms"},
+    "--b-worker-policy": {"type": "Path", "metavar": "FILE", "help": "metered B selector with frozen profiles"},
+    "--b-worker-review": {"action": "store_true", "help": "meter native review and B repair"},
+    "--native-guide": {"action": "store_true", "help": "test native vs inline project instructions in development"},
+    "--a-worker-model": {"metavar": "MODEL", "help": "worker model for arm A"},
+    "--a-worker-effort": {"metavar": "EFFORT", "help": "explicit effort for arm A"},
+    "--b-worker-model": {"metavar": "MODEL", "help": "worker model for arm B"},
+    "--b-worker-effort": {"metavar": "EFFORT", "help": "explicit effort for arm B"},
+    "--cap": {"type": "number", "metavar": "PERCENT", "help": "maximum extra median time and tokens vs A"},
+    "--timeout": {"type": "number", "default": 30.0, "metavar": "MINUTES", "help": "per arm (default: 30)"},
+    "--interview": {"choices": ["fresh", "session"], "default": "fresh", "help": "session reuses one confined process for questions and the final brief"},
+    "--pin-versions": {"action": "store_true", "help": "refuse runs after an agent CLI version changes"},
+    "--rule": {"type": "rule", "default": "two-step", "metavar": "RULE", "help": "two-step (default) or fixed:N"},
+    "--net-min": {"type": "fraction", "metavar": "X", "help": "fixed rule net preference (default 0.15)"},
+    "--alpha": {"type": "fraction", "metavar": "P", "help": "two-sided fixed-rule level (default 0.05)"},
+    "--futility-at": {"type": "int", "metavar": "K", "help": "stop a fixed study unless B leads after K applicable trials"},
+    "--scoring": {"default": "pick", "help": "blind pick breaks check ties (default). Check alone needs an answer key"},
+    "--strata": {"metavar": "HELP,HARM", "help": "check-scored benefit and harm groups"},
+    "--margin": {"type": "fraction", "metavar": "M", "help": "maximum harm-stratum loss (default 0.10)"},
+    "--stage": {"default": "development", "help": "development (default), calibration, first test or named replication"},
+    "--replicates": {"metavar": "NAME", "help": "with --stage replication: the experiment it tests again"},
+    "--plan-commit": {"metavar": "SHA", "help": "plan published before task creation"},
+    "--plan-url": {"metavar": "URL", "help": "with --plan-commit: where the plan can be read"},
+    "--tasks": {"type": "Path", "metavar": "LIST", "help": "ordered check tasks including reserves"},
+    "--seed-source": {"metavar": "TEXT", "help": "seed provenance, e.g. beacon round"},
+    "--review-sample": {"type": "int", "metavar": "N", "help": "review N random B briefs in check mode"},
+    "--unfaithful-max": {"type": "int", "metavar": "M", "help": "allowed B fidelity failures (default 0)"},
+    "-y --yes": {"action": "store_true", "help": "freeze without asking to confirm the commands"}
+  },
+  "ab": {
+    "prompt": {"nargs": "?", "help": "the task's prompt, in quotes, or - to paste it"},
+    "--file": {"type": "Path", "help": "read the prompt from this file"},
+    "--task": {"type": "Path", "metavar": "FILE", "help": "noninteractive task with answer key"},
+    "--aa": {"action": "store_true", "help": "noise check: treatment A in both arms"},
+    "--only": {"choices": ["a", "b"], "help": "with --task, log one arm as a run for later comparison"},
+    "--experiment": {"metavar": "NAME", "help": "default: the newest experiment"}
+  },
+  "score": {
+    "name": {"nargs": "?", "help": "default: the newest experiment"},
+    "--json": {"action": "store_true", "help": "every number in the report, as JSON"}
+  },
+  "delivery": {
+    "--brief-report": {"action": "store_true", "help": "aggregate Brief rounds for the local Leaderboard (JSON)"},
+    "--stage-brief": {"action": "store_true", "help": "stage an eligible Brief package privately for review"},
+    "--adopt-brief": {"metavar": "EVIDENCE", "help": "approve a reviewed replication for the private daily Brief"}
+  },
+  "maintenance-action": {
+    "--complete": {},
+    "--flag": {"help": "record an environment change or harm report requiring review"},
+    "--search": {"help": "find related public claims and backlog entries; advisory only"},
+    "--intake": {"action": "store_true", "help": "recheck private article imports against current coverage"}
+  },
+  "maintenance": {
+    "--token": {"help": "the current review token printed by maintenance"},
+    "--note-file": {"type": "Path", "help": "private review note with decisions, blockers and next actions"},
+    "--json": {"action": "store_true", "help": "machine-readable results"}
+  },
+  "bench": {
+    "preview": "look up a claim or plan a private comparison without any model calls",
+    "screen": "plan or resume a frozen paired development screen",
+    "article": "inspect sources or compare one reviewed claim with shared controls",
+    "receive": "verify and review a shareable screen without model calls",
+    "development-study": "plan or execute a recorded December comparison",
+    "replay": "recompute a published development comparison without model calls",
+    "interactive": "plan or run shared interactive controls and prompt-like candidates",
+    "make": "make the bench's tasks, once; no model is called",
+    "plain": "the plain prompt, twice on each task",
+    "run": "a trick, once on each task it can change",
+    "board": "the table of every trick",
+    "review-packet": "obtain a private independent AI development assessment",
+    "review": "manage an explicitly human-evaluated development screen",
+    "retail-signal": "capture or evaluate the R09 forecast pair",
+    "worktree-review": "capture and review the F12 worktree comparison",
+    "chat": "capture and review shared support chat comparisons",
+    "campaign": "inventory the full article queue and estimate the prepared batch"
+  },
+  "replay": {
+    "study": {"choices": ["model-choice", "retail-lead"]},
+    "--history": {"type": "Path", "help": "normalized historical retail CSV for the lead-time replay"}
+  },
+  "interactive": {
+    "--case": {"required": true, "action": "append", "help": "task ID or first frozen task in SET:STRATUM"},
+    "--variant": {"help": "invoke a prompting technique from skill:<folder> in the worker session"},
+    "--copy-brief": {"action": "store_true", "help": "also compare the released copy handoff interactively"},
+    "--max-tokens": {"type": "int", "help": "persistent pool ceiling"},
+    "--pool": {"help": "start or resume this named pool (default <bank>.interactive); others stay untouched"},
+    "--retry": {"action": "store_true", "help": "retry a reviewed, fully metered failure"},
+    "--subscription-only": {"action": "store_true", "help": "confirm sufficient first-party plan limits with overage, auto-reload and paid resets off for this run"},
+    "--reviewed-miss": {"action": "append", "default": [], "help": "ordinary task ID where the missing decision caused failure"}
+  },
+  "run": {
+    "trick": {"help": "its id in bench/tricks.json, the same as its claim card's"},
+    "--anyway": {"action": "store_true", "help": "run a trick that has no room, to look for harm only"}
+  },
+  "board": {
+    "--write": {"action": "store_true", "help": "also write it to bench/board.md"}
+  },
+  "review-packet": {
+    "--file": {"type": "Path", "required": true, "help": "private masked packet, rubric, schema and reviewer settings"}
+  },
+  "review": {
+    "action": {"choices": ["rubric", "approve-rubric", "packet", "record", "tools", "record-tools", "rewrites", "record-fidelity", "depth-packet"]}
+  },
+  "retail-signal": {
+    "action": {"choices": ["status", "rubric", "approve", "capture", "audit", "precommit", "score"]},
+    "--file": {"type": "Path", "help": "retail reviewer's private protocol approval"}
+  },
+  "worktree-review": {
+    "action": {"choices": ["capture", "packet", "record", "board"]},
+    "--patch": {"type": "Path", "help": "full resolved patch against the starter"},
+    "--write": {"action": "store_true", "help": "write the saved aggregate board"}
+  },
+  "chat": {
+    "action": {"choices": ["capture", "rubric", "approve", "packet", "record"]},
+    "contrast": {"choices": ["all", "O03", "O04", "X01", "L01"], "nargs": "?", "default": "all"},
+    "--phase": {"choices": ["controls"], "help": "review neutral controls for X01 or L01"}
+  },
+  "campaign": {
+    "--offline": {"type": "Path", "metavar": "FILE", "help": "save the public Leaderboard and a Brief preview as a new HTML file"},
+    "--write": {"action": "store_true", "help": "update the GitHub-readable bench/campaign.md"},
+    "--view": {"choices": ["sources", "comparisons"], "default": "sources"},
+    "--estimates": {"action": "store_true", "help": "append private estimates from local campaign records"}
+  },
+  "review-file": {
+    "--file": {"type": "Path", "help": "private reviewer receipt"}
+  },
+  "task-limits": {
+    "--full": {"action": "store_true", "help": "explicitly use the whole bank instead of a completed screen"},
+    "--max-tokens": {"type": "int", "help": "persistent comparison guardrail, checked between tasks"},
+    "--allow-unknown-usage": {"action": "store_true", "help": "acknowledge reviewed unmetered work; the ceiling then bounds known consumption only"},
+    "--limit": {"type": "int", "default": 0, "help": "stop after this many tasks (default: no limit)"}
+  },
+  "study-mode": {
+    "--plan": {"action": "store_true", "help": "show the cold estimate and protocol (default)"},
+    "--yes": {"action": "store_true", "help": "run using the protocol and its required task materials"}
+  },
+  "interactive-mode": {
+    "--plan": {"action": "store_true", "help": "estimate only (default)"},
+    "--yes": {"action": "store_true", "help": "execute the selected interactive arms"},
+    "--report": {"action": "store_true", "help": "review saved arms and question recipients without discovering a worker"}
+  },
+  "task-mode": {
+    "--plan": {"action": "store_true", "help": "show missing work and estimated usage with no model calls"},
+    "--yes": {"action": "store_true", "help": "go ahead without asking"}
+  },
+  "packet-mode": {
+    "--plan": {"action": "store_true", "help": "estimate with no calls"},
+    "--yes": {"action": "store_true", "help": "run the approved reviewer"}
+  },
+  "retail-mode": {
+    "--plan": {"action": "store_true", "help": "show the missing forecast captures without model calls"},
+    "--yes": {"action": "store_true", "help": "run the approved forecast capture"}
+  },
+  "capture-mode": {
+    "--plan": {"action": "store_true", "help": "estimate with no worker calls"},
+    "--yes": {"action": "store_true", "help": "run the approved capture"}
+  },
+  "receive": {
+    "file": {"nargs": "?", "type": "Path", "help": "omit to list the private review inbox"},
+    "--save": {"action": "store_true", "help": "retain verified development receipts for review"}
+  },
+  "preview": {
+    "subject": {"nargs": "?"},
+    "--history": {"action": "store_true", "help": "browse results by ID, quoted list of IDs or search terms"}
+  },
+  "preview-material": {
+    "--daily": {"action": "store_true", "help": "check the local Brief version, selection and folder hash"},
+    "--skill": {"type": "Path", "help": "preview a prompt-rewriting skill"},
+    "--prompt-file": {"type": "Path"},
+    "--coverage": {"type": "Path", "help": "look up an exact ID in a local coverage CSV with --history"}
+  },
+  "preview-comparison": {
+    "--against": {"type": "strip"},
+    "--measure": {"type": "strip"}
+  },
+  "article": {
+    "original": {"help": "public URL for lookup, or private draft JSON outside checkout"},
+    "--source-url": {"help": "source of a local article, prompt file or skill folder"},
+    "--save": {"action": "store_true", "help": "retain this source outside Git for automatic gap review"},
+    "--admit": {"metavar": "SHA256", "help": "activate reviewed materials for private planning only"},
+    "--pick": {"type": "int", "help": "one reviewed candidate number, starting at 1"}
+  },
+  "screen": {
+    "study": {},
+    "--panel": {"help": "versioned shared A1 panel named by the article plan"},
+    "--worker": {"help": "one host for all metered roles (default from recipe)"},
+    "--repair-route": {"help": "explicitly recheck one missed host route once after a verified adapter repair"}
+  },
+  "screen-mode": {
+    "--plan": {"action": "store_true"},
+    "--report": {"action": "store_true"},
+    "--export": {"type": "Path", "help": "write only shareable results and structured receipts to a new file"},
+    "--record-quiet": {"action": "store_true", "help": "record a completed run only after verifying refreshed readings, no concurrent use and no reset"},
+    "--approve": {"metavar": "PLAN_ID"}
+  },
+  "screen-access": {
+    "--account": {"action": "store_true", "help": "read official subscription status, no turn"},
+    "--reading": {"type": "Path", "help": "anonymous snapshot with optional history, preview only"}
+  },
+  "screen-limits": {
+    "--subscription-only": {"action": "store_true", "help": "attest extra usage, reload and automatic resets disabled"},
+    "--first-measurement": {"action": "store_true", "help": "accept unknown percentage for this scope"},
+    "--reviewed": {"action": "store_true", "help": "pilot, controls, usage and relevant misses verified"},
+    "--hard": {"action": "store_true", "help": "a hard limit is required, preview only"},
+    "--week-cap": {"type": "float", "help": "lower weekly limit in percentage points"},
+    "--tokens": {"type": "int", "help": "lower pool ceiling, retained across resumes"},
+    "--limit": {"type": "int", "help": "pause after this many new assignments"}
+  }
+}

@@ -253,6 +253,54 @@ responses from the public files alone is impossible. Keep the results
 separate from article screens, the five real requests and downstream
 comparisons. The [owner review](#procedure) and release checks remain open.
 
+### Daily candidate 0.2.2, 17 December 2026
+
+The [daily candidate](../variants/faithful-daily/brief/SKILL.md) keeps a
+usable draft unchanged unless the user asks for an edit. It attaches a
+constraint to the activity or resource it limits. A preference against
+repeated metered work leaves free checks available. An explicit stop
+still binds even if its motivation is cost. A suggested method creates
+no obligation to use it, report a choice or defend a departure. Required
+methods, order, permissions and deliverables remain binding.
+
+The two targeted regressions are distinct from the
+[earlier 0.2.2-rc.1 check](#faithful-editing-17-december-2026).
+Keep both sets of instructions and observations separate. The skill folder
+in `skills/brief`, the installation manifests and the release channel
+still refer to 0.2.1. These offline commands build and identify the
+candidate without replacing either installation.
+
+```sh
+uv run --locked python scripts/package_skill.py --skill variants/faithful-daily/brief
+uv run --locked briefbench init daily-review --a skill:skills/brief --b skill:variants/faithful-daily/brief --preview
+```
+
+| Input | SHA-256 |
+| --- | --- |
+| 0.2.1 folder | `b2771211b6b8bb83675adf1c38cb06cdce1262f5e58d4ba248a95716a24b46b8` |
+| 0.2.2 folder | `da68f96fc67e3c5a3789d9a3c4cf04c2e28492be021801fc2242e1b562af923a` |
+| 0.2.2 ZIP, 3,660 bytes | `7f9ddd369d24d6f17d08ee79849be432e4fa16e1fb86b5ad8cef731548ce9256` |
+
+**Decision specified in advance.** On each host compare the native first
+response of each version on the same five real requests and two new
+synthetic boundary cases. Alternate order and use fresh sessions.
+Review visible responses blind to host and package, including the
+unaltered ready draft. Switching would require all fourteen candidate
+responses to meet the agreed requirements, no losses and a recovery
+on each host. Give the reference the benefit of unresolved reviewer
+disagreements. Record literal-only changes separately. Keep failed
+assignments, incomplete pairs and known costs visible.
+
+**Current decision.** Retain 0.2.1. The opening control selected the
+registered skill but could not read its body. The invocation is an
+excluded infrastructure failure, with no scored pair. An offline
+transport check reproduced the missing body through the executable
+link and verified the exact instructions after resolving the same-name
+binary. That check cannot establish how the model will respond.
+Preserve the original stop and require an explicitly authorized
+continuation before another attempt. Installation, product adoption,
+owner acceptance and downstream task quality remain separate decisions.
+
 ### Evidence by check
 
 - Packaging validation checks the skill's structure and metadata. `uv run python scripts/package_skill.py` builds the release ZIP and prints the hash the bench records for the folder.

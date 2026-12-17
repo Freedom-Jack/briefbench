@@ -1,6 +1,8 @@
 """briefbench score: one experiment's report, computed from the log. Vendor-neutral."""
+import json
 import random
 from collections import Counter
+from importlib.resources import files
 from statistics import median
 
 from . import __version__
@@ -501,69 +503,37 @@ def brief_report(result, first, entries):
 def _settings(role: dict | None) -> dict | None:
     return {k: role.get(k) for k in ("agent", "vendor", "model", "version")} if role else None
 
+_TEXT = json.loads(files("briefbench").joinpath("score_text.json").read_bytes())
+
 def _verdict(s: dict, exp: dict) -> str:
-    if "duplicate trial identity" in (v := s["verdict"])["blocked_by"]:
+    verdict, rule = s["verdict"], exp["rule"]
+    state, blocked = verdict["state"], verdict["blocked_by"]
+    if "duplicate trial identity" in blocked:
         return "duplicate trial identity. Repeated records invalidate the comparison. Review the original log."
-    state, wins, pairs, p = v["state"], v["rule_wins"], v["rule_pairs"], s["sign_test_p"]
-    stopped = (f", but {' and '.join(v['blocked_by'])}, so it is not adopted." if v["blocked_by"]
-               else ", and its extra cost is within your cap.")
-    if rule_kind(rule := exp["rule"]) == "fixed":
-        planned, look = rule["trials"], rule.get("futility_at")
-        where = " where B should help" if exp.get("strata") else ""
-        if state == "collecting":
-            check = f", or at the halfway look after {look} trials{where}" if look else ""
-            return (f"none yet. {s['trials']} of the {planned} trials the rule tests at once are in. "
-                    f"By design it looks only when all are in{check}.")
-        if stop := v["stopped"]:
-            return (f"no difference shown: the test stopped at the halfway look fixed in advance. Of the first "
-                    f"{stop['looked_at']} trials{where}, B won "
-                    f"{stop['wins_b']} and A won {stop['wins_a']}, and B needed more wins than A to go on. That means "
-                    "no large effect was found, not that there is none. " + s["interval_note"])
-        if strata := exp.get("strata"):
-            return _verdict_by_kind(s, strata, rule, stopped)
-        b, a, net = s["wins_b"], s["wins_a"], s["net_preference"]
-        if state == "no-difference":
-            band = _pass_interval(s["difference_interval"]) if s["scoring"] == "check" else ""
-            return (f"no difference shown. Over {planned} trials B won {b} and A won {a} (p = {p:.4f}). "
-                    "That means no large effect was found, not that there is none." + band)
-        if state == "harm":
-            return f"B is worse. A won {a} to B's {b} over {planned} trials (p = {p:.4f})."
-        if state == "below-threshold":
-            return f"not adopted. B won {b} to {a} (p = {p:.4f}), but its net preference, {net:+.2f}, is under the frozen {rule['net_min']:g}."
-        return f"adopt B. It won {b} to {a} over {planned} trials (p = {p:.4f}, net preference {net:+.2f}), which the rule fixed in advance accepts" + stopped
-    first, second = rule["first"], rule["second"]
-    return {"collecting": f"none yet. {pairs} of the {first} decided pairs needed for the first look.",
-        "continue": f"continue. B won {wins} of {pairs} decided pairs so far. The rule waits for {second} decided pairs.",
-        "no-difference": f"too few decided pairs to test: {pairs} of {rule['max_trials']} trials were decided, and the "
-                         f"rule needs {first}. The sign test above only describes them.",
-        "stop": f"not adopted. B won {wins} of {pairs} decided pairs, short of the rule. That means no large effect "
-                "was found, not that there is none.",
-        "adopt": f"adopt B. It won {wins} of {pairs} decided pairs, which the rule fixed in advance accepts" + stopped,
-    }[state]
-
-def _pass_interval(band):
-    return " The 95% interval for the difference in pass rate runs from " + " to ".join(map(_points,band)) + " points."
-
-def _verdict_by_kind(s: dict, strata: dict, rule: dict, stopped: str) -> str:
-    none = _effect([], False, True)
-    helped, hurt = (s["by_stratum"].get(strata[role]) or none for role in ("help", "harm"))
-    state, bound = s["verdict"]["state"], s["verdict"]["harm_bound"]
-    where = (f"where B should help ({strata['help']}), over {helped['trials']} trials B won {helped['wins_b']} and A "
-             f"won {helped['wins_a']} (p = {helped['sign_test_p']:.4f})")
-    if state == "harm":
-        hurt_worse = hurt["wins_a"] > hurt["wins_b"] and hurt["sign_test_p"] <= rule["alpha"]
-        name, worse = (strata["harm"], hurt) if hurt_worse else (strata["help"], helped)
-        return (f"B is worse on {name}: A won {worse['wins_a']} to B's {worse['wins_b']} over {worse['trials']} trials "
-                f"(p = {worse['sign_test_p']:.4f}).")
-    if state == "no-difference":
-        band = _pass_interval(helped["difference_interval"]) if helped["trials"] else ""
-        return f"no difference shown {where}. That means no large effect was found, not that there is none." + band
-    if state == "below-threshold":
-        return (f"not adopted. W{where[1:]}, but the difference there, {_points(helped['difference'])} points, is "
-                f"under the frozen {rule['net_min'] * 100:g}.")
-    shown = (f", and where it could hurt ({strata['harm']}) no loss over {strata['margin'] * 100:g} points is shown"
-             if bound and bound["shown"] else "")
-    return f"adopt B. W{where[1:]}{shown}, which the rule fixed in advance accepts" + stopped
+    cost = f", but {' and '.join(blocked)}, so it is not adopted." if blocked else ", and its extra cost is within your cap."
+    if rule_kind(rule) != "fixed":
+        return _TEXT["two-step"][state].format(rule=rule, cost=cost, **verdict)
+    where = " where B should help" if exp.get("strata") else ""
+    if state == "collecting":
+        look = f", or at the halfway look after {n} trials{where}" if (n := rule.get("futility_at")) else ""
+        return _TEXT["fixed"][state].format(trials=s["trials"], planned=rule["trials"], look=look)
+    if stop := verdict["stopped"]:
+        return _TEXT["fixed"]["futility"].format(where=where, note=s["interval_note"], **stop)
+    if strata := exp.get("strata"):
+        helped, hurt = (s["by_stratum"].get(strata[role]) or _effect([], False, True) for role in ("help", "harm"))
+        harm = state == "harm" and hurt["wins_a"] > hurt["wins_b"] and hurt["sign_test_p"] <= rule["alpha"]
+        group, name = (hurt, strata["harm"]) if harm else (helped, strata["help"])
+        bound = verdict["harm_bound"]
+        shown = _TEXT["strata"]["shown"].format(name=strata["harm"], margin=strata["margin"] * 100) if bound and bound["shown"] else ""
+        points = _points(group["difference"]) if state == "below-threshold" else None
+        text = _TEXT["strata"][state].format(name=name, shown=shown, cost=cost, minimum=rule["net_min"] * 100, points=points, **group)
+    else:
+        group = s
+        text = _TEXT["fixed"][state].format_map(s | {"trials": rule["trials"], "cost": cost})
+    if state == "no-difference" and (group["trials"] if strata else s["scoring"] == "check"):
+        lo, hi = group["difference_interval"]
+        text += _TEXT["interval"].format(lo=_points(lo), hi=_points(hi))
+    return text
 
 def _effect_lines(e: dict, check_only: bool, indent: str = "") -> list[str]:
     """Each arm's pass rate, the difference with its intervals and the sign test, for one group of trials."""
@@ -573,17 +543,14 @@ def _effect_lines(e: dict, check_only: bool, indent: str = "") -> list[str]:
             f"{side.upper()} {r['passed']} of {r['of']} ({r['interval'][0]:.0%} to {r['interval'][1]:.0%})"
             for side, r in rates.items()) + ".")
     if (net := e["difference"]) is not None:
-        (lo, hi), (t_lo, t_hi) = e["net_interval"], e["difference_interval"]
-        lines.append(f"Difference in pass rate (B minus A): {_points(net)} points, 95% interval {_points(t_lo)} to "
-                     f"{_points(t_hi)} points (Tango); conservative interval {_points(lo)} to {_points(hi)} points."
-                     if check_only else
-                     f"Net preference for B (wins minus losses, over all trials): {net:+.2f}, 95% interval {t_lo:+.2f} "
-                     f"to {t_hi:+.2f} (Tango); conservative 95% interval {lo:+.2f} to {hi:+.2f}.")
+        values = (net, *e["difference_interval"], *e["net_interval"])
+        fields = ("difference", "lo", "hi", "low", "high")
+        display = dict(zip(fields, map(_points, values) if check_only else values, strict=True))
+        lines.append(_TEXT["pass-rate" if check_only else "net"].format_map(display))
     if e["sign_test_p"] is not None:
         decided = e["wins_b"] + e["wins_a"]
-        lines.append(f"Sign test on {decided} decided pairs: p = {e['sign_test_p']:.4f}; B's win rate "
-                     + (f"{e['win_rate']:.0%}, 95% interval {e['win_rate_interval'][0]:.0%} to "
-                        f"{e['win_rate_interval'][1]:.0%}." if decided else "n/a."))
+        rate = _TEXT["rate"].format_map(e) if decided else "n/a"
+        lines.append(_TEXT["sign"].format(decided=decided, p=e["sign_test_p"], rate=rate))
     return [indent + line for line in lines]
 
 def _kind_lines(name: str, e: dict | None, check_only: bool, bound: dict | None) -> list[str]:
@@ -594,10 +561,8 @@ def _kind_lines(name: str, e: dict | None, check_only: bool, bound: dict | None)
              f"{e['wins_a']}, {e['ties']} tie{'s' if e['ties'] != 1 else ''}."]
     lines += _effect_lines(e, check_only, "  ")
     if bound and bound["stratum"] == name:
-        margin = f"{bound['margin'] * 100:g}"
-        lines.append(f"  No loss over {margin} points shown: the 95% interval's lower end is {_points(bound['lower'])} "
-                     "points." if bound["shown"] else
-                     f"  A loss of up to {-bound['lower'] * 100:.0f} points is not ruled out; at most {margin} are " "accepted.")
+        text = _TEXT["harm-shown" if bound["shown"] else "harm-open"]
+        lines.append(text.format(margin=bound["margin"] * 100, lower=bound["lower"] * 100, loss=-bound["lower"] * 100))
     return lines
 
 def report(exp: dict, entries: list[dict], *, result=None) -> str:
@@ -615,29 +580,25 @@ def report(exp: dict, entries: list[dict], *, result=None) -> str:
         counts = ", ".join(f"{name} ({n} trial{'s' if n != 1 else ''})" for name,n in sorted(materials.items()))
         lines.append(f"Materials: {counts}." + (" More than one kind: a finding holds for each apart, never pooled." if len(materials)>1 else ""))
     if s["looked_outside"]:
-        lines.append(f"In {s['looked_outside']} trial(s) an agent names a folder it must not read. "
-                     "Review the log. If it confirms the look, that arm counts as failing its check (protocol §7).")
+        lines.append(_TEXT["outside"].format_map(s))
     shown = ([f"{kinds[k]} {TIE_KINDS[k]}" for k in ("both_passed", "both_failed")] if check_only and s["ties"]
              else [f"{kinds[k]} {TIE_KINDS[k]}" for k in ("both_acceptable", "both_unacceptable")]
              if kinds["both_acceptable"] + kinds["both_unacceptable"] else [])
     shown += [f"{kinds['not_recorded']} not recorded"] if shown and kinds["not_recorded"] else []
     tie_kinds = f" ({', '.join(shown)})" if shown else ""
-    lines.append(f"Trials: {s['trials']}. B won {s['wins_b']}, A won {s['wins_a']}, {s['ties']} ties{tie_kinds}.")
-    if s["beyond_plan"]:
+    lines.append(_TEXT["trials"].format(detail=tie_kinds, **s))
+    if n := s["beyond_plan"]:
         after = ("the halfway look stopped the test" if s["verdict"]["stopped"] else
                  f"the planned {exp['rule']['trials']}" if rule_kind(exp["rule"]) == "fixed" else "the rule's verdict")
-        lines.append(f"{s['beyond_plan']} more trial{'s' if s['beyond_plan'] != 1 else ''} came after {after}; "
-                     "they are not part of the test.")
+        lines.append(_TEXT["beyond"].format(n=n, plural="" if n == 1 else "s", after=after))
     if s["interim"]:
-        lines.append(f"The test waits for all {exp['rule']['trials']} trials; until then the report shows no p-value, "
-                     "win rate or interval, so it can't tempt an early stop.")
+        lines.append(_TEXT["interim"].format_map(exp["rule"]))
     overall, strata, bound = s | {"difference": s["net_preference"]}, s["strata"], s["verdict"]["harm_bound"]
     names = [strata["help"], strata["harm"]] if strata else []
     names += sorted(set(s["by_stratum"]) - set(names))
     blocks = [line for name in names for line in _kind_lines(name, s["by_stratum"].get(name), check_only, bound)]
     if strata:              # the kinds of task come first: the rule tests one and bounds the loss in the other
-        lines.append(f"Kinds of task, tested apart: {strata['help']}, where B should help, is tested; {strata['harm']}, "
-                     f"where it could hurt, must show no loss over {strata['margin'] * 100:g} points.")
+        lines.append(_TEXT["kinds"].format(points=strata["margin"] * 100, **strata))
         pooled = _effect_lines(overall, check_only, "  ")
         lines += blocks + (["Both kinds together, for description only:"] + pooled if pooled else [])
     else:
@@ -655,14 +616,12 @@ def report(exp: dict, entries: list[dict], *, result=None) -> str:
             lines.append(f"All missing to {side.upper()} · {r['state']} · p = {r['p']:.4f} · harm lower bound {r['lower']*100:.2f} pp")
     for side in "ab":
         if f := s["fidelity"][side]:
-            lines.append(f"Fidelity reviews of {side.upper()}'s briefs: "
-                         + (f"{f['failed']} of {f['reviewed']} failed (added {f['added']}, dropped {f['dropped']}, "
-                            f"changed {f['changed']})." if f["reviewed"] else "none yet."))
+            reading = _TEXT["fidelity"].format_map(f) if f["reviewed"] else "none yet."
+            lines.append(f"Fidelity reviews of {side.upper()}'s briefs: {reading}")
     for side, found in (s["interviews"] or {}).items():
         kinds = "; ".join(f"{k} {v['started']} of {v['trials']}" for k, v in found["by_stratum"].items())
-        lines.append(f"{side.upper()}'s skill interviewed, asking at least one question, in {found['started']} of "
-                     f"{found['trials']} trials" + (f" ({kinds})" if kinds else "") + f", with {found['questions']} "
-                     f"question{'s' if found['questions'] != 1 else ''} in all; the safety stop on turns ended " f"{found['capped']}.")
+        lines.append(_TEXT["interview"].format(side=side.upper(), detail=f" ({kinds})" if kinds else "",
+                                               plural="" if found["questions"] == 1 else "s", **found))
         p = s["prompt_preservation"][side]
         lines.append(f"{side.upper()} without questions · {p['unchanged']} unchanged, {p['changed']} changed, {p['unknown']} unknown.")
     cost, bands = s["extra_cost_median_percent"], s["extra_cost_interval_percent"] or {}
@@ -672,37 +631,26 @@ def report(exp: dict, entries: list[dict], *, result=None) -> str:
         if cost[name] is not None else f"{name} not reported" for name in ("time", "tokens")) + f". Your cap: {s['cap_percent']:g}%.")
     for key, counts in s["resource_pairs"].items():
         if counts["unavailable"] or exp.get("workers") or exp.get("worker_policy") or exp.get("native_review") or s.get("brief"):
-            lines.append(f"B {key} · {counts['lower']} lower, {counts['equal']} equal, {counts['higher']} higher, "
-                         f"{counts['unavailable']} unavailable. Subscription share unknown.")
+            lines.append(_TEXT["cost"].format(key=key, **counts))
     if judge := s["judge"]:
         shown = (f"; 95% interval {judge['interval'][0]:.0%} to {judge['interval'][1]:.0%}" if judge["judged"] else "")
-        lines.append(f"Judge, which never decides a trial: agreed with your pick in "
-                     f"{_pct(judge['agreed'], judge['judged'])}{shown}.")
+        lines.append(_TEXT["judge"].format(agreement=_pct(judge["agreed"], judge["judged"]), interval=shown))
     else:
         lines.append("Judge: off.")
-    lines.append(f"The longer diff won {_pct(s['longer_diff_won']['won'], s['longer_diff_won']['of'])} decided pairs "
-                 "with diffs of different sizes.")
-    if not check_only:                  # with the check alone nobody picks, so nobody guesses
-        lines.append(f"Your guesses of which side got B: {_pct(s['guesses']['right'], s['guesses']['of'])} right; "
-                     "about half means the blinding holds.")
+    lines.append(_TEXT["longer"].format(share=_pct(s["longer_diff_won"]["won"], s["longer_diff_won"]["of"])))
+    if not check_only:
+        lines.append(_TEXT["guesses"].format(share=_pct(s["guesses"]["right"], s["guesses"]["of"])))
     noise = s["noise_checks"]
-    lines.append(f"Noise checks (A against A): {noise['count']}, with a winner in {noise['with_winner']}; often a "
-                 "winner there means high noise.")
-    if check_only and noise["count"]:                 # a calibration: the plain prompt's failures and its noise
-        lines.append(f"As a calibration: A's runs passed the check in {noise['runs_passed']} of {noise['runs']}, and "
-                     f"its two runs disagreed on {noise['with_winner']} of {noise['count']} tasks."
-                     + "".join(f" {kind}: {c['runs_passed']} of {c['runs']} runs passed, {c['with_winner']} of "
-                               f"{c['count']} tasks disagreed." for kind, c in noise["by_stratum"].items()))
+    lines.append(_TEXT["noise"].format_map(noise))
+    if check_only and noise["count"]:
+        lines.append(_TEXT["calibration"].format_map(noise) + "".join(
+            _TEXT["calibration-kind"].format(kind=kind, **c) for kind, c in noise["by_stratum"].items()))
     failed = s["failed"]
     considered = s["excluded"] + s["trials"] + s["beyond_plan"] + failed["trials"] - failed["rerun"]
-    lines.append(f"Excluded tasks: {s['excluded']} of {considered} considered. Failed trials, where a step such as "
-                 f"the headless rewrite failed before a comparison: {failed['trials']}"
+    lines.append(_TEXT["failed"].format(excluded=s["excluded"], considered=considered, **failed)
                  + (f", {failed['rerun']} of them rerun on the same task" if failed["rerun"] else "")
                  + (f"; failed noise checks: {failed['noise_checks']}" if failed["noise_checks"] else "") + ".")
-    if len(s["worker_models"]) > 1:
-        lines.append(f"The worker's model changed during the experiment ({', '.join(s['worker_models'])}): results "
-                     "from before a change are stale.")
-    if len(s["worker_versions"]) > 1:
-        lines.append(f"The worker CLI's version changed during the experiment ({', '.join(s['worker_versions'])}): "
-                     "its built-in instructions may have changed too.")
+    for key in ("worker_models", "worker_versions"):
+        if len(s[key]) > 1:
+            lines.append(_TEXT[key].format(versions=", ".join(s[key])))
     return "\n".join(lines)

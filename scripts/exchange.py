@@ -143,7 +143,8 @@ class Exchange:
         require(worker==recipe["worker"])
         a = meta["article"]
         if study=="article":
-            require(set(a)-{"scope"}=={"kind","source","candidate","evidence"} and a["kind"] in ("clarification","wording")
+            require(set(a)-{"scope","comparison"}=={"kind","source","candidate","evidence"} and a["kind"] in ("clarification","wording")
+                    and ("comparison" not in a or HEX.fullmatch(a["comparison"]))
                     and ("scope" not in a or isinstance(a["scope"],str) and a["scope"])
                     and all(HEX.fullmatch(a[k]) for k in ("source","candidate","evidence")) and worker["agent"]==presets.ARTICLE_WORKER)
             recipe = self.article_recipe(recipe,a)
@@ -241,7 +242,8 @@ class Exchange:
             meta = packet["run"]
             if meta["simulated"]!=simulated or meta["worker"]!=recipe["worker"]:
                 continue
-            same = (meta["study"]==study and (study!="article" or recipe["article"]["candidate"]==meta["article"]["candidate"]))
+            field = "comparison" if study=="article" and all("comparison" in (r.get("article") or {}) for r in (recipe,meta)) else "candidate"
+            same = (meta["study"]==study and (study!="article" or recipe["article"][field]==meta["article"][field]))
             controls = study=="ordinary" and meta["study"] in ("interactive","article")
             if (same or controls) and (study!="ordinary" or recipe.get("panel")==meta.get("panel")):
                 self.check(packet)

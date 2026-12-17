@@ -146,6 +146,9 @@ class Agent:
     def find(self) -> str | None:
         for name in self.commands:
             if found := shutil.which(name + ".exe" if os.name == "nt" else name):
+                # A confined skill read can fail when the host re-executes a symlink. Preserve named wrappers.
+                if self.name == "codex" and Path(found).is_symlink() and (binary := Path(found).resolve()).name == name:
+                    return str(binary)
                 return found
         copies = [p for pattern in self.bundled for p in glob.glob(os.path.expanduser(pattern))]
         return max(copies, key=_natural) if copies else None
@@ -198,8 +201,7 @@ def _effort_value(value):
     return value
 
 def _claude_effort(argv, value):
-    value = _effort_value(value)
-    argv = list(argv)
+    value, argv = _effort_value(value), list(argv)
     boundary = argv.index("--") if "--" in argv else len(argv)
     if "--effort" in argv[:boundary]:
         argv[argv[:boundary].index("--effort") + 1] = value
@@ -208,15 +210,13 @@ def _claude_effort(argv, value):
     return argv
 
 def _codex_effort(argv, value):
-    config = 'model_reasoning_effort=' + json.dumps(_effort_value(value))
-    argv = list(argv)
+    config, argv = 'model_reasoning_effort=' + json.dumps(_effort_value(value)), list(argv)
     boundary = argv.index("--") if "--" in argv else len(argv)
     found = [i for i, arg in enumerate(argv[:boundary])
              if i and argv[i - 1] in ("-c", "--config") and arg.startswith("model_reasoning_effort=")]
-    if found:
-        for i in found:
-            argv[i] = config
-    else:
+    for i in found:
+        argv[i] = config
+    if not found:
         argv[1:1] = ["-c", config]
     return argv
 
@@ -933,9 +933,30 @@ def _claude_allowance(executable, environ, model, effort, salt):
     invalid_if(status.returncode or not _claude_on_plan(status.stdout), "unverified subscription")
     report = json_object(status.stdout)
     plan, identity = report.get("subscriptionType"), report.get("email") or report.get("accountUuid")
-    invalid_if(plan not in ("pro","max","ultra") or not identity or report.get("apiProvider") != "firstParty", "unverified personal subscription")
+    invalid_if(plan not in ("pro","max","ultra","enterprise") or not identity or report.get("apiProvider") != "firstParty", "unverified subscription")
     owner = hashlib.sha256((salt + identity + str(report.get("orgId"))).encode()).hexdigest()
-    return {"source":"subscription login", "account":owner, "plan":plan, "at":time(), "windows":{},
+    at,windows = time(),{}
+    if plan=="enterprise":
+        from datetime import datetime
+        from .budget import number
+        invalid_if(environ.get("CLAUDE_CONFIG_DIR"), "Use the verified local account.")
+        data = json_object((Path(environ["HOME"])/".claude.json").read_bytes())
+        seat,cache = data["oauthAccount"],data["cachedUsageUtilization"]
+        at,meter = cache["fetchedAtMs"]/1000,cache["utilization"]
+        invalid_if(not (0<=time()-at<=120 and seat["emailAddress"]==identity and report.get("orgId") and seat["organizationUuid"]==report["orgId"]
+                   and seat["accountUuid"] and seat["accountUuid"]==cache["accountUuid"] and seat["billingType"]=="stripe_subscription_contracted"
+                   and seat["seatTier"]=="enterprise_tier_1" and seat["userRateLimitTier"]=="default_claude_max_5x"), "Unverified seat or stale reading.")
+        extra = meter["extra_usage"]
+        invalid_if(extra["is_enabled"] is not False and not (extra["is_enabled"] is True and extra["utilization"]==100
+                   and number(extra["used_credits"]) and number(extra["monthly_limit"])
+                   and extra["used_credits"]>=extra["monthly_limit"]>0 and data.get("cachedExtraUsageDisabledReason")=="org_spend_cap_reached"), "Verify extra usage first.")
+        for name,key in (("five_hour","general/300"),("seven_day","general/10080"),("seven_day_opus","opus/10080")):
+            if name!="seven_day_opus" or meter[name] is not None:
+                w = meter[name]
+                reset = datetime.fromisoformat(w["resets_at"])
+                invalid_if(not reset.tzinfo or w.get("locked_reason") or not number(w["utilization"]) or not 0<=w["utilization"]<100, "No included allowance.")
+                windows[key] = dict(used=w["utilization"],reset=reset.timestamp(),precision=1)
+    return {"source":"subscription login", "account":owner, "plan":plan, "at":at, "windows":windows,
             "ordinary":True, "paid":None, "attestation_required":True}
 
 class _ClaudeTaskSession(_ClaudeChatStream):

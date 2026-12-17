@@ -10,6 +10,24 @@ To stay cheap without lowering its bar for public claims, BriefBench separates f
 
 ---
 
+## What to conclude from an article
+
+Separate the effect of the published prompt change, its incremental effect
+on the current Brief and the adoption decision. A control-only stop leaves
+the treatment unmeasured. A measured tie concerns the frozen endpoint.
+An intervention can produce a smaller benefit on a continuous scale,
+with a cost or a risk elsewhere. Predeclare the primary change and harm
+rule. Report exploratory replays with their original task count.
+
+The [bounded selection design](technique-selection.md) gives a
+low-cost way to check applicability. Review the condition and use
+comparable information budgets. Freeze the eligible task metadata,
+diagnostic slots, ordinary draw, checks, holdouts and order before
+consulting outcomes or cache availability. Price that same draw after
+locking it. An eligible task means the check can distinguish the
+relevant mistake. A full score on an unrelated check leaves an open
+question. Keep the default and historical rules for their own studies.
+
 ## 1. The Two-Tier Funnel
 
 **Read the source and the intervention separately.** For navigation, a

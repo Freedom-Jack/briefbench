@@ -12,12 +12,14 @@ skill rankings are outside the [scope](docs/design.md#research-scope-and-product
 
 > **Development status, 17 Dec 2026.** `brief` 0.2.1 is the hand-written **experimental reference skill under test**. It passed the missing-input check in both hosts. Four real requests await their requester's judgment. The separate growth track starts empty and has adopted zero posted tricks through Tier 2. The public results snapshot is dated 9 Dec. New comparisons for project context, verification reports and scope are available for offline planning. No release has been published. [Skill checks](docs/skill-acceptance.md#required-input-29-november) · [Adoption bar](docs/design.md#the-skill-grows-from-empty)
 
-**Try the candidate without installing it.** [Brief 0.2.2-rc.1](variants/faithful-edit/brief/SKILL.md)
-keeps a ready request intact and preserves the difference between a
-suggestion, an obligation and permission to act. On four development
-cases, both reviewers agreed on one recovery. A second depended on how
-they judged an extra reporting duty. [Review the results and build the candidate](docs/skill-acceptance.md#faithful-editing-17-december-2026)
-or [see what the article comparisons can tell you](docs/METHODOLOGY.md#what-a-finding-means-for-brief).
+**Compare the daily candidate without installing it.** [Brief 0.2.2](variants/faithful-daily/brief/SKILL.md)
+separates a cost preference from a ban on checks and an engineering
+suggestion from a new reporting obligation. [Build the exact package and
+check its status](docs/skill-acceptance.md#daily-candidate-022-17-december-2026).
+The [four-case result](docs/skill-acceptance.md#faithful-editing-17-december-2026)
+applies to the earlier [0.2.2-rc.1](variants/faithful-edit/brief/SKILL.md)
+only. One recovery was clear. Another depended on whether the response
+added an obligation to report. [What a comparison means for Brief](docs/METHODOLOGY.md#what-a-finding-means-for-brief).
 
 **Start here.** To rewrite a prompt, [install the skill](#install). To check a claim
 first, [read the screening log](bench/campaign.md) or try these commands from
@@ -171,6 +173,11 @@ This local lookup shows the checks for missing and available project context.
 It makes no model calls. The host verifies the original passage before
 planning a treatment. When the effect cannot be measured, the plan explains
 the gap before any experiment.
+
+For a new article, prompt or prompt-related skill, [import a local copy](docs/technique-selection.md#use-it-without-an-agent-login).
+Review earlier evidence, identify missing checks and see a diagnostic
+task selection and cost estimate. Repeated imports preserve attribution
+and spend no model tokens. The standard screen retains its ten tasks.
 
 The new `bench screen` path checks the signed-in subscription and visible
 [allowance windows](docs/subscription-windows.md) before each role turn.

@@ -14,6 +14,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from collections import Counter
+from copy import deepcopy
 from pathlib import Path
 
 from . import (entrypoints, experiment, feedback, handoff, judge, log, maintenance, native_guide, native_review, operational_replay,
@@ -42,6 +44,20 @@ class _Parser(argparse.ArgumentParser):
     def error(self, message):
         super().error(scrub(message, self.secrets))
 
+ARGUMENTS = log.json_object(Path(__file__).with_name("arguments.json").read_bytes())
+
+def arguments(parser, section, choices=None):
+    """Register ordered argparse options, binding live choices and trusted converters here."""
+    converters = {"Path": Path, "int": int, "float": float, "strip": str.strip,
+                  "number": _number, "fraction": _fraction, "rule": _rule}
+    options = deepcopy(ARGUMENTS[section])
+    for name, values in (choices or {}).items():
+        options[name]["choices"] = values
+    for flags, params in options.items():
+        if "type" in params:
+            params["type"] = converters[params["type"]]
+        parser.add_argument(*flags.split(), **params)
+
 def build_parser(secrets=()) -> argparse.ArgumentParser:
     parser = _Parser(prog="briefbench", allow_abbrev=False,
                      description="Blind paired trials of two prompt treatments on your own tasks, run through agent "
@@ -50,68 +66,16 @@ def build_parser(secrets=()) -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")
     for name, (_, description) in entrypoints.COMMANDS.items():
         commands.add_parser(name, add_help=False, help=description + " (source checkout)")
-    i = commands.add_parser("init", allow_abbrev=False, help="freeze a new experiment")
-    i.add_argument("name")
-    i.add_argument("--preview", action="store_true", help="print a Brief study plan as JSON without discovering agents or saving")
-    i.add_argument("--from-screen", metavar="POOL", help="freeze both arms from a reviewed local article candidate")
-    i.add_argument("--daily", action="store_true", help="with --from-screen, test the same change against your current daily Brief")
-    i.add_argument("--a", metavar="TREATMENT", help="original (default), clarified, brief, skill:<folder>, snippet:<file> or packet:<file>")
-    i.add_argument("--b", metavar="TREATMENT", help="candidate (default: brief). Use skill:<folder> for prompt rewriting only")
-    for role, what in (("worker", "does the task in both arms"), ("rewriter", "edits the prompt using SKILL.md"),
-                       ("judge", "rules after your blind pick, from a third vendor; or none")):
-        i.add_argument(f"--{role}", choices=sorted(AGENTS) + (["none"] if role == "judge" else []), help=f"the agent CLI that {what}")
-        i.add_argument(f"--{role}-model", metavar="MODEL")
-    i.add_argument("--worker-effort", metavar="EFFORT", help="explicit reasoning effort for both worker arms")
-    i.add_argument("--worker-environment", choices=runner.WORKER_ENVIRONMENTS, help="local profile shared by check-scored arms")
-    i.add_argument("--b-worker-policy", type=Path, metavar="FILE", help="metered B selector with frozen profiles")
-    i.add_argument("--b-worker-review", action="store_true", help="meter native review and B repair")
-    i.add_argument("--native-guide", action="store_true", help="test native vs inline project instructions in development")
-    for side in "ab":
-        i.add_argument(f"--{side}-worker-model", metavar="MODEL", help=f"worker model for arm {side.upper()}")
-        i.add_argument(f"--{side}-worker-effort", metavar="EFFORT", help=f"explicit effort for arm {side.upper()}")
-    i.add_argument("--cap", type=_number, metavar="PERCENT", help="maximum extra median time and tokens vs A")
-    i.add_argument("--timeout", type=_number, default=30.0, metavar="MINUTES", help="per arm (default: 30)")
-    i.add_argument("--interview", choices=("fresh","session"), default="fresh", help="session reuses one confined process for questions and the final brief")
-    i.add_argument("--pin-versions", action="store_true", help="refuse runs after an agent CLI version changes")
-    i.add_argument("--rule", type=_rule, default="two-step", metavar="RULE", help="two-step (default) or fixed:N")
-    i.add_argument("--net-min", type=_fraction, metavar="X", help="fixed rule net preference (default 0.15)")
-    i.add_argument("--alpha", type=_fraction, metavar="P", help="two-sided fixed-rule level (default 0.05)")
-    i.add_argument("--futility-at", type=int, metavar="K", help="stop a fixed study unless B leads after K applicable trials")
-    i.add_argument("--scoring", choices=experiment.SCORINGS, default="pick", help="blind pick breaks check ties (default). Check alone needs an answer key")
-    i.add_argument("--strata", metavar="HELP,HARM", help="check-scored benefit and harm groups")
-    i.add_argument("--margin", type=_fraction, metavar="M", help="maximum harm-stratum loss (default 0.10)")
-    i.add_argument("--stage", choices=experiment.STAGES, default="development", help="development (default), calibration, first test or named replication")
-    i.add_argument("--replicates", metavar="NAME", help="with --stage replication: the experiment it tests again")
-    i.add_argument("--plan-commit", metavar="SHA", help="plan published before task creation")
-    i.add_argument("--plan-url", metavar="URL", help="with --plan-commit: where the plan can be read")
-    i.add_argument("--tasks", type=Path, metavar="LIST", help="ordered check tasks including reserves")
-    i.add_argument("--seed-source", metavar="TEXT", help="seed provenance, e.g. beacon round")
-    i.add_argument("--review-sample", type=int, metavar="N", help="review N random B briefs in check mode")
-    i.add_argument("--unfaithful-max", type=int, metavar="M", help="allowed B fidelity failures (default 0)")
-    i.add_argument("-y", "--yes", action="store_true", help="freeze without asking to confirm the commands")
-    a = commands.add_parser("ab", allow_abbrev=False, help="run one trial in the current repo")
-    a.add_argument("prompt", nargs="?", help="the task's prompt, in quotes, or - to paste it")
-    a.add_argument("--file", type=Path, help="read the prompt from this file")
-    a.add_argument("--task", type=Path, metavar="FILE", help="noninteractive task with answer key")
-    a.add_argument("--aa", action="store_true", help="noise check: treatment A in both arms")
-    a.add_argument("--only", choices=("a", "b"), help="with --task, log one arm as a run for later comparison")
-    a.add_argument("--experiment", metavar="NAME", help="default: the newest experiment")
-    s = commands.add_parser("score", allow_abbrev=False, help="the report on an experiment")
-    s.add_argument("name", nargs="?", help="default: the newest experiment")
-    s.add_argument("--json", action="store_true", help="every number in the report, as JSON")
-    delivery = s.add_mutually_exclusive_group()
-    delivery.add_argument("--brief-report", action="store_true", help="aggregate Brief rounds for the local Leaderboard (JSON)")
-    delivery.add_argument("--stage-brief", action="store_true", help="stage an eligible Brief package privately for review")
-    delivery.add_argument("--adopt-brief", metavar="EVIDENCE", help="approve a reviewed replication for the private daily Brief")
-    commands.add_parser("clean", allow_abbrev=False, help="remove finished trials' worktrees; diffs and logs stay")
-    m = commands.add_parser("maintenance", allow_abbrev=False, help="check due reviews, find overlaps, or record review completion")
-    action = m.add_mutually_exclusive_group()
-    action.add_argument("--complete", choices=tuple(maintenance.INTERVALS))
-    action.add_argument("--flag", help="record an environment change or harm report requiring review")
-    action.add_argument("--search", help="find related public claims and backlog entries; advisory only")
-    m.add_argument("--token", help="the current review token printed by maintenance")
-    m.add_argument("--note-file", type=Path, help="private review note with decisions, blockers and next actions")
-    m.add_argument("--json", action="store_true", help="machine-readable results")
+    core = {name: commands.add_parser(name, allow_abbrev=False, help=label) for name, label in ARGUMENTS["commands"].items()}
+    agents = sorted(AGENTS)
+    arguments(core["init"], "init", {"--worker": agents, "--rewriter": agents, "--judge": agents + ["none"],
+                                     "--worker-environment": runner.WORKER_ENVIRONMENTS,
+                                     "--scoring": experiment.SCORINGS, "--stage": experiment.STAGES})
+    arguments(core["ab"], "ab")
+    arguments(core["score"], "score")
+    arguments(core["score"].add_mutually_exclusive_group(), "delivery")
+    arguments(core["maintenance"].add_mutually_exclusive_group(), "maintenance-action", {"--complete": tuple(maintenance.INTERVALS)})
+    arguments(core["maintenance"], "maintenance")
     for p in (parser, *commands.choices.values()):
         p.secrets = tuple(secrets)
     return parser
@@ -202,9 +166,12 @@ def cmd_maintenance(args, con, environ, cwd, secrets):
         note = (cwd / args.note_file).read_text(encoding="utf-8") if args.note_file else None
     except (OSError, UnicodeError):
         raise UsageError("Cannot read the review note file.") from None
-    result = (maintenance.search(args.search) if args.search else
+    result = (maintenance.catalog(environ) if args.intake else maintenance.search(args.search) if args.search else
               maintenance.check(environ, complete=args.complete, token=args.token, note=note, flag=args.flag))
-    if args.json:
+    if args.intake and not args.json:
+        result = dict(model_calls=0,approved=False,revisions=len(result.get("revisions",[])),
+                      routes=Counter(c["route"] for c in result.get("claims",{}).values()),gaps={k:len(v) for k,v in result.get("gaps",{}).items()})
+    if args.json or args.intake:
         con.stdout.write(scrub(json.dumps(result, indent=2), secrets) + "\n")
     elif args.search:
         for row in result:

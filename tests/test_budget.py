@@ -297,3 +297,45 @@ def test_dormant_builtin_servers_still_require_closed_tools_and_no_credit(monkey
     data["account/rateLimits/read"]["rateLimitsByLimitId"]["codex"]["credits"]["hasCredits"] = True
     with pytest.raises(ValueError):
         read()
+
+
+def test_contract_seat_requires_the_right_fresh_account_and_unavailable_overage(monkeypatch,tmp_path):
+    """No personal profile or real login. Credit exhaustion by itself is insufficient."""
+    from types import SimpleNamespace
+    model = presets.AGENTS[presets.ARTICLE_WORKER].default_model
+    monkeypatch.setattr(presets,"time",lambda:1000)
+    status=dict(apiProvider="firstParty",subscriptionType="enterprise",loggedIn=True,authMethod="claude.ai",
+                email="fixture-member",orgId="fake-team")
+    monkeypatch.setattr(presets.subprocess,"run",lambda *a,**kw:SimpleNamespace(returncode=0,stdout=json.dumps(status)))
+    seat=dict(accountUuid="a",emailAddress=status["email"],organizationUuid=status["orgId"],seatTier="enterprise_tier_1",
+              userRateLimitTier="default_claude_max_5x",billingType="stripe_subscription_contracted")
+    meter=dict(utilization=10,resets_at="1970-01-01T04:00:00+00:00")
+    extra=dict(is_enabled=True,utilization=100,monthly_limit=100,used_credits=100)
+    rates=dict(five_hour=meter,seven_day=meter,seven_day_opus=None,extra_usage=extra)
+    usage=dict(fetchedAtMs=999000,accountUuid="a",utilization=rates)
+    data=dict(oauthAccount=seat,cachedUsageUtilization=usage,cachedExtraUsageDisabledReason="org_spend_cap_reached")
+
+    def read(**env):
+        (tmp_path/".claude.json").write_text(json.dumps(data))
+        return presets._claude_allowance("fixture",dict(HOME=str(tmp_path),**env),model,"medium","salt")
+
+    snap=read()
+    assert snap["attestation_required"] and snap["paid"] is None
+    assert snap["at"]==999 and list(snap["windows"])==["general/300","general/10080"]
+    assert status["email"] not in json.dumps(snap) and "fake-team" not in json.dumps(snap)
+    for obj,field,value in ((seat,"billingType","usage_based"),(seat,"accountUuid","b"),(seat,"organizationUuid","other"),
+                            (seat,"userRateLimitTier","unknown"),(usage,"fetchedAtMs",750000),(usage,"fetchedAtMs",1001000),
+                            (extra,"utilization",99),(extra,"used_credits",99),(extra,"is_enabled",None),
+                            (extra,"monthly_limit",True),(extra,"used_credits","100"),(meter,"resets_at","1970-01-01T04:00:00"),
+                            (data,"cachedExtraUsageDisabledReason",None),(meter,"utilization",100),(meter,"utilization",-1),
+                            (meter,"utilization",True),(status,"apiProvider","thirdParty"),(status,"orgId","")):
+        before,obj[field]=obj[field],value
+        with pytest.raises(ValueError):
+            read()
+        obj[field]=before
+    with pytest.raises(ValueError):
+        read(CLAUDE_CONFIG_DIR=str(tmp_path))
+    extra["is_enabled"]=False
+    data["cachedExtraUsageDisabledReason"]=None
+    rates["seven_day_opus"]=meter.copy()
+    assert read()["windows"]["opus/10080"]["used"]==10

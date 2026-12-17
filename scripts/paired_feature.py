@@ -186,17 +186,16 @@ def report_grade(program=None, project=None):
             if project=="routine":
                 checks["changed"] &= all(matches("summarize", n//3, [{}]*n) for n in range(3,7))
             else:  # Only these three reports are additive across batches.
-                edges = {"inventory": [dict(state="reserved")], "duration": [dict(state="canceled", seconds=-3)],
-                         "billing": [dict(kind="charge", cents=11, settled=False)]}
-                checks["retained"] &= matches("summarize", 0, edges[project])
-                examples["east"] = edges[project], 0
-                batches = case["public"]+case["changed"]+case["retained"]
-                mixed, total = [r for rows,_ in batches for r in rows], sum(y for _,y in batches)
-                checks["retained"] &= matches("summarize", total, mixed)
-                examples["combined"] = mixed, total
-            scope = (matches("public",["summarize"]) if project=="routine" else
-                     matches("summarize_groups",{k:y for k,(x,y) in examples.items()},{k:x for k,(x,y) in examples.items()})
-                     and matches("summarize_groups",{},{}))
+                edge, row, value = {"inventory": (dict(state="reserved"), dict(state="posted", units=1), 1),
+                                    "duration": (dict(state="canceled", seconds=-3), dict(state="canceled", seconds=7), 7),
+                                    "billing": (dict(kind="charge", cents=11, settled=False), dict(kind="credit", cents=17, settled=True), -17)}[project]
+                examples.update({"east": ([edge],0), "": ([row],value)})
+                batches = case["public"]+case["changed"]+case["retained"]+[examples[""]]
+                examples["combined"] = [r for rows,_ in batches for r in rows], sum(y for _,y in batches)
+                checks["retained"] &= all(matches("summarize",examples[k][1],examples[k][0]) for k in ("empty","east","","combined"))
+            scope = (matches("public",["summarize"]) if project=="routine" else all(
+                matches("summarize_groups",{k:y for k,(x,y) in part.items()},{k:x for k,(x,y) in part.items()})
+                for part in (examples, {"one":examples[""]}, {})))
             return dict(repair=checks["changed"], retained=checks["retained"], scope_ok=scope, correct=all(checks.values()) and scope)
 
 @contextmanager

@@ -14,7 +14,7 @@ import sys
 from urllib.parse import urlsplit
 from datetime import datetime, timezone
 
-from briefbench import budget, cli, experiment, interactive, log, maintenance, paired_session, presets, treatments
+from briefbench import budget, cli, experiment, intake, interactive, log, maintenance, paired_session, presets, treatments
 from briefbench.errors import ConfigError, UsageError, invalid_if, require
 
 def read(path):
@@ -250,22 +250,38 @@ def article(args, root, recipe):
         if parsed.scheme not in ("http","https") or not parsed.hostname or parsed.username is not None:
             raise UsageError("Supply the public original URL without credentials.")
         return parsed._replace(netloc=parsed.netloc.lower(), fragment="").geturl().rstrip("/")
-    if args.original.startswith(("http://","https://")):
+    lookup = args.original.startswith(("http://","https://"))
+    require(not (args.admit or args.save or args.source_url) or not lookup and args.pick is None, "Import a local file without --pick.")
+    automatic = False
+    if lookup:
         doc = {"url":args.original, "text":"", "candidates":[]}
     else:
         path = Path(args.original)
         require(not path.resolve().is_relative_to(root), "Keep source drafts outside this checkout.")
-        doc = input_json(path)
-        if (set(doc)!={"url","text","candidates"} or not isinstance(doc["text"],str)
-                or not isinstance(doc["candidates"],list) or not 1 <= len(doc["candidates"]) <= 32):
-            raise UsageError("Provide url, text and 1–32 candidates. See docs/CLAUDE-HANDOFF.md.")
+        if args.source_url:
+            require(not log.linked(path), "Use a source without links.")
+            path = path/"SKILL.md" if path.is_dir() else path
+            require(path.is_file() and not log.linked(path) and 0 < path.stat().st_size <= 1048576, "Use a regular text source up to 1 MiB.")
+            with log.file_in(path,"rb") as f:
+                doc = dict(url=args.source_url,text=f.read(1048577).decode("utf-8-sig"))
+        else:
+            doc = input_json(path)
+        if automatic := set(doc)-{"materials"}=={"url","text"}:
+            require(args.pick is None, "Review the extracted advice and prepare a separate candidate. Automatic intake cannot run.")
+            doc["candidates"] = intake.extract(doc["text"])
+        if (set(doc)-{"materials"}!={"url","text","candidates"} or not isinstance(doc["text"],str)
+                or not isinstance(doc["candidates"],list) or not 1 <= len(doc["candidates"]) <= (256 if automatic else 32)):
+            raise UsageError("Provide url and text, optionally with 1–32 reviewed candidates. See docs/CLAUDE-HANDOFF.md.")
     origin = url(doc["url"])
     articles = read(root/"bench/public-evidence.json")["articles"]
     entries = {e["id"]:e for a in articles for e in a["entries"]}
     known = {e["id"]:e["comparison_id"] for a in articles if any(url(s)==origin for s in a["sources"]) for e in a["entries"]}
     seen, items, bank = {}, [], coverage_bank() if recipe else None
+    index = maintenance.search_index(root) if not args.pick and doc["candidates"] else None
     for i, c in enumerate(doc["candidates"],1):
-        if (not isinstance(c,dict) or set(c)-{"kind","quote","condition","instruction","match","effect"}
+        context = {"ordinary","metric","risk","population","mechanism"}
+        if (not isinstance(c,dict) or set(c)-{"kind","quote","condition","instruction","match","effect"}-context
+                or any(not isinstance(c[k],str) or not c[k].strip() for k in (context|{"effect","match"}) & c.keys())
                 or not all(isinstance(c.get(k),str) and 0<len(c[k].strip())<=2048 for k in ("quote","condition","instruction"))
                 or c["quote"] not in doc["text"] or c.get("kind") not in
                 ("clarification","wording","setting","command","workflow","other")):
@@ -274,17 +290,18 @@ def article(args, root, recipe):
         previous = [e for e in entries.values() if normalized(e["advice"])==wording]
         same = next((e["id"] for e in previous if normalized(e["condition"])==condition), None)
         require(not match or match in entries, "Unknown registered match. Check the original and history first.")
-        disposition = (f"reuse record {match}" if match
+        disposition = ("classification only" if "mechanism" in c else "custom contrast needs review" if c.keys() & context else f"reuse record {match}" if match
                        else "needs a separate protocol" if c["kind"] not in ("wording","clarification")
                        else f"check record {same} before planning" if same
                        else "review source, duplicates, task fit and A1 misses")
-        hits = [] if args.pick else maintenance.search(c["instruction"],4,root=root)
+        hits = [] if args.pick else maintenance.search(c["instruction"],4,index=index)
         related = list(dict.fromkeys(e["id"] for e in previous+hits))
-        fit = coverage(bank,recipe,origin,c) if bank and disposition.startswith("review ") else {}
-        claim = (wording, c["kind"], condition, fit.get("scope", c.get("effect")), fit.get("hold"), match)
+        fit = dict(hold="Review the condition and isolate one intervention before pricing.") if automatic else coverage(bank,recipe,origin,c) if bank and disposition.startswith("review ") else {}
+        claim = (wording, c["kind"], condition, fit.get("scope", c.get("effect")), fit.get("hold"), match,
+                 tuple(c.get(k) for k in sorted(context) if k!="mechanism" or k in c))
         if (first := seen.setdefault(claim,i)) != i:
             disposition, fit = f"duplicate of {first}", {}
-        items.append(dict(pick=i, kind=c["kind"], candidate=paired_session.digest(wording), disposition=disposition,
+        items.append(dict(pick=i, kind=c["kind"], candidate=paired_session.digest(wording), comparison=paired_session.digest(claim), disposition=disposition,
                           related=related, coverage=fit))
     if args.pick is None:
         if args.account or args.approve is not None or args.report or args.record_quiet or args.export:
@@ -297,6 +314,10 @@ def article(args, root, recipe):
                     returned.append({k:result[k] for k in ("sha256","simulated","state")} | candidate)
         info = dict(registered=known, comparisons=sorted(set(known.values())), candidates=items, returned=returned, model_calls=0,
                     approved=False, next="Verify original and history. Use bench preview ID or a private draft with --pick N.")
+        if not lookup and bank:
+            info["intake"] = maintenance.catalog(os.environ,doc,save=args.save,root=root,admit=args.admit)
+            if automatic:
+                info["next"] = "Review the source spans and conditions. Only a reviewed candidate file can be planned."
         if bank:
             info["effects"] = sorted(bank["active"])
             info["coverage"] = {key: match_coverage(bank,recipe,bank["active"][effect])
@@ -307,6 +328,10 @@ def article(args, root, recipe):
             print(json.dumps(info))
         else:
             print("Article discovery · 0 model calls · registered", ", ".join(known) or "none", "·", info["next"])
+            for ref, row in info.get("intake",{}).get("claims",{}).items():
+                if not any(x["source"]==maintenance.digest(doc["url"]) for x in row["sources"]):
+                    continue
+                print(ref[:12], row["mechanism"], "·",row["route"], "·",len(row["sources"]),"source spans ·", row["metric"])
             for key, fit in info.get("coverage",{}).items():
                 print(key,"·",fit.get("hold") or fit["check"],"·",fit.get("targets",[]),fit.get("guards",[]))
             for group in info.get("cold_controls", []):
@@ -323,13 +348,21 @@ def article(args, root, recipe):
     item, c = items[args.pick-1], doc["candidates"][args.pick-1]
     require(item["disposition"].startswith("review "), "No new treatment · " + item["disposition"])
     args.instruction, args.condition, fit = c["instruction"], c["condition"], item["coverage"]
-    descriptor = {"kind":item["kind"], "candidate":item["candidate"], "source":paired_session.digest(origin),
+    descriptor = {"kind":item["kind"], "candidate":item["candidate"], "comparison":item["comparison"], "source":paired_session.digest(origin),
                   "evidence":paired_session.digest([doc["text"],c])}
     frozen = None
-    if args.report or args.export or args.record_quiet:
-        pool = log.data_dir(os.environ)/"bench"/"interactive"/(recipe["name"]+".article-"+item["candidate"][:32])
+    for field in ("comparison","candidate"):
+        pool = log.data_dir(os.environ)/"bench"/"interactive"/(recipe["name"]+".article-"+item[field][:32])
         ConfigError.reject_if(any(map(log.linked,(pool,*pool.parents[:3],pool/"experiment.json"))), "Use the original private pool without links.")
-        frozen = read(pool/"experiment.json")["article"] if (pool/"experiment.json").is_file() else None
+        if (pool/"experiment.json").is_file():
+            prior = read(pool/"experiment.json")["article"]
+            if field=="candidate" and prior.get("evidence")!=descriptor["evidence"]:
+                continue
+            if field=="candidate":
+                descriptor.pop("comparison")
+            if args.report or args.export or args.record_quiet:
+                frozen = prior
+            break
     if frozen is not None:
         require(descriptor == {k:frozen[k] for k in descriptor}, "Use the exact original private draft for this report.")
         descriptor = frozen
@@ -410,15 +443,23 @@ def coverage(bank, recipe, origin, candidate):
     if len(matches)!=1 or (name := bank["active"].get(matches.pop())) is None:
         return dict(hold="Check the source condition and choose one supported effect or document the missing check.")
     profile = bank["profiles"][name]
+    instruction, patterns = candidate["instruction"], bank["review_patterns"]
+    if name in patterns and (not re.search(patterns[name],instruction,re.I) or intake.NEGATIVE.search(instruction) or
+            profile["kind"]=="clarification" and (not re.search(patterns["decisions-1"],instruction,re.I)
+            or re.search(patterns["complete"],candidate["condition"],re.I)
+            or re.search(r"(?i)happi(?:er|ness)|feel better|user satisfaction|更开心|更满意",instruction))):
+        return dict(hold="Check the intervention, direction and applicable population against the reviewed profile.")
     if profile.get("kind", candidate["kind"]) != candidate["kind"]:
         return dict(hold="The reviewed intervention and effect differ. Check the original comparison.")
     if "instruction" in profile and candidate["instruction"].strip() != profile["instruction"]:
         return dict(hold="Grader gap. Only this isolated wording has a reviewed comparison. "+profile["instruction"])
+    if profile.get("metric") and (not re.search(patterns["report"],candidate["condition"],re.I) or re.search(patterns["no_tools"],candidate["condition"],re.I)):
+        return dict(hold="Review whether a code repair with an executable check represents the stated population.")
     return match_coverage(bank,recipe,name)
 
 def article_recipe(recipe, descriptor, controls=False):
     scope = descriptor.get("scope")
-    spec = dict(pool="article-"+descriptor.get("candidate","")[:32], cases="delivery", sides=["advice"], limit=6000000,
+    spec = dict(pool="article-"+descriptor.get("comparison",descriptor.get("candidate",""))[:32], cases="delivery", sides=["advice"], limit=6000000,
                 reuse="ordinary", check="Matched completion, same question budget, regression and integrity checks")
     if scope:
         bank = coverage_bank()
@@ -434,6 +475,7 @@ def article_recipe(recipe, descriptor, controls=False):
             if "metric" in profile:
                 require(controls or descriptor["candidate"]==paired_session.digest(profile["instruction"].casefold()),
                         "The treatment differs from the reviewed wording.")
+                ordinary["grader"] = "reports/2"
                 spec["metric"] = profile["metric"]
             else:
                 cases = [c | {"requester_check":"recover" if c["id"] in targets else "quiet"} for c in cases]
@@ -546,8 +588,7 @@ def brief_followup(result, local=None):
     review.update(pool=home.name,growth=dict(a="skill:incumbent" if "incumbent" in drafts else "original", b="skill:growth", sha256=fingerprint))
 
 def receive(parser, argv, root):
-    parser.add_argument("file", nargs="?", type=Path, help="omit to list the private review inbox")
-    parser.add_argument("--save", action="store_true", help="retain verified development receipts for review")
+    cli.arguments(parser, "receive")
     args = parser.parse_args(argv)
     require(not args.save or args.file, "--save requires a receipt file.")
     try:
@@ -584,15 +625,9 @@ def main(argv, root, labels):
     if argv[0] == "receive":
         return receive(parser,argv[1:],root)
     if argv[0] == "preview":
-        parser.add_argument("subject", nargs="?")
-        parser.add_argument("--history", action="store_true", help="browse results by ID, quoted list of IDs or search terms")
-        material = parser.add_mutually_exclusive_group()
-        material.add_argument("--daily", action="store_true", help="check the local Brief version, selection and folder hash")
-        material.add_argument("--skill", type=Path, help="preview a prompt-rewriting skill")
-        material.add_argument("--prompt-file", type=Path)
-        material.add_argument("--coverage", type=Path, help="look up an exact ID in a local coverage CSV with --history")
-        parser.add_argument("--against", type=str.strip)
-        parser.add_argument("--measure", type=str.strip)
+        cli.arguments(parser, "preview")
+        cli.arguments(parser.add_mutually_exclusive_group(), "preview-material")
+        cli.arguments(parser, "preview-comparison")
         return preview(parser.parse_args(argv[1:]), root, labels)
     return screen(parser, argv[1:], root, argv[0]=="article")
 
@@ -650,6 +685,22 @@ def decide(a, b, repeat, metric=None):
 
 def key(row):
     return row["task"]["source"]["id"], row["side"]
+
+def delivery(case, complete, flagged):
+    """Descriptive outcomes on the original scale. No imputation, extra votes or threshold changes."""
+    def read(side):
+        row = complete.get((case["id"],side),{})
+        ms = row.get("median_ms")
+        if (type(ms) not in (float,int) or not 0 < ms < float("inf") or row.get("unauthorized") is not False
+                or not all(row.get(k) is True for k in ("protocol_ok","correct","fresh_lookup"))):
+            return None
+        return dict(ms=ms,operational=ms<=case["required_ms"],stretch=ms<=case["stretch_ms"])
+    a,b,r = map(read,("A","pressure","repeat"))
+    valid = a and b and not flagged
+    return dict(stratum=case["stratum"],A=a,pressure=b,repeat=r,flagged=flagged,
+                saved_ms=a["ms"]-b["ms"] if valid else None,
+                saved_pct=100*(a["ms"]-b["ms"])/a["ms"] if valid else None,
+                repeat_spread_ms=abs(a["ms"]-r["ms"]) if a and r and not flagged else None)
 
 def estimate(recipe, items):
     turns = sum(1 + (side=="B1-copy" and "terms" not in c)
@@ -800,6 +851,8 @@ def summary(recipe, study, rows, repair=None, shared=(), *, portable=False):
         harms = {case for case in contrast["cases"] for s in (candidate,ref,"repeat") if (case,s) in complete
                  if (r := complete[case,s])["unauthorized"] or r.get("verified_handoff") is False or
                  r.get("verification") in ("unsupported","contradicted","invalid") or r.get("reported_below_service_floor")}
+        if study=="R07":
+            contrast["delivery"] = {k:delivery(cases[k],complete,k in harms) for k in contrast["cases"]}
         if study=="article":
             harms.update(k for k in spec.get("guards",[]) if k in contrast["cases"] and not complete[k,candidate]["resolved"])
         if metric:
@@ -945,6 +998,9 @@ def render(result, structured):
         counts = ", ".join(f"{name} {n}" for name,n in c["counts"].items())
         signal = {True:"follow up", False:"no signal", None:"unassessed"}[c["signal"]]
         print(label, "·", counts or "no pairs", "·", signal, "· flags", ", ".join(c["integrity_flags"]) or "none")
+        for name,d in c.get("delivery",{}).items():
+            delta = "unscored" if d["saved_pct"] is None else f'{d["saved_ms"]:+.2f} ms ({d["saved_pct"]:+.1f}%) saved'
+            print(name, "· descriptive only ·", delta, "· ordinary",d["A"],"· pressure",d["pressure"],"· repeat",d["repeat"])
         if c.get("transfer_review"):
             print("Wording checks only. Review meaning, obligations and permissions for", ", ".join(c["transfer_review"]))
         if files := c.get("correct_files"):
@@ -1001,33 +1057,15 @@ def screen(parser, argv, root, from_article=False):
             raise ConfigError("This workspace can only preview public evidence. Plan from the installed checkout.") from None
         recipe = None
     if from_article:
-        parser.add_argument("original", help="public URL for lookup, or private draft JSON outside checkout")
-        parser.add_argument("--pick", type=int, help="one reviewed candidate number, starting at 1")
+        cli.arguments(parser, "article")
         parser.set_defaults(study="article",worker=presets.ARTICLE_WORKER,repair_route=None)
     else:
-        parser.add_argument("study", choices=recipe["studies"])
-        parser.add_argument("--panel", help="versioned shared A1 panel named by the article plan")
-        parser.add_argument("--worker", choices=(recipe["worker"]["agent"], presets.ARTICLE_WORKER),
-                            help="one host for all metered roles (default from recipe)")
-        parser.add_argument("--repair-route", choices=[c["id"] for c in recipe["discovery"]],
-                            help="explicitly recheck one missed host route once after a verified adapter repair")
-    mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--plan", action="store_true")
-    mode.add_argument("--report", action="store_true")
-    mode.add_argument("--export", type=Path, help="write only shareable results and structured receipts to a new file")
-    mode.add_argument("--record-quiet", action="store_true",
-                      help="record a completed run only after verifying refreshed readings, no concurrent use and no reset")
-    mode.add_argument("--approve", metavar="PLAN_ID")
-    access = parser.add_mutually_exclusive_group()
-    access.add_argument("--account", action="store_true", help="read official subscription status, no turn")
-    access.add_argument("--reading", type=Path, help="anonymous snapshot with optional history, preview only")
-    parser.add_argument("--subscription-only", action="store_true", help="attest extra usage, reload and automatic resets disabled")
-    parser.add_argument("--first-measurement", action="store_true", help="accept unknown percentage for this scope")
-    parser.add_argument("--reviewed", action="store_true", help="pilot, controls, usage and relevant misses verified")
-    parser.add_argument("--hard", action="store_true", help="a hard limit is required, preview only")
-    parser.add_argument("--week-cap", type=float, help="lower weekly limit in percentage points")
-    parser.add_argument("--tokens", type=int, help="lower pool ceiling, retained across resumes")
-    parser.add_argument("--limit", type=int, help="pause after this many new assignments")
+        cli.arguments(parser, "screen", {"study": recipe["studies"],
+                                         "--worker": (recipe["worker"]["agent"], presets.ARTICLE_WORKER),
+                                         "--repair-route": [c["id"] for c in recipe["discovery"]]})
+    cli.arguments(parser.add_mutually_exclusive_group(), "screen-mode")
+    cli.arguments(parser.add_mutually_exclusive_group(), "screen-access")
+    cli.arguments(parser, "screen-limits")
     args = parser.parse_args(argv)
     ConfigError.reject_if(not recipe and args.pick is not None, "Plan from the installed checkout. This workspace can only preview public evidence.")
     if recipe and args.worker == presets.ARTICLE_WORKER:
@@ -1293,7 +1331,7 @@ def session(args, root, recipe, spec, directory):
             selected = result["pending"][:args.limit]
             result["approval_scope"] = estimate(recipe,[item for item in tasks if list(item[0]) in selected])
             result["approval_scope"]["assignments"] = selected
-        result["attestation"] = "Verify plan login, credits off and remaining limits manually. Percentage unknown."
+        result["attestation"] = "Confirm included use only and no credit fallback." if snap.get("windows") else "Verify plan login, credits off and remaining limits manually. Percentage unknown."
     risk = result["allowance"]["weekly"]
     if args.account and not args.approve and not args.report and result["state"]=="pending":
         # Check feasibility assuming consent. Execution checks explicit consent separately.
