@@ -228,7 +228,9 @@ These checks leave the request templates and stored log fields unchanged.
 
 The same unique-field check applies to task files, frozen experiment
 objects, workflow ledgers and named check results. A torn JSONL fragment
-can still be skipped after a crash. A complete entry with repeated keys
+can still be skipped when inspecting the general log after a crash.
+Resuming a screen requires an intact pool. The reader checks the line
+count and the entries in a single snapshot. A complete entry with repeated keys
 blocks reading, even when the duplicate is nested. An ambiguous strict
 grade leaves a failed attempt and the metered worker call in the log.
 

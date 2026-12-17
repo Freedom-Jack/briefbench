@@ -698,6 +698,11 @@ function parseCounts(raw) {
 
 const categories = ["Repeated signal", "Screen gain", "Did not repeat", "Mixed", "Loss",
   "Inconclusive", "Ceiling", "Blocked", "Outside scope", "Duplicate", "Other"];
+const translatedResults = new Map(categories.map((key, i) => [key, ["复查方向一致", "初筛增益", "复查未过", "结果混合",
+  "出现损失", "尚无定论", "未见相关失误", "暂时受阻", "范围外", "重复建议", "其他"][i]]));
+export function resultLabel(key, translate = caption) {
+  return translate(key === "Ceiling" ? "No eligible miss" : key, translatedResults.get(key) || key);
+}
 function groupFor(disposition) {
   if (/^gain\b/i.test(disposition)) return "Screen gain";
   return categories.find((label) => disposition.toLowerCase().startsWith(label.toLowerCase())) || "Other";
@@ -1024,10 +1029,7 @@ function buildLeaderboard(initial) {
   };
   const reading = (e) => e.public ? e.note : e.review?.reading ||
     [e.primary?.limits, e.note, e.disposition].find((v) => v && v !== "-");
-  const translations = new Map(categories.map((key, i) => [key, ["复查方向一致", "初筛增益", "复查未过", "结果混合",
-    "出现损失", "尚无定论", "对照已满分", "暂时受阻", "范围外", "重复建议", "其他"][i]]));
-  const labelText = (key) => t(key, translations.get(key) || key);
-  const badge = (e) => h("span", { class: "board-label", "data-outcome": e.label }, labelText(e.label));
+  const badge = (e) => h("span", { class: "board-label", "data-outcome": e.label }, resultLabel(e.label));
   const count = (name) => active.entries.filter((e) => e.label === name).length;
   const numbers = (e) => {
     const origin = countOrigin(e);
@@ -1040,7 +1042,7 @@ function buildLeaderboard(initial) {
     const hits = active.entries.filter((e) =>
       (!filter.value || e.label === filter.value) && (!kind.value || e.kind === kind.value) &&
       (!metric.value || e.review?.metric === metric.value) &&
-      terms.every((term) => !term || [e.id, e.advice, e.kind, e.source, e.label, labelText(e.label), e.key,
+      terms.every((term) => !term || [e.id, e.advice, e.kind, e.source, e.label, resultLabel(e.label), e.key,
         e.review?.title, e.review?.metric, e.review?.effect, e.metric, e.evidence, reading(e),
         e.primary?.limits, e.primary?.revision].join(" ").toLowerCase().includes(term))).sort(compare);
     const pinned = [...selected].map((id) => active.entries.find((e) => e.id === id));
@@ -1097,7 +1099,7 @@ function buildLeaderboard(initial) {
     if (local) snapshot.append(option(local.review ? t("Local review", "本地复核") : t("Local return", "本地回传"), "local"));
     snapshot.value = here ? "local" : "public";
     filter.replaceChildren(option(t("All results", "全部结果"), ""), ...[...new Set(active.entries.slice().sort(compare).map((e) => e.label))]
-      .map((label) => option(labelText(label) + " (" + count(label) + ")", label)));
+      .map((label) => option(resultLabel(label) + " (" + count(label) + ")", label)));
     const choices = (input, name, values) => {
       input.replaceChildren(option(name, ""), ...[...new Set(values.filter(Boolean))].sort().map((v) => option(v)));
       input.hidden = input.options.length < 2;
@@ -1106,7 +1108,7 @@ function buildLeaderboard(initial) {
     choices(metric, t("All metrics", "全部复核指标"), active.entries.map((e) => e.review?.metric));
     const stats = [[active.entries.length, t("entries", "来源条目")], [active.records, here ? t("record rows", "比较记录") : t("comparisons", "比较")],
       ...(here ? [[count("Repeated signal"), t("repeated directions", "复查方向一致")], [count("Did not repeat"), t("did not repeat", "复查未过")]]
-        : [[count("Screen gain"), t("screen gains", "初筛增益")], [count("Ceiling"), t("ceilings", "对照满分")]])];
+        : [[count("Screen gain"), t("screen gains", "初筛增益")], [count("Ceiling"), resultLabel("Ceiling")]])];
     info.replaceChildren(h("div", { class: "board-stats" }, stats.map(([n, label]) =>
       h("span", {}, h("b", {}, String(n)), " ", label))),
       h("p", { class: "view-note" }, here
@@ -1119,6 +1121,8 @@ function buildLeaderboard(initial) {
       h("details", {}, h("summary", {}, t("How to compare these results", "如何读懂这些结果")),
         h("p", { class: "view-note" }, t("Pass counts run from control to treatment. W / L / T means wins, losses and ties on the recorded metric. Costs overlap and do not measure subscription share.",
           "通过数按对照组 → 处理组排列。胜负平按该项指标统计。用量可能重叠，不能把各行相加，也无法推算订阅额度。")),
+        h("p", { class: "view-note" }, t("No eligible miss means the control left no error this advice could address. Other checks can still fail.",
+          "未见相关失误，指对照没有出现这条建议能解决的错误。其他检查仍可能失败。")),
         here && h("p", { class: "view-note" }, String(active.other) + t(" unnumbered references excluded from entry totals.", " 条未编号的参考记录未计入条目总数。")),
         active.recovered?.length > 0 && h("p", { class: "view-note" }, t("Truncated counts read from matching public records for ", "按公开记录指纹补读了被截断的计数，涉及 "), active.recovered.join(", "))),
       ...(active.unreadable?.length ? [h("p", { class: "board-warning" },

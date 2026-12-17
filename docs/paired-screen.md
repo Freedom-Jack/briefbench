@@ -27,7 +27,10 @@ also works offline.
 The **Compare** view groups results by outcome and then ID. Search a task,
 select a result or method, and check up to three rows. Selections survive
 filtering. Open each row for scope, metric, tie kinds, limitations and costs.
-Wins use that study's endpoint, which may be resource use. A shared control
+Wins use that study's endpoint, which may be resource use. **No eligible
+miss** means ordinary work left no failure that this particular advice
+could address. A numeric result might be right while a required output
+label is wrong. Check the full result as well as the target. A shared control
 pool or a repeated source can make a sum of row costs misleading.
 
 **Open local return** accepts `coverage.csv` and `comparisons.csv` together
@@ -63,7 +66,8 @@ gain can coexist with all ties on correctness. Never sum row usage.
 For a single ID, use
 `uv run briefbench bench preview ID --history --coverage PATH_TO_COVERAGE_CSV`.
 The CLI lists the local disposition separately from any public finding. It
-requires one matching row and never imports controls or opens a run.
+requires one matching row, distinct column names and consistent row
+widths. It never imports controls or opens a run.
 
 ### Local review file
 

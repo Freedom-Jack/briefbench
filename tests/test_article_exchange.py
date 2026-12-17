@@ -1061,6 +1061,44 @@ def test_article_scope_and_history_are_inert(panel,tmp_path):
     assert not agents()
 
 
+def test_discovery_distinguishes_a_wording_hit_from_a_reviewed_match(panel, tmp_path):
+    call, agents = panel
+    published = json.loads((ROOT/"bench/public-evidence.json").read_bytes())
+    entry = next(e for a in published["articles"] for e in a["entries"] if e["id"]=="F19")
+    path = original(tmp_path)
+    doc = json.loads(path.read_bytes())
+    item = doc["candidates"][0] | dict(instruction="  " + entry["advice"].upper())
+    doc["candidates"] = [item, item | dict(condition=entry["condition"]),
+                         item | dict(match="F19"), item | dict(kind="command")]
+    path.write_text(json.dumps(doc))
+    result = call("article",path)
+    first, same, confirmed, command = result["candidates"]
+    assert "F19" in first["related"] and first["coverage"]["scope"]=="decisions-1"
+    assert "check record F19" in same["disposition"] and not same["coverage"]
+    assert confirmed["disposition"]=="reuse record F19" and not confirmed["coverage"]
+    assert "separate protocol" in command["disposition"]
+    assert result["cold_controls"][0]["for"] == [1]
+    assert not agents() and not result["approved"] and SECRET not in json.dumps(result)
+
+
+def test_a_quote_with_a_reviewed_effect_survives_a_nearby_unmatched_quote(panel, tmp_path):
+    call, agents = panel
+    path = original(tmp_path)
+    doc = json.loads(path.read_bytes())
+    first = doc["candidates"][0]
+    del first["effect"]
+    phrase = "codebase context is missing"
+    doc.update(url="https://addyosmani.com/blog/ai-coding-workflow/", text=doc["text"]+" "+phrase,
+               candidates=[first, first | dict(quote=phrase), first | dict(quote=phrase, effect="project-context")])
+    path.write_text(json.dumps(doc))
+    result = call("article",path)
+    held, planned, repeated = result["candidates"]
+    assert held["coverage"]["hold"]
+    assert planned["coverage"]["scope"]=="context-1"
+    assert repeated["disposition"]=="duplicate of 2"
+    assert result["cold_controls"][0]["for"] == [2] and not agents()
+
+
 def test_matching_words_do_not_merge_different_interventions_or_conditions(panel,tmp_path):
     call, agents = panel
     path = original(tmp_path)
@@ -1281,3 +1319,13 @@ def test_returned_coverage_lookup_is_explicit_and_never_execution(panel, tmp_pat
     assert "read-only" in call("preview", "N24", "--coverage", path, fail=True)
     path.write_text(path.read_text() + "\n" + row)
     assert "exactly one" in call("preview", "N24", "--history", "--coverage", path, fail=True)
+
+
+@pytest.mark.parametrize("header,extra", [(",disposition",",loss"), ("",",loss"), (",extra","")])
+def test_coverage_rejects_ambiguous_or_shifted_columns(panel, tmp_path, header, extra):
+    call, agents = panel
+    path = tmp_path/"coverage.csv"
+    path.write_text("id,kind,advice_brief,canonical_comparison,disposition"+header+"\n"
+                    "N24,setting,example,study,gain"+extra+"\n")
+    assert "valid local coverage" in call("preview","N24","--history","--coverage",path,fail=True)
+    assert not agents()

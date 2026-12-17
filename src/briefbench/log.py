@@ -208,7 +208,7 @@ def append(path: Path, entry: dict, secrets) -> None:
         os.close(fd)
 
 def unique_fields(pairs):
-    invalid_if(len(value := dict(pairs)) != len(pairs), "Repeated JSON field")
+    invalid_if(len(value := dict(pairs)) != len(pairs), "Repeated field")
     return value
 
 def json_object(raw):
@@ -216,10 +216,11 @@ def json_object(raw):
     invalid_if(not isinstance(value,dict), "Expected a JSON object")
     return value
 
-def read_entries(path: Path) -> list[dict]:
-    """Split on LF and skip crash fragments, including mid-file. Reject ambiguous intact records."""
+def read_entries(path: Path, *, strict=False) -> list[dict]:
+    """Skip crash fragments for inspection. Require intact lines for a resumable pool."""
     entries = []
-    for raw in Path(path).read_bytes().split(b"\n"):
+    chunks = Path(path).read_bytes().split(b"\n")
+    for raw in chunks:
         if raw.strip():
             try:
                 entries.append(json_object(raw))
@@ -227,6 +228,7 @@ def read_entries(path: Path) -> list[dict]:
                 continue
             except (ValueError, RecursionError):
                 raise ConfigError("Ambiguous ledger entry. Inspect the original records before continuing.") from None
+    ConfigError.reject_if(strict and len(entries) != len(chunks) - (chunks[-1] == b""), "Incomplete pool record. Preserve the ledger for review.")
     return entries
 
 TOKEN_FIELDS = ("input", "cache_write", "cache_read", "output")

@@ -2,7 +2,7 @@
 import argparse
 import csv
 from collections import Counter, defaultdict
-from contextlib import nullcontext
+from contextlib import nullcontext, suppress
 import hashlib
 import json
 import os
@@ -41,10 +41,9 @@ def public_history(data, query, labels):
                 if group := c["usage_id"]:
                     usage[group] = data["usage"][group]
     missing = terms - {e["id"].lower() for e in matches} if by_id else set()
-    try:
+    sources = ()
+    with suppress(PermissionError):  # Discovery workers have access to the public snapshot only.
         sources = coverage_bank()["sources"] if missing else ()
-    except PermissionError:
-        sources = ()  # Discovery workers have access to the public snapshot only.
     plans = {key:dict(url=url,effect=effect) for key,url,_,effect in sources if key.lower() in missing}
     require(len(plans)==len(missing), "Unknown public ID. Check the screening log or open the full checkout for plans.")
     return dict(matches=matches, comparisons=comparisons, usage_groups=usage, planning_sources=plans,
@@ -105,13 +104,11 @@ def daily(root, structured):
     ConfigError.reject_if(not files, "Selected Brief is not a supported manual package. Inspect it before comparing.")
     version = treatments._VERSION.search(files["SKILL.md"].decode())
     digest, checkout = treatments.files_sha256(files), treatments.folder_sha256(root/"skills/brief")
-    hashes = {}
+    hashes = dict.fromkeys(installed)
     for name, folder in installed.items():
-        try:
+        with suppress(OSError):
             package = files if name==source else treatments.manual_files(folder)
             hashes[name] = treatments.files_sha256(package) if package else None
-        except OSError:
-            hashes[name] = None
     info = dict(source=source, installations=list(installed), installation_sha256=hashes,
                 treatment="skill:skills/brief" if source=="checkout" else "brief",
                 sha256=digest, version=version[1].strip() if version and re.fullmatch(r"[\w.+-]+",version[1].strip()) else None,
@@ -135,12 +132,15 @@ def preview(args, root, labels):
             raise ConfigError("Cannot read the selected Brief safely. Check the installation and approval.") from None
     result = lookup(args, root, labels)
     if path := args.coverage:
-        if not args.history or not args.subject or args.measure or args.against:
-            raise UsageError("Use preview ID --history --coverage FILE for read-only lookup.")
+        require(args.history and args.subject and not (args.measure or args.against),
+                "Use preview ID --history --coverage FILE for read-only lookup.")
         try:
             invalid_if(log.linked(path) or not path.is_file() or path.stat().st_size > 4*1024**2)
             with path.open(encoding="utf-8-sig", newline="") as src:
-                row, = (r for r in csv.DictReader(src, strict=True) if r["id"] == args.subject.strip().upper())
+                reader = csv.reader(src, strict=True)
+                header = next(reader, [])
+                rows = (log.unique_fields(list(zip(header, row, strict=True))) for row in reader if row)
+                row, = (r for r in rows if r["id"] == args.subject.strip().upper())
             result["local_return"] = {k:row[k] for k in ("id","kind","advice_brief","canonical_comparison","disposition")}
             invalid_if(not all(result["local_return"].values()))
             if not result.get("finding"):
@@ -261,9 +261,8 @@ def article(args, root, recipe):
             raise UsageError("Provide url, text and 1–32 candidates. See docs/CLAUDE-HANDOFF.md.")
     origin = url(doc["url"])
     articles = read(root/"bench/public-evidence.json")["articles"]
-    entries = [e for a in articles for e in a["entries"]]
+    entries = {e["id"]:e for a in articles for e in a["entries"]}
     known = {e["id"]:e["comparison_id"] for a in articles if any(url(s)==origin for s in a["sources"]) for e in a["entries"]}
-    matches = {normalized(e["advice"]):e["id"] for e in entries}
     seen, items, bank = {}, [], coverage_bank() if recipe else None
     for i, c in enumerate(doc["candidates"],1):
         if (not isinstance(c,dict) or set(c)-{"kind","quote","condition","instruction","match","effect"}
@@ -271,18 +270,22 @@ def article(args, root, recipe):
                 or c["quote"] not in doc["text"] or c.get("kind") not in
                 ("clarification","wording","setting","command","workflow","other")):
             raise UsageError(f"Candidate {i} needs a supported kind, exact source quote, condition and isolated instruction.")
-        wording = normalized(c["instruction"])
-        identity = paired_session.digest(wording)
-        match = c.get("match") or matches.get(wording)
-        require(not match or match in {e["id"] for e in entries}, "Unknown registered match. Check the original and history first.")
-        claim = (identity, c["kind"], normalized(c["condition"]), c.get("effect"), match)
-        disposition = (f"duplicate of {seen[claim]}" if claim in seen else f"reuse record {match}" if match
+        wording, condition, match = normalized(c["instruction"]), normalized(c["condition"]), c.get("match")
+        previous = [e for e in entries.values() if normalized(e["advice"])==wording]
+        same = next((e["id"] for e in previous if normalized(e["condition"])==condition), None)
+        require(not match or match in entries, "Unknown registered match. Check the original and history first.")
+        disposition = (f"reuse record {match}" if match
                        else "needs a separate protocol" if c["kind"] not in ("wording","clarification")
+                       else f"check record {same} before planning" if same
                        else "review source, duplicates, task fit and A1 misses")
-        seen.setdefault(claim,i)
-        related = [] if args.pick else [r["id"] for r in maintenance.search(c["instruction"],4,root=root)]
+        hits = [] if args.pick else maintenance.search(c["instruction"],4,root=root)
+        related = list(dict.fromkeys(e["id"] for e in previous+hits))
         fit = coverage(bank,recipe,origin,c) if bank and disposition.startswith("review ") else {}
-        items.append(dict(pick=i, kind=c["kind"], candidate=identity, disposition=disposition, related=related, coverage=fit))
+        claim = (wording, c["kind"], condition, fit.get("scope", c.get("effect")), fit.get("hold"), match)
+        if (first := seen.setdefault(claim,i)) != i:
+            disposition, fit = f"duplicate of {first}", {}
+        items.append(dict(pick=i, kind=c["kind"], candidate=paired_session.digest(wording), disposition=disposition,
+                          related=related, coverage=fit))
     if args.pick is None:
         if args.account or args.approve is not None or args.report or args.record_quiet or args.export:
             raise UsageError("Select one local candidate with --pick before planning a run.")
@@ -839,12 +842,9 @@ def summary(recipe, study, rows, repair=None, shared=(), *, portable=False):
             "unobserved_turns":len({r["id"] for r in starts} - {r["start"] for r in ends})}
 
 def records(path):
-    if not path.exists():
-        return []
-    rows = log.read_entries(path)
-    if (len(rows) != len(path.read_bytes().splitlines()) or any(not isinstance(r,dict) or not r.get("kind")
-            or not isinstance(r.get("id"),str) or not r["id"] for r in rows) or len(rows) != len({r["id"] for r in rows})):
-        raise ConfigError("Incomplete or duplicate pool record. Preserve the ledger for review.")
+    rows = log.read_entries(path, strict=True) if path.exists() else []
+    ids = {r.get("id") for r in rows if r.get("kind") and isinstance(r.get("id"),str) and r["id"]}
+    ConfigError.reject_if(len(ids)!=len(rows), "Incomplete or duplicate pool record. Preserve the ledger for review.")
     return rows
 
 def saved_pool(home, recipe):

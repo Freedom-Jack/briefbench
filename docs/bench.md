@@ -243,10 +243,14 @@ For a cost check before selecting a treatment, run
 the worker, selected tasks and grading conditions. With a private draft
 it groups eligible pick numbers instead. A duplicate needs matching
 wording, condition, intervention kind, effect and registration. Case and
-spacing are ignored for the wording and condition. The same phrase can
-have different uses. Review each separately. A matching wording hash
-can locate a previous run, but reuse still requires the frozen evidence
-and scope. Duplicates, registered matches, held effects and separate
+spacing are ignored for the wording and condition. The lookup resolves
+the reviewed effect from the passage before grouping candidates. A
+passage with no observable check cannot hide a later supported one.
+Matching advice under a different condition appears in `related`. When
+both wording and condition match, check the existing record first.
+Only set `match` after reviewing the intervention. A wording hash can
+locate a previous run. Reuse requires the frozen evidence and scope.
+Duplicates, registered matches, held effects and separate
 protocols add no group. The report
 questions N16 and N15 share four assignments, estimated at 720,000
 processed tokens and up to 16 role turns in total. This estimate covers

@@ -318,7 +318,7 @@ import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { createHash, webcrypto } from "node:crypto";
 import { reviewSnapshot, publicSnapshot, checkedSnapshot, countOrigin, sharesRuns, buildModel, failureCount,
-  verifiedMeasure, measureText, briefFooter } from "./app.mjs";
+  verifiedMeasure, measureText, briefFooter, resultLabel } from "./app.mjs";
 globalThis.crypto ??= webcrypto;
 const [a, b, data] = JSON.parse(readFileSync("cases.json"));
 const model = buildModel(data);
@@ -332,6 +332,12 @@ assert.equal(one.runs[0], two.runs[0]);
 assert.deepEqual(one.screens, [one.runs[0]]);
 assert.deepEqual(one.checks, [one.primary]);
 const missing = reviewSnapshot(a.replaceAll("first","absent"), b).entries[0];
+// The specific failure of interest can be absent even when the full contract has misses.
+const scoped = reviewSnapshot(a.replace("gain","ceiling"), b.replace('{""wins"":', '{""control_pass"":[6,8]}')).entries[0];
+assert.equal(scoped.label,"Ceiling");
+assert.deepEqual(scoped.screens[0].values.control_pass,[6,8]);
+assert.equal(resultLabel(scoped.label, en => en),"No eligible miss");
+assert.equal(resultLabel(scoped.label, (_,zh) => zh),"未见相关失误");
 assert.equal(missing.label, "Inconclusive");
 assert.equal(missing.screens.length, 0);
 assert.equal(missing.checks.length, 1);

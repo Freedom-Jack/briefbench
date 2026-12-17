@@ -34,6 +34,24 @@ def test_read_entries_skips_a_torn_last_line(tmp_path):
     assert read_entries(path) == [{"a": 1}, {"c": 3}]
 
 
+@pytest.mark.parametrize("tail", [b"", b"\n", b"\r\n", b"\n\n", b"\n ", b'\n{"tokens":', b'\ninvalid\n{}', b"\n\xff"])
+def test_strict_pool_reads_one_snapshot_and_rejects_lost_lines(tmp_path, monkeypatch, tail):
+    ledger = tmp_path/"log.jsonl"
+    raw = b'{"id":"one"}' + tail
+    ledger.write_bytes(raw)
+    calls = []
+    def read(path):
+        calls.append(path)
+        return raw
+    monkeypatch.setattr(Path, "read_bytes", read)
+    if tail in (b"", b"\n", b"\r\n"):
+        assert read_entries(ledger, strict=True) == [{"id":"one"}]
+    else:
+        with pytest.raises(ConfigError, match="Incomplete pool record"):
+            read_entries(ledger, strict=True)
+    assert calls == [ledger]
+
+
 @pytest.mark.parametrize("record", [b'{"tokens":300,"tokens":1}', b'{"task":{"id":"first","id":"second"}}', b'[]'])
 def test_ambiguous_log_entries_cannot_lower_cost_or_redirect_a_task(tmp_path,record):
     ledger = tmp_path/"log.jsonl"

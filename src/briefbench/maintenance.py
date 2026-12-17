@@ -92,15 +92,13 @@ def registry(root):
             invalid_if(row["state"] not in {"active", "suspended", "retired"} or (row["state"] == "active"
                     and cards[row["claim"]]["skill_fit"] == "no"), "invalid instruction state or skill fit")
             for key in ("condition", "version", "treatment_sha256", "decision", "rollback", "adopted", "source_reviewed", "reviews"):
-                if not row.get(key):
-                    raise ValueError(f"instruction lacks {key}")
+                invalid_if(not row.get(key), f"instruction lacks {key}")
             invalid_if(not re.fullmatch(r"[a-f0-9]{64}", row["treatment_sha256"]), "invalid treatment hash")
             datetime.fromisoformat(row["adopted"])
             datetime.fromisoformat(row["source_reviewed"])
             for review in row["reviews"]:
                 for key in ("environment", "evidence", "last_evaluated", "last_reviewed", "status", "next_action"):
-                    if not review.get(key):
-                        raise ValueError(f"scoped review lacks {key}")
+                    invalid_if(not review.get(key), f"scoped review lacks {key}")
                 for key in ("last_evaluated", "last_reviewed"):
                     datetime.fromisoformat(review[key])
                 invalid_if(review["status"] not in {"supported", "needs-revalidation", "inconclusive", "harm"}, "invalid evidence status")
