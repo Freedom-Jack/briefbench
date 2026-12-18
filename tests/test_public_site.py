@@ -319,7 +319,7 @@ import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { createHash, webcrypto } from "node:crypto";
 import { reviewSnapshot, publicSnapshot, checkedSnapshot, countOrigin, sharesRuns, comparisonNote, groupBySource, evidenceLinks,
-  buildModel, failureCount, techniqueLinks,
+  buildModel, failureCount, techniqueLinks, visibleCoverage,
   verifiedMeasure, measureText, briefFooter, resultLabel } from "./app.mjs";
 globalThis.crypto ??= webcrypto;
 const [a, b, data, relations] = JSON.parse(readFileSync("cases.json"));
@@ -355,6 +355,20 @@ assert.equal(model.comparisons.filter(c => c.group === "ceiling").length, 14);
 assert.equal(model.comparisons.filter(c => c.c.treatment_ran).length, 32);
 assert.ok(published.every(e => e.intervention && e.grader === data.comparisons[e.key].grader));
 assert.ok(snapshot.entries.every(e => !e.scope && !e.grader && !e.intervention));
+// Entry filters must also scope the evidence summary. Shared runs do not merge distinct comparisons.
+const view = entries => {
+  const c = visibleCoverage(model, entries);
+  return [c.comparisons, c.ran, c.ceilings, c.gains.map(e => e.id), c.mixed.map(e => e.id)];
+};
+const ids = (...names) => published.filter(e => names.includes(e.id));
+assert.deepEqual(view(published), [58, 32, 14, ["B04"], ["R01", "R03", "B01"]]);
+assert.deepEqual(view(published.filter(e => e.scope === "prompt")), [18, 12, 4, [], ["R01", "R03", "B01"]]);
+assert.deepEqual(view(ids("B04")), [1, 1, 0, ["B04"], []]);
+assert.deepEqual(view(ids("R07")), [1, 0, 1, [], []]);
+assert.deepEqual(view([]), [0, 0, 0, [], []]);
+assert.equal(view(ids("F01", "F13"))[0], 1);
+assert.ok(ids("F02")[0].shared.has("B01"));
+assert.deepEqual(view(ids("F02", "B01")), [2, 2, 0, [], ["B01"]]);
 const groups = groupBySource(published);
 assert.deepEqual(groups.map(g => [g.source, g.links, g.total, g.hits.map(e => e.id)]),
   data.articles.map(a => [a.title, a.sources, a.entries.length, a.entries.map(e => e.id)]));

@@ -24,8 +24,26 @@ that supplied the rows. Select a row to inspect the task, grading method,
 observed outcomes, costs and adoption decision. The [Markdown log](../bench/campaign.md)
 also works offline.
 
-The **Compare** view groups prompting techniques by source. Public
-rows link equivalent, related and potentially conflicting advice in
+The **Compare** view opens on **Prompt design**, grouped by source.
+Choose **All advice** for the full archive. Reset restores prompt design
+on the public view. Imported records open without a public category.
+The public summary counts the visible sources' entries. It counts each
+comparison once, even when two entries cite it. Two different comparisons
+can still share controls. A gain refers to the side recommended by the
+source. The results menu counts matches under the other filters. Pinned
+entries outside a filter stay available for comparison and do not add to
+the filtered totals. A complete entry ID searches for that row alone.
+Other searches include references in the findings and conditions.
+
+For the 9 December snapshot, 18 prompt entries cover 18 comparisons.
+Twelve ran an intervention, four stopped with no relevant miss, and two
+had no treatment result. R01, R03 and B01 recorded both benefits and
+tradeoffs. B04's gain came from a model setting in the wider archive.
+The [separate 12 December screen](../claims/unreasonable-goals.md#status)
+linked from R07 used a new workload. It leaves the earlier score, counts
+and usage unchanged.
+
+Public rows link equivalent, related and potentially conflicting advice in
 both directions using [reviewed links](../claims/lifecycle.json).
 These links describe meaning. Run overlap is checked separately.
 For instance F01 and F13 give equivalent advice. F08 concerns verifiable

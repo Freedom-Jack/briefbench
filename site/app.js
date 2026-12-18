@@ -383,6 +383,16 @@ function trickRow(e) {
   return h("li", { class: "row-item" }, row);
 }
 
+// A newer comparison has its own protocol. Keep it outside the dated snapshot and totals.
+function laterScreen(id, key) {
+  if (model.data.date !== "2026-12-09" || id !== "R07" || key !== "stretch-target") return null;
+  const report = REPO + "/blob/a9f411630d9da972202e546da8852499c936fcbb/claims/unreasonable-goals.md#status";
+  return h("p", { class: "view-note" },
+    h("a", { href: report, rel: "noopener" }, caption("Separate screen on 12 December", "12 月 12 日另一次初筛")),
+    caption(" · Both arms met the real target in all six cases. The speed rule gave 0 wins and 0 losses. A balanced replay of those programs found five faster pressure solutions and one slower. Pressure used about 51% more tokens than the first controls.",
+      " · 两组均在六题上达到实际目标。速度判定 0 胜 0 负。对同一批程序平衡顺序回放，施压组 5 快 1 慢。施压组比首次普通组多用约 51% 的处理 Token。"));
+}
+
 // What happened, then the comparison behind it: its tasks, metric, raw counts and the runs it used.
 function trickDetail(e) {
   const cmp = comparisonsById.get(e.comparison_id);
@@ -400,6 +410,7 @@ function trickDetail(e) {
     h("p", { class: "pop-from" }, e.article.title,
       e.article.sources.map((url) => [" · ", h("a", { href:url, rel:"noopener" }, host(url))])),
     h("p", { class: "pop-finding" }, rich(e.finding)),
+    laterScreen(e.id, e.comparison_id),
     e.arm === "control" ? h("p", { class: "pop-note" }, "This advice is the ordinary side (control arm) of its "
       + "comparison, so its result is read from that side. In the counts below, its advice is the control.") : null,
     h("dl", { class: "pop-facts" },
@@ -920,6 +931,20 @@ export function publicSnapshot(model) {
   return { entries, records: model.counts.comparisons, invalid: [] };
 }
 
+// Count displayed source entries, but count a shared comparison and its control stop only once.
+// Gains depend on the source arm. A different row can take the opposite side of the same comparison.
+export function visibleCoverage(model, entries) {
+  const keys = new Set(entries.map(e => e.key));
+  const rows = model.comparisons.filter(c => keys.has(c.id));
+  return {
+    comparisons: rows.length,
+    ran: rows.filter(c => c.c.treatment_ran).length,
+    ceilings: rows.filter(c => c.group === "ceiling").length,
+    gains: entries.filter(e => e.label === "Screen gain"),
+    mixed: entries.filter(e => e.label === "Mixed")
+  };
+}
+
 // Group before filtering so a later hit cannot move a source. Local source names stay plain text.
 export function groupBySource(entries, matches = () => true) {
   const groups = new Map();
@@ -1043,6 +1068,7 @@ function reviewDetail(e, entries, { pinned = false } = {}) {
     t("No scored pairs", "没有评分配对");
   return h("div", { class: "record" },
     !pinned && studyRounds(e),
+    e.public && laterScreen(e.id, e.key),
     h("dl", {}, e.review && line(t("Original advice", "原建议"), e.advice),
       line(t("Source", "来源"), e.source), line(t("Reference", "出处"), e.reference),
       line(t("Advice type", "建议类型"), scopeText(e.scope)), line(t("Condition", "适用条件"), e.evidence),
@@ -1110,7 +1136,7 @@ function buildLeaderboard(initial) {
   const option = (label, value = label) => h("option", { value }, label);
   const button = (text, action) => h("button", { type: "button", class: "text-button", onclick: action }, text);
   const query = h("input", { id: "board-search", type: "search",
-    placeholder: t("Search sources, advice, settings or ID", "查来源、建议、指标、点评或 ID"),
+    placeholder: t("Search source, tip or ID", "查来源、建议、指标、点评或 ID"),
     "aria-label": t("Search the leaderboard", "搜索排行榜"), autocomplete: "off" });
   const filter = h("select", { "aria-label": t("Result", "结果") });
   const kind = h("select", { "aria-label": t("Method", "方法") });
@@ -1119,6 +1145,8 @@ function buildLeaderboard(initial) {
   const snapshot = h("select", { "aria-label": t("Evidence snapshot", "证据快照") });
   const lists = h("div", { class: "board-list" });
   const info = h("div", { class: "board-meta" });
+  const coverage = h("div", { class: "board-stats" });
+  const note = h("p", { class: "view-note" });
   const picks = h("div", { class: "report-picks" });
   const feedback = h("p", { role: "status", class: "board-feedback" });
   const pins = h("div", { class: "pinned" });
@@ -1133,23 +1161,50 @@ function buildLeaderboard(initial) {
   const reading = (e) => e.public ? e.note : e.review?.reading ||
     [e.primary?.limits, e.note, e.disposition].find((v) => v && v !== "-");
   const badge = (e) => h("span", { class: "board-label", "data-outcome": e.label }, resultLabel(e.label));
-  const count = (name) => active.entries.filter((e) => e.label === name).length;
   const numbers = (e) => {
     const origin = countOrigin(e);
     return [e.review?.effect || outcomeText(e.primary), origin && h("span", { class: "counts-origin" }, origin)];
   };
   const costScope = (e) => e.public ? t("usage group", "用量组") : e.primary?.evidence_level.includes("confirmation") ?
     t("follow-up row", "复查行用量") : t("source row", "来源行用量");
+  function showStats(stats, ...message) {
+    coverage.replaceChildren(...stats.map(([n, name]) => h("span", {}, h("b", {}, String(n)), " ", name)));
+    note.replaceChildren(...message.flat());
+  }
+  function showPublic(entries) {
+    const { comparisons, ran, ceilings, gains, mixed } = visibleCoverage(model, entries);
+    const finding = !entries.length ? [] : !ran ? t("No intervention ran in these records. Its effect is unknown.",
+      "所选记录均未运行干预，尚无法判断效果。") : gains.length ? [
+      t("Screen gains by intervention · ", "初筛增益及实际改动 · "),
+      ...gains.map(e => h("span", {}, entryLink(e), " ", e.kind === "settings comparison" ?
+        t("model settings", "模型设置") : e.kind, " · ", measureText(e)))]
+      : t("No screen gain in this selection.", "没有条目被判为「初筛增益」。");
+    showStats([[entries.length, t("visible entries", "当前条目")], [comparisons, t("comparisons", "不重复的比较")],
+      [ran, t("ran an intervention", "实施了干预")], [ceilings, t("no eligible miss", "对照无相关失误")]],
+      finding, mixed.length ? [t(" Benefits and tradeoffs varied by case or measure · ", " 不同条件或指标下有得有失 · "),
+        ...mixed.map(e => h("span", {}, entryLink(e), " "))] : []);
+  }
   function draw() {
     const terms = query.value.toLowerCase().trim().split(/\s+/);
-    const groups = groupBySource(active.entries, (e) =>
-      (!filter.value || e.label === filter.value) && (!kind.value || e.kind === kind.value) &&
+    const exact = terms.length === 1 && terms[0] && active.entries.find(e => e.id.toLowerCase() === terms[0]);
+    const eligible = active.entries.filter((e) =>
+      (!exact || e === exact) &&
+      (!kind.value || e.kind === kind.value) &&
       (!scope.value || e.scope === scope.value) &&
       (!metric.value || e.review?.metric === metric.value) &&
       terms.every((term) => !term || [e.id, e.advice, e.kind, e.source, e.label, resultLabel(e.label), e.key,
         e.review?.title, e.review?.metric, e.review?.effect, e.metric, e.evidence, reading(e),
         scopeText(e.scope), e.intervention, e.grader, e.primary?.limits, e.primary?.revision].join(" ").toLowerCase().includes(term)));
-    const matched = groups.reduce((n, group) => n + group.hits.length, 0);
+    for (const item of filter.options) {
+      if (!item.value) continue;
+      const n = eligible.filter(e => e.label === item.value).length;
+      item.textContent = resultLabel(item.value) + " (" + n + ")";
+      item.hidden = !n && !item.selected;
+    }
+    const included = new Set(eligible.filter(e => !filter.value || e.label === filter.value));
+    const groups = groupBySource(active.entries, e => included.has(e));
+    const matched = included.size;
+    if (active === published) showPublic([...included]);
     const pinned = [...selected].map((id) => active.entries.find((e) => e.id === id));
     for (const preset of picks.querySelectorAll("button"))
       preset.setAttribute("aria-pressed", String(preset.dataset.ids === [...selected].join(" ")));
@@ -1171,7 +1226,10 @@ function buildLeaderboard(initial) {
     lists.replaceChildren(h("p", { role: "status", class: "view-count" },
       t(plural(groups.length, "source group"), groups.length + " 组来源") + " · " + matched + " / " + active.entries.length +
         t(" entries · select up to three to compare", " 条 · 可跨来源勾选至多三条并排比较")),
-      ...(!matched ? [h("p", {}, t("No matches. Try another term or reset the filters.", "没有符合条件的结果。试试其他关键词或重置筛选。"))] : []),
+      ...(!matched ? [h("p", {}, t("No matches. Check the filters. ", "没有匹配结果，请检查筛选条件。"),
+        scope.value && button(t("Search all advice", "在全部建议中搜索"), () => {
+          scope.value = filter.value = kind.value = ""; draw();
+        }))] : []),
       ...groups.map((group) => sourceSection(group, (e) => {
         const pick = h("input", { type: "checkbox", "aria-label": t("Compare ", "比较 ") + e.id, checked: selected.has(e.id),
           disabled: !selected.has(e.id) && selected.size >= 3, onchange: () => {
@@ -1195,7 +1253,8 @@ function buildLeaderboard(initial) {
       })));
   }
   function reset() {
-    query.value = filter.value = scope.value = kind.value = metric.value = "";
+    query.value = filter.value = kind.value = metric.value = "";
+    scope.value = active === published ? "prompt" : "";
     draw();
   }
   function switchSnapshot() {
@@ -1205,7 +1264,7 @@ function buildLeaderboard(initial) {
     if (local) snapshot.append(option(local.review ? t("Local review", "本地复核") : t("Local return", "本地回传"), "local"));
     snapshot.value = here ? "local" : "public";
     filter.replaceChildren(option(t("All results", "全部结果"), ""), ...[...new Set(active.entries.slice().sort(compare).map((e) => e.label))]
-      .map((label) => option(resultLabel(label) + " (" + count(label) + ")", label)));
+      .map((label) => option(resultLabel(label), label)));
     const choices = (input, name, values) => {
       input.replaceChildren(option(name, ""), ...[...new Set(values.filter(Boolean))].sort().map((v) => option(v)));
       input.hidden = input.options.length < 2;
@@ -1215,26 +1274,21 @@ function buildLeaderboard(initial) {
     scope.replaceChildren(option(t("All advice", "全部建议"), ""), ...Object.keys(scopes).map((key) =>
       option(scopeText(key) + " (" + published.entries.filter(e => e.scope === key).length + ")", key)));
     choices(metric, t("All metrics", "全部复核指标"), active.entries.map((e) => e.review?.metric));
-    const stats = [[active.entries.length, t("entries", "来源条目")], [active.records, here ? t("record rows", "比较记录") : t("comparisons", "比较")],
-      ...(here ? [[count("Repeated signal"), t("repeated directions", "复查方向一致")], [count("Did not repeat"), t("did not repeat", "复查未过")]]
-        : [[model.comparisons.filter(c => c.c.treatment_ran).length, t("ran an intervention", "实施了干预")],
-           [model.comparisons.filter(c => c.group === "ceiling").length, t("control ceilings", "对照无相关失误")]])];
-    const gains = published.entries.filter(e => e.label === "Screen gain");
-    info.replaceChildren(h("div", { class: "board-stats" }, stats.map(([n, label]) =>
-      h("span", {}, h("b", {}, String(n)), " ", label))),
-      h("p", { class: "view-note" }, here
-        ? t("Follow-ups are worker-reported development results. A repeat can reuse tasks. Independent review and Brief adoption are separate decisions.",
-          "复查方向来自执行方的开发记录，部分任务有复用。正式采纳仍需独立验证和人工验收。")
-        : [t("Filter by prompt design to isolate advice about the request itself. ", "选择「提示设计」可只看请求内容与澄清技巧。"),
-           gains.length > 0 && t("Observed gains by intervention · ", "初筛增益及实际改动 · "),
-           gains.map(e => h("span", {}, entryLink(e), " ", e.kind === "settings comparison" ?
-             t("model settings", "模型设置") : e.kind, " · ", measureText(e)))]),
+    if (here) {
+      const count = name => active.entries.filter(e => e.label === name).length;
+      showStats([[active.entries.length, t("snapshot entries", "快照条目")], [active.records, t("record rows", "比较记录")],
+        [count("Repeated signal"), t("repeated directions", "复查方向一致")],
+        [count("Did not repeat"), t("did not repeat", "复查未过")]],
+        t("Follow-ups are worker-reported development results. A repeat can reuse tasks. Independent review and Brief adoption are separate decisions.",
+          "复查方向来自执行方的开发记录，部分任务有复用。正式采纳仍需独立验证和人工验收。"));
+    }
+    info.replaceChildren(coverage, note,
       ...(active.review ? [h("p", { class: "review-source" }, active.review.source)] : []),
       ...(active.review?.usage ? [usageDetails(active.review.usage)] : []),
       h("details", {}, h("summary", {}, t("How to compare these results", "如何读懂这些结果")),
         !here && h("p", { class: "view-note" }, t(
-          "Advice type describes the source. Mixed interventions combine prompts with actions or permissions. Context includes settings and tools. Open a row to see what changed and how it was graded.",
-          "建议类型按原文判断。需拆分表示还涉及工程操作或权限。背景资料含设置和工具。展开可查看实际改动和评分方式。")),
+          "The public totals follow the filters. Choose All advice for the full archive. Mixed interventions combine prompts with actions or permissions. Context includes settings and tools. Open a row to see what changed and how it was graded.",
+          "公开统计随筛选变化。选「全部建议」可查阅完整记录。需拆分表示还涉及工程操作或权限。背景资料含设置和工具。展开可查看实际改动和评分方式。")),
         h("p", { class: "view-note" }, t("Pass counts run from control to treatment. W / L / T means wins, losses and ties on the recorded metric. Costs overlap and do not measure subscription share.",
           "通过数按对照组 → 处理组排列。胜负平按该项指标统计。用量可能重叠，不能把各行相加，也无法推算订阅额度。")),
         h("p", { class: "view-note" }, t("No eligible miss means the control left no error this advice could address. Other checks can still fail.",

@@ -72,7 +72,10 @@ The bench focuses on posted prompting techniques. For advice that also changes a
 
 Start with `brief` for a usable prompt. To investigate an idea, preview the
 comparison in Bench. Open the [Leaderboard](docs/paired-screen.md#browse-the-public-evidence)
-to compare up to three entries by task, metric, cost and limitations. The
+to compare up to three entries by task, metric, cost and limitations.
+The public view starts with **Prompt design**. Choose **All advice** for
+the complete archive, including settings and tools. Public counts follow
+your filters and count each comparison once. The
 public log and a locally selected development return stay separate. Open
 the two CSVs with an optional [local review](docs/paired-screen.md#local-review-file)
 to see shared runs, the measured and estimated costs, and comparisons
