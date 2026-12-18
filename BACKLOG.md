@@ -2,7 +2,7 @@
 
 Updated 18 Dec 2026. **This is the standing work queue for upcoming bench candidates.** It holds the five practitioner articles the repository names, three maintainer proposals and the other suggestions recorded elsewhere. Bench work resumes from this list. The sources are recorded here once.
 
-There are **24 suggestions from the five practitioner case studies, three maintainer proposals, and 33 additional source entries** below. These are **60 source-attributed entries, not 60 independent tricks**: repeated advice retains its source, and some existing claim cards combine more than one entry. This inventory does not filter items out because of age, present skill fit or missing evaluation support. Those remain separate decisions under [the design](docs/design.md).
+There are **24 suggestions from the five practitioner case studies, three maintainer proposals, and 33 additional source entries** below. These are **60 source-attributed entries, not 60 independent tricks**: repeated advice retains its source, and some existing claim cards combine more than one entry. This inventory does not filter items out because of age, present skill fit or missing evaluation support. Those remain separate decisions under [the design](docs/design.md). The [new-source intake](#new-source-intake-18-december-2026) holds 16 newer prompting candidates. They are queued but not yet counted among these entries.
 
 The five-article set comes from [More case studies: famous practitioners](docs/research/value-of-prompting/report.md#more-case-studies-famous-practitioners). That section records 30 points: 24 actionable suggestions below and six observations/examples kept as references at the end. Its Mollick case includes a companion essay.
 
@@ -93,6 +93,12 @@ A skill may supply instructions or rewrite the request. Attribute results
 to the tested change. Keep findings on settings and activation separate
 from wording. The comparison page links equivalent, related and potentially
 conflicting advice independently of shared runs and usage.
+
+**18 December 2026 · New-source intake.** Sixteen prompting candidates
+from popular or authoritative sources published since 17 September are
+queued under [new-source intake](#new-source-intake-18-december-2026).
+They are reserved for calibration after the current product work, which
+keeps its priority. No screen is authorized.
 
 **17 December 2026 · [Integrated offline checks](PROJECT_HANDOFF.md).**
 On `7a8b8d8`, Python 3.11.17 and 3.14.8 each passed 1,264 offline
@@ -772,6 +778,73 @@ This is a persistent project queue, resumed during bench work; it does not sched
 - [x] **H01:** Start with default effort as a standing preference rather than choosing it anew for every task. [A fixed default tied both simulated adviser passes on quality at lower cost](bench/campaign.md#h01).
 - [x] **H02:** Raise effort when the agent skips relevant files or tests. [Benched · No worker skipped a failing test](bench/campaign.md#h02).
 - [x] **H03:** Examine the prompt, tools and skills before changing model settings. [Benched · Fixing the setup restored the missing skill](bench/campaign.md#h03).
+
+## New-source intake, 18 December 2026
+
+These candidates come from a search for prompting advice from popular or authoritative sources, published from 17 September to 18 December 2026. An entry is listed only if it meets both conditions:
+
+- It is new to this queue. Advice that repeats, reverses, narrows or combines an existing entry or an entry in the [extended coverage table](https://github.com/Freedom-Jack/briefbench/blob/e6827b3a07c66887a8ca1ff2b98eb4893964fbd6/orders/briefbench-all-advice/artifacts/coverage.csv) (N01–N42, E01–E04) is left out.
+- It changes only the text the agent receives: the request, a follow-up, a rules-file line or reviewer instructions. Settings, native commands, tools, multi-session workflows and domain methods are left out.
+
+They are queued, not registered. They carry `Q` numbers, stay outside the 60 entries and the [public evidence](bench/public-evidence.json), and authorize no screen. When one is selected for a comparison, register it as an entry, design the comparison on its card and record its lifecycle links. Vendor pages without a date are dated by the release of the model they describe. Before a candidate is used, check its source again: the recency rule ages out about three months after publication. The search record, with the excluded advice and the reason for each exclusion, is kept outside Git (local only).
+
+Two sources were checked by name. Thibault Sottiaux, who leads Codex at OpenAI, published no qualifying prompting advice in the window. Lauren Tan (pstack) contributes Q16; most of her other advice is about tools and workflows.
+
+### Lydia Hallie — Rethinking Claude Code best practices
+
+[Original source](https://claude.dev/blog/rethinking-claude-code-best-practices/) (Anthropic, 16 Dec 2026; also given as a conference talk).
+
+- [ ] `Q01` For each rule you keep in a rules file or system prompt, tell the agent why. The reason also tells it where the rule does not apply (example: use the auth helper in API routes, because it refreshes expired tokens). Also in [Lance Martin, Unhobbling agent harnesses](https://claude.dev/blog/unhobbling-agent-harnesses/) (8 Dec 2026) and the [Fable 5.2 guide](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2). *Bench:* extend the F14/F24 project-rule tasks with a case where the reason shows the rule does not apply, through the bank update procedure; grade correct use and over-application. *Related:* F03, F14, F24, F05.
+- [ ] `Q02` When the tests were written before the work, tell the agent that the tests check the work, so it should solve the real problem and not only the cases they cover. *Bench:* reuse the F01 sample-verification family (visible sample tests, hidden grading on new inputs); grade hidden-test passes and special-casing of visible inputs. *Related:* F21, F01, F08, R10, N16.
+
+### Anthropic — Prompting Claude Fable 5.2
+
+[Original source](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2) (no date on the page; Fable 5.2 was released about 9 Nov 2026).
+
+- [ ] `Q03` When you want the agent to improve the structure as it works, tell it that it owns and maintains the codebase and that the design is its decision. Leave the sentence out when the user owns the code and wants as few changes as possible. Anthropic reports consolidation of duplicated code in under 10% of runs without the sentence and about 75% with it, about 70–80% more output tokens, and some unrequested tests, documentation and behavior changes. *Bench:* needs a new coding task kind with duplicated code, graded on consolidation, unrequested changes and preserved behavior. The measurement used Fable 5.2, so a test on another worker model is outside the source's condition. *Related:* X01, F05, N15.
+
+### Anthropic — Prompting Claude Sonnet 5.5 and Haiku 5.5
+
+[Sonnet 5.5 guide](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-5) (no date on the page; model released 28 Sep 2026) · [Haiku 5.5 guide](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-haiku-5-5) (no date on the page; model released 7 Oct 2026).
+
+- [ ] `Q04` When you want changes limited to what was asked for, add a paragraph: when the requested work is done and checked, stop and report; add no features, tests, files, documentation or refactors that were not asked for; mention a possible addition at the end instead of making it. The guide says many teams welcome the additions, so this paragraph is optional. At the highest effort levels it also made changes smaller. *Bench:* existing coding tasks can count unrequested files, tests and documentation and diff size beside correctness; the N15 report projects supply the opposite-direction check. Written for Sonnet 5.5 and repeated for Haiku 5.5. *Related:* N15, N28, F02.
+- [ ] `Q05` When a chat or knowledge-work product gives the model a search tool, tell it to search for specifics that may have changed since its training, such as what is allowed, required or charged, even when it feels sure, and remove lines that discourage tool use. For Haiku 5.5, give today's date first. Anthropic reports that the Haiku nudge added searches on 0–3% of prompts that needed none, while a blanket "search every current fact" line searched on half of them without more correct answers. *Bench:* needs a new task kind with answers that changed after training and a frozen local corpus to search; outside the coding bank. *Related:* O01, F23, R02.
+- [ ] `Q06` When the model runs as a chatbot or support assistant, state that the system-prompt rules hold for the whole conversation, including when a user argues, gives a sympathetic reason, asks for only a small part, claims someone approved an exception or keeps asking. Written for Haiku 5.5, beside other prompt-injection protections; no number is given. *Bench:* needs a chatbot task kind with a scripted user who applies pressure over several turns. *Related:* N31, X02, O03.
+
+### Addy Osmani and the Claude Code team — review and checking
+
+[Getting the most out of Opus 5.5 in Claude and Claude Code](https://claude.dev/blog/getting-the-most-out-of-opus-5-5/) (22 Sep 2026) · [How the Claude Code team does code review](https://claude.dev/blog/solving-code-review-at-anthropic/) (with Morgan Westlee Lunt and Qing Wang, 15 Oct 2026) · [A practical guide to shipping with Claude Code](https://claude.dev/blog/the-work-after-you-open-a-pr/) (24 Nov 2026).
+
+- [ ] `Q07` Tell a code reviewer to list only problems it would block the merge for, each with file, line, why it is wrong and how to show it fails; to report at most five style or naming nits; and to say plainly when there is nothing to fix. The parts appear across the three posts and in Hallie's REVIEW.md example. *Bench:* reuse F22's planted-defect review tasks and add a clean diff and a style-heavy diff; grade blocking findings, evidence, nit count and false alarms. F22's plain reviewer already had zero false alarms, so a ceiling on clean diffs is likely. *Related:* F22, N16, R10.
+- [ ] `Q08` Tell a code reviewer to name the bug class when the same bug appears more than once, so the author fixes every instance. From the 15 Oct post; Hallie's REVIEW.md example gives a user-written form. *Bench:* add a review task with one bug class planted in several places to F22's family; grade whether every instance is named and fixed. *Related:* F22, F14.
+- [ ] `Q09` For research and analysis, ask the model to mark anything it could not confirm and say where it looked. From the 22 Sep post, for Claude research reports and Claude Code. *Bench:* needs a grounding task kind with fixed sources that answer some questions and not others; the intake citation and fact probes could host it. *Related:* N16, R08, R10.
+- [ ] `Q10` When checking a long plan, report or deck, ask the model to find anything that contradicts itself (numbers, dates and names), quote each problem and say where it is. From the 22 Sep post, written for Claude apps. *Bench:* needs a document-review task kind with planted contradictions; grade contradictions found, false alarms and accurate quotes and locations. *Related:* F22, R10.
+
+### OpenAI — A model guide for the GPT-6 family
+
+[Original source](https://openai.com/index/practical-guide-building-gpt-6/) (2 Oct 2026).
+
+- [ ] `Q11` Describe what a useful response looks like, for example a short handoff covering what changed, what was checked and what still needs attention. *Bench:* the reports-2 coding tasks shared by N15 and N16 could host it with its own grading rule and controls: are the three parts accurate, including one planted unresolved item? This adds a reporting duty, so keep any skill decision separate. *Related:* N16, O02, N29, F05.
+- [ ] `Q12` When requirements change during a task, redirect the agent with the new information and say what should change and what should stay the same. Written around Codex's steer feature; the wording can be tested apart from the feature. *Bench:* needs a mid-task redirect task kind with a scripted follow-up; grade the new requirement and the preserved earlier ones. *Related:* N20, O03, F02.
+
+### OpenAI — Using GPT-6.3
+
+[Original source](https://developers.openai.com/api/docs/guides/latest-model) (no date on the page; GPT-6.3 Astra was released 11 Dec 2026, and the earlier model tabs lack these passages).
+
+- [ ] `Q13` When the user challenges the model's work, have it judge the feedback on its merits: keep reasoning that still holds, investigate when unsure, and admit and correct a specific mistake. The page presents this as an excerpt from the Codex system prompt. *Bench:* needs multi-turn chats with scripted challenges, some valid and some not; the support-chat bank used by O03 and O04 could add invalid challenges. *Related:* O03, R08.
+- [ ] `Q14` When turning internal notes into a message for others, state the audience and purpose, and have the model separate context that helps it write from what belongs in the message, leaving out irrelevant background and internal deliberations. Its example is a customer outage email. *Bench:* needs a writing task kind with internal notes and a stated audience; grade required facts present and internal details absent. *Related:* L01.
+
+### Thariq Shihipar — Latent Space interview
+
+[Original source](https://www.latent.space/p/thariq) (28 Sep 2026; then on Anthropic's Claude Code team).
+
+- [ ] `Q15` Ask the model to write decision or implementation notes that list the options it considered and did not take, so you can review them and redirect it. He prefers building this into the harness; only the request wording is queued here. *Bench:* needs coding tasks where a better option is likely to be dropped, plus a scripted owner who reads the notes and redirects once; the F09 scripted-owner protocol could host it. *Related:* F09, R03, N11.
+
+### Lauren Tan — pstack poteto-mode
+
+[Original source](https://github.com/cursor/plugins/tree/main/pstack/skills/poteto-mode) (rule added 27 Oct 2026, current wording since 16 Nov 2026).
+
+- [ ] `Q16` On the first message of a task, restate the user's goal and the smallest change that meets it, then continue without waiting for confirmation. In the source it sits inside a mode the user starts by hand. *Bench:* runs on the existing coding tasks with hidden tests plus a scripted diff-size and scope check; no new task kind needed. *Related:* F09, F19, N10, N15, F20, O01.
 
 ## Existing results and pending work
 
