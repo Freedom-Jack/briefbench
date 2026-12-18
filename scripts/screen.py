@@ -56,20 +56,27 @@ def display(value):
         return "yes" if value else "no"
     return "unknown" if value is None else f"{value:,}" if isinstance(value, int) else str(value)
 
+def read_input(path, *, binary=False):
+    try:
+        invalid_if(log.linked(path) or not path.is_file() or not 0<path.stat().st_size<=1048576)
+        with log.file_in(path,"rb") as src:
+            raw = src.read(1048577)
+        invalid_if(len(raw)>1048576 or not raw.strip())
+        return raw if binary else log.json_object(raw)
+    except (ValueError, OSError, RecursionError):
+        raise UsageError("Use a nonempty regular file up to 1 MiB and unique fields for JSON.") from None
+
 def lookup(args, root, labels):
     data = read(root / "bench/public-evidence.json")
     query = (args.subject or "").strip()
     if args.skill or args.prompt_file:
         require(not (query or args.history), "Keep private materials separate from public searches.")
         if args.skill:
-            if log.linked(args.skill) or any(log.linked(p) for p in args.skill.rglob("*")):
-                raise UsageError("Use a self-contained skill directory without links.")
+            require(not log.linked(args.skill) and not any(map(log.linked,args.skill.rglob("*"))), "Use a self-contained skill directory without links.")
             skill = treatments.parse("skill:" + str(args.skill), os.environ, Path.cwd())
             target = {"kind": "private rewriting skill", "sha256": skill["sha256"], "version": skill["version"]}
         else:
-            path = args.prompt_file
-            UsageError.reject_if((log.linked(path) or not path.is_file() or not 0 < path.stat().st_size <= 1024**2
-                    or not (body := path.read_bytes()).strip()), "Supply one nonempty regular prompt file up to 1 MiB.")
+            body = read_input(args.prompt_file, binary=True)
             target = {"kind": "private prompt", "sha256": hashlib.sha256(body).hexdigest()}
         return {"target": target, "control": args.against or ("original request" if args.skill else None),
                 "measure": args.measure, "tasks": "private repository tasks", "reuse": "check matching local experiment",
@@ -231,24 +238,13 @@ def preview(args, root, labels):
     print("Please supply " + ", ".join(result["missing"]) + " together." if result["missing"] else result["confirmation"])
     return 0
 
-def input_json(path):
-    try:
-        invalid_if(log.linked(path) or not path.is_file() or not 0 < path.stat().st_size <= 1048576)
-        with log.file_in(path,"rb") as src:
-            raw = src.read(1048577)
-        invalid_if(len(raw)>1048576)
-        return log.json_object(raw)
-    except (ValueError, OSError, RecursionError):
-        raise UsageError("Use a regular JSON object file up to 1 MiB with unique fields.") from None
-
 def article(args, root, recipe):
     """A host drafts candidates. Only a reviewed intervention, never the article, goes to workers."""
     def normalized(s):
         return " ".join(s.casefold().split())
     def url(s):
         parsed = urlsplit(s)
-        if parsed.scheme not in ("http","https") or not parsed.hostname or parsed.username is not None:
-            raise UsageError("Supply the public original URL without credentials.")
+        require(parsed.scheme in ("http","https") and parsed.hostname and parsed.username is None,"Supply the public original URL without credentials.")
         return parsed._replace(netloc=parsed.netloc.lower(), fragment="").geturl().rstrip("/")
     lookup = args.original.startswith(("http://","https://"))
     require(not (args.admit or args.save or args.source_url) or not lookup and args.pick is None, "Import a local file without --pick.")
@@ -258,14 +254,9 @@ def article(args, root, recipe):
     else:
         path = Path(args.original)
         require(not path.resolve().is_relative_to(root), "Keep source drafts outside this checkout.")
-        if args.source_url:
-            require(not log.linked(path), "Use a source without links.")
-            path = path/"SKILL.md" if path.is_dir() else path
-            require(path.is_file() and not log.linked(path) and 0 < path.stat().st_size <= 1048576, "Use a regular text source up to 1 MiB.")
-            with log.file_in(path,"rb") as f:
-                doc = dict(url=args.source_url,text=f.read(1048577).decode("utf-8-sig"))
-        else:
-            doc = input_json(path)
+        require(not log.linked(path), "Use a source without links.")
+        path = path/"SKILL.md" if args.source_url and path.is_dir() else path
+        doc = dict(url=args.source_url,text=read_input(path,binary=True).decode("utf-8-sig")) if args.source_url else read_input(path)
         if automatic := set(doc)-{"materials"}=={"url","text"}:
             require(args.pick is None, "Review the extracted advice and prepare a separate candidate. Automatic intake cannot run.")
             doc["candidates"] = intake.extract(doc["text"])
@@ -304,8 +295,8 @@ def article(args, root, recipe):
         items.append(dict(pick=i, kind=c["kind"], candidate=paired_session.digest(wording), comparison=paired_session.digest(claim), disposition=disposition,
                           related=related, coverage=fit))
     if args.pick is None:
-        if args.account or args.approve is not None or args.report or args.record_quiet or args.export:
-            raise UsageError("Select one local candidate with --pick before planning a run.")
+        require(not (args.account or args.approve is not None or args.report or args.record_quiet or args.export),
+                "Select one local candidate with --pick before planning a run.")
         returned = []
         if recipe and (log.data_dir(os.environ)/"bench"/"inbox").is_dir():
             for result in exchange(root).receive(None,False)["runs"]:
@@ -316,6 +307,11 @@ def article(args, root, recipe):
                     approved=False, next="Verify original and history. Use bench preview ID or a private draft with --pick N.")
         if not lookup and bank:
             info["intake"] = maintenance.catalog(os.environ,doc,save=args.save,root=root,admit=args.admit)
+            revision = maintenance.digest(doc)
+            for row in info["intake"]["claims"].values():
+                for pick in (x["pick"] for x in row["sources"] if x["revision"]==revision):
+                    item = items[pick-1]
+                    item["related"] = list(dict.fromkeys([*row["related"], *item["related"]]))
             if automatic:
                 info["next"] = "Review the source spans and conditions. Only a reviewed candidate file can be planned."
         if bank:
@@ -329,7 +325,7 @@ def article(args, root, recipe):
         else:
             print("Article discovery · 0 model calls · registered", ", ".join(known) or "none", "·", info["next"])
             for ref, row in info.get("intake",{}).get("claims",{}).items():
-                if not any(x["source"]==maintenance.digest(doc["url"]) for x in row["sources"]):
+                if not any(x["revision"]==revision for x in row["sources"]):
                     continue
                 print(ref[:12], row["mechanism"], "·",row["route"], "·",len(row["sources"]),"source spans ·", row["metric"])
             for key, fit in info.get("coverage",{}).items():
@@ -341,7 +337,7 @@ def article(args, root, recipe):
                 print("Review first ·",prior["sha256"],prior["state"],"simulation" if prior["simulated"] else "development")
             for item in items:
                 fit = item["coverage"]
-                print(item["pick"],item["kind"],"·",item["disposition"],"· related",", ".join(item["related"]) or "none",
+                print(item["pick"],item["kind"],"·",item["disposition"],"· related",", ".join(item["related"][:4]) or "none",
                       "·",fit.get("hold") or fit.get("check",""))
         return None
     require(1 <= args.pick <= len(items), "Pick a candidate number from the reviewed private draft.")
@@ -490,7 +486,7 @@ def article_recipe(recipe, descriptor, controls=False):
 
 def exchange(root):
     module = runpy.run_path(str(root/"scripts/exchange.py"))
-    return module["Exchange"](read(root/"bench/paired-1.json"),input_json,jobs,article_recipe,summary)
+    return module["Exchange"](read(root/"bench/paired-1.json"),read_input,jobs,article_recipe,summary)
 
 RETURN_HEADING = re.compile(r"(?m)^#{1,6} (?:Return the brief|Deliver and stop)[ \t]*\r?$")
 
@@ -1083,7 +1079,7 @@ def screen(parser, argv, root, from_article=False):
     if from_article:
         try:
             recipe = article(args,root,recipe)
-        except (AttributeError, TypeError, KeyError, ValueError, OSError):
+        except (AttributeError, TypeError, KeyError, ValueError, OSError, RecursionError):
             raise UsageError("Invalid private article draft or public URL.") from None
         if not recipe:
             return 0

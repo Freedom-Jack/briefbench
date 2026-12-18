@@ -2,6 +2,7 @@
 import io
 import json
 import os
+import re
 from pathlib import Path
 
 import pytest
@@ -462,3 +463,86 @@ def test_incremental_review_keeps_different_interventions_and_adjacent_goals_sep
     assert {c["mechanism"] for c in x["intake"]["claims"].values()}=={"scope-control","check-loop"}
     # Avoiding unrelated work and restricting edits can point in the same direction.
     assert {r[2] for r in x["intake"]["links"]}=={"different intervention"}
+
+
+def test_retrieval_terms_are_bounded_to_existing_history_and_distinct_evidence():
+    rules = json.loads((ROOT/"bench/intake-rules.json").read_bytes())
+    history = {ref for profile in rules["mechanisms"].values() for ref in profile.get("history",())}
+    assert rules["retrieval"].keys() <= history
+    assert set(rules["concepts"]) == {k for terms in rules["retrieval"].values() for k in terms}
+    assert all(len(set(terms)) == len(terms) >= 2 for terms in rules["retrieval"].values())
+    patterns = {k:re.compile(v) for k,v in rules["concepts"].items()}
+    assert not any(p.search("") for p in patterns.values())
+    # Substrings of a single word cannot count as separate corroboration.
+    patterns = {k:re.compile(k) for k in ("air", "repair", "part", "bike")}
+    profile = {"x":["repair","air"],"z":["repair","bike"],"b":["part","bike","repair"],"a":["bike","part"]}
+    assert not intake.suggest("repair",patterns,profile)
+    assert not intake.suggest("bike only",patterns,profile)
+    hits = intake.suggest("Repair a bike-part.",patterns,profile)
+    assert list(hits) == ["b","a"]
+    assert hits == intake.suggest("REPAIR_a bike part",patterns,dict(reversed(profile.items())))
+
+
+@pytest.mark.parametrize("text,reference", [
+    ("为突出这个条款，把它加粗。","X02"),
+    ("With a tiny model, supply very precise directions.","N38"),
+    ("Give the test transcript including the terminal log.","N16"),
+    ("To address the urgent decision, weigh both sides.","R03"),
+    ("修补这个故障时，留一句解释缘由的注释。","N11"),
+    ("For lecture notes, never highlight a term with bold type.","X02"),
+])
+def test_advice_review_surfaces_signals_in_preview_and_inventory(run,tmp_path,text,reference):
+    f = source(tmp_path,"unseen",text)
+    preview = run("bench","article",f,"--save")
+    assert not (preview["model_calls"] or preview["approved"] or preview["cold_controls"])
+    inventory = run("maintenance","--intake")
+    assert inventory == preview["intake"]
+    claim, = inventory["claims"].values()
+    assert claim["related"][0] == reference == preview["candidates"][0]["related"][0]
+    assert len(claim["signals"][reference]) >= 2
+    assert claim["scope"] is None and claim["panel"] is None
+    if reference.startswith("N"):
+        assert all(entry["id"] != reference for entry in claim["history"])
+    assert text not in json.dumps(preview,ensure_ascii=False)
+
+
+def test_ranked_suggestions_cannot_select_cases_or_revise_an_intervention(run,tmp_path,monkeypatch):
+    f = source(tmp_path,"vocabulary","If details are missing, interview the user.")
+    a = run("bench","article",f,"--save")
+    monkeypatch.setattr(intake,"suggest",lambda *args:{"R07":["stretch","metric"],"N16":["receipt","verify"]})
+    b = run("bench","article",f,"--save")
+    for field in ("model_calls","approved","cold_controls","coverage"):
+        assert a[field] == b[field]
+    for field in ("links","panels","gaps","materials","revisions"):
+        assert a["intake"][field] == b["intake"][field]
+    def invariant(result):
+        return {k:{f:v for f,v in row.items() if f not in ("related","signals","history")}
+                for k,row in result["intake"]["claims"].items()}
+    assert invariant(a) == invariant(b)
+    assert a["candidates"][0]["related"] != b["candidates"][0]["related"]
+
+
+def test_unknown_intake_groups_exact_actions_and_weaker_topics_without_merging(run,tmp_path):
+    def save(key, text):
+        draft = source(tmp_path,key,text)
+        view = run("bench","article",draft,"--save")
+        assert not view["model_calls"] and not view["approved"] and not view["cold_controls"]
+        return view["intake"]
+    first = save("atlas","When cataloguing fossils, rotate the specimen.")
+    assert not first["review_groups"]
+    second = save("museum","For display cabinets, rotate the specimen.")
+    assert len(second["claims"]) == 2 and not second["gaps"]
+    repeated = next(iter(second["claims"].values()))["intervention"]
+    assert set(second["review_groups"][repeated]) == set(second["claims"])
+    save("data","For logistics, supply actual sales figures.")
+    last = save("numbers","For internal work, never share company statistics.")
+    assert len(last["review_groups"]["R02"]) == 2
+    assert len(last["claims"]) == 4
+    assert not last["gaps"] and all(not c["scope"] for c in last["claims"].values())
+    assert last == run("maintenance","--intake")
+    assert last == save("numbers","For internal work, never share company statistics.")
+    assert "company statistics" not in json.dumps(last)
+    stdout = io.StringIO()
+    assert cli.run(["maintenance","--intake"],stdout=stdout,stderr=io.StringIO()) == 0
+    assert json.loads(stdout.getvalue())["review_groups"] == len(last["review_groups"])
+    assert "company statistics" not in stdout.getvalue()

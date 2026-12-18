@@ -213,6 +213,9 @@ Start with [choosing tasks for a prompting technique](technique-selection.md).
 `bench article` and `maintenance --intake` can consolidate sources, identify
 gaps and freeze a diagnostic selection without starting a model. The
 ten-task default and every previously recorded decision rule stay in force.
+The short preview shows up to four related records. Inspect `signals` and
+`review_groups` in the [intake JSON](data-formats.md#article-and-diagnostic-records-17-december-2026)
+to compare uncertain passages before spending.
 
 1. Draft the [comparison on the claim card](../claims/README.md#planning-a-new-screen)
    before writing the treatment or building tasks. Describe both arms and the

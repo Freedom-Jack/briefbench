@@ -102,6 +102,19 @@ def probe(recipe, settings, bank, additions, digest):
         lock(key,index,dict(index=digest(sorted(packets)),targets=["target"],guards=["risk"]))
     return results
 
+def suggest(text, concepts, retrieval):
+    """Offer up to two historical leads. Require an anchor and an independent supporting cue."""
+    text = re.sub(r"[\s_‐‑–—-]+", " ", text.casefold())
+    spans = {k:m.span() for k,p in concepts.items() if (m:=p.search(text))}
+    leads = {}
+    for ref,(anchor,*support) in retrieval.items():
+        if anchor in spans:
+            start,end = spans[anchor]
+            others = [k for k in support if k in spans and (spans[k][1]<=start or spans[k][0]>=end)]
+            if others:
+                leads[ref] = [anchor,*others]
+    return {ref:leads[ref] for ref in sorted(leads,key=lambda r:(-len(leads[r]),r))[:2]}
+
 def collect(root, directory, digest, search, incoming=None, save=False, admit=None):
     """Under the maintenance lock, re-evaluate each immutable source revision against current coverage."""
     docs = {}
@@ -109,8 +122,9 @@ def collect(root, directory, digest, search, incoming=None, save=False, admit=No
         ConfigError.reject_if(log.linked(path) or not path.is_file(), "Check the local intake record.")
         with log.file_in(path,"rb") as f:
             doc = log.json_object(f.read(8*1024*1024))
-        ConfigError.reject_if(path.name!="source-"+digest(doc)+".json", "Intake hash changed. Preserve the original.")
-        docs[digest(doc)] = doc
+        revision = digest(doc)
+        ConfigError.reject_if(path.name!="source-"+revision+".json", "Intake hash changed. Preserve the original.")
+        docs[revision] = doc
     previous = set(docs)
     if incoming:
         docs[digest(incoming)] = incoming
@@ -126,8 +140,7 @@ def collect(root, directory, digest, search, incoming=None, save=False, admit=No
     for revision, doc in docs.items():
         if "materials" in doc:
             packet = doc["materials"]
-            key, tasks = validate(packet,settings,digest)
-            signature = digest(packet)
+            (key,tasks), signature = validate(packet,settings,digest), digest(packet)
             marker = directory/("admitted-"+signature)
             activate = bool(incoming and previous and revision in previous and doc==incoming and admit==signature)
             accepted = marker.exists() and log.keep(marker,signature.encode(),False)
@@ -143,6 +156,7 @@ def collect(root, directory, digest, search, incoming=None, save=False, admit=No
     claims, gaps, seen = {}, defaultdict(set), {}
     patterns = {k:re.compile(v["pattern"], re.I) for k,v in rules.items() if "pattern" in v}
     cues = {k:re.compile(v["cues"], re.I) for k,v in rules.items() if "cues" in v}
+    concepts = {k:re.compile(v) for k,v in settings["concepts"].items()}
     for revision, doc in sorted(docs.items()):
         for number,c in enumerate(doc["candidates"],1):
             instruction, condition = (c[k].strip() for k in ("instruction","condition"))
@@ -151,8 +165,7 @@ def collect(root, directory, digest, search, incoming=None, save=False, admit=No
             if "mechanism" in c:
                 require(c["mechanism"] in rules and c["mechanism"]!="unknown","Use one supported mechanism from the intake rules.")
                 hits, suggestions = [c["mechanism"]], hits+suggestions
-            key = hits[0] if len(hits)==1 else "unknown"
-            rule = rules[key]
+            rule = rules[key := hits[0] if len(hits)==1 else "unknown"]
             effect, opposite = c.get("effect") or rule.get("effect"), bool(NEGATIVE.search(instruction))
             unknown = revision if condition=="unspecified" or key=="unknown" else None
             contrast = {k:c.get(k,rule.get(k)) for k in ("ordinary","metric","risk","population")}
@@ -162,13 +175,13 @@ def collect(root, directory, digest, search, incoming=None, save=False, admit=No
                 claims[identity]["sources"].append(src)
                 continue
             matches = search(c["quote"],4,index=lookup)
-            related = list(dict.fromkeys([*(ref for hit in hits+suggestions for ref in rules[hit].get("history",[])),*(x["id"] for x in matches)]))
+            signals = suggest(instruction+" "+condition,concepts,settings["retrieval"])
+            leads = (ref for hit in hits+suggestions for ref in rules[hit].get("history",[]))
+            related = list(dict.fromkeys([*signals,*leads,*(x["id"] for x in matches)]))
             history = []
             for ref in dict.fromkeys([c.get("match"),*related]):
-                if ref in entries:
-                    entry = entries[ref]
-                    name = entry["comparison_id"]
-                    row = public["comparisons"][name]
+                if entry := entries.get(ref):
+                    row = public["comparisons"][name := entry["comparison_id"]]
                     history.append(dict(id=ref,comparison=name,usage=row.get("usage_id"),controls=row.get("control_pool_id"),
                                         condition=entry["condition"],finding=entry["finding"],arm=entry.get("advice_arm","treatment"),
                                         measured=row.get("treatment_ran"),metric=row.get("primary_metric")))
@@ -191,11 +204,13 @@ def collect(root, directory, digest, search, incoming=None, save=False, admit=No
                 gaps[gap].add(identity)
             claims[identity] = dict(sources=[src],mechanism=key,condition=digest(condition),intervention=digest(instruction),
                 panel=panel if route in ("private diagnostic only","review panel gaps") else None, missing_condition=condition=="unspecified",direction="negative" if opposite else "positive",
-                route=route,scope=scope if route=="check compatible controls" else None,related=related,history=history,alternatives=hits,
+                route=route,scope=scope if route=="check compatible controls" else None,related=related,history=history,signals=signals,alternatives=hits,
                 review_hints=sorted(set(suggestions)-set(hits)),contrast=digest(contrast),predicate=digest(NEGATIVE.sub("",instruction,1).casefold()),
                 relations=[r for hit in matches for r in hit["relations"]],**{k:"private override" if k in c else rule[k] for k in ("mistake","ordinary","metric","expected","risk","family")})
-    links,quoted = [],{}
+    links,quoted,review = [],{},defaultdict(list)
     for key,claim in claims.items():
+        for clue in (claim["intervention"],*claim["signals"]):
+            review[clue].append(key)
         for span in claim["sources"]:
             prior = quoted.setdefault((span["source"],span["quote"]),key)
             if key!=prior:
@@ -223,5 +238,6 @@ def collect(root, directory, digest, search, incoming=None, save=False, admit=No
         require(log.keep(path,json.dumps(incoming,sort_keys=True).encode(),True),"Use a private data directory outside Git.")
     if admit:
         require(log.keep(directory/("admitted-"+admit),admit.encode(),True),"Cannot record private admission.")
-    return dict(claims=claims,links=links,materials=proposals,panels=panels,gaps={k:sorted(v) for k,v in gaps.items()},
+    groups = {k:v for k,v in review.items() if len(v)>1 and any(claims[i]["mechanism"]=="unknown" for i in v)}
+    return dict(claims=claims,links=links,review_groups=groups,materials=proposals,panels=panels,gaps={k:sorted(v) for k,v in gaps.items()},
                 revisions=sorted(docs),bank=digest([bank,settings,public]),model_calls=0,approved=False)

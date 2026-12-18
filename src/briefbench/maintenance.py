@@ -66,8 +66,8 @@ def registry(root):
         aliases = {}
         for row in data["relations"]:
             a, b, kind = row["from"], row["to"], row["relation"]
-            if a not in known or b not in known or a == b or kind not in RELATIONS or not row["reason"].strip():
-                raise ValueError("invalid relationship or target")
+            invalid_if(a not in known or b not in known or a == b or kind not in RELATIONS or not row["reason"].strip(),
+                       "invalid relationship or target")
             if kind == "equivalent":
                 invalid_if(a in aliases, "more than one canonical target")
                 aliases[a] = b
@@ -98,8 +98,7 @@ def registry(root):
                 invalid_if(review["status"] not in {"supported", "needs-revalidation", "inconclusive", "harm"}, "invalid evidence status")
             for ref in (row["decision"], *(r["evidence"] for r in row["reviews"])):
                 path = (root / ref.split("#")[0]).resolve()
-                if not path.is_relative_to(root.resolve()) or not path.is_file():
-                    raise ValueError("decision or evidence reference is missing or outside the repository")
+                invalid_if(not path.is_relative_to(root.resolve()) or not path.is_file(), "decision or evidence reference is missing or outside the repository")
         return data, cards, entries
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
         raise ConfigError(f"Claim lifecycle records need repair: {e}") from None
@@ -134,22 +133,16 @@ def journal(environ):
             events = [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
             opened = set()
             for e in events:
-                if e["format"] != 1 or e["cycle"] not in INTERVALS or e["event"] not in {"opened", "completed", "flagged"}:
-                    raise ValueError()
-                if datetime.fromisoformat(e["at"]).tzinfo is None:
-                    raise ValueError()
-                if not re.fullmatch(r"[a-f0-9]{64}", e["fingerprint"]):
-                    raise ValueError()
-                if e["event"] != "flagged" and not re.fullmatch(r"[a-f0-9]{64}", e["token"]):
-                    raise ValueError()
-                if e["event"] in {"completed", "flagged"}:
-                    if not isinstance(e.get("note"), str) or not e["note"].strip():
-                        raise ValueError()
+                invalid_if(e["format"] != 1 or e["cycle"] not in INTERVALS or e["event"] not in {"opened", "completed", "flagged"})
+                invalid_if(datetime.fromisoformat(e["at"]).tzinfo is None)
+                for key in (("fingerprint",) if e["event"]=="flagged" else ("fingerprint","token")):
+                    invalid_if(not re.fullmatch(r"[a-f0-9]{64}", e[key]))
                 identity = (e["cycle"], e["token"])
                 if e["event"] == "opened":
                     opened.add(identity)
-                if e["event"] == "completed" and identity not in opened:
-                    raise ValueError()
+                else:
+                    invalid_if(not isinstance(e.get("note"),str) or not e["note"].strip())
+                    invalid_if(e["event"]=="completed" and identity not in opened)
         except (ValueError, KeyError, TypeError, AttributeError):
             raise ConfigError("The maintenance journal is damaged; preserve it and repair before running.") from None
         yield path, events
@@ -159,10 +152,9 @@ def due(snap, events, now):
     for cycle, days in INTERVALS.items():
         if cycle == "instructions" and not snap["active"]:
             continue
-        completed = [(i, e) for i, e in enumerate(events) if e["cycle"] == cycle and e["event"] == "completed"]
-        last_index, last = completed[-1] if completed else (-1, None)
-        flags = [(i, e) for i, e in enumerate(events) if e["cycle"] == cycle and e["event"] == "flagged"]
-        flag_index, flag = flags[-1] if flags else (-1, None)
+        latest = {e["event"]:(i,e) for i,e in enumerate(events) if e["cycle"]==cycle}
+        last_index, last = latest.get("completed",(-1,None))
+        flag_index, flag = latest.get("flagged",(-1,None))
         reason = ("first review" if last is None else
                   "recorded change" if flag_index > last_index else
                   "inputs changed" if last["fingerprint"] != snap[cycle] else
@@ -193,8 +185,7 @@ def check(environ, *, complete=None, token=None, note=None, flag=None, now=None)
     root, now = ROOT, now or datetime.now(timezone.utc)
     ConfigError.reject_if(flag is not None and not flag.strip(), "A maintenance flag needs a nonempty reason.")
     if not (root / "claims/lifecycle.json").exists():
-        if complete or flag or (root / "claims").is_dir():
-            raise ConfigError("Maintenance needs a source checkout containing claims/lifecycle.json.")
+        ConfigError.reject_if(complete or flag or (root/"claims").is_dir(), "Maintenance needs a source checkout containing claims/lifecycle.json.")
         return []                    # installed runner without the maintainer's public registry
     try:
         snap = snapshot(root)
@@ -254,8 +245,7 @@ def search(query, limit=8, *, root=None, index=None):
     data,records,words,frequency = index or search_index(root)
     wanted,rows = words(query),[]
     for key, (text, path, tokens) in records.items():
-        overlap = wanted & tokens
-        if overlap:
+        if overlap := wanted & tokens:
             weight = sum(1 / frequency[word] for word in sorted(overlap))
             rows.append({"id": key, "text": text, "path": path, "score": weight,
                          "relations": [r for r in data["relations"] if key in (r["from"], r["to"])]})
@@ -269,8 +259,7 @@ def runnable(claim):
     canonical = claim
     while canonical in aliases:
         canonical = aliases[canonical]
-    if canonical != claim:
-        raise ConfigError(f"{claim} is recorded as equivalent to {canonical}; use its canonical record.")
+    ConfigError.reject_if(canonical!=claim, f"{claim} is recorded as equivalent to {canonical}; use its canonical record.")
     instructions = [r for r in data["instructions"] if r["claim"] == claim]
     if instructions and all(r["state"] != "active" for r in instructions) and not data.get("revisit", {}).get(claim):
         raise ConfigError(f"{claim} has only suspended or retired instructions. Record a reviewed revisit reason "

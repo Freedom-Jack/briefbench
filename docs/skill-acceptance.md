@@ -2,7 +2,7 @@
 
 The local daily skill is [version 0.2.1](../skills/brief/SKILL.md). Its version is independent of the bench's. The skill has no runtime dependency on the bench.
 
-A [separate 0.2.2-rc.1 preview](#faithful-editing-17-december-2026) is available for review. Its first-reply results apply to four development cases on one host.
+The [0.2.2 daily candidate](#daily-candidate-022-17-december-2026) failed its replacement rule on a necessary input. Keep the [four earlier 0.2.2-rc.1 cases](#faithful-editing-17-december-2026) separate.
 
 ## Validation record
 

@@ -158,10 +158,8 @@ def run(argv, *, stdin=None, stdout=None, stderr=None, environ=None, cwd=None) -
         return e.exit_code
 
 def cmd_maintenance(args, con, environ, cwd, secrets):
-    if not (maintenance.ROOT / "claims/lifecycle.json").exists():
-        raise ConfigError("Maintenance needs a source checkout containing claims/lifecycle.json.")
-    if bool(args.complete) != bool(args.token and args.note_file) or (not args.complete and (args.token or args.note_file)):
-        raise UsageError("--complete requires --token and --note-file together.")
+    ConfigError.reject_if(not (maintenance.ROOT/"claims/lifecycle.json").exists(), "Maintenance needs a source checkout containing claims/lifecycle.json.")
+    UsageError.reject_if(len({bool(v) for v in (args.complete,args.token,args.note_file)})>1, "--complete requires --token and --note-file together.")
     try:
         note = (cwd / args.note_file).read_text(encoding="utf-8") if args.note_file else None
     except (OSError, UnicodeError):
@@ -169,7 +167,8 @@ def cmd_maintenance(args, con, environ, cwd, secrets):
     result = (maintenance.catalog(environ) if args.intake else maintenance.search(args.search) if args.search else
               maintenance.check(environ, complete=args.complete, token=args.token, note=note, flag=args.flag))
     if args.intake and not args.json:
-        result = dict(model_calls=0,approved=False,revisions=len(result.get("revisions",[])),
+        review = {"review_groups":len(groups)} if (groups:=result.get("review_groups")) else {}
+        result = dict(model_calls=0,approved=False,revisions=len(result.get("revisions",[])),**review,
                       routes=Counter(c["route"] for c in result.get("claims",{}).values()),gaps={k:len(v) for k,v in result.get("gaps",{}).items()})
     if args.json or args.intake:
         con.stdout.write(scrub(json.dumps(result, indent=2), secrets) + "\n")

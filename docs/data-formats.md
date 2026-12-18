@@ -692,5 +692,14 @@ the local document. An `admitted-<digest>` marker confirms that exact
 material packet. A `panel-<lock>.json` record preserves reviewed
 metadata, assignments, exclusions, the seed, limits and price scenarios.
 These files are separate from the trial ledger. Keep them private.
+
+The computed intake view can include `signals` on a claim, mapping
+a historical ID to the matching concept names, and `review_groups` at
+the top level. A group maps a historical ID or an intervention digest
+to two or more claim IDs, at least one still unclassified. The short
+maintenance view gives the count only when groups exist. These derived suggestions may change
+as the vocabulary changes. They confer no authority and contribute
+nothing to the intervention identity, comparison hash or task draw.
+
 The R07 [descriptive delivery fields](paired-screen.md) are computed
 at report time and leave every original receipt and rule unchanged.

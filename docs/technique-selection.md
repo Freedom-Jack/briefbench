@@ -60,6 +60,33 @@ value calls for review. Compare actions and qualifications before deciding
 that advice conflicts. A negated phrase and a positive restatement can mean
 the same thing.
 
+The preview shows the first four related records. The JSON retains the
+longer list and each claim's `signals`. For an English or Chinese
+paraphrase, `suggest` takes the action and condition, folds case and
+normalizes whitespace and dashes. Each retrieval entry names an anchor
+concept followed by possible supporting concepts. The first occurrence
+of the anchor and at least one supporting occurrence must occupy separate
+spans. Rank by how many distinct supporting concepts qualify, break ties
+by record ID and prepend at most two leads to the existing hints. The
+concept names explain the suggestion without copying private text.
+
+For example, a historical lead for verification may appear when a source
+recommends **against** including test logs. Review direction, conditions
+and the exact intervention first. A lead with no public comparison has
+no matching row in `history`. It cannot set the mechanism or authorize
+a task. For an unrecognized claim, inspect `review_groups` for another
+claim with the same action digest or the same retrieval lead. Compare
+their source spans together. The groups can overlap. They leave separate
+claim IDs, costs, task choices and evidence intact. A wholly new action
+may have no group. Record the missing observable result or comparison
+and stop until a reusable test can distinguish it.
+
+To add coverage for an unfamiliar phrasing, use the same concept index
+and existing historical record. Check an independent set of paraphrases,
+opposites and adjacent subjects first. Report both first-place and
+first-four hits, false suggestions on unrelated text, and any changes
+to routes, panels or cost. Test discovery with no host credentials.
+
 The host already reading a source or a human can refine several uncertain
 spans in one [private draft](CLAUDE-HANDOFF.md). Keep the exact quote,
 isolate the action and condition, and set the optional `mechanism` to a

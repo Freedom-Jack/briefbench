@@ -24,7 +24,9 @@ adoption gate. It retains old grades and records exploratory checks
 separately. Do not infer an effect from a control-only result. Keep all
 personal source inventories, receipts and comparisons local. For new
 sources use [offline consolidation and selection](docs/technique-selection.md)
-before allocating a model budget. Unknown or mixed mechanisms may need
+before allocating a model budget. Inspect `signals` and `review_groups`
+for leads on uncertain passages. Verify the action and condition before
+linking evidence. Unknown or mixed mechanisms may need
 [batch interpretation](docs/technique-selection.md#resolve-uncertain-interpretations-in-one-batch).
 The four-case diagnostic is offline. Keep the ten-task default and use
 the `reports/2` checker only with matching controls. Do not reuse
