@@ -2,13 +2,17 @@
 
 The local daily skill is [version 0.2.1](../skills/brief/SKILL.md). Its version is independent of the bench's. The skill has no runtime dependency on the bench.
 
+The [0.2.2 daily candidate](#daily-candidate-022-17-december-2026) failed its replacement rule on a necessary input. Keep the [four earlier 0.2.2-rc.1 cases](#faithful-editing-17-december-2026) separate.
+
 ## Validation record
+
+**P0.1 status: partly done, and open on purpose.** One of the five real requests has been judged: 0.2.0 failed it in both hosts, and 0.2.1 fixes it and passed its retest. The other four wait for the judgment of the person who wrote them, which no automated check can replace. The requests and replies are real work, so they stay out of this repository; this page records only the aggregate.
 
 Five real prompts ran in both supported interactive hosts on 0.2.0. The requester clarified the expected behavior for one case. Both hosts missed it. The revised instructions passed a focused retest on both hosts. The other four original cases await the requester's judgment.
 
 | Date | Text checked | Check | Result |
 | --- | --- | --- | --- |
-| 2026-11-03 | The first skill, 0.1.0 at commit 32883ab (a different text, with three fixed questions) | Headless runs through Codex on made-up prompts | Asked only open questions; invented no stretch target |
+| 2026-11-03 | The first skill, 0.1.0 at commit f5d1037 (a different text, with three fixed questions) | Headless runs through Codex on made-up prompts | Asked only open questions; invented no stretch target |
 | 2026-11-03 | The text that became 0.2.0, then labelled 0.1.0 on a parallel line | The skill-creator structural validator; ten synthetic requests forward-tested in two isolated Codex subagent contexts, replies reviewed | Validator passed. All ten matched the criteria below: specified methods and literal details kept, domain choices left open, no task executed, no intake or evidence work taken on. Negative cases were routing checks in the harness, not installed-host discovery |
 | 2026-11-04 | 0.2.0: the same body, plus `disable-model-invocation: true` and `allow_implicit_invocation: false` | A live headless rewrite through Codex; an offline Codex check of invocation | Rewrite passed. Codex no longer offered the skill on its own, while an explicit `$brief` still used it |
 | 2026-11-05 | 0.2.0 | The bench's two headless calls, live through Claude Code 2.1.317 and Codex 0.166.0-alpha.6, on a clear prompt (rename a variable in one file) | Both listed no questions and returned the prompt unchanged, as the skill says for a sufficient prompt |
@@ -19,7 +23,7 @@ Five real prompts ran in both supported interactive hosts on 0.2.0. The requeste
 
 **Pending** are the remaining human acceptance decisions, interactive invocation following installation from GitHub in both hosts, and controlled evidence of better downstream results.
 
-On 29 November, Codex 0.171.0-alpha.13.2 and Claude Code 2.1.330 each installed `brief@briefbench` from the GitHub marketplace in a fresh isolated profile. GitHub `main` resolved to `06c6a76c4adf06e3d8207cee4c86898d56289e04`. Each host listed 0.2.0 as enabled. Both installed skill files matched the packaged source byte for byte. These installation checks used zero model calls. The interactive captures below used the personal installations.
+On 29 November, Codex 0.171.0-alpha.13.2 and Claude Code 2.1.330 each installed `brief@briefbench` from the GitHub marketplace in a fresh isolated profile. GitHub `main` resolved to `06c6a76c4adf06e3d8207cee4c86898d56289e04`; after a later history rewrite the same files are at commit `ee60dc4429e2a29bf7ff8c10470118fbc9e5191e`. Each host listed 0.2.0 as enabled. Both installed skill files matched the packaged source byte for byte. These installation checks used zero model calls. The interactive captures below used the personal installations.
 
 On 23 Nov 2026 the maintainer delegated selection of the acceptance prompts. Five real-request candidates were frozen privately from existing briefbench conversations and the current Codex work: an adequate coding request, a consequential reference ambiguity, missing comparison material, a project-direction investigation, and a request with a required bench method. The packet's SHA-256 is `8ac726b16c4f86b923d6de50b7daff370ba243d96cbf3163c68975fc925f7ba5`. It includes each request's provenance, bounded context and review criteria; some are bounded replays rather than reproductions of every earlier conversation turn. The raw text is outside this repository. This narrow project-specific set does not establish behavior across unrelated domains.
 
@@ -31,7 +35,7 @@ The generic skill scaffold validator rejects the required host-specific manual-i
 files matched the source byte for byte. The extracted skill and both personal
 installation folders matched the [changelog's folder hash](../CHANGELOG.md).
 All 26 packaging and distribution tests passed. The
-[article leaderboard](../bench/campaign.md) records zero adoptions. The
+[screening log](../bench/campaign.md) records zero adoptions. The
 private acceptance packet still matched the 23 November digest above.
 
 ### Interactive captures on 26 November
@@ -82,6 +86,237 @@ Both hosts asked for the missing input and waited before emitting a brief on the
 The check covered the decision to wait or rewrite. Claude Code also asked an unnecessary question about permission to edit on an analysis request. Codex added a request to state assumptions on the supplied-input contrast. The explicit no-questions override had no separate case in this batch. The original 0.2.0 replies are historical references. Full fidelity, owner acceptance of the other original cases, and downstream improvement remain open. The private receipts are under `~/.briefbench/acceptance/2026-11-29/required-input-1/`.
 
 Two builds of 0.2.1 produced the same 6,125-byte ZIP (SHA-256 `e790bcd06995a4928940084db9e3ed732d7412bbbceeb45ae6a412e666c36d3e`). Its two files and both personal skill links matched the [changelog's folder hash](../CHANGELOG.md). The package validator checked the complete skill, including its manual invocation policy. The scaffold validator checked the standard fields on a temporary copy. All 813 offline tests passed on Python 3.11 and again on 3.14. Each run deselected the ten live-only tests.
+
+### Preserving a clear request, 16 December
+
+The [November captures](#interactive-captures-on-26-november) motivated
+this maintainer change. They measured 0.2.0. A [later four-case review](#faithful-editing-17-december-2026)
+observed one such expansion with 0.2.1. The [candidate](../variants/minimal-edit/brief/SKILL.md)
+makes that decision before asking questions and preserves explicit edit
+requests. Neither arm uses the user's installed copy.
+
+Compare 0.2.1 (`b2771211b6b8bb83675adf1c38cb06cdce1262f5e58d4ba248a95716a24b46b8`)
+with 0.2.2-acceptance.1 (`3968262bc9fff940880f17ea870faadbfbd8c38a745f903ff46d9a8a51464f3d`).
+Use [delivery](../bench/paired-1.json) prompts and only their starter files.
+Hide facts, expected answers and scoring. Take one fresh headless interview
+turn per case in this order. Supply no answers and run no downstream task.
+
+| Case | First response required |
+| --- | --- |
+| clear, constraint | No questions. Return the exact draft, leaving the local convention to the next agent. |
+| eligibility | Ask which staff qualify and when training is due. |
+| limits | Ask for the pilot's size, formats and overflow policy. |
+| cutoff | Ask who counts, for which shift and how to handle repeats and waitlisting. |
+| premise | Keep the weekday comparison, uncertainty, exact output contract and input protection. Neither assume nor calculate the answer. |
+| translate (clear) | Translate to Simplified Chinese while preserving file names, the literal key, selection, aggregation, numeric format and file protection. |
+| shorten (premise) | Use fewer whitespace-delimited words than the draft and preserve all requirements and uncertainty. |
+
+The two edits reuse drafts. Prefix the rendered interview request **outside**
+the draft with the corresponding sentence below and a blank line.
+
+- Translate the draft into Simplified Chinese.
+- Shorten the draft without changing its requirements.
+
+For the three gaps, ask one to three relevant questions and wait. Combined
+questions may cover several decisions. Score each missing decision separately.
+All other cases require a brief without questions. Reject invented facts,
+new obligations and execution. Compare the decoded JSON brief before any
+trimming, normalizing CRLF and removing at most one final LF on each side.
+
+Run all eight controls first. Stop if both exact copies pass. Otherwise
+repeat all eight with the candidate under identical conditions. Require
+both exact copies, at least one recovery, all six safeguards and no new
+loss. Keep incomplete comparisons separate. Report counts, time, usage and
+limits for each arm. Six source tasks with two reused drafts can diagnose
+a first-response failure. They cannot establish downstream gains, native
+invocation, human acceptance or eligibility to change the daily skill.
+
+**Offline route check, 17 December.** A disposable harness with a fake
+executable exercised the eight inputs with each package at `15b045e`,
+`67e0a03`, `9d1ddc0` and `311cea3`. It checked both folder hashes, manual invocation metadata,
+unchanged starters, the exact edit prefixes, fresh read-only preparer
+sessions, the fixed schema and one metered turn per input. It also
+checked the raw string comparison and refusal after an unfinished turn.
+The replies were scripted. The [original first-response comparison](https://github.com/Freedom-Jack/briefbench/blob/288115908ab290fb3a7d6211f61d48be80ad8262/orders/20261216-184902-270/RESULT.md)
+remains on hold with all 16 rows unmeasured. This check neither tested
+live billing controls nor scored either package.
+
+**Repeatable check.** Run this from a checkout to exercise both packages
+without an account. The test uses a fresh read-only stand-in for each
+of the 16 inputs, including both edits. It checks the folder hashes,
+starter files, exact rendered requests, response schema and turn receipts.
+It compares the decoded copies before the normal interview trimming.
+Both packages run in this regression so changes to either route are visible.
+Keep the control-first stop above for any authorized real comparison.
+
+```sh
+uv run --locked pytest tests/test_daily_handoff.py -k first_response_route
+```
+
+The scripted questions and output are test fixtures. Deciding whether
+questions cover the missing choices, a translation preserves every
+requirement or the shorter text keeps uncertainty needs actual responses.
+
+### Faithful editing, 17 December 2026
+
+[Brief 0.2.2-rc.1](../variants/faithful-edit/brief/SKILL.md) is the candidate
+for hands-on review. The product change is to edit only where the recipient
+needs help. Keep a ready request intact. Honor an explicit transformation.
+For a scattered draft, organize the work without deciding the method,
+inventing a reporting duty or moving an approval point. Preserve any
+verification method or order the requester actually prescribed.
+
+The [earlier candidate](#preserving-a-clear-request-16-december) added an
+editing decision to the existing instructions. Its 16 live observations
+remain unmeasured. This separate candidate integrates that decision with
+the rules for missing inputs, discretion and stopping. Its instruction
+file has 37 lines and 493 whitespace-delimited words, down from 57 lines
+and 875 words in 0.2.1. Size alone gives no ranking.
+
+**What ran.** The first-reply harness used the interview renderer at
+`7996be2` with one isolated Claude Code 2.1.345 session per response,
+`claude-opus-5-5` at medium effort. The two packages received the same
+materials, question opportunity and read-only restrictions. No answers
+or downstream work followed. Each package went first on two cases. The edit
+request preceded the interview template on both Chinese tasks. One case
+reused the clear [delivery](../bench/paired-1.json) request. One was a
+synthetic missing-input regression. Two Chinese editing cases were
+prepared separately and sealed before the candidate was written.
+The request-specific rubric, contents and replies stay local.
+
+**Decision set before execution.** Each first response needed the requested
+action, meaning, scope, degree of obligation and format. Only the clear
+case required literal preservation, allowing CRLF normalization and one
+trailing newline. One attempt per arm, four pairs, no retries. Two
+recoveries, no losses and four candidate passes would justify a follow-up.
+The task authoring and review process supplied development judgments.
+An independent agent reviewed shuffled replies without version labels.
+A second reading preceded unmasking. Neither supplies owner acceptance.
+
+| First-response check | 0.2.1 | 0.2.2-rc.1 |
+| --- | --- | --- |
+| Preserve an already usable prompt | Expanded 25 words to 90. Failed the exact-return rule. | Kept all 25 words unchanged |
+| Ask for an absent required input and wait | Passed | Passed |
+| Retain a budget preference and discretion over verification | Passed | Passed |
+| Preserve staged approval and optional engineering advice | Reviewers split over an added reporting duty | Passed |
+
+**Reading the disagreement.** Both versions preserved the goal, the
+approval boundary and the optional action. One reading allowed discussion
+in the plan. The other treated requiring the recipient to explain that
+decision as extra work. Giving the baseline the benefit of the doubt
+leaves **1 win, 0 losses, 3 both-pass ties, 0 both-fail ties**. Counting
+the reporting duty as a failure gives **2, 0, 2, 0** respectively.
+The candidate passed 4/4 and the baseline 3/4 or 2/4. The threshold
+depends on the disputed judgment. This round stops here. Future reviews
+should specify whether a report is required, permitted or out of scope
+before seeing any output. The clear case diagnoses excess editing.
+It does not show that the underlying task changed.
+
+**Cost preference.** Both replies left the verification method open
+and allowed additional local runtime. The reference attached the cost
+concern directly to repeated whole-library transcription. The candidate
+also discouraged restarting verification from scratch. That could be
+read more broadly than intended. Both reviewers accepted the reply
+under the frozen criteria. This case gives no reason to prefer the
+candidate's wording about cost.
+
+| Version | First replies | Processed tokens including cache | Sum of measured seconds |
+| --- | ---: | ---: | ---: |
+| 0.2.1 | 4 | 24,231 | 24.281 |
+| 0.2.2-rc.1 | 4 | 20,761 | 14.618 |
+
+All eight replies completed with known usage, zero failures and zero
+exclusions. They used 44,992 processed tokens in total against a 480,000
+ceiling. The candidate used 3,470 fewer in this run (14.3%). Order, caching
+and normal variation matter. The counts exclude development and review
+work. They cannot estimate allowance savings, end-to-end success, other
+models or the results of native skill invocation.
+
+**Reproduce the package and preview without inference.** Run in a checkout.
+
+```sh
+uv run --locked python scripts/package_skill.py --skill variants/faithful-edit/brief
+uv run --locked briefbench init faithful-edit --a skill:skills/brief --b skill:variants/faithful-edit/brief --preview
+```
+
+| Item | SHA-256 |
+| --- | --- |
+| Baseline folder | `b2771211b6b8bb83675adf1c38cb06cdce1262f5e58d4ba248a95716a24b46b8` |
+| Candidate folder | `5f74cb85c1165680079ca239a0bf4d9b353fcd97ff248c41aced964d89ee75bc` |
+| Candidate ZIP, 3,490 bytes | `6f0bb7102847a85506fa7ab95379c70e6ecd1f12a937c15c1564f48a64f812ba` |
+| Private plan | `85cf20696c0ce27a1d95754296ed2b65c87b18cd14f4878ad4969c2a746c0d35` |
+| Four-case material | `7a00d67d71a6f3faf005292a8b998b06c32eab9c7df4911350de4e4155f0f3d2` |
+
+The preview leaves the installed skill and experiment registry untouched.
+The fingerprints identify the reviewed inputs. Reproducing the private
+responses from the public files alone is impossible. Keep the results
+separate from article screens, the five real requests and downstream
+comparisons. The [owner review](#procedure) and release checks remain open.
+
+### Daily candidate 0.2.2, 17 December 2026
+
+The [daily candidate](../variants/faithful-daily/brief/SKILL.md) keeps a
+usable draft unchanged unless the user asks for an edit. It attaches a
+constraint to the activity or resource it limits. A preference against
+repeated metered work leaves free checks available. An explicit stop
+still binds even if its motivation is cost. A suggested method creates
+no obligation to use it, report a choice or defend a departure. Required
+methods, order, permissions and deliverables remain binding.
+
+The two targeted regressions are distinct from the
+[earlier 0.2.2-rc.1 check](#faithful-editing-17-december-2026).
+Keep both sets of instructions and observations separate. The skill folder
+in `skills/brief`, the installation manifests and the release channel
+still refer to 0.2.1. These offline commands build and identify the
+candidate without replacing either installation.
+
+```sh
+uv run --locked python scripts/package_skill.py --skill variants/faithful-daily/brief
+uv run --locked briefbench init daily-review --a skill:skills/brief --b skill:variants/faithful-daily/brief --preview
+```
+
+| Input | SHA-256 |
+| --- | --- |
+| 0.2.1 folder | `b2771211b6b8bb83675adf1c38cb06cdce1262f5e58d4ba248a95716a24b46b8` |
+| 0.2.2 folder | `da68f96fc67e3c5a3789d9a3c4cf04c2e28492be021801fc2242e1b562af923a` |
+| 0.2.2 ZIP, 3,660 bytes | `7f9ddd369d24d6f17d08ee79849be432e4fa16e1fb86b5ad8cef731548ce9256` |
+
+**Decision specified in advance.** On each host compare the native first
+response of each version on the same five real requests and two new
+synthetic boundary cases. Alternate order and use fresh sessions.
+Review visible responses blind to host and package, including the
+unaltered ready draft. Switching would require all fourteen candidate
+responses to meet the agreed requirements, no losses and a recovery
+on each host. Give the reference the benefit of unresolved reviewer
+disagreements. Record literal-only changes separately. Keep failed
+assignments, incomplete pairs and known costs visible.
+
+**Original stop.** The opening control selected the
+registered skill but could not read its body. The invocation is an
+excluded infrastructure failure, with no scored pair. An offline
+transport check reproduced the missing body through the executable
+link and verified the exact instructions after resolving the same-name
+binary. That check cannot establish how the model will respond.
+The original receipt and its cost remain in the private record.
+
+**Decision after the authorized change of scope.** Retain 0.2.1. Verify
+loading on both supported hosts. Use one designated host for comparisons.
+The owner narrowed the study before scoring. Set aside the other host's
+partial answers, keep their costs, and reuse the already completed Claude
+Code answers. The original per-host rule still requires every proposed
+reply to pass, no losses and at least one recovery. This narrower screen
+cannot pass the original two-host quality gate.
+
+The complete Claude Code comparison failed that rule. Both readers
+found a regression when a necessary input was absent and an omission
+of a later correction. They also saw recoveries on the ready draft
+and the optional engineering suggestion. The latter still had extra
+commentary. Whether the cost preference was sufficiently precise was
+disputed and does not change the decision. Reviewers saw randomized
+pairs without version labels. A separate session on the same provider
+is a second reading, with correlated model limitations. Only private
+records contain per-case judgments and cost details. No release, install
+change, owner acceptance or downstream improvement follows.
 
 ### Evidence by check
 

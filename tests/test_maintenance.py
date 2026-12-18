@@ -10,6 +10,7 @@ import pytest
 
 from briefbench import cli, maintenance
 from briefbench.errors import ConfigError
+from conftest import assert_private
 
 START = datetime(2026, 11, 23, tzinfo=timezone.utc)
 REPO = Path(__file__).resolve().parents[1]
@@ -98,7 +99,7 @@ def test_modified_source_invalidates_review_token(records):
 
 
 @pytest.mark.parametrize('path', ['skills/brief/SKILL.md', 'src/briefbench/presets.py',
-                                  'bench/tasks.json', 'scripts/materials/checker.py', 'scripts/bench.py'])
+                                  'bench/tasks.json', 'bench/brief-growth.md', 'scripts/materials/checker.py', 'scripts/bench.py'])
 def test_relevant_local_change_triggers_instruction_review(records, path):
     adopt(records)
     for item in check():
@@ -218,7 +219,7 @@ def test_symlink_journal_refused_and_existing_permissions_repaired(records, tmp_
     path = Path(os.environ['BRIEFBENCH_HOME']) / 'maintenance/events.jsonl'
     path.chmod(0o644)
     check()
-    assert path.stat().st_mode & 0o777 == 0o600
+    assert_private(path)
     other = tmp_path / 'other'
     path.rename(other)
     path.symlink_to(other)
@@ -275,13 +276,23 @@ def test_bench_and_task_runner_stop_before_work(records, monkeypatch):
 
 def test_public_registry_preserves_existing_claims_without_inventing_adoptions():
     data, cards, entries = maintenance.registry(REPO)
-    assert len(cards) == 37
+    assert len(cards) == 39
+    for name in ("report-check-output", "ambitious-scope"):
+        assert cards[name]["status"] == "candidate"
+        assert cards[name]["skill_fit"] == "no"
+        assert any(r["from"] == name and r["relation"] == "related" for r in data["relations"])
     assert {
         "write-check-first", "test-feedback-loop", "direct-project-rule", "stage-test-and-commit",
         "separate-planning-session", "fresh-code-review", "independent-draft-feedback", "affected-runtime-replay",
     } <= cards.keys()
-    assert len(entries) == 59
+    assert len(entries) == 60
+    assert "I03" in entries
+    assert {r["to"] for r in data["relations"] if r["from"] == "I03"} == {"F16", "F20", "F22", "D02"}
     assert cards['test-feedback-loop']['url'].endswith('human-in-the-loop---verify-test-and-review-everything')
     assert cards['test-feedback-loop']['skill_fit'] == 'no'
     assert len(data['historical']) == 7
+    queue = (REPO / "BACKLOG.md").read_text(encoding="utf-8")
+    for name, record in data["historical"].items():
+        assert record["path"].endswith(f"/claims/{name}.md")
+        assert record["path"] in queue
     assert data['instructions'] == []

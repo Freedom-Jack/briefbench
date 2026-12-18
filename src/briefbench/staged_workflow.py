@@ -9,12 +9,10 @@ import time
 from . import paired_session, runner
 from .errors import AgentError, ConfigError
 
-
 @dataclass(frozen=True)
 class Step:
     request: str
     paths: tuple[str, ...]
-
 
 class Study(paired_session.Study):
     record_kinds = paired_session.Study.record_kinds + ("workflow-checkpoint",)
@@ -36,14 +34,9 @@ class Study(paired_session.Study):
         return progress | {"turns": missing}
 
     def arm(self, pair, task, side, factory, grade):
-        rows = [row for row in self.records() if (row["pair"], row["side"]) == (pair, side)]
-        if recorded := next((row for row in rows if row["kind"] == "workflow-arm"), None):
-            return recorded["grade"]
-        self.available()
-        if rows:
-            raise AgentError(f"staged workflow has an incomplete arm {pair}/{side}; review its saved work")
-        scope = {"pair": pair, "side": side, "task": {"source": {
-            "id": task["id"], "sha256": task["sha256"], "stratum": task["stratum"]}}}
+        completed, scope = self.begin_arm(pair,task,side)
+        if side in completed:
+            return completed[side]["grade"]
         plan = self.plans[task["id"]]
         folder = self.home / pair / side
         began = time.monotonic()
@@ -85,7 +78,6 @@ class Study(paired_session.Study):
                 return False
         return True
 
-
 def instruction(task, steps, number=None, *, retry=False):
     intro = "Apply the reviewed plan. Edit only the listed files and run the project's visible checks."
     key = "plan"
@@ -97,7 +89,6 @@ def instruction(task, steps, number=None, *, retry=False):
     entries = [{"action": step.request, "files": step.paths} for step in steps]
     return paired_session.request(intro, {"request": task["prompt"], "visible check": task["visible_check"], key: entries})
 
-
 def submission(workspace, parent, steps, patch, *, base=None):
     if runner.head(workspace) != parent:
         raise AgentError("the worker changed the host-owned Git checkpoint")
@@ -108,7 +99,6 @@ def submission(workspace, parent, steps, patch, *, base=None):
     allowed = {path for step in steps for path in step.paths}
     return tree, set(filter(None, changed)) <= allowed
 
-
 def checked(grade, task, workspace, tree, number, folder, safe):
     if not safe:
         return {"feature": False, "retained": False}
@@ -117,7 +107,6 @@ def checked(grade, task, workspace, tree, number, folder, safe):
     if set(result) != {"feature", "retained"} or any(type(value) is not bool for value in result.values()):
         raise ConfigError("the staged workflow needs independent feature and retention grades")
     return result
-
 
 def save_commit(workspace, tree, parent, bundle, message):
     """Preserve an immutable submitted tree outside the worker's clone."""

@@ -20,7 +20,7 @@ deliberate diff review when several edits are in flight.
 The author lists these practices as part of agentic engineering. Local
 rehearsals exposed overwritten work in a shared checkout and a conflict with
 both original patches available in separate worktrees. The new matched
-layouts also include a clean reference merge. [Worktree rehearsal](../docs/status/2026-11-24-article-next.md#f12-worktree-rehearsal)
+layouts also include a clean reference merge. Worktree rehearsal (local only)
 
 ## Fit with the brief skill
 
@@ -40,7 +40,7 @@ The screen measures worktree isolation within a reviewed workflow.
 
 ## Status
 
-**26 November development result.** Both shared-checkout controls already passed. [Independent review, measured outcomes and cost](../docs/status/2026-11-26-agent-reviewed-comparisons.md#f12)
+**26 November development result.** Both shared-checkout controls already passed. Independent review, measured outcomes and cost (local only)
 
 **Earlier protocol and preparation**
 
@@ -50,4 +50,4 @@ checks. One combined patch and its starter are ready for review in each
 layout. A real repository reviewer must accept, reject or resolve the two
 candidates. If both are accepted without rework, the screen stops at the
 control ceiling. The separate-worktree arm has zero worker calls. No paired
-effect or skill adoption has been established. [Control results and cost](../docs/status/2026-11-26-worktree-controls.md) · [F12 task board](../bench/board-article-f12.md)
+effect or skill adoption has been established. Control results and cost (local only) · F12 task board (local only)

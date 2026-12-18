@@ -21,6 +21,9 @@ def test_combined_journals_require_both_repairs_and_freeze_their_keys(tmp_path):
     file = keys / "combined/task.json"
     task = tasks.load(file)
     work = Path(task["repo"])
+    assert set(task["checker_dependencies_sha256"]) == {
+        "../integration_public.py", "../_integration_base.py", "../_integration_base.json",
+        "../bank.py", "accounting.json", "resume.json"}
 
     def grade(expected):
         done = subprocess.run(shlex.split(task["check"]), cwd=work, capture_output=True, check=False, text=True)
@@ -36,6 +39,10 @@ def test_combined_journals_require_both_repairs_and_freeze_their_keys(tmp_path):
 
     (work / "recovery-journal/fixtures/job.json").write_text("{}\n")
     grade({"accounting": True, "resume": False})
-    (keys / "combined/resume.json").write_text("{}\n")
-    with pytest.raises(UsageError, match="checker dependency"):
-        tasks.load(file)
+    for name in task["checker_dependencies_sha256"]:
+        dependency = file.parent / name
+        original = dependency.read_bytes()
+        dependency.write_bytes(original + b"\n")
+        with pytest.raises(UsageError, match="checker dependency"):
+            tasks.load(file)
+        dependency.write_bytes(original)

@@ -28,7 +28,7 @@ Conditional. Its skill form would be a note after the brief, used only when a re
 
 ## Proposed comparison
 
-Materials are coding tasks with hidden tests. Freeze two kinds in advance. Use the fully specified feature and mechanical-edit cases for ordinary work. For hard unattended work, use a realistic failure that requires tracing multiple interacting pieces of a project with the relevant contracts and evidence available. A plausible wrong implementation must fail the hidden check for a behavior stated in the contract. The same material should be reusable for other settings claims. [Coverage and candidate materials](../docs/status/2026-11-24-article-next.md#b02-max-effort-preflight-and-coverage).
+Materials are coding tasks with hidden tests. Freeze two kinds in advance. Use the fully specified feature and mechanical-edit cases for ordinary work. For hard unattended work, use a realistic failure that requires tracing multiple interacting pieces of a project with the relevant contracts and evidence available. A plausible wrong implementation must fail the hidden check for a behavior stated in the contract. The same material should be reusable for other settings claims. Coverage and candidate materials (local only).
 
 Run the same original request in both arms with Opus 5.5 on Claude Code, A at `max` and B at `high`. Use identical task access, permissions, timeout and unattended workflow. On hard work, measure which setting restores the hidden behavior and preserves the unaffected cases. On ordinary work, measure regressions, worker time and processed tokens separately. A development tie supplies a scoped outcome and cost difference. A later equivalence claim needs a predeclared quality-loss margin and cost criterion. [Settings protocol](../docs/experiment-protocol.md#11-candidate-development-holdouts-and-multiplicity).
 
@@ -43,8 +43,8 @@ failed their extra test cases for unspecified behavior. The one maximum
 worker reached the five-minute limit on the feed task with no patch and
 no final token receipt. The standing usage rule stopped the ordinary
 maximum run. See the report for the protected-file checks and the test
-suite audit. [Comparison, costs and decision](../docs/status/2026-11-26-technical-closeout.md#b02-high-and-maximum-effort) ·
-[Generated board](../bench/board-article-feed-effort-1-claude.md).
+suite audit. Comparison, costs and decision (local only) ·
+Generated board (local only).
 
 The one comparable task was a both-fail tie on the complete frozen grade.
 There were no frozen wins or losses. The routine comparison is missing.
@@ -54,6 +54,6 @@ A larger long-running hard-project population is outside this cheap screen.
 No calibration or public test is warranted, and the daily skill gains
 no settings recommendation.
 
-The [earlier queue review](../docs/status/2026-11-23-cheap-comparisons.md#article-queue-and-next-claim-2026-11-23)
+The earlier queue review (local only)
 retains the original deferral. The related Codex claim is
 [default-effort-first](default-effort-first.md).

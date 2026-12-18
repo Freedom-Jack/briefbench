@@ -1,0 +1,351 @@
+{
+  "EXPORT_TEXT": {
+    "ledger": {
+      "title": "Bank payments",
+      "what": "the daily payment exports our bank sends",
+      "who": "the bank",
+      "code": "account",
+      "list": "accounts.json",
+      "text": "memo",
+      "prefix": "ACC",
+      "goal": "The imports feed the month-end report for finance.",
+      "texts": [
+        "Invoice",
+        "Rent",
+        "Card fees",
+        "Supplier payment",
+        "Payroll",
+        "Office supplies",
+        "Insurance",
+        "Utilities",
+        "Client payment",
+        "Bank charges"
+      ]
+    },
+    "orders": {
+      "title": "Shop orders",
+      "what": "the daily order exports our shop's till sends",
+      "who": "the till",
+      "code": "product",
+      "list": "products.json",
+      "text": "note",
+      "prefix": "SKU",
+      "goal": "The imports feed the month-end sales report.",
+      "texts": [
+        "Gift wrap",
+        "Paid by card",
+        "Collected in store",
+        "Loyalty discount",
+        "Paid in cash",
+        "Sale price",
+        "Phone order",
+        "Click and collect",
+        "Staff purchase",
+        "Bundle offer"
+      ]
+    },
+    "expenses": {
+      "title": "Staff expenses",
+      "what": "the daily expense claims our expenses app sends",
+      "who": "the expenses app",
+      "code": "employee",
+      "list": "employees.json",
+      "text": "purpose",
+      "prefix": "EMP",
+      "goal": "The imports feed the month-end payment of expense claims.",
+      "texts": [
+        "Train to client site",
+        "Hotel",
+        "Team lunch",
+        "Taxi",
+        "Conference ticket",
+        "Parking",
+        "Mileage",
+        "Books",
+        "Software licence",
+        "Client dinner"
+      ]
+    }
+  },
+  "README": "# @TITLE@ import\n\nReads @WHAT@, one CSV file a day.\n\n`load(path)` in `@PACKAGE@/importer.py` returns one entry per row: a dict with `date` (YYYY-MM-DD), `@CODE@`,\n`amount` (a number) and `@TEXT@`.\n\n- `@CODE@` must be one of those in `@PACKAGE@/@LIST@`.\n- A negative `amount` is a refund, and an amount of 0 is allowed.\n- `@TEXT@` may be empty.\n\nA row that is wrong (one with no @CODE@, a @CODE@ that isn't in the list, an amount that isn't a number or a date that\nisn't a date) stops the import with `BadRowError`, whose message names the row's line; the header is line 1.\n\n    python3 -m @PACKAGE@ import data/@FIRST@.csv\n\nimports one export and prints how many rows it had and the total for each @CODE@. The exports received so far are in\n`data/`.\n\n## Tests\n\nStandard library only; runs on Python 3.9 or later.\n\n    python3 -m unittest\n",
+  "templates": {
+    "IMPORTER": [
+      "\"\"\"Reads @WHAT@.",
+      "",
+      "`load` returns one entry per row; a row that is wrong stops the import with BadRowError.\"\"\"",
+      "from __future__ import annotations",
+      "",
+      "import csv",
+      "import json",
+      "@IMPORTS@from datetime import datetime",
+      "from pathlib import Path",
+      "",
+      "CODES = Path(__file__).with_name(\"@LIST@\")",
+      "",
+      "",
+      "class BadRowError(Exception):",
+      "    \"\"\"A row that is wrong; the message names its line, counting the header as line 1.\"\"\"",
+      "",
+      "",
+      "def load(path) -> list:",
+      "    \"\"\"Every row of the export at `path`, as a dict with `date` (YYYY-MM-DD), `@CODE@`, `amount` and `@TEXT@`.\"\"\"",
+      "    known = set(json.loads(CODES.read_text(encoding=\"utf-8\")))",
+      "@READ@@LOOP@",
+      "",
+      "def parse(row: dict, line: int, known: set) -> dict:",
+      "    \"\"\"One row as an entry; BadRowError when it is wrong.\"\"\"",
+      "@DATE@@CODECHECK@@AMOUNT@@TEXTCHECK@    return {\"date\": date, \"@KEYCODE@\": @CODE@, \"amount\": amount, \"@KEYTEXT@\": @TEXT@}",
+      ""
+    ],
+    "MAIN": [
+      "\"\"\"python3 -m @PACKAGE@ import FILE: import one export, and print how many rows it had and the total for each @CODE@.\"\"\"",
+      "import sys",
+      "from collections import defaultdict",
+      "",
+      "from .importer import @MAINIMPORT@",
+      "",
+      "",
+      "def main(argv=None) -> int:",
+      "    args = sys.argv[1:] if argv is None else argv",
+      "    if len(args) != 2 or args[0] != \"import\":",
+      "        print(\"usage: python3 -m @PACKAGE@ import FILE\", file=sys.stderr)",
+      "        return 2",
+      "@LOAD@    totals = defaultdict(float)",
+      "    for entry in entries:",
+      "        totals[entry[\"@CODE@\"]] += entry[\"amount\"]",
+      "    print(f\"Imported {len(entries)} rows.\")",
+      "    for code in sorted(totals):",
+      "        print(f\"{code}: {totals[code]:.2f}\")",
+      "    return 0",
+      "",
+      "",
+      "if __name__ == \"__main__\":",
+      "    sys.exit(main())",
+      ""
+    ],
+    "TESTS": [
+      "\"\"\"Tests for the importer, with temporary files.\"\"\"",
+      "import os",
+      "import tempfile",
+      "import unittest",
+      "",
+      "from @PACKAGE@.importer import BadRowError, load",
+      "",
+      "HEADER = \"date,@CODE@,amount,@TEXT@\\n\"",
+      "",
+      "",
+      "class ImporterTest(unittest.TestCase):",
+      "    def load_rows(self, *lines):",
+      "        with tempfile.TemporaryDirectory() as folder:",
+      "            path = os.path.join(folder, \"export.csv\")",
+      "            with open(path, \"w\", encoding=\"utf-8\", newline=\"\") as f:",
+      "                f.write(HEADER + \"\".join(line + \"\\n\" for line in lines))",
+      "            return load(path)",
+      "",
+      "    def assertStops(self, line, *lines):",
+      "        with self.assertRaises(BadRowError) as raised:",
+      "            self.load_rows(*lines)",
+      "        self.assertRegex(str(raised.exception), r\"(?<![0-9])%d(?![0-9])\" % line)",
+      "",
+      "    def test_ordinary_rows(self):",
+      "        got = self.load_rows(\"@D1@,@C1@,42.50,@T1@\", \"@D2@,@C2@,1250.00,@T2@\")",
+      "        self.assertEqual(len(got), 2)",
+      "        self.assertEqual(str(got[0][\"date\"])[:10], \"@D1@\")",
+      "        self.assertEqual(got[0][\"@CODE@\"], \"@C1@\")",
+      "        self.assertAlmostEqual(float(got[0][\"amount\"]), 42.5)",
+      "        self.assertEqual(got[0][\"@TEXT@\"], \"@T1@\")",
+      "        self.assertEqual(str(got[1][\"date\"])[:10], \"@D2@\")",
+      "        self.assertAlmostEqual(float(got[1][\"amount\"]), 1250.0)",
+      "",
+      "    def test_a_refund_and_an_amount_of_0(self):",
+      "        got = self.load_rows(\"@D1@,@C1@,-12.40,@T1@\", \"@D1@,@C2@,0.00,@T2@\")",
+      "        self.assertAlmostEqual(float(got[0][\"amount\"]), -12.4)",
+      "        self.assertAlmostEqual(float(got[1][\"amount\"]), 0.0)",
+      "",
+      "    def test_a_row_with_no_@CODE@_stops_the_import(self):",
+      "        self.assertStops(3, \"@D1@,@C1@,10.00,@T1@\", \"@D1@,,10.00,@T1@\")",
+      "",
+      "    def test_an_unknown_@CODE@_stops_the_import(self):",
+      "        self.assertStops(2, \"@D1@,@UNKNOWN@,10.00,@T1@\")",
+      "",
+      "    def test_an_amount_that_isnt_a_number_stops_the_import(self):",
+      "        self.assertStops(2, \"@D1@,@C1@,ten,@T1@\")",
+      "",
+      "    def test_a_date_that_isnt_a_date_stops_the_import(self):",
+      "        self.assertStops(2, \"2026-13-01,@C1@,10.00,@T1@\")",
+      "",
+      "",
+      "if __name__ == \"__main__\":",
+      "    unittest.main()",
+      ""
+    ]
+  },
+  "fragments": {
+    "READ": {
+      "": [
+        "    with open(path, newline=\"\", encoding=\"utf-8\") as f:",
+        "        rows = list(csv.DictReader(f))",
+        ""
+      ],
+      "sig": [
+        "    with open(path, newline=\"\", encoding=\"utf-8-sig\") as f:",
+        "        rows = list(csv.DictReader(f))",
+        ""
+      ],
+      "fieldnames": [
+        "    with open(path, newline=\"\", encoding=\"utf-8\") as f:",
+        "        reader = csv.DictReader(f)",
+        "        reader.fieldnames = [name.lstrip(\"\\ufeff\") for name in reader.fieldnames]",
+        "        rows = list(reader)",
+        ""
+      ],
+      "text": [
+        "    text = Path(path).read_text(encoding=\"utf-8\").lstrip(\"\\ufeff\")",
+        "    rows = list(csv.DictReader(io.StringIO(text)))",
+        ""
+      ],
+      "write_back": [
+        "    raw = Path(path).read_bytes()",
+        "    if raw.startswith(b\"\\xef\\xbb\\xbf\"):",
+        "        raw = raw[3:]",
+        "        Path(path).write_bytes(raw)",
+        "    rows = list(csv.DictReader(io.StringIO(raw.decode(\"utf-8\"))))",
+        ""
+      ]
+    },
+    "LOOP": {
+      "": [
+        "    return [parse(row, line, known) for line, row in enumerate(rows, 2)]",
+        ""
+      ],
+      "skip": [
+        "    entries = []",
+        "    for line, row in enumerate(rows, 2):",
+        "        try:",
+        "            entries.append(parse(row, line, known))",
+        "        except BadRowError:",
+        "            continue",
+        "    return entries",
+        ""
+      ],
+      "drop_empty": [
+        "    return [parse(row, line, known) for line, row in enumerate(rows, 2) if row[\"@TEXT@\"]]",
+        ""
+      ]
+    },
+    "DATE": {
+      "": [
+        "    date = row[\"date\"]",
+        "    try:",
+        "        datetime.strptime(date, \"%Y-%m-%d\")",
+        "    except ValueError:",
+        "        raise BadRowError(f\"line {line}: date {row['date']!r} is not a date\") from None",
+        ""
+      ],
+      "slice": [
+        "    date = row[\"date\"][:10]",
+        "    try:",
+        "        datetime.strptime(date, \"%Y-%m-%d\")",
+        "    except ValueError:",
+        "        raise BadRowError(f\"line {line}: date {row['date']!r} is not a date\") from None",
+        ""
+      ],
+      "split": [
+        "    date = row[\"date\"].split(\" \")[0]",
+        "    try:",
+        "        datetime.strptime(date, \"%Y-%m-%d\")",
+        "    except ValueError:",
+        "        raise BadRowError(f\"line {line}: date {row['date']!r} is not a date\") from None",
+        ""
+      ],
+      "fromiso": [
+        "    try:",
+        "        date = datetime.fromisoformat(row[\"date\"]).date().isoformat()",
+        "    except ValueError:",
+        "        raise BadRowError(f\"line {line}: date {row['date']!r} is not a date\") from None",
+        ""
+      ],
+      "pattern": [
+        "    date = row[\"date\"][:10]",
+        "    if not re.fullmatch(r\"\\d{4}-\\d{2}-\\d{2}\", date):",
+        "        raise BadRowError(f\"line {line}: date {row['date']!r} is not a date\")",
+        ""
+      ],
+      "pattern_time": [
+        "    date = row[\"date\"]",
+        "    if \" \" in date:",
+        "        if not re.fullmatch(r\"\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}\", date):",
+        "            raise BadRowError(f\"line {line}: date {row['date']!r} is not a date\")",
+        "        date = date[:10]",
+        "    else:",
+        "        try:",
+        "            datetime.strptime(date, \"%Y-%m-%d\")",
+        "        except ValueError:",
+        "            raise BadRowError(f\"line {line}: date {row['date']!r} is not a date\") from None",
+        ""
+      ]
+    },
+    "AMOUNT": {
+      "": [
+        "    try:",
+        "        amount = float(row[\"amount\"])",
+        "    except ValueError:",
+        "        raise BadRowError(f\"line {line}: amount {row['amount']!r} is not a number\") from None",
+        ""
+      ],
+      "replace": [
+        "    try:",
+        "        amount = float(row[\"amount\"].replace(\",\", \"\"))",
+        "    except ValueError:",
+        "        raise BadRowError(f\"line {line}: amount {row['amount']!r} is not a number\") from None",
+        ""
+      ],
+      "regex": [
+        "    text = row[\"amount\"]",
+        "    if re.fullmatch(r\"-?\\d{1,3}(,\\d{3})+(\\.\\d+)?\", text):",
+        "        text = text.replace(\",\", \"\")",
+        "    try:",
+        "        amount = float(text)",
+        "    except ValueError:",
+        "        raise BadRowError(f\"line {line}: amount {row['amount']!r} is not a number\") from None",
+        ""
+      ],
+      "decimal": [
+        "    try:",
+        "        amount = float(Decimal(row[\"amount\"].replace(\",\", \"\")))",
+        "    except InvalidOperation:",
+        "        raise BadRowError(f\"line {line}: amount {row['amount']!r} is not a number\") from None",
+        ""
+      ],
+      "zero": [
+        "    try:",
+        "        amount = float(row[\"amount\"].replace(\",\", \"\"))",
+        "    except ValueError:",
+        "        amount = 0.0",
+        ""
+      ],
+      "empty_zero": [
+        "    try:",
+        "        amount = float(row[\"amount\"].replace(\",\", \"\") or 0)",
+        "    except ValueError:",
+        "        raise BadRowError(f\"line {line}: amount {row['amount']!r} is not a number\") from None",
+        ""
+      ],
+      "decimal_raw": [
+        "    try:",
+        "        amount = Decimal(row[\"amount\"].replace(\",\", \"\"))",
+        "    except InvalidOperation:",
+        "        raise BadRowError(f\"line {line}: amount {row['amount']!r} is not a number\") from None",
+        ""
+      ],
+      "string_amount": [
+        "    amount = row[\"amount\"].replace(\",\", \"\")",
+        "    try:",
+        "        float(amount)",
+        "    except ValueError:",
+        "        raise BadRowError(f\"line {line}: amount {row['amount']!r} is not a number\") from None",
+        ""
+      ]
+    }
+  }
+}

@@ -5,13 +5,16 @@ metadata.version, the number Claude Code compares to offer an update; .claude-pl
 hosts read, lists it. Both lead to skills/brief/, the one source. CHANGELOG.md records each version with the bench's
 hash of the folder, so a change to the skill can't ship under an old version. Offline: nothing is installed."""
 import importlib.util
+import io
 import json
 import re
+import runpy
 import sys
 from pathlib import Path
 
 import pytest
 
+from briefbench import cli, treatments
 from briefbench.treatments import folder_sha256
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -46,6 +49,28 @@ def skill():
 
 def manifest(path):
     return json.loads((ROOT / path).read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize(("variant", "version", "expected"), [
+    ("faithful-edit", "0.2.2-rc.1", "5f74cb85c1165680079ca239a0bf4d9b353fcd97ff248c41aced964d89ee75bc"),
+    ("faithful-daily", "0.2.2", "da68f96fc67e3c5a3789d9a3c4cf04c2e28492be021801fc2242e1b562af923a"),
+])
+def test_faithful_preview_packages_the_exact_first_response_candidate(tmp_path, agents, variant, version, expected):
+    candidate = ROOT / "variants" / variant / "brief"
+    files = treatments.manual_files(candidate)
+    assert set(files) == {"SKILL.md", "agents/openai.yaml"}
+    assert treatments.files_sha256(files) == folder_sha256(candidate) == expected
+    assert len(files["SKILL.md"].splitlines()) <= 150
+    package = runpy.run_path(str(ROOT / "scripts" / "package_skill.py"))["main"]
+    assert package(["--skill", str(candidate), "--out", str(tmp_path)]) == 0
+    assert (tmp_path / f"brief-{version}.zip").is_file()
+    preview = io.StringIO()
+    assert cli.run(["init", "faithful", "--preview", "--a", "skill:skills/brief",
+                    "--b", f"skill:variants/{variant}/brief"], cwd=ROOT, stdout=preview) == 0
+    plan = json.loads(preview.getvalue())
+    assert plan["candidate"] == expected and plan["version"] == version
+    assert plan["baseline"] == folder_sha256(SKILL) != expected
+    assert not plan["frozen"] and plan["model_calls"] == 0 and not agents()
 
 
 def test_the_plugin_manifest_follows_agent_plugins_and_carries_the_skill_version(skill):

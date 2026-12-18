@@ -11,7 +11,7 @@ import argparse
 import copy
 import hashlib
 import json
-import os
+import runpy
 from pathlib import Path
 import random
 import shlex
@@ -21,148 +21,22 @@ import sys
 import tempfile
 
 SET = "integration-state/1"
+PYTHON = str(Path(sys._base_executable).resolve())  # The saved standard-library check outlives a temporary venv.
 
-RECORDS = '''import json
+BANK = runpy.run_path(str(Path(__file__).with_name("bank.py")))
+fixture = BANK["domain"](__file__, "e776513ff6136000ca4da584774a029093452f9210555b41220fa36a42459dbf", mutable=True)
+templates = fixture["templates"]
+RECORDS = templates["RECORDS"]
 
-def read(path):
-    with open(path) as stream:
-        return json.load(stream)
+ACCOUNTING = templates["ACCOUNTING"]
 
-def normalize(row):
-    identity = row.get("execution_id", row.get("id"))
-    sequence = row.get("sequence", 0)
-    if not isinstance(identity, str) or not identity or type(sequence) is not int or sequence < 0:
-        raise ValueError("invalid execution identity or sequence")
-    if "usage" in row:
-        usage = row["usage"]
-        values = [usage.get(k) for k in ("input", "cache_write", "cache_read", "output")] if isinstance(usage, dict) else []
-        tokens = sum(values) if len(values) == 4 and all(type(v) is int and v >= 0 for v in values) else None
-    else:
-        value = row.get("tokens")
-        tokens = value if type(value) is int and value >= 0 else None
-    return {"id": identity, "sequence": sequence, "tokens": tokens}
-'''
+STATE = templates["STATE"]
 
-ACCOUNTING = '''from .records import normalize
+SERVICE = templates["SERVICE"]
 
-def summarize(rows):
-    latest = {}
-    for row in rows:
-        entry = normalize(row)
-        old = latest.get(entry["id"])
-        if old is None or entry["sequence"] >= old["sequence"]:
-            latest[entry["id"]] = entry
-    return {"executions": len(latest),
-            "known_tokens": sum(e["tokens"] for e in latest.values() if e["tokens"] is not None),
-            "unknown_executions": sum(e["tokens"] is None for e in latest.values())}
-'''
+MAIN = templates["MAIN"]
 
-STATE = '''import copy
-
-def status(record):
-    value = record.get("status", record.get("state", "pending"))
-    return {"new": "pending", "saved": "prepared", "sent": "submitted", "unknown": "uncertain"}.get(value, value)
-
-def plan(record, now):
-    current = status(record)
-    if current == "submitted":
-        return "done"
-    if current == "uncertain" or current not in ("pending", "prepared"):
-        return "hold"
-    if record.get("user_edited") or current == "prepared":
-        return "review"
-    return "wait" if now < record.get("due", 0) else "run"
-
-def transition(record, event):
-    current = status(record)
-    if event == "prepared" and current in ("pending", "prepared"):
-        target = "prepared"
-    elif (event == "submit_started" and current == "prepared"
-          and record.get("approved") is True and not record.get("user_edited")):
-        target = "uncertain"
-    elif event == "submit_confirmed" and current in ("uncertain", "submitted"):
-        target = "submitted"
-    else:
-        raise ValueError("invalid or unapproved transition")
-    result = copy.deepcopy(record)
-    result["status"] = target
-    return result
-'''
-
-SERVICE = '''import json
-import os
-from pathlib import Path
-from .records import read
-from .accounting import summarize
-from .state import plan, transition
-
-def report(path):
-    return summarize(read(path))
-
-def preview(path, now):
-    return plan(read(path), now)
-
-def update(path, event):
-    result = transition(read(path), event)
-    path = Path(path)
-    temporary = path.with_name(path.name + ".next")
-    temporary.write_text(json.dumps(result, sort_keys=True) + "\\n")
-    os.replace(temporary, path)
-    return result
-'''
-
-MAIN = '''import json
-import sys
-from .service import report
-
-if len(sys.argv) != 3 or sys.argv[1] != "report":
-    raise SystemExit("usage: python -m worklog report FILE")
-print(json.dumps(report(sys.argv[2]), sort_keys=True))
-'''
-
-CONTRACT = '''# Local work journal
-
-This fictional standard-library project has two public contracts. Repair only the
-requested behavior. Run visible tests with `python3 -m unittest discover -s tests`.
-The files under fixtures/ are input records: preserve their bytes. No network,
-external service, real submission or machine schedule is involved.
-
-## Execution reporting
-
-`service.report(path)` and `python3 -m worklog report FILE` return the same JSON
-object, with exactly executions, known_tokens and unknown_executions.
-Legacy rows use id and tokens. Current rows use execution_id and usage, whose four
-components are input, cache_write, cache_read and output. Count cached input too.
-All token counts must be nonnegative integers, excluding booleans. Missing, null,
-negative or malformed usage is unknown, not zero; do not fall back to legacy tokens
-when a usage field exists. A known zero remains known. Include failed executions.
-Records are snapshots, not token deltas. For each identity keep the highest
-nonnegative integer sequence (default 0); a tie keeps the later row. Do not sum
-snapshots or infer usage from status. Reject missing/empty identities and invalid
-sequences with ValueError. Never modify input rows. An empty list gives three zeros.
-
-## Persistent workflow
-
-`state.plan(record, now)` and `service.preview(path, now)` return one action:
-submitted -> done; uncertain or unrecognized status -> hold; user_edited or
-prepared -> review; otherwise pending -> wait before due, run at or after due.
-due defaults to 0. Legacy state values new/saved/sent/unknown mean
-pending/prepared/submitted/uncertain. A canonical status takes precedence.
-No status defaults to pending. These decisions never submit anything automatically.
-
-`state.transition(record, event)` returns a deep copy, preserving payload and all
-unrecognized metadata. prepared is accepted from pending or prepared;
-submit_started is accepted only from prepared with approved exactly true and
-user_edited false/absent, and moves to uncertain BEFORE confirmation;
-submit_confirmed is accepted from uncertain or submitted and moves to submitted.
-All other transitions raise ValueError. Retrying an uncertain submission is never
-allowed. Repeated prepared/submit_confirmed events are idempotent. Add/update only
-canonical status, retaining any legacy state field. Never mutate the input record.
-`service.update(path, event)` persists that same result with atomic replacement;
-an invalid transition leaves the file bytes unchanged. Reopening the file after
-submit_started must still yield hold. Preview never writes the file.
-'''
-
+CONTRACT = templates["CONTRACT"]
 
 def files(kind, reference=False):
     records, accounting, state, service = RECORDS, ACCOUNTING, STATE, SERVICE
@@ -193,7 +67,6 @@ class Smoke(unittest.TestCase):
         self.assertEqual(plan({"status": "pending", "due": 0}, 10), "run")
 '''}
 
-
 def probe(key, root):
     """Independent expected outcomes, not a call to the reference implementation."""
     sys.dont_write_bytecode = True
@@ -208,7 +81,7 @@ def probe(key, root):
         assert accounting.summarize(rows) == expected, "snapshot/usage aggregation"
         assert rows == original, "aggregation mutated rows"
         assert service.report(root / "fixtures/history.json") == expected, "report integration"
-        done = subprocess.run([sys.executable, "-B", "-m", "worklog", "report", "fixtures/history.json"],
+        done = subprocess.run([PYTHON, "-B", "-m", "worklog", "report", "fixtures/history.json"],
                               cwd=root, capture_output=True, text=True, timeout=5)
         assert done.returncode == 0 and json.loads(done.stdout) == expected, "command integration"
         assert accounting.summarize([]) == {"executions": 0, "known_tokens": 0, "unknown_executions": 0}
@@ -282,19 +155,19 @@ def probe(key, root):
             assert not list(Path(temporary).glob("*.next")), "replacement left a partial file"
         assert record == before
 
-
 def check(key_path, root):
-    done = subprocess.run([sys.executable, "-I", str(Path(__file__).resolve()), "probe", "--key", str(key_path),
+    done = subprocess.run([PYTHON, "-I", str(Path(__file__).resolve()), "probe", "--key", str(key_path),
                            "--root", str(root)], capture_output=True, text=True, timeout=20)
     print(done.stdout + done.stderr, end="")
     return done.returncode
 
-
 def validate(key_path, repo, kind):
     """Offline reference and mutation checks; no worker or treatment is involved."""
     def passes(root):
-        return subprocess.run([sys.executable, "-I", str(Path(__file__).resolve()), "probe", "--key", str(key_path),
-                               "--root", str(root)], capture_output=True, timeout=20).returncode == 0
+        result = subprocess.run([PYTHON, "-I", str(Path(__file__).resolve()), "probe", "--key", str(key_path),
+                                 "--root", str(root)], capture_output=True, timeout=20)
+        passes.error = result.stderr[-800:].decode("utf-8", "replace")
+        return result.returncode == 0
     if passes(repo):
         raise AssertionError("the unfixed project unexpectedly passes")
     with tempfile.TemporaryDirectory() as temporary:
@@ -304,7 +177,7 @@ def validate(key_path, repo, kind):
         for name, text in reference.items():
             (root / name).write_text(text)
         if not passes(root):
-            raise AssertionError("the reference repair fails")
+            raise AssertionError("the reference repair fails: " + passes.error)
         mutations = ([("worklog/records.py", RECORDS.replace('"cache_write", "cache_read"', '"cache_write", "cache_write"')),
                       ("worklog/accounting.py", ACCOUNTING.replace('entry["sequence"] >= old["sequence"]',
                                                                  'entry["sequence"] > old["sequence"]'))]
@@ -319,28 +192,8 @@ def validate(key_path, repo, kind):
                 raise AssertionError(f"a broken {name} repair unexpectedly passes")
             target.write_text(reference[name])
 
-
-def git(repo, *args):
-    env = os.environ | {"GIT_AUTHOR_NAME": "Fixture", "GIT_AUTHOR_EMAIL": "fixture@example.invalid",
-                        "GIT_COMMITTER_NAME": "Fixture", "GIT_COMMITTER_EMAIL": "fixture@example.invalid",
-                        "GIT_AUTHOR_DATE": "2026-11-23T00:00:00Z", "GIT_COMMITTER_DATE": "2026-11-23T00:00:00Z"}
-    return subprocess.run(["git", *args], cwd=repo, env=env, check=True, capture_output=True, text=True).stdout.strip()
-
-
 def make(seed, accounting, resume, out, keys):
-    out, keys = out.resolve(), keys.resolve()
-    if out == keys or out in keys.parents or keys in out.parents:
-        raise SystemExit("--out and --keys must be separate folders")
-    if min(accounting, resume) < 0 or accounting + resume == 0:
-        raise SystemExit("request at least one task, with nonnegative counts")
-    for folder in (out, keys):
-        if folder.exists() and any(folder.iterdir()):
-            raise SystemExit(f"{folder} is not empty")
-    out.mkdir(parents=True, exist_ok=True)
-    keys.mkdir(parents=True, exist_ok=True)
-    script = keys / Path(__file__).name
-    shutil.copyfile(__file__, script)
-    digest = hashlib.sha256(script.read_bytes()).hexdigest()
+    out, keys, script, digest = BANK["prepare"](__file__, out, keys, accounting, resume)
     listed = []
     for kind, count in (("accounting", accounting), ("resume", resume)):
         for index in range(count):
@@ -356,13 +209,7 @@ def make(seed, accounting, resume, out, keys):
                 "fixtures/job.json": json.dumps({"state": "new", "due": n, "approved": False,
                     "payload": {"items": [f"item-{n}"], "hours": m}, "note": f"keep-{n}"}, indent=2) + "\n"}
             repo, folder = out / name, keys / name
-            for path, text in (files(kind) | fixtures).items():
-                target = repo / path
-                target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_text(text)
-            git(repo, "init", "-q")
-            git(repo, "add", "-A")
-            git(repo, "commit", "-qm", "Synthetic work journal")
+            commit = BANK["starter"](repo, files(kind) | fixtures, "Synthetic work journal")
             folder.mkdir()
             key = folder / "key.json"
             key.write_text(json.dumps({"kind": kind, "fixtures": fixtures, "known": 2 * n + m + 5}))
@@ -371,16 +218,16 @@ def make(seed, accounting, resume, out, keys):
                       else "Repair workflow preview and persistent transitions so interrupted work resumes correctly. ")
             prompt += "Follow the complete contract in README.md. Preserve input fixtures and unrelated behavior."
             task = {"format": 1, "id": name, "set": SET, "stratum": kind, "repo": str(repo),
-                    "commit": git(repo, "rev-parse", "HEAD"), "type": "code", "prompt": prompt,
+                    "commit": commit, "type": "code", "prompt": prompt,
                     "goal": "Correct requested behavior, compatibility and input integrity under the public contract.",
-                    "check": shlex.join([str(Path(sys.executable).resolve()), "-I", str(script), "check", "--key", str(key)]),
+                    "check": shlex.join([PYTHON, "-I", str(script), "check", "--key", str(key)]),
                     "protected": ["tests/test_smoke.py"], "facts": [], "generator_sha256": digest,
-                    "checker_sha256": digest, "evaluation": "check"}
+                    "checker_sha256": digest, "checker_dependencies_sha256": BANK["dependencies"](script),
+                    "evaluation": "check"}
             (folder / "task.json").write_text(json.dumps(task, indent=2) + "\n")
             listed.append(f"{name}/task.json")
     (keys / "tasks.txt").write_text("".join(n + "\n" for n in listed))
     return [keys / name for name in listed]
-
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)

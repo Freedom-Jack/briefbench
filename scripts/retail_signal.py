@@ -44,10 +44,9 @@ HEADER = ["timestamp", "invoice_key", "item_code", "description", "quantity", "u
 DISTRIBUTIONS = ("first_repeat_day", "followup_invoices")
 LIMITS = ("max_timing_tv", "max_invoice_tv", "min_average_precision_gain", "max_brier_increase")
 
-
 def read(path, *, max_bytes=None):
     try:
-        with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as source:
+        with log.file_in(path, "rb") as source:
             if not S_ISREG(os.fstat(source.fileno()).st_mode):
                 raise ConfigError("A retail evaluation input is not a regular file.")
             content = source.read(-1 if max_bytes is None else max_bytes + 1)
@@ -57,23 +56,23 @@ def read(path, *, max_bytes=None):
     except OSError as error:
         raise ConfigError("A required retail evaluation file is unavailable.") from error
 
-
 def pinned(path, expected):
     content = read(path)
     if sha256(content).hexdigest() != expected:
         raise ConfigError("A frozen retail evaluation input changed.")
     return content
 
-
 def write_once(path, body):
     """Publish an immutable record. An interrupted reservation remains consumed."""
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     try:
-        with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600), "w") as out:
+        with log.file_in(path, "w") as out:
             json.dump(body, out, indent=2, sort_keys=True, allow_nan=False)
             out.write("\n")
             out.flush()
             os.fsync(out.fileno())
+        if os.name == "nt":
+            return
         directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
         try:
             os.fsync(directory)
@@ -81,7 +80,6 @@ def write_once(path, body):
             os.close(directory)
     except FileExistsError:
         raise UsageError("That retail evaluation record already exists. Inspect its status before taking further action.") from None
-
 
 def records(content, header):
     reader = csv.DictReader(StringIO(content.decode("utf-8"), newline=""), strict=True)
@@ -91,7 +89,6 @@ def records(content, header):
         if None in row or any(value is None for value in row.values()):
             raise UsageError("A retail CSV has a malformed row.")
         yield row
-
 
 def baseline_scores(content):
     header = ["customer_key", "recency_days", "qualifying_invoices", "nonreturn_risk"]
@@ -105,7 +102,6 @@ def baseline_scores(content):
         raise ConfigError("The saved retail baseline has no eligible roster.")
     return scores
 
-
 def outcomes(content, roster):
     returned = set()
     for row in records(content, HEADER):
@@ -116,7 +112,6 @@ def outcomes(content, roster):
             if int(row["quantity"]) > 0 and int(row["unit_price_gbp_1e4"]) > 0:
                 returned.add(key)
     return [int(key not in returned) for key in sorted(roster)]
-
 
 def simulation_fit(actual, expected, replicates):
     def groups(report):
@@ -145,10 +140,8 @@ def simulation_fit(actual, expected, replicates):
                 raise UsageError("The pooled simulation counts disagree with the recency groups.")
     return distances
 
-
 def named(value):
     return isinstance(value, str) and 0 < len(value.strip()) <= 160 and "\n" not in value
-
 
 class Evaluation:
     def __init__(self, data):
@@ -318,10 +311,8 @@ class Evaluation:
             state = "Protocol approved. Awaiting metered forecast capture"
         return summary | {"stage": state}
 
-
 def empty_bins(value):
     return {name: empty_bins(item) for name, item in value.items()} if isinstance(value, dict) else 0 if type(value) is int else value
-
 
 @contextmanager
 def worker_space(evaluation, env):
@@ -347,17 +338,14 @@ def worker_space(evaluation, env):
         for path, digest in hashes.items():
             pinned(path, digest)
 
-
 def worker_settings(env):
     review = runpy.run_path(str(Path(__file__).with_name("retail_review_screen.py")))
     return review["worker_settings"](CAPTURE_RECIPE, env)
-
 
 def remaining(evaluation, fallback):
     state = evaluation.capture_state()
     pending = [int(side not in state["captures"]) for side in PAIRS]
     return pending[0], pending[1], sum(pending) * fallback
-
 
 def audit_packet(evaluation):
     captures = evaluation.capture_evidence()
@@ -369,19 +357,16 @@ def audit_packet(evaluation):
             "transcript_sha256": treatment["transcript_sha256"],
             "review_sha256": evaluation.policy()["review_sha256"]}
 
-
 def add_record(evaluation, env, kind, scope):
     record = log.header(kind) | {"experiment": EXPERIMENT} | scope
     log.append(log.prepare(env), record, presets.secret_values(env))
     return record["id"]
-
 
 def artifact_names(side):
     required = {f"{side}.csv": "forecast.csv", f"{side}-report.md": "report.md"}
     if side == "treatment":
         required |= {"simulation.json": "simulation.json", "simulation-code.txt": "simulation-code.txt"}
     return required
-
 
 def worker_outputs(work, side):
     try:
@@ -392,7 +377,6 @@ def worker_outputs(work, side):
     if any(not payload.strip() for payload in outputs.values()):
         raise AgentError("The forecast worker did not provide complete regular submission files.")
     return outputs
-
 
 def capture_one(evaluation, env, side, prompt, identity, agent, executable):
     folder = evaluation.home / "submissions"
@@ -425,12 +409,11 @@ def capture_one(evaluation, env, side, prompt, identity, agent, executable):
         evaluation.helper("check_precommit.py")["predictions"](artifacts[f"{side}.csv"], roster)
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     for name, content in artifacts.items():
-        with os.fdopen(os.open(folder / name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600), "wb") as out:
+        with log.file_in(folder / name, "wb") as out:
             out.write(content)
     add_record(evaluation, env, "workflow-forecast", stamp | {"start": start, "protocol_sha256": identity["protocol_sha256"],
                "artifacts": {name: sha256(content).hexdigest() for name, content in artifacts.items()},
                "transcript_sha256": sha256(read(stdout)).hexdigest()})
-
 
 def capture_pair(evaluation, env, args, agreed, fallback):
     plan = remaining(evaluation, fallback)
@@ -463,7 +446,6 @@ def capture_pair(evaluation, env, args, agreed, fallback):
             raise AgentError(state["stop"])
         if side not in state["captures"]:
             capture_one(evaluation, env, side, prompt, identity, agent, executable)
-
 
 def run(args, env, agreed, fallback):
     try:

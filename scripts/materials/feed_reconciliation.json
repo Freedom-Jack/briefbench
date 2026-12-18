@@ -1,0 +1,42 @@
+{
+  "templates": {
+    "WIRE": [
+      "\"\"\"The producer emits one ordered list of events and the next opaque cursor per page.\"\"\"",
+      "",
+      "def unpack(event):",
+      "    \"\"\"Return item id, integer producer revision and quantity. None means deleted.\"\"\"",
+      "    return event[0], event[1], event[2]",
+      ""
+    ],
+    "REFERENCE": [
+      "from wire import unpack",
+      "",
+      "def summarize(pages):",
+      "    cursor = \"start\"",
+      "    latest = {}",
+      "    while cursor is not None:",
+      "        events, following = pages[cursor]",
+      "        for event in events:",
+      "            item, rev, units = unpack(event)",
+      "            if item not in latest or rev > latest[item][0]:",
+      "                latest[item] = (rev, units)",
+      "        cursor = following",
+      "    return {item: units for item, (_, units) in latest.items() if units is not None}",
+      ""
+    ],
+    "ROUTINE": [
+      "def summarize(rows):",
+      "    return sum(units for units in rows if units >= 0)",
+      ""
+    ],
+    "SAMPLE": [
+      "import json",
+      "from pathlib import Path",
+      "from report import summarize",
+      "",
+      "for value, expected in json.loads(Path(\"examples.json\").read_text()):",
+      "    assert summarize(value) == expected",
+      ""
+    ]
+  }
+}

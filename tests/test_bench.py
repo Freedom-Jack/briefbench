@@ -3,7 +3,7 @@ import io
 import json
 import os
 import shutil
-import stat
+import shlex
 import subprocess
 from pathlib import Path
 
@@ -12,6 +12,7 @@ import pytest
 from briefbench import cli, judge, treatments
 from briefbench.errors import AgentError
 from briefbench.log import read_entries
+from conftest import assert_private
 
 SKILL = Path(__file__).resolve().parents[1] / "skills" / "brief"
 PROMPT = "Make result.txt say what it is"
@@ -63,7 +64,7 @@ def test_init_freezes_the_experiment_once(agents, repo):
     assert "read-only" in exp["asker"]["argv"] and exp["asker"]["model"] == exp["rewriter"]["model"]
     assert "Rule: two-step" in err and "listing the skill's questions" in err
     assert init(repo)[0] == 2                                    # frozen settings are never changed
-    assert stat.S_IMODE(Path(os.environ["BRIEFBENCH_HOME"]).stat().st_mode) == 0o700
+    assert_private(Path(os.environ["BRIEFBENCH_HOME"]))
 
 
 def test_init_freezes_a_fixed_rule(agents, repo):
@@ -93,6 +94,18 @@ def test_init_refuses_an_agent_not_on_a_plan(agents, repo, monkeypatch, login):
     assert code == 3 and "subscription plan" in err
 
 
+def test_private_prompt_and_saved_requests_round_trip_utf8(agents, repo):
+    prompt = "整理测试清单，保留标签 🧪 和 naïve。"
+    assert init(repo)[0] == 0
+    code, error = bench(["ab", prompt], ANSWERS, cwd=repo)
+    assert code == 0, error
+    [trial] = entries()
+    work = Path(trial["output"])
+    assert (work / "a.prompt.md").read_bytes() == prompt.encode("utf-8")
+    assert prompt in (work / "rewrite-b.request.md").read_text(encoding="utf-8")
+    assert trial["prompts"]["b"] == f"BRIEF: {prompt}\n"
+
+
 def test_ab_runs_both_arms_and_the_check_decides(agents, repo, monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test-0123456789")
     monkeypatch.setenv("OPENAI_BASE_URL", "https://elsewhere.invalid/v1")
@@ -111,7 +124,8 @@ def test_ab_runs_both_arms_and_the_check_decides(agents, repo, monkeypatch):
     assert t["task"]["interview"] == {f"skill:{SKILL}": {"turns": 1, "capped": False}}
     assert t["fidelity"] == {"b": {"added": False, "dropped": False, "changed": False}}
     assert t["versions"] == {"worker": "fake-codex 1.0", "rewriter": "fake-codex 1.0", "asker": "fake-codex 1.0"}
-    assert "+brief" in Path(t["output"], "b.diff").read_text() and f"apply {t['output']}/b.diff" in err
+    patch = Path(t["output"], "b.diff")
+    assert "+brief" in patch.read_text() and f"apply {shlex.quote(str(patch))}" in err
     calls = agents()
     assert [c["role"] for c in calls] == ["asker", "asker", "rewriter", "worker", "worker"]   # a second turn: done
     assert all(not {"ANTHROPIC_API_KEY", "OPENAI_BASE_URL"} & set(c["keys"]) for c in calls)
@@ -393,7 +407,7 @@ def test_worktrees_live_outside_the_data_folder(agents, repo):
     folder = Path(json.loads(Path(t["output"], "meta.json").read_text())["worktrees"])
     home = Path(os.environ["BRIEFBENCH_HOME"])
     assert (folder / "a" / "result.txt").exists() and home not in folder.parents
-    assert stat.S_IMODE(folder.stat().st_mode) == 0o700
+    assert_private(folder)
 
 
 def test_a_changed_skill_is_refused(agents, repo, tmp_path):
@@ -458,6 +472,18 @@ def test_arms_are_stopped_at_the_timeout(agents, repo, monkeypatch):
     assert code == 0, err
     [t] = entries()
     assert t["arms"]["a"]["timed_out"] and t["arms"]["b"]["timed_out"] and t["arms"]["a"]["seconds"] < 30
+
+
+def test_only_identical_deliveries_of_the_same_skill_share_fidelity_answers(tmp_path):
+    specs = {s: {"kind":"skill", "spec":"brief"} for s in "ab"}
+    for same in (True, False):
+        prompts = dict(a="Rehearsal optional.", b="Rehearsal optional." if same else "Report your decision.")
+        out = io.StringIO()
+        con = cli.Console(io.StringIO("n\nn\nn\ny\nn\nn\n"),out,out,[])
+        review = cli._fidelity(specs, prompts, tmp_path, con)
+        assert out.getvalue().count(cli.FIDELITY_GUIDE) == (1 if same else 2)
+        assert review["b"] == dict(added=not same, dropped=False, changed=False)
+        assert review["a"] == dict(added=False, dropped=False, changed=False)
 
 
 def test_noise_check_runs_treatment_a_in_both_arms(agents, repo):
@@ -577,7 +603,7 @@ def test_trial_folders_are_private(agents, repo):
     [t] = entries()
     home = Path(os.environ["BRIEFBENCH_HOME"])
     for folder in (home / "trials", home / "trials" / t["id"], Path(t["output"])):
-        assert stat.S_IMODE(folder.stat().st_mode) == 0o700, folder
+        assert_private(folder)
 
 
 def test_a_judge_tie_in_both_orders_is_not_called_a_flip(agents, repo, monkeypatch):

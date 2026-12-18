@@ -6,6 +6,7 @@ import pytest
 
 from briefbench.errors import ConfigError
 from briefbench.log import append, data_dir, prepare, read_entries
+from conftest import assert_private
 
 
 def test_log_is_append_only_and_private():
@@ -14,7 +15,8 @@ def test_log_is_append_only_and_private():
     first = path.read_bytes()
     append(path, {"b": "café"}, [])
     assert path.read_bytes().startswith(first) and read_entries(path) == [{"a": 1}, {"b": "café"}]
-    assert stat.S_IMODE(path.stat().st_mode) == 0o600 and stat.S_IMODE(path.parent.stat().st_mode) == 0o700
+    assert_private(path)
+    assert_private(path.parent)
     assert path.read_bytes().isascii()
 
 
@@ -32,6 +34,33 @@ def test_read_entries_skips_a_torn_last_line(tmp_path):
     assert read_entries(path) == [{"a": 1}, {"c": 3}]
 
 
+@pytest.mark.parametrize("tail", [b"", b"\n", b"\r\n", b"\n\n", b"\n ", b'\n{"tokens":', b'\ninvalid\n{}', b"\n\xff"])
+def test_strict_pool_reads_one_snapshot_and_rejects_lost_lines(tmp_path, monkeypatch, tail):
+    ledger = tmp_path/"log.jsonl"
+    raw = b'{"id":"one"}' + tail
+    ledger.write_bytes(raw)
+    calls = []
+    def read(path):
+        calls.append(path)
+        return raw
+    monkeypatch.setattr(Path, "read_bytes", read)
+    if tail in (b"", b"\n", b"\r\n"):
+        assert read_entries(ledger, strict=True) == [{"id":"one"}]
+    else:
+        with pytest.raises(ConfigError, match="Incomplete pool record"):
+            read_entries(ledger, strict=True)
+    assert calls == [ledger]
+
+
+@pytest.mark.parametrize("record", [b'{"tokens":300,"tokens":1}', b'{"task":{"id":"first","id":"second"}}', b'[]'])
+def test_ambiguous_log_entries_cannot_lower_cost_or_redirect_a_task(tmp_path,record):
+    ledger = tmp_path/"log.jsonl"
+    ledger.write_bytes(record+b"\n")
+    with pytest.raises(ConfigError,match="ledger"):
+        read_entries(ledger)
+    assert ledger.read_bytes() == record+b"\n"
+
+
 @pytest.mark.parametrize("before", [b'{"a":1}\n{"b":', b'{"a":1}\n{"b":2}'], ids=["torn", "newline-lost"])
 def test_an_entry_after_a_line_cut_short_stays_readable(before):
     path = prepare(os.environ)
@@ -41,7 +70,6 @@ def test_an_entry_after_a_line_cut_short_stays_readable(before):
     assert len(read_entries(path)) == (2 if before.endswith(b":") else 3)
 
 
-@pytest.mark.skipif(os.name != "posix", reason="POSIX file modes and links")
 def test_a_copied_log_is_made_private_and_a_linked_one_refused(tmp_path):
     home = Path(os.environ["BRIEFBENCH_HOME"])
     home.mkdir()
@@ -50,7 +78,9 @@ def test_a_copied_log_is_made_private_and_a_linked_one_refused(tmp_path):
     log.write_bytes(b"")
     log.chmod(0o644)                                        # e.g. restored with cp
     assert prepare(os.environ) == log
-    assert (stat.S_IMODE(log.stat().st_mode), stat.S_IMODE(home.stat().st_mode)) == (0o600, 0o755)
+    assert_private(log)
+    if os.name == "posix":
+        assert stat.S_IMODE(home.stat().st_mode) == 0o755
     log.unlink()
     elsewhere = tmp_path / "elsewhere.jsonl"
     elsewhere.write_bytes(b"")

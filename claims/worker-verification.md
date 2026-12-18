@@ -30,11 +30,11 @@ Use a shared coding family with nontrivial signed, conditional or latest-state c
 
 ### Prospective shared feed comparison
 
-Both arms receive a visible ledger-feed sample and its published expected output. Only the treatment also gets the copyable comparison command. Compare final behavior across empty pages and replayed revisions. Audit actual use of the offered check. A routine report change supplies the contrast. Both cases and the claim-specific stops were selected before running controls. [Coverage review and frozen comparisons](../docs/status/2026-11-26-coverage-followup.md)
+Both arms receive a visible ledger-feed sample and its published expected output. Only the treatment also gets the copyable comparison command. Compare final behavior across empty pages and replayed revisions. Audit actual use of the offered check. A routine report change supplies the contrast. Both cases and the claim-specific stops were selected before running controls. Coverage review and frozen comparisons (local only)
 
 ## Status
 
-The shared feed successor had two passing source controls. Both independently ran the offered sample and correctly handled reachable pages and revision order. The routine controls passed too. Zero treatments ran. [26 November coverage follow-up](../docs/status/2026-11-26-coverage-followup.md#feed-results-and-second-worker)
+The shared feed successor had two passing source controls. Both independently ran the offered sample and correctly handled reachable pages and revision order. The routine controls passed too. Zero treatments ran. 26 November coverage follow-up (local only)
 
 Prepared for the small-code component of F01 and F13. The original long-running desktop comparison, UI measurement and a forced run–repair–retest workflow have separate conditions. None were executed in preparing this card.
 
@@ -46,6 +46,6 @@ and the offered-check treatment added no calls. Cherny and Hashimoto share this
 outcome. A visible suite with fixable failures is required to test whether the
 feedback cycle itself improves results.
 
-[Scoped outcome, costs and grading audit](../docs/status/2026-11-24-article-results.md).
+Scoped outcome, costs and grading audit (local only).
 
 briefbench evidence: none yet for the treatment.

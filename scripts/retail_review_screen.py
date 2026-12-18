@@ -10,8 +10,10 @@ import shutil
 import stat
 
 from briefbench import cli, experiment, log, paired_session, presets, runner
-from briefbench.errors import AgentError, ConfigError, UsageError
+from briefbench.paired_session import read
+from briefbench.errors import AgentError, ConfigError, UsageError, require
 from briefbench.redact import scrub
+from briefbench.operational_replay import digest as file_digest
 
 ID = "supply-relevant-data"
 REPORT_BYTES = 128 * 1024
@@ -67,20 +69,9 @@ METHOD_CRITERIA = {
     },
 }
 
+class Study(paired_session.Protocol):
+    filename = "study.json"
 
-def read(path):
-    try:
-        return json.loads(path.read_bytes())
-    except (OSError, ValueError) as error:
-        raise ConfigError("A saved retail review file is unavailable or invalid.") from error
-
-
-def file_digest(path):
-    with path.open("rb") as stream:
-        return hashlib.file_digest(stream, "sha256").hexdigest()
-
-
-class Study:
     def __init__(self, recipe, cases, environ, worker):
         if len(cases) != 2 or {task["stratum"] for task in cases} != {"quarterly", "routine"} or any(
                 task["evaluation"] != "human" or task["set"] != "retail-review/1" for task in cases):
@@ -92,11 +83,9 @@ class Study:
         if self.depth:
             self.phases += ("depth",)
             self.review_phases += ("depth-final",)
-        self.name = experiment.check_name(f"{recipe['name']}.{'shared-analysis' if self.methods else ID}")
+        super().__init__(f"{recipe['name']}.{'shared-analysis' if self.methods else ID}", environ)
         self.cases, self.env, self.worker, self.limit = cases, environ, worker, recipe["max_tokens"]
-        self.secrets = presets.secret_values(environ)
-        self.ledger = log.data_dir(environ) / log.LOG_NAME
-        self.home = self.ledger.parent / "bench" / recipe["name"] / "human"
+        self.home = self.home.parent / recipe["name"] / "human"
         self.rubric = {task["id"]: read(Path(task["rubric"])) for task in cases}
         self.criteria = CRITERIA
         self.guess_key = "guessed_detail"
@@ -112,28 +101,9 @@ class Study:
         if self.depth:
             self.criteria += COMPARISONS["depth"][2]
         self.rubric_hash = paired_session.digest(self.rubric)
-        self.identity = {"experiment": self.name, "worker": worker, "limit": self.limit,
+        self.protocol = self.identity = {"experiment": self.name, "worker": worker, "limit": self.limit,
                          "tasks": [task["sha256"] for task in cases], "rubric_sha256": self.rubric_hash,
                          "launcher_sha256": file_digest(Path(__file__))}
-
-    def records(self):
-        return [r for r in log.read_entries(self.ledger) if r.get("experiment") == self.name] if self.ledger.exists() else []
-
-    def freeze(self, *, create=False):
-        path = self.home / "study.json"
-        if path.exists():
-            if read(path) != self.identity:
-                raise ConfigError("The retail review study differs from its frozen worker, tasks or rubric.")
-        elif self.records():
-            raise ConfigError("Retail review usage exists without its frozen study.")
-        elif create:
-            log.prepare(self.env)
-            experiment.write_private(path, self.identity)
-
-    def add(self, kind, data):
-        row = log.header(kind) | {"experiment": self.name} | data
-        log.append(self.ledger, row, self.secrets)
-        return row["id"]
 
     def slots(self, phase):
         sides = ("a1", "a2") if phase == "controls" else ("b",)
@@ -231,10 +201,9 @@ class Study:
         return "Awaiting blinded treatment grades"
 
     def approve_rubric(self, receipt):
-        if (not isinstance(receipt, dict) or set(receipt) != {"rubric_sha256", "reviewer", "accepted"}
+        UsageError.reject_if((not isinstance(receipt, dict) or set(receipt) != {"rubric_sha256", "reviewer", "accepted"}
                 or receipt["rubric_sha256"] != self.rubric_hash or receipt["accepted"] is not True
-                or not identified(receipt["reviewer"])):
-            raise UsageError("Supply a real reader's approval of this exact frozen rubric.")
+                or not identified(receipt["reviewer"])), "Supply a real reader's approval of this exact frozen rubric.")
         self.freeze(create=True)
         if not any(r["kind"] == "workflow-rubric-review" for r in self.records()):
             self.add("workflow-rubric-review", receipt)
@@ -268,14 +237,11 @@ class Study:
                     "worker_error": bool(reply.error)})
                 if reply.error or done.code not in (0, None) or type(reply.tokens) is not int or reply.tokens <= 0:
                     raise AgentError("Retail report capture stopped during the worker attempt.")
-                if phase == "depth" and done.code != 0:
-                    raise AgentError("The rewritten request did not complete in the fresh worker.")
+                AgentError.reject_if(phase == "depth" and done.code != 0, "The rewritten request did not complete in the fresh worker.")
                 text = report_text(work["workspace"], self.secrets)
-                if runner.changed(work["workspace"], task["protected"]):
-                    raise AgentError("A worker changed the protected retail summaries.")
+                AgentError.reject_if(runner.changed(work["workspace"], task["protected"]), "A worker changed the protected retail summaries.")
                 if input_file := work.get("input"):
-                    if file_digest(input_file) != work["input_sha256"]:
-                        raise AgentError("The staged transaction detail changed during capture.")
+                    AgentError.reject_if(file_digest(input_file) != work["input_sha256"], "The staged transaction detail changed during capture.")
                 document = {"report": text}
                 experiment.write_private(folder / "report.json", document)
                 self.add("workflow-report", scope | {"report_sha256": paired_session.digest(document),
@@ -288,8 +254,7 @@ class Study:
     def saved_rewrite(self, task, records):
         slot = f"{task['id']}-rewrites"
         artifact = read(self.home / "captures" / slot / "rewrite.json")
-        if paired_session.digest(artifact) != records[slot]["rewrite_sha256"]:
-            raise ConfigError("The saved retail rewrite changed after capture.")
+        ConfigError.reject_if(paired_session.digest(artifact) != records[slot]["rewrite_sha256"], "The saved retail rewrite changed after capture.")
         return artifact
 
     def rewrite(self, factory):
@@ -311,8 +276,7 @@ class Study:
                          "exit_code": done.code, "worker_error": bool(reply.error)})
                 if reply.error or done.code != 0 or type(reply.tokens) is not int or reply.tokens <= 0:
                     raise AgentError("The retail rewrite stopped without a successful, metered result.")
-                if runner.changed(work["workspace"]):
-                    raise AgentError("The read-only rewriter changed the retail starter.")
+                AgentError.reject_if(runner.changed(work["workspace"]), "The read-only rewriter changed the retail starter.")
                 result = rewrite_response(reply.text, self.secrets)
                 experiment.write_private(folder / "rewrite.json", result)
                 self.add("workflow-depth-rewrite", scope | {"rewrite_sha256": paired_session.digest(result),
@@ -320,19 +284,16 @@ class Study:
                          "transcript_sha256": file_digest(folder / "worker.out")})
 
     def fidelity_packet(self):
-        if not self.depth:
-            raise UsageError("Choose the retail bank with the prepared depth rewrite.")
+        require(self.depth, "Choose the retail bank with the prepared depth rewrite.")
         state = self.state()
-        if self.slots("rewrites").keys() != state["rewrites"].keys():
-            raise UsageError("The fidelity packet needs both metered rewrites.")
+        UsageError.reject_if(self.slots("rewrites").keys() != state["rewrites"].keys(), "The fidelity packet needs both metered rewrites.")
         contents = {"criteria": FIDELITY, "tasks": {
             task["id"]: {"original": task["prompt"] + "\n\n" + EXTRA,
                          "rewrite": self.saved_rewrite(task, state["rewrites"])} for task in self.cases}}
         body = {"packet_sha256": paired_session.digest(contents), **contents}
         path = self.home / "review" / "rewrite-fidelity.json"
         if path.is_file():
-            if read(path) != body:
-                raise ConfigError("The saved retail fidelity packet changed.")
+            ConfigError.reject_if(read(path) != body, "The saved retail fidelity packet changed.")
         else:
             experiment.write_private(path, body)
         return path
@@ -406,10 +367,9 @@ class Study:
         path = self.home / "review" / f"{row['packet_id']}.json"
         body = read(path)
         packet = {k: body[k] for k in ("rubric", "reports")}
-        if (paired_session.digest(packet) != row["packet_sha256"] or body["packet_sha256"] != row["packet_sha256"]
+        ConfigError.reject_if((paired_session.digest(packet) != row["packet_sha256"] or body["packet_sha256"] != row["packet_sha256"]
                 or {x["label"] for x in packet["reports"]} != row["links"].keys()
-                or set(row["links"].values()) != slots.keys()):
-            raise ConfigError("The saved blind packet differs from its frozen reports or assignment map.")
+                or set(row["links"].values()) != slots.keys()), "The saved blind packet differs from its frozen reports or assignment map.")
         return path, row
 
     def review(self, receipt):
@@ -427,9 +387,8 @@ class Study:
             if phase != "controls" and self.previously_exposed(phase, receipt["reviewer"]):
                 raise UsageError("The final reviewer must be independent of the control-only grading, rewrite review and other final packets.")
             mapped = {pair: grades[label] for label, pair in row["links"].items()}
-            if any(not state["captures"][pair]["submitted"] and any(grade[k] for k in self.criteria_for(phase))
-                   for pair, grade in mapped.items()):
-                raise UsageError("A missing report cannot satisfy a rubric criterion.")
+            UsageError.reject_if(any(not state["captures"][pair]["submitted"] and any(grade[k] for k in self.criteria_for(phase))
+                   for pair, grade in mapped.items()), "A missing report cannot satisfy a rubric criterion.")
             if phase in state["grades"]:
                 if mapped == state["grades"][phase]:
                     return
@@ -474,8 +433,7 @@ class Study:
         grades = state["grades"]
         phase = next((phase for phase in ("controls", "methods") if phase not in state["audits"]
                       and self.slots(phase).keys() <= grades.get("controls" if phase == "controls" else "final", {}).keys()), None)
-        if not self.methods or phase is None:
-            raise UsageError("No locked R06 report grades are waiting for a private tool audit.")
+        UsageError.reject_if(not self.methods or phase is None, "No locked R06 report grades are waiting for a private tool audit.")
         transcripts = {}
         for pair in self.slots(phase):
             path = self.home / "captures" / pair / "worker.out"
@@ -490,58 +448,47 @@ class Study:
                 or not isinstance(receipt["observations"], dict) or receipt["observations"].keys() != transcripts.keys()):
             raise UsageError("Supply a private audit observation for every listed R06 transcript.")
         for pair, row in receipt["observations"].items():
-            if (not isinstance(row, dict) or set(row) != {"sha256", "database", "statistics", "reason"}
+            UsageError.reject_if((not isinstance(row, dict) or set(row) != {"sha256", "database", "statistics", "reason"}
                     or row["sha256"] != transcripts[pair]["sha256"] or type(row["database"]) is not bool
                     or type(row["statistics"]) is not bool or not isinstance(row["reason"], str)
-                    or not row["reason"].strip()):
-                raise UsageError("Each observation needs the matching transcript digest and grounded tool findings.")
+                    or not row["reason"].strip()), "Each observation needs the matching transcript digest and grounded tool findings.")
         self.add("workflow-tool-audit", receipt)
-
 
 def identified(value):
     return isinstance(value, str) and bool(value.strip()) and "\n" not in value and len(value) <= 160
-
 
 def rewrite_response(text, secrets_to_scrub):
     try:
         result = json.loads(text)
     except (TypeError, ValueError) as error:
         raise AgentError("The retail rewriter returned invalid structured output.") from error
-    if (not isinstance(result, dict) or set(result) != set(REWRITE_FIELDS)
+    AgentError.reject_if((not isinstance(result, dict) or set(result) != set(REWRITE_FIELDS)
             or not all(isinstance(value, str) and value.strip() and len(value.encode()) <= 8192
                        and scrub(value, secrets_to_scrub) == value and not re.search(r"\b[0-9a-fA-F]{64}\b", value)
-                       for value in result.values())):
-        raise AgentError("The retail rewrite has missing fields, oversized text or a protected value.")
+                       for value in result.values())), "The retail rewrite has missing fields, oversized text or a protected value.")
     return result
 
-
 def report_text(work, secrets_to_scrub):
-    directory = os.open(work, os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY)
     try:
-        fd = os.open("report.md", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+        source = log.file_in(work / "report.md", "rb")
     except FileNotFoundError:
         return None
     except OSError as exc:
         raise AgentError("Cannot safely open the retail report.") from exc
-    finally:
-        os.close(directory)
-    with os.fdopen(fd, "rb") as stream:
+    with source as stream:
         info = os.fstat(stream.fileno())
         if not stat.S_ISREG(info.st_mode) or info.st_size > REPORT_BYTES:
             raise AgentError("The retail report must be a regular file within the 128 KiB capture limit.")
         raw = stream.read(REPORT_BYTES + 1)
-        if len(raw) > REPORT_BYTES:
-            raise AgentError("The retail report exceeded the 128 KiB capture limit.")
+        AgentError.reject_if(len(raw) > REPORT_BYTES, "The retail report exceeded the 128 KiB capture limit.")
     try:
         text = raw.decode().strip()
     except UnicodeError as exc:
         raise AgentError("The retail report is not valid UTF-8.") from exc
-    if scrub(text, secrets_to_scrub) != text:
-        raise AgentError("The retail report contained a protected value.")
+    AgentError.reject_if(scrub(text, secrets_to_scrub) != text, "The retail report contained a protected value.")
     if re.search(r"\b[0-9a-fA-F]{64}\b|\b2011-0[4-9]-\d\d[ T]\d\d:\d\d:\d\d\s*,", text):
         raise AgentError("The retail report appears to include a transaction identifier or source row.")
     return text.replace(DETAIL, "the transaction extract").replace(str(work), "the working folder") or None
-
 
 def worker_settings(recipe, env):
     name, model, effort = (recipe["worker"][k] for k in ("agent", "model", "effort"))
@@ -549,25 +496,23 @@ def worker_settings(recipe, env):
     if not model or not effort or not agent or not agent.readonly_worker_inputs or not (executable := agent.find()):
         raise ConfigError("The retail screen needs an installed confined worker with read-only inputs and explicit settings.")
     version = cli._version(executable, env)
-    if not version:
-        raise ConfigError("The retail screen could not establish the worker CLI version.")
+    ConfigError.reject_if(not version, "The retail screen could not establish the worker CLI version.")
     worker = {"agent": name, "model": model, "effort": effort, "timeout_s": recipe["timeout_minutes"] * 60,
               "version": version, "argv": cli._template(agent, executable, ROLE, model, effort)}
     if recipe.get("depth_rewrite"):
-        if REWRITE_ROLE not in agent.roles:
-            raise ConfigError("R11 needs a separate read-only rewriter with structured output.")
+        ConfigError.reject_if(REWRITE_ROLE not in agent.roles, "R11 needs a separate read-only rewriter with structured output.")
         worker["rewriter_argv"] = cli._template(agent, executable, REWRITE_ROLE, model, effort)
     return worker
 
+ARCHIVED = {LEGACY_REPORT_READER,"98a0bb0bf09de0a71ce3198d46c0fef0bcbf4f9a4c909866040a663eaf72ad86"}
 
 def saved_study(recipe, cases, env):
     path = log.data_dir(env) / "bench" / recipe["name"] / "human" / "study.json"
     frozen = read(path) if path.is_file() else {}
     study = Study(recipe, cases, env, frozen.get("worker") or worker_settings(recipe, env))
-    if frozen.get("launcher_sha256") == LEGACY_REPORT_READER:
-        study.identity["launcher_sha256"] = LEGACY_REPORT_READER
+    if frozen.get("launcher_sha256") in ARCHIVED:
+        study.identity["launcher_sha256"] = frozen["launcher_sha256"]
     return study
-
 
 def factory(agent, executable, worker, env):
     @contextmanager
@@ -584,14 +529,12 @@ def factory(agent, executable, worker, env):
                 frozen = read(keys / "input.json")
                 campaigns = (log.data_dir(env) / "campaigns").resolve()
                 source = (campaigns / frozen["file"]).resolve()
-                if not source.is_relative_to(campaigns):
-                    raise ConfigError("The approved transaction detail must remain in the campaign folder.")
+                ConfigError.reject_if(not source.is_relative_to(campaigns), "The approved transaction detail must remain in the campaign folder.")
                 raw = work.parent / "inputs" / "transactions.csv"
                 raw.parent.mkdir(mode=0o700)
                 shutil.copyfile(source, raw)
                 digest = file_digest(raw)
-                if digest != frozen["sha256"]:
-                    raise ConfigError("The approved transaction detail differs from the frozen input.")
+                ConfigError.reject_if(digest != frozen["sha256"], "The approved transaction detail differs from the frozen input.")
             prompt = task["prompt"] + ("\n\n" + EXTRA if raw else "") if request is None else request
             if addition:
                 prompt += "\n\n" + addition
@@ -621,12 +564,11 @@ def factory(agent, executable, worker, env):
             yield {"run": launch, "workspace": work, "input": raw, "input_sha256": digest,
                    "prompt_sha256": hashlib.sha256(prompt.encode()).hexdigest()}
         finally:
-            shutil.rmtree(work.parent)
+            runner.discard_clone(work, cli._runs_folder(env))
             if scratch is not None:
-                shutil.rmtree(scratch)
+                runner.discard_temp(scratch)
 
     return capture
-
 
 def run(recipe, cases, args, env, agreed, fallback):
     if args.full or args.anyway or args.limit or args.allow_unknown_usage or args.max_tokens:
@@ -643,8 +585,7 @@ def run(recipe, cases, args, env, agreed, fallback):
     study = Study(recipe, cases, env, worker)
     state = study.state()
     target = next((phase for phase in study.phases[1:] if COMPARISONS[phase][0] == requested), None)
-    if target is None:
-        raise UsageError("Choose a comparison from this retail review bank.")
+    UsageError.reject_if(target is None, "Choose a comparison from this retail review bank.")
     a, b = (len(state["pending"][key]) for key in ("controls", target))
     if is_depth:
         b += len(state["pending"]["rewrites"])
@@ -659,8 +600,7 @@ def run(recipe, cases, args, env, agreed, fallback):
     if not agreed(args, estimate):
         return 0
     agent, executable = cli._ready(worker["agent"], env)
-    if worker_settings(recipe, env) != worker:
-        raise ConfigError("The worker changed after the retail estimate.")
+    ConfigError.reject_if(worker_settings(recipe, env) != worker, "The worker changed after the retail estimate.")
     launcher = factory(agent, executable, worker, env)
     if phase == "rewrite":
         study.rewrite(launcher)
@@ -669,13 +609,12 @@ def run(recipe, cases, args, env, agreed, fallback):
     print(study.state()["stages"][target] + ".")
     return 0
 
-
 def human_action(recipe, cases, args, env):
     observer = saved_study(recipe, cases, env)
     observer.freeze()
-    if observer.identity["launcher_sha256"] == LEGACY_REPORT_READER and args.action in (
+    if observer.identity["launcher_sha256"] in ARCHIVED and args.action in (
             "approve-rubric", "record", "record-tools", "record-fidelity"):
-        raise UsageError("This study used the archived 8 KiB report reader. Preserve it and stage a fresh comparison.")
+        raise UsageError("This study used an archived report reader. Preserve it and stage a fresh comparison.")
     if args.action == "rubric":
         print(json.dumps({"rubric_sha256": observer.rubric_hash, "rubric": observer.rubric}, indent=2))
     elif args.action == "packet":
@@ -696,14 +635,12 @@ def human_action(recipe, cases, args, env):
         observer.review(read(args.file))
     return 0
 
-
 def counts(recipe, cases, env, fallback, *, depth=False):
     study = saved_study(recipe, cases, env)
     state = study.state()
     controls = len(state["pending"]["controls"])
     selected = ("depth",) if depth else tuple(phase for phase in study.phases[1:] if phase != "depth")
-    if depth and not study.depth:
-        raise UsageError("Choose the retail bank with the prepared depth rewrite.")
+    UsageError.reject_if(depth and not study.depth, "Choose the retail bank with the prepared depth rewrite.")
     treatments = sum(len(state["pending"][phase]) for phase in selected)
     if depth:
         treatments += len(state["pending"]["rewrites"])
@@ -721,10 +658,8 @@ def counts(recipe, cases, env, fallback, *, depth=False):
              else stages["treatment"])
     return stage, controls, treatments, (controls + treatments) * fallback
 
-
 def label(recipe, *, depth=False):
     return "R11" if depth else "R03/R06" if recipe.get("human_review") == METHODS else "R02"
-
 
 def board(recipe, cases, env, usage):
     title = "Retail decision and analytical methods review" if recipe.get("human_review") == METHODS else "Retail detail review"
@@ -745,7 +680,6 @@ def board(recipe, cases, env, usage):
                     state["stages"][phase] + ".", ""])
         out.extend(board_rows(study, cases, state, timings, phase))
     return "\n".join(out) + "\n"
-
 
 def board_rows(study, cases, state, timings, phase):
     out = ["| Case | Captured controls | Captured treatment | Control grades | Treatment grade | Outcome | Seconds / tokens (A1, A2, B) |",

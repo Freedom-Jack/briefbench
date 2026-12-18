@@ -52,17 +52,17 @@ rules selected or discovered by the skill would require a separate justification
 ## Status
 
 The bounded next comparison concerns a machine-consumed output convention with
-literal schema and label requirements. The [prepared successor batch](../docs/status/2026-11-24-article-next.md#prepared-successor-on-report-contracts)
-shares the F23 controls. Separate [native project-rule previews](../docs/status/2026-11-24-article-next.md#f24-report-rule-previews)
+literal schema and label requirements. The prepared successor batch (local only)
+shares the F23 controls. Separate native project-rule previews (local only)
 verified both deliveries on the four report projects without worker runs.
 The live native comparison needs verified personal-instruction isolation,
 complete metering and fresh controls.
 
-The [Claude Code rehearsal](../docs/status/2026-11-24-article-next.md#f24-claude-code-project-rule-rehearsal)
+The Claude Code rehearsal (local only)
 verified project-only discovery, exact rule bytes and exact submitted
 requests on those same four projects with zero tokens. The [separate native
 comparison](native-project-rule.md) has a separate control pool and delivery receipts.
 
-**26 November direct rule.** All six source controls met the publishing contract and both routine controls passed. The runner skipped repeating the direct rule. The eight Codex controls also supplied the F23 API-note comparison, at 387,959 tokens counted once. [Report-contract results](../docs/status/2026-11-26-report-contracts.md)
+**26 November direct rule.** All six source controls met the publishing contract and both routine controls passed. The runner skipped repeating the direct rule. The eight Codex controls also supplied the F23 API-note comparison, at 387,959 tokens counted once. Report-contract results (local only)
 
 briefbench evidence: none yet for the skipped treatment. The control results are reported above.

@@ -43,7 +43,7 @@ def skill_copy(tmp_path, edit=lambda text: text, folder="brief"):
     copy = tmp_path / "copy" / folder
     shutil.copytree(SKILL, copy, ignore=shutil.ignore_patterns(*SKIPPED))
     skill_md = copy / "SKILL.md"
-    skill_md.write_text(edit(skill_md.read_text(encoding="utf-8")), encoding="utf-8")
+    skill_md.write_bytes(edit(skill_md.read_text(encoding="utf-8")).encode())
     return copy
 
 

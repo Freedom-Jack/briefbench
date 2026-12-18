@@ -56,7 +56,7 @@ used 1,401,633 tokens including 1,068,300 in matching controls. This supports
 a resource benefit on these routine tasks. Broader quality equivalence,
 subscription savings and the value of a recommendation during briefing remain
 unmeasured. No model recommendation entered the daily skill.
-[Measured results and receipt audit](../docs/status/2026-11-26-settings-results.md#b04-smaller-model-for-routine-work)
+Measured results and receipt audit (local only)
 
 The Codex model component completed ten planned executions on 24 Nov, after both
 full suites passed 628 tests and maintenance was completed. Raw checks show 7/10
@@ -65,7 +65,7 @@ An audit found that the accounting check overconstrains an internal interface;
 its public service/CLI fixture result is correct. Two state-flag failures need a
 wording audit. These are raw frozen outcomes, not three established public-contract
 regressions. No prompt, frozen material or outcome was changed, and no quality
-failure was retried. [Results and validity alert](../docs/status/2026-11-24-settings-components.md).
+failure was retried. Results and validity alert (local only).
 
 Luna used 734,113 treatment tokens; the comparison includes 1,436,013 reused
 control tokens, for 2,170,126 total (36.2% of its six-million ceiling). No unknown
@@ -84,4 +84,4 @@ and Sonnet 5.5 at explicit medium effort. Six ordinary features and mechanical
 edits, plus one task from each public-contract integration kind, are frozen.
 Use identical prompts, report correctness and resources by kind, and share
 compatible Claude controls with B03. The Codex runs supply separate evidence.
-[Prepared recipe and estimate](../docs/status/2026-11-24-article-next.md#prepared-batch-and-combined-estimate).
+Prepared recipe and estimate (local only).

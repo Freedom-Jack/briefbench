@@ -1,21 +1,4 @@
-"""Package the brief skill as a reproducible zip, tied to the bench's identity of the skill.
-
-    uv run python scripts/package_skill.py [--out DIR]
-
-First it checks the skill. SKILL.md's front matter must follow the Agent Skills rules: a lower-case name that
-matches the folder, and a description of at most 1024 characters. It must have a metadata.version, and be at
-most 150 lines long. The folder must hold no symlinks or hidden files, which could ship something by accident.
-
-Then it writes <out>/<name>-<version>.zip (default out: dist/ in the repo). The zip holds one top-level <name>/
-folder with every file of the skill folder except .git, __pycache__ and .DS_Store: the files the bench hashes.
-Members are in sorted order and stored uncompressed, with a fixed time (1980-01-01 00:00:00) and mode (0644), so
-the same source gives the same bytes. The source files' own modes are not kept. Before the zip replaces an
-earlier one of the same name, it is read back and checked against the source, and unzipped to check its hash.
-
-It prints the version, the files, the zip, the zip's sha256 and the bench's hash of the skill folder. That hash
-is the sha256 an experiment records for skill:<folder>, and for `brief` when the installed copy holds the same
-files. Nothing is installed, and nothing goes over the network.
-"""
+"""Build and check a reproducible skill ZIP. Run uv run python scripts/package_skill.py [--out DIR]."""
 from __future__ import annotations
 
 import argparse
@@ -24,18 +7,16 @@ import json
 import os
 import re
 import sys
-import tempfile
 import zipfile
 from pathlib import Path, PurePosixPath
 
 try:
-    from briefbench.treatments import folder_sha256
+    from briefbench.treatments import _SKIPPED, files_sha256, folder_sha256
 except ImportError as error:
     sys.exit(f"package_skill: can't import the bench's folder hash ({error}). "
              "Run this as `uv run python scripts/package_skill.py`.")
 
 ROOT = Path(__file__).resolve().parent.parent
-SKIPPED = {".git", "__pycache__", ".DS_Store"}          # what the bench's folder hash leaves out
 FIELDS = {"name", "description", "license", "compatibility", "metadata", "allowed-tools",    # Agent Skills
           "disable-model-invocation"}                   # the project's one extra field (AGENTS.md)
 NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")          # lower-case letters and digits, single inner hyphens
@@ -46,10 +27,8 @@ STAMP = (1980, 1, 1, 0, 0, 0)                           # the earliest time a zi
 MODE = 0o100644 << 16                                   # a regular file, rw-r--r--, as a zip made on Unix holds it
 UNIX = 3                                                # the zip "made by" system that gives MODE its meaning
 
-
 class Refused(Exception):
     """A check failed. Each argument is one problem, worded for the person running the script."""
-
 
 def scalar(raw: str | None, where: str) -> str | None:
     """A one-line YAML value as text, or None when it is empty."""
@@ -72,12 +51,8 @@ def scalar(raw: str | None, where: str) -> str | None:
         raise Refused(f"{where}: write this value on one line, in quotes if it holds ': ' or starts with a symbol")
     return value
 
-
 def front_matter(text: str) -> dict:
-    """SKILL.md's front matter as {key: text}, with one level of nesting as {key: {key: text}}.
-
-    It reads only one-line plain or quoted values. Anything else is refused, rather than guessing what a host's
-    YAML parser would make of it."""
+    """Accept only single-line scalars and one level of nested fields."""
     lines = text.splitlines()
     if not lines or lines[0].rstrip() != "---":
         raise Refused("SKILL.md must start with a '---' line that opens its front matter")
@@ -105,7 +80,6 @@ def front_matter(text: str) -> dict:
             raise Refused(f"{where}: {key} is set twice")
         into[key] = value
     return fields
-
 
 def check(folder: Path, text: str) -> tuple[str, str]:
     """The skill's name and version. Refused lists every problem found."""
@@ -145,13 +119,12 @@ def check(folder: Path, text: str) -> tuple[str, str]:
         raise Refused(*problems)
     return name, version
 
-
 def members(folder: Path) -> list[PurePosixPath]:
-    """The files to package, relative to the folder, in the zip's order. By design, the files the bench hashes."""
+    """Use the same relative paths as the bench in ZIP order."""
     found, problems = [], []
     for path in sorted(folder.rglob("*")):
         rel = PurePosixPath(path.relative_to(folder).as_posix())
-        if SKIPPED & set(rel.parts):
+        if _SKIPPED.intersection(rel.parts):
             continue
         if path.is_symlink():
             problems.append(f"{rel} is a symlink; replace it with the file itself")
@@ -163,7 +136,6 @@ def members(folder: Path) -> list[PurePosixPath]:
         raise Refused(*problems)
     return sorted(found)
 
-
 def build(target: Path, name: str, sources: dict[PurePosixPath, bytes]) -> None:
     """Write the zip so that its bytes depend on the source alone."""
     with zipfile.ZipFile(target, "w") as archive:
@@ -172,46 +144,33 @@ def build(target: Path, name: str, sources: dict[PurePosixPath, bytes]) -> None:
             info.compress_type, info.create_system, info.external_attr = zipfile.ZIP_STORED, UNIX, MODE
             archive.writestr(info, sources[rel])
 
-
 def verify(target: Path, name: str, folder: Path, files: list[PurePosixPath], bench: str) -> None:
-    """Read the zip back. It must hold exactly the skill's files, in order, each with the source's bytes and the
-    fixed time and mode. Unzipped, it must have the bench hash of the source folder."""
+    """Verify uncompressed paths and bytes with the same digest as a frozen treatment."""
     with zipfile.ZipFile(target) as archive:
-        infos = archive.infolist()
-        names = [info.filename for info in infos]
-        if names != [f"{name}/{rel}" for rel in files]:
-            raise Refused(f"the zip holds {', '.join(names)}, which are not exactly the skill's files")
-        for info, rel in zip(infos, files):
-            if archive.read(info) != (folder / rel).read_bytes():       # read() also checks the CRC
+        if archive.namelist() != [f"{name}/{rel}" for rel in files]:
+            raise Refused("the zip does not hold exactly the skill's files in order")
+        contents = {}
+        for info, rel in zip(archive.infolist(), files):
+            contents[str(rel)] = archive.read(info)
+            if contents[str(rel)] != (folder / rel).read_bytes():
                 raise Refused(f"{info.filename} in the zip differs from {rel} in the skill folder")
-            if (info.date_time, info.external_attr, info.create_system, info.compress_type) != \
-                    (STAMP, MODE, UNIX, zipfile.ZIP_STORED):
+            if (info.date_time, info.external_attr, info.create_system, info.compress_type) != (
+                    STAMP, MODE, UNIX, zipfile.ZIP_STORED):
                 raise Refused(f"{info.filename} lacks the fixed time, mode or storage that make the zip reproducible")
-        with tempfile.TemporaryDirectory(prefix=f".{name}-check-", dir=target.parent) as scratch:
-            archive.extractall(scratch)
-            if folder_sha256(Path(scratch, name).resolve()) != bench:
-                raise Refused("unzipped, the zip does not have the bench hash of the skill folder")
-
+        if files_sha256(contents) != bench:
+            raise Refused("the uncompressed files differ from the skill folder's bench hash")
 
 def shown(path: Path) -> str:
-    """A path as the user would type it: relative to the current folder when it is inside it."""
-    try:
-        return str(path.resolve().relative_to(Path.cwd().resolve()))
-    except ValueError:
-        return str(path.resolve())
-
+    path, cwd = path.resolve(), Path.cwd().resolve()
+    return str(path.relative_to(cwd) if path.is_relative_to(cwd) else path)
 
 def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
-
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="package_skill", allow_abbrev=False,
-                                     description="Package the brief skill as a reproducible zip.")
-    parser.add_argument("--out", type=Path, default=ROOT / "dist",
-                        help="folder for the zip (default: the repo's dist/)")
-    parser.add_argument("--skill", type=Path, default=ROOT / "skills" / "brief",
-                        help="skill folder to package (default: the repo's skills/brief)")
+    parser = argparse.ArgumentParser(prog="package_skill", allow_abbrev=False, description="Build a reproducible skill ZIP.")
+    parser.add_argument("--out", type=Path, default=ROOT/"dist", help="output directory (default: repo dist/)")
+    parser.add_argument("--skill", type=Path, default=ROOT/"skills/brief", help="source (default: repo skills/brief)")
     args = parser.parse_args(argv)
     folder, out = args.skill.expanduser().resolve(), args.out.expanduser().resolve()
     try:
@@ -248,13 +207,10 @@ def main(argv: list[str] | None = None) -> int:
     if before and before != digest:
         print(f"package_skill: note: replaced an earlier {target.name} that had different bytes. If that one was "
               "released, bump metadata.version: one version should name one set of files.", file=sys.stderr)
-    print(f"version: {version}")
-    print(f"files: {', '.join(f'{name}/{rel}' for rel in files)}")
-    print(f"zip: {shown(target)}")
-    print(f"zip sha256: {digest}")
+    print(f"version: {version}", f"files: {', '.join(f'{name}/{rel}' for rel in files)}",
+          f"zip: {shown(target)}", f"zip sha256: {digest}", sep="\n")
     print(f"bench skill hash (matches experiments' sha256 for skill:{shown(folder)}): {bench}")
     return 0
-
 
 if __name__ == "__main__":
     sys.exit(main())

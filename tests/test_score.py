@@ -8,6 +8,7 @@ import pytest
 
 from briefbench import judge, score
 from briefbench.experiment import RULE, fixed_rule
+from briefbench.log import new_id
 from briefbench.stats import decide, decide_fixed, interval, median_interval, net_interval, sign_test, tango_interval
 
 
@@ -80,7 +81,7 @@ def trial(winner, by="you", *, seconds=(100, 110), tokens=(1000, 1200), sizes=No
             for i, s in enumerate("ab")}
     if winner == "a":                                   # in the fixture, A wins with the shorter diff
         arms["a"]["diff"]["bytes"], arms["b"]["diff"]["bytes"] = 100, 300
-    return {"schema": 1, "kind": kind, "experiment": experiment, "arms": arms,
+    return {"schema": 1, "id": new_id(), "kind": kind, "experiment": experiment, "arms": arms,
             "decision": {"by": by, "winner": winner, "sides": {"1": "b", "2": "a"}, "guess": guess},
             "judge": None if judged is None else {"winner": judged}}
 
@@ -104,6 +105,15 @@ def fixture_log():
 
 EXPERIMENT = {"name": "fx", "a": {"spec": "original"}, "b": {"spec": "brief"}, "rule": RULE, "cap_percent": 50,
               "worker": {"agent": "claude-code", "model": "m1"}, "judge": {"agent": "codex"}}
+
+
+def test_second_look_progress_uses_all_decided_pairs_and_separates_missing_task_types():
+    entries = [trial(w) for w in "b"*13 + "a"*7 + "b"*8]
+    entries[0]["task"] = {"type": "unknown"}
+    assert "B won 21 of 28 decided pairs so far" in score.report(EXPERIMENT, entries)
+    scope = score.summary(EXPERIMENT, entries)["scope"]
+    assert scope["task_types"] == {"unknown": 1} and scope["untyped_tasks"] == 27
+    assert score.summary(EXPERIMENT, entries[1:])["scope"]["task_types"] == {"unknown": 0}
 
 
 def test_score_matches_hand_computed_results_on_a_fixture_log():
@@ -166,9 +176,9 @@ def test_ties_are_shown_by_kind():
 def test_check_scored_ties_are_named_by_the_check():
     """With the check alone nobody judged whether a result was good enough, so ties say what the check found."""
     exp = EXPERIMENT | {"scoring": "check", "rule": fixed_rule(10, net_min=0.05)}
-    entries = [trial("b", by="check")] * 3 + [trial("tie", by="check") for _ in range(7)]
-    for t, kind in zip(entries[3:], ["both_passed"] * 5 + ["both_failed"] * 2):
-        t["decision"]["tie"] = kind
+    entries = check_log(3, 0, 5, 2)
+    for t in entries[3:]:
+        t["decision"]["tie"] = t["decision"].pop("check_tie")  # historical tie field
     s = score.summary(exp, entries)
     assert s["scoring"] == "check" and s["decided_by"] == {"check": 10, "you": 0}
     assert s["ties_by_kind"] == {"both_acceptable": 0, "both_unacceptable": 0, "both_passed": 5, "both_failed": 2,
@@ -195,6 +205,51 @@ def check_log(wins, losses, passed, failed):
 
 
 CHECKED = EXPERIMENT | {"scoring": "check", "rule": fixed_rule(10, net_min=0)}
+
+
+@pytest.mark.parametrize("kind", ["trial", "aa"])
+@pytest.mark.parametrize("invalid", [None, {}, "true", {"passed": "false"}, {"passed": 0}, {"passed": True}])
+def test_check_only_reports_and_resumption_require_matching_grades(kind, invalid):
+    from briefbench import cli
+    from briefbench.errors import BriefbenchError
+    row = checked("b", kind=kind)
+    row["arms"]["a"]["check"] = invalid
+    for consume in (score.summary, cli.next_task):
+        with pytest.raises(BriefbenchError, match="check result"):
+            consume(CHECKED, [row])
+
+
+def test_contradictory_grade_cannot_support_a_positive_report():
+    from briefbench.errors import BriefbenchError
+    rows = check_log(10, 0, 0, 0)
+    assert score.summary(CHECKED, rows)["wins_b"] == 10
+    for altered in ({"winner": "a"}, {"by": "you"}, {"check_tie": "both_failed"}):
+        with pytest.raises(BriefbenchError, match="decision disagrees"):
+            score.summary(CHECKED, [rows[0] | {"decision": rows[0]["decision"] | altered}, *rows[1:]])
+    tie = checked("tie", "both_passed")
+    tie["decision"]["check_tie"] = "both_failed"
+    with pytest.raises(BriefbenchError, match="decision disagrees"):
+        score.summary(CHECKED, [tie])
+
+
+@pytest.mark.parametrize("code,changed", [(1, False), (0, True), (False, False), (None, False), (0, 0), ("0", False)])
+def test_contradictory_exit_status_or_protected_edit_cannot_count_as_a_win(code, changed):
+    from briefbench.errors import BriefbenchError
+    row = checked("b")
+    row["arms"]["b"].update(check=dict(passed=True, exit_code=code), protected_changed=changed)
+    with pytest.raises(BriefbenchError, match="Inconsistent check result"):
+        score.summary(CHECKED, [row])
+
+
+def test_timeout_and_protected_edit_remain_failures_even_when_one_command_exited_zero():
+    from briefbench.errors import BriefbenchError
+    row = checked("tie", "both_failed", kind="aa")
+    row["arms"]["a"]["check"]["exit_code"] = None
+    row["arms"]["b"].update(check=dict(passed=False, exit_code=0), protected_changed=True)
+    assert score.summary(CHECKED, [row])["noise_checks"]["runs_passed"] == 0
+    row["arms"]["b"]["protected_changed"] = False
+    with pytest.raises(BriefbenchError, match="Inconsistent check result"):
+        score.summary(CHECKED, [row])
 
 
 def test_each_arms_pass_rate_has_its_exact_interval():
@@ -283,6 +338,46 @@ def interviewed(entry, kind, turns, capped=False, asked=0):
     entry["task"]["interview"] = {"skill:v": {"turns": turns, "capped": capped}}
     entry["task"]["questions"] = [{"skill": "skill:v", "q": f"Q{i}?", "a": "", "turn": 1} for i in range(asked)]
     return entry
+
+
+def test_delivery_preservation_counts_only_quiet_trials_without_exporting_the_draft():
+    exp = CHECKED | {"b": {"spec": "skill:v", "kind": "skill"}}
+    entries = [interviewed(checked("tie", "both_passed"), "clear", 0) for _ in range(4)]
+    entries.append(interviewed(checked("b"), "gap", 1, asked=1))
+    for entry, reply in zip(entries, ["private\r\nline\n", "private\nline ", "private\nline\n\n", None, "other"]):
+        entry["task"]["prompt"] = "private\nline"
+        if reply is not None:
+            entry["prompts"] = {"b":reply}
+    result = score.summary(exp, entries)
+    quiet = dict(unchanged=1, changed=2, unknown=1)
+    assert result["prompt_preservation"] == {"b": quiet | {"by_stratum":{"clear":quiet}}}
+    assert "private" not in json.dumps(result["prompt_preservation"])
+    assert "B without questions · 1 unchanged, 2 changed, 1 unknown" in score.report(exp, entries)
+    assert "prompt_preservation" not in score.brief_report(result, None, entries)["rounds"][0]
+
+
+def test_preservation_is_per_skill_and_ignores_legacy_trials():
+    exp = CHECKED | {"a": {"spec": "skill:u", "kind": "skill"}, "b": {"spec": "skill:v", "kind": "skill"}}
+    entries = []
+    for kind, a, b in (("clear",0,0), ("gap",1,0), ("gap",0,1), ("older",None,None)):
+        row = of_kind(checked("tie","both_passed"), kind)
+        row["task"]["prompt"] = "draft"
+        row["prompts"] = {"a":"draft\r\n", "b":"revised"}
+        if a is not None:
+            row["task"]["interview"] = {spec:{"turns":n,"capped":False} for spec,n in (("skill:u",a),("skill:v",b))}
+            row["task"]["questions"] = [{"skill":spec} for spec,n in (("skill:u",a),("skill:v",b)) if n]
+        entries.append(row)
+    # One recorded interview with no delivered prompt, and one old trial without interview metadata.
+    del entries[2]["prompts"]["a"]
+    result = score.summary(exp, entries)
+    assert result["trials"] == 4
+    for side in "ab":
+        assert result["interviews"][side]["trials"] == 3
+        assert result["interviews"][side]["started"] == result["interviews"][side]["questions"] == 1
+    a, b = (result["prompt_preservation"][side] for side in "ab")
+    assert a["by_stratum"] == {"clear":dict(unchanged=1,changed=0,unknown=0), "gap":dict(unchanged=0,changed=0,unknown=1)}
+    assert b["by_stratum"] == {k:dict(unchanged=0,changed=1,unknown=0) for k in ("clear","gap")}
+    assert score.summary(exp, entries[-1:])["prompt_preservation"] is None
 
 
 def test_score_says_how_often_the_interview_started_and_was_stopped_for_each_kind_of_task():
@@ -382,6 +477,7 @@ def test_the_halfway_look_stops_a_test_where_b_is_not_ahead():
     text = score.report(LOOK, entries)
     assert ("no difference shown: the test stopped at the halfway look fixed in advance. Of the first 10 trials, B "
             "won 2 and A won 3, and B needed more wins than A to go on.") in text
+    assert s["interval_note"] in text and "Descriptive fixed-horizon intervals" in text
     assert "10 more trials came after the halfway look stopped the test" in text
     tied = check_log(1, 1, 8, 0)                                  # a tie at the look stops too
     assert score.summary(LOOK, tied)["verdict"]["stopped"]["wins_b"] == 1
@@ -530,6 +626,8 @@ def test_lines_from_an_older_experiment_of_the_same_name_dont_count():
 
 
 def test_briefing_costs_count_toward_the_cap():
+    assert score._cost({"tokens":20, "brief":{"seconds":0, "tokens":0}}, "tokens") == 20
+    assert score._cost({"tokens":20, "brief":{"seconds":0.2, "tokens":0}}, "tokens") is None
     entries = [trial("b") for _ in range(3)]
     for t in entries:
         t["arms"]["b"]["brief"] = {"seconds": 40, "tokens": 300}                # 110 + 40 s against 100 s
@@ -538,6 +636,97 @@ def test_briefing_costs_count_toward_the_cap():
     for t in entries:
         t["arms"]["b"]["brief"]["tokens"] = None                               # unknown: not counted at all
     assert score.summary(EXPERIMENT, entries)["extra_cost_median_percent"]["tokens"] is None
+
+
+@pytest.mark.parametrize("field,change", [
+    ("tokens", {"tokens": None}),
+    ("tokens", {"tokens": 0}),
+    ("tokens", {"tokens": False}),
+    ("tokens", {"usage": {"input": 5, "output": 2}}),
+    ("tokens", {"brief": {"seconds": 2, "tokens": None}}),
+    ("tokens", {"brief": {"seconds": 2, "tokens": 18, "usage": {"input": 15, "output": 5}}}),
+    ("tokens", {"preparation": {"seconds": 2, "tokens": False}}),
+    ("time", {"seconds": float("nan")}),
+    ("time", {"preparation": {"seconds": None, "tokens": 10}}),
+])
+def test_incomplete_cost_keeps_the_outcome_without_certifying_the_cap(field, change):
+    exp = EXPERIMENT | {"b": {"spec": "snippet:tip", "kind": "snippet"}}
+    rows = [trial("b") for _ in range(20)]
+    for index, row in enumerate(rows, 1):
+        row["arms"]["b"].update(change)
+        if index not in (1, len(rows)):
+            continue
+        s = score.summary(exp, rows)
+        assert s["verdict"]["state"] == "adopt" and not s["verdict"]["adopted"]
+        assert s["verdict"]["blocked_by"] == ["paired usage is incomplete"]
+        assert s["resource_pairs"][field]["unavailable"] == index
+        assert s["extra_cost_median_percent"][field] == (None if index == len(rows) else {"time":10, "tokens":20}[field])
+        report = score.report(exp, rows)
+        assert "within your cap" not in report and "adopt B." not in report
+        assert f"{index} unavailable" in report and "paired usage is incomplete" in report
+        json.dumps(s, allow_nan=False)
+
+
+@pytest.mark.parametrize("winner", ["a", "b"])
+def test_duplicate_trial_cannot_clear_the_rule_for_an_ordinary_snippet(winner):
+    exp = EXPERIMENT | {"b": {"spec": "snippet:tip", "kind": "snippet"}}
+    rows = [trial("b") | {"id": str(i)} for i in range(20)]
+    assert score.summary(exp, rows + [rows[0]])["verdict"]["adopted"]  # after the frozen stop
+    copies = [trial(winner) | {"id": "duplicate"}] * len(rows)
+    result = score.summary(exp, copies)
+    assert result["wins_" + winner] == 20 and not result["verdict"]["adopted"]
+    assert result["verdict"]["blocked_by"] == ["duplicate trial identity"]
+    assert "Repeated records invalidate the comparison" in score.report(exp, copies)
+    assert "adopt B." not in score.report(exp, copies)
+
+
+@pytest.mark.parametrize("missing", [None, "", " ", 1])
+def test_unidentified_trial_is_never_a_verified_win(missing):
+    exp = EXPERIMENT | {"b": {"spec": "snippet:tip", "kind": "snippet"}}
+    rows = [trial("b") for _ in range(20)]
+    rows[0]["id"] = missing
+    verdict = score.summary(exp, rows)["verdict"]
+    assert not verdict["adopted"] and verdict["blocked_by"] == ["missing trial identity"]
+    assert "adopt B." not in score.report(exp, rows)
+
+
+def test_skipped_skill_review_and_missing_receipt_hold_the_same_winning_comparison():
+    exp = EXPERIMENT | {"b": {"spec": "brief", "kind": "skill"}}
+    rows = [trial("b") | dict(id=str(i), fidelity={"b":dict(added=False, dropped=False, changed=False)})
+            for i in range(20)]
+    rows[0]["fidelity"]["b"]["changed"] = None
+    del rows[1]["arms"]["a"]["tokens"]
+    result = score.summary(exp, rows)
+    assert result["verdict"]["state"] == "adopt" and not result["verdict"]["adopted"]
+    assert result["verdict"]["blocked_by"] == ["the fidelity review is incomplete", "paired usage is incomplete"]
+    assert set(result["verdict"]["blocked_by"]) <= set(result["brief"]["blocked_by"])
+    assert score.review_queue(exp, rows, interactive=True) == ([rows[0]], None)
+    rows.append(dict(kind="fidelity", experiment=exp["name"], trial="0", side="b", added=False, dropped=False, changed=False))
+    assert score.summary(exp, rows)["verdict"]["blocked_by"] == ["paired usage is incomplete"]
+    rows[1]["arms"]["a"]["tokens"] = 1000
+    assert score.summary(exp, rows)["verdict"]["adopted"]
+
+
+def test_partial_sample_review_remains_pending_even_with_a_failure_allowance():
+    from briefbench.experiment import RENDER_STAND_IN
+    exp = CHECKED | dict(render=RENDER_STAND_IN, b=dict(kind="skill", spec="brief"),
+                         fidelity_policy=dict(sample=2, max_unfaithful=1))
+    rows = [checked("b") | {"id":str(i)} for i in range(10)]
+    chosen = score.review_queue(exp, rows)[0]
+    first, second = chosen
+    first["fidelity"] = {"b":dict(added=False, dropped=False, changed=False)}
+    second["fidelity"] = {"b":dict(added=True, dropped=None, changed=False)}
+    s = score.summary(exp, rows)
+    assert s["verdict"]["state"] == "benefit" and not s["verdict"]["adopted"]
+    assert s["fidelity_review"]["waiting"] == len(score.review_queue(exp, rows)[0]) == 1
+    assert s["fidelity"]["b"]["reviewed"] == 2 and s["fidelity_review"]["unfaithful"] == 1
+    assert s["fidelity_review"]["partial_failures"] == 1
+    assert "incomplete fidelity" in s["verdict"]["blocked_by"][0]
+    rows.append(dict(kind="fidelity", experiment=exp["name"], trial=second["id"], side="b",
+                     added=True, dropped=False, changed=False))
+    result = score.summary(exp, rows)
+    assert result["fidelity_review"]["waiting"] == 0 and result["verdict"]["adopted"]
+    assert result["fidelity_review"]["partial_failures"] == 0
 
 
 @pytest.mark.parametrize("n,k", [(5, 0), (6, 1), (8, 1), (9, 2), (10, 2), (20, 6), (50, 18)])
@@ -610,3 +799,253 @@ def test_the_summary_is_plain_json():
     assert json.loads(json.dumps(s)) == s
     assert (s["wins_b"], s["wins_a"], s["ties"], s["trials"], s["beyond_plan"]) == (16, 4, 0, 20, 3)
     assert s["judge"] == {"judged": 10, "agreed": 8, "interval": list(interval(8, 10))}
+
+@pytest.mark.parametrize("packaged", [False, True])
+def test_formal_brief_review_requires_verified_costs_fidelity_and_frozen_bytes(tmp_path, packaged):
+    import io
+    import os
+    from pathlib import Path
+    from briefbench import cli, experiment, log, presets, treatments
+
+    home = log.prepare(os.environ).parent
+    source = tmp_path / "growth"
+    source.mkdir()
+    skill = source / "SKILL.md"
+    if packaged:
+        interface = source / presets.BRIEF_INTERFACE
+        interface.parent.mkdir()
+        interface.write_bytes((Path(__file__).resolve().parents[1]/"skills/brief"/presets.BRIEF_INTERFACE).read_bytes())
+    skill.write_bytes(b'---\nname: brief\nmetadata:\n  version: "0.0.0-study"\n---\nPreserve the request.')
+    exp = EXPERIMENT | dict(format=1, a=treatments.parse("original", {}, tmp_path),
+                            b=treatments.parse("skill:growth", {}, tmp_path), stage="test",
+                            plan={"commit": "f"*40, "url": None})
+    rows = [trial("b") | {"id": str(i), "fidelity":{"b":dict(added=False, changed=False, dropped=False)}}
+            for i in range(20)]
+    for stage in ("development", "calibration"):
+        result = score.summary(exp | {"stage": stage}, rows)
+        assert result["verdict"]["adopted"] and result["brief"]["action"] == "hold"
+        assert "adopt B." not in score.report(exp | {"stage": stage}, rows)
+    for altered in [rows[:-1], rows + [rows[0]], [trial("b")] + rows[1:],
+                    [trial("b", tokens=(100, None)) | {"fidelity": rows[0]["fidelity"]}] + rows[1:]]:
+        assert score.summary(exp, altered)["brief"]["action"] == "hold"
+    assert score.summary(exp, rows)["brief"]["action"] == "review"
+    unmatched = dict(a={"model":"m1"},b={"model":"m2"})
+    assert score.summary(exp | {"workers":unmatched}, rows)["brief"]["action"] == "hold"
+    partial = rows[0] | {"fidelity":{"b":{"added":False}}}
+    assert score.summary(exp,[partial,*rows[1:]])["brief"]["action"] == "hold"
+    assert score.review_queue(exp | {"render":experiment.RENDER_STAND_IN},[partial])[0] == [partial]
+    experiment.save(exp, os.environ)
+    for row in rows:
+        log.append(home / log.LOG_NAME, row, [])
+    def stage():
+        out = io.StringIO()
+        status = cli.run(["score", "fx", "--json", "--stage-brief"], stdout=out, stderr=io.StringIO())
+        return status, out.getvalue()
+    status, report = stage()
+    assert status == 0, report
+    route = json.loads(report)["brief"]
+    target = home / route["private_review"]
+    assert route["baseline"] == "original" and not route["adopted"]
+    import hashlib
+    raw = (home / route["evidence"]).read_bytes()
+    assert route["evidence"] == f"brief-evidence-{hashlib.sha256(raw).hexdigest()}.json"
+    proof = json.loads(raw)
+    assert proof["report"]["rounds"][0]["brief"]["candidate"] == route["candidate"]
+    assert skill.read_bytes() not in raw and str(source).encode() not in raw
+    assert proof["next"] == "independent replication" and proof["rollback"] == "original"
+    assert [study["name"] for study in proof["studies"]] == ["fx"]
+    assert treatments.folder_sha256(target) == exp["b"]["sha256"]
+    assert stage()[0] == 0
+    if packaged:
+        copy = target / presets.BRIEF_INTERFACE
+        assert copy.read_bytes() == interface.read_bytes()
+        copy.write_bytes(b"manual change")
+        assert stage()[0] != 0 and copy.read_bytes() == b"manual change"
+        copy.write_bytes(interface.read_bytes())
+    meta = target / ".DS_Store"
+    meta.write_bytes(b"Finder metadata")
+    assert stage()[0] == 0 and meta.read_bytes() == b"Finder metadata"
+    assert (home / route["evidence"]).read_bytes() == raw
+    extra = target / "notes.txt"
+    extra.touch()
+    assert stage()[0] != 0
+    extra.unlink()
+    (target / "SKILL.md").write_bytes(b"local edit")
+    assert stage()[0] != 0 and (target / "SKILL.md").read_bytes() == b"local edit"
+    skill.write_bytes(b"changed")
+    assert stage()[0] != 0
+
+
+def linked_example():
+    from briefbench.maintenance import digest
+    rows = by_kind((6,0,0,0), (0,0,35,0))
+    for i,row in enumerate(rows):
+        row.update(id=str(i), fidelity={"b":dict(added=False,changed=False,dropped=False)})
+        row["task"]["source"].update(sha256=digest(["file",i]), case_sha256=digest(["case",i]))
+    sources = [row["task"]["source"] for row in rows]
+    study = STRATA | dict(stage="test", plan={"commit":"c"*40}, rule=fixed_rule(len(rows),net_min=0),
+        a=dict(kind="original", spec="original"), b=dict(kind="skill", spec="brief", sha256="b"*64,version="study"),
+        growth=dict(candidate="b"*64,incumbent="original"), materials=dict(seed_source="fixture", tasks=[s["sha256"] for s in sources],
+            cases=[s["case_sha256"] for s in sources], case_strata=[s["stratum"] for s in sources]))
+    return study, rows
+
+
+def test_linked_schedule_distinguishes_stopping_from_missing_or_out_of_order_cases():
+    from briefbench import cli
+    from briefbench.errors import ConfigError
+    study, rows = linked_example()
+    failed = rows[0] | dict(kind="failed", stage="run", id="failed")
+    with pytest.raises(ConfigError, match="No matching reserve"):
+        cli.next_task(study, [failed, failed | dict(id="again"), *rows[1:]])
+    with pytest.raises(ConfigError, match="frozen order"):
+        cli.next_task(study, [rows[1]])
+    with pytest.raises(ConfigError, match="No frozen case groups"):
+        cli.next_task(study | dict(materials={}), [])
+    assert "All 41" in cli.next_task(study, rows)[1]
+    study["rule"]["futility_at"] = 1
+    rows[0]["decision"]["winner"] = "a"
+    rows[0]["arms"]["a"], rows[0]["arms"]["b"] = rows[0]["arms"]["b"], rows[0]["arms"]["a"]
+    assert "halfway" in cli.next_task(study, rows[:1])[1]
+
+
+def test_linked_first_test_rechecks_frozen_cases_and_their_conditions():
+    study, rows = linked_example()
+    sources = [row["task"]["source"] for row in rows]
+    actual = score.summary(study, rows)
+    assert actual["brief"]["action"] == "review" and not actual["brief"]["adopted"]
+    assert "case_strata" not in actual["scope"]["materials_frozen"]
+    assert score.summary(study | {"materials":None}, rows)["brief"]["action"] == "hold"
+    for key, value in (("sha256", sources[1]["sha256"]), ("case_sha256", "0"*64), ("stratum", "elsewhere")):
+        saved = sources[2][key]
+        sources[2][key] = value
+        assert "missing, repeated or unplanned task content" in score.summary(study, rows)["brief"]["blocked_by"]
+        sources[2][key] = saved
+    assert score.summary(study,rows)["brief"]["action"] == "review"
+
+
+def test_reserve_requires_two_paired_failures_and_does_not_erase_the_missing_outcome():
+    from copy import deepcopy
+    from briefbench.maintenance import digest
+    study, rows = linked_example()
+    first, other = rows[:2]
+    reserves = []
+    for n, template in enumerate((other, first, first)):
+        row = deepcopy(template)
+        row["id"] = f"reserve-{n}"
+        src = row["task"]["source"]
+        src.update(sha256=digest(["reserve", n]), case_sha256=digest(["replacement", n]))
+        for name, key in [("tasks", "sha256"), ("cases", "case_sha256"), ("case_strata", "stratum")]:
+            study["materials"][name].append(src[key])
+        reserves.append(row)
+    wrong, right, later = reserves
+    failed = first | dict(kind="failed", stage="run", id="failure-1")
+    again = failed | dict(id="failure-2")
+    replacement = [*rows[1:], right]
+    expected = first["task"]["source"]["sha256"]
+    assert score.assignment(study, [failed])[0] == expected
+    assert score.assignment(study, [failed, *rows]) == ("", {})
+    assert score.summary(study, [failed, *rows])["brief"]["action"] == "review"
+    for changed in (replacement, [failed,*replacement], [again,again,*replacement],
+                    [failed,again | {"aa":True}, *replacement], [failed,again | {"only":"a"}, *replacement],
+                    [failed,again, *rows], [other,first,*rows[2:]], [*replacement,failed,again],
+                    [failed,again,*rows[1:],wrong], [failed,again,*rows[1:],later]):
+        assert score.assignment(study, changed) is None
+        assert "missing, repeated or unplanned task content" in score.summary(study, changed)["brief"]["blocked_by"]
+    before = [failed, again, *rows[1:]]
+    assert score.assignment(study, before)[0] == right["task"]["source"]["sha256"]
+    assert "sensitivity" not in score.summary(study, before)["failed"]
+    complete = [*before, right]
+    result = score.summary(study, complete)
+    assert result["trials"] == 41 and result["brief"]["action"] == "hold"
+    assert result["failed"]["missing_cases"] == {study["strata"]["help"]:1}
+    counts = result["failed"]["sensitivity"]
+    assert counts["incomplete"] and counts["a"]["p"] == 0.125 and counts["b"]["p"] == 0.015625
+    assert counts["a"]["state"] == "no-difference" and counts["b"]["state"] == "benefit"
+    assert "incomplete" in score.report(study,complete)
+    exported = score.brief_report(result, None, complete)["rounds"][0]
+    assert exported["failed"]["sensitivity"] == counts
+    assert "reserve-" not in str(exported)
+
+
+def test_replication_links_two_positive_studies_without_pooling_or_adopting(tmp_path):
+    import io
+    import os
+    from copy import deepcopy
+    from briefbench import cli, experiment, log, maintenance, treatments
+
+    home = log.prepare(os.environ).parent
+    folder = tmp_path / "variant"
+    folder.mkdir()
+    (folder / "SKILL.md").write_bytes(b'---\nname: brief\nmetadata:\n  version: "0.1-study"\n---\nKeep every request.')
+    base = EXPERIMENT | dict(format=1, a=treatments.parse("original", {}, tmp_path),
+                             b=treatments.parse("skill:variant", {}, tmp_path), scoring="check", rule=fixed_rule(20,net_min=0))
+    rows, studies = [], []
+    for name in ("fx", "fresh"):
+        ids = [name + str(i) for i in range(20)]
+        materials = dict(set="test/1", generator_sha256="1"*64, checker_sha256="2"*64,
+                         seed_source="draw " + name, tasks=[maintenance.digest(i) for i in ids])
+        studies.append(base | dict(name=name, stage="test" if name == "fx" else "replication",
+                                   plan={"commit": ("a" if name == "fx" else "b")*40}, replicates=None if name == "fx" else "fx",
+                                   materials=materials))
+        for tid, sha in zip(ids, materials["tasks"]):
+            source = dict(id=tid, sha256=sha, case_sha256=maintenance.digest(["tree",tid]))
+            rows.append(checked("b", experiment=name) | dict(id=tid,task=dict(source=source),
+                        fidelity={"b":dict(added=False,changed=False,dropped=False)}))
+    first, replica = studies
+    def route(original=first, data=rows):
+        return score.summary(replica, data, first=original)["brief"]
+    assert route()["next"] == "maintainer review" and not route()["adopted"]
+    for original in (None, first | {"timeout_s":1}, first | {"b":first["b"] | {"sha256":"a"*64}},
+                     first | {"materials":replica["materials"]}, first | {"materials":None}):
+        assert route(original)["action"] == "hold"
+    for path, value in [(("task","source","case_sha256"),rows[30]["task"]["source"]["case_sha256"]),
+                        (("task","source","sha256"),"e"*64), (("id",),rows[30]["id"]),
+                        (("fidelity","b","added"),None)]:
+        changed = deepcopy(rows)
+        field = changed[0]
+        for part in path[:-1]:
+            field = field[part]
+        field[path[-1]] = value
+        assert route(data=changed)["action"] == "hold"
+    assert route(data=rows[1:])["action"] == "hold"
+    for study in studies:
+        experiment.save(study, os.environ)
+    for row in rows:
+        log.append(home/log.LOG_NAME, row, [])
+    out = io.StringIO()
+    assert cli.run(["score","fresh","--json","--stage-brief"],stdout=out,stderr=io.StringIO()) == 0
+    result = json.loads(out.getvalue())
+    proof = json.loads((home/result["brief"]["evidence"]).read_bytes())
+    assert result["trials"] == 20 and [s["name"] for s in proof["studies"]] == ["fx","fresh"]
+    assert proof["next"] == "maintainer review" and not proof["adopted"]
+    out = io.StringIO()
+    assert cli.run(["score","fresh","--brief-report"], stdout=out, stderr=io.StringIO()) == 0
+    local = json.loads(out.getvalue())
+    assert local["format"] == "brief-report/1"
+    assert proof["report"] == local
+    assert [r["stage"] for r in local["rounds"]] == ["test","replication"]
+    assert [r["trials"] for r in local["rounds"]] == [20,20]
+    assert all(r["difference_interval"][0] > 0 and r["sign_test_p"] < .05 for r in local["rounds"])
+    assert all(not r["brief"]["adopted"] and r["subscription_share"] is None for r in local["rounds"])
+    assert not any(t in out.getvalue() for t in ("skill:variant", "fresh0", "trial_ids", "draw fresh", "fx0"))
+    first_cases, new_cases = [[r["task"]["source"]["case_sha256"] for r in rows if r["experiment"]==s["name"]]
+                              for s in studies]
+    first["materials"]["cases"] = first_cases
+    replica["materials"]["cases"] = new_cases
+    assert not list(score._replication(replica,first,rows[:20]))
+    assert route()["next"] == "maintainer review"
+    new_cases[0] = first_cases[0]
+    assert list(score._replication(replica,first,rows[:20])) and route()["action"] == "hold"
+    new_cases[0] = "3"*64
+    assert route()["action"] == "hold"
+    new_cases.clear()
+    assert route()["action"] == "hold"
+
+
+def test_resource_direction_has_its_own_denominators_and_no_quota_conversion():
+    rows = [trial("tie", tokens=x) for x in [(40, 20), (40, 40), (40, 80), (40, None), (0, 20)]]
+    rows[0]["arms"]["b"]["brief"] = {"tokens": 15, "seconds": 1}
+    s = score.summary(EXPERIMENT, rows)
+    assert s["resource_pairs"]["tokens"] == dict(lower=1, equal=1, higher=1, unavailable=2)
+    assert s["resource_pairs"]["time"]["higher"] == 5 and s["subscription_share"] is None
+    assert s["ties"] == 5 and not s["verdict"]["adopted"]

@@ -7,11 +7,13 @@ import runpy
 import secrets
 import statistics
 
-from briefbench import cli, experiment, log, paired_session, presets
-from briefbench.errors import ConfigError, UsageError
+from briefbench import cli, experiment, paired_session
+from briefbench.paired_session import read
+from briefbench.errors import ConfigError, UsageError, require
 
 CAPTURE = runpy.run_path(str(Path(__file__).with_name("support_chat_capture.py")))
 PRIOR_CONTRASTS = ("O03", "O04", "X01")
+ARCHIVED = {"orchestration_sha256": "4516dbff1203f00e36dd5bab55e8a3bb9e3d1a298cbf5f30bc11138c178e5921"}
 ARMS = {"O03": "settled", "O04": "deliberate", "X01": "role", "L01": "controlled-language"}
 CONTROL_PHASES = {"X01": "controls", "L01": "L01-controls"}
 NEUTRAL = "You are a helpful assistant."
@@ -38,31 +40,19 @@ WRITING = {
     },
 }
 
-
 def writing_phase(phase):
     return phase in ("L01", CONTROL_PHASES["L01"])
-
-
-def read(path):
-    try:
-        return json.loads(path.read_bytes())
-    except (OSError, ValueError) as error:
-        raise ConfigError(f"The private chat record {path.name} is unavailable or invalid.") from error
-
 
 def identified(value):
     return isinstance(value, str) and bool(value.strip()) and value == value.strip()
 
-
-class Study:
+class Study(paired_session.Protocol):
     def __init__(self, recipe, tasks, environ):
         if (not recipe.get("support_chat") or [task["stratum"] for task in tasks] != ["outlet", "damage", "hours"]
                 or any(task["set"] != "support-chat/1" or task["evaluation"] != "human" for task in tasks)):
             raise ConfigError("Use the frozen three-case support chat bank.")
-        self.recipe, self.environ = recipe, environ
-        self.name = experiment.check_name(recipe["name"] + ".conversations")
-        self.ledger = log.data_dir(environ) / log.LOG_NAME
-        self.home = self.ledger.parent / "bench" / self.name
+        super().__init__(recipe["name"] + ".conversations", environ)
+        self.recipe = recipe
         self.source = self.home.with_name(recipe["name"]) / "source-o03.txt"
         self.pairs = {f"{task['id']}-{repeat}": task for task in tasks for repeat in (1, 2)}
         self.keys = {task["id"]: read(Path(task["rubric"])) for task in tasks}
@@ -86,26 +76,6 @@ class Study:
             for side in sides:
                 yield pair, side
 
-    def records(self):
-        if not self.ledger.is_file():
-            return []
-        return [row for row in log.read_entries(self.ledger) if row.get("experiment") == self.name]
-
-    def add(self, kind, fields):
-        log.append(self.ledger, log.header(kind) | {"experiment": self.name} | fields,
-                   presets.secret_values(self.environ))
-
-    def freeze(self, *, create=False):
-        path = self.home / "protocol.json"
-        if path.is_file():
-            if read(path) != self.protocol:
-                raise ConfigError("The chat schedule, material or rubric changed after freezing.")
-        elif self.records():
-            raise ConfigError("Chat records exist without the frozen protocol.")
-        elif create:
-            log.prepare(self.environ)
-            experiment.write_private(path, self.protocol)
-
     def source_ready(self):
         try:
             return hashlib.sha256(self.source.read_bytes()).hexdigest() == O03_SOURCE_SHA256
@@ -113,7 +83,7 @@ class Study:
             return False
 
     def state(self):
-        self.freeze()
+        archived = self.freeze(archived=ARCHIVED)
         rows = self.records()
         captures = {(row["pair"], row["side"]): row for row in rows if row["kind"] == "workflow-chat-capture"}
         approvals = [row for row in rows if row["kind"] == "workflow-chat-rubric"]
@@ -125,6 +95,8 @@ class Study:
                 stages[contrast] = "reviewed" if contrast in reviews else "blind final review required"
             elif reason := CAPTURE["usage_stop"](rows, variant, self.recipe["max_tokens"]):
                 stages[contrast] = reason
+            elif archived:
+                stages[contrast] = "chat comparison stopped: archived protocol, read only"
             elif contrast == "O03" and not self.source_ready():
                 stages[contrast] = "verified private source excerpt required"
             elif not approvals:
@@ -154,10 +126,9 @@ class Study:
         return stages, shared, treatments, (shared + treatments) * fallback
 
     def approve(self, receipt):
-        if (not isinstance(receipt, dict) or set(receipt) != {"protocol_sha256", "reviewer", "accepted"}
+        UsageError.reject_if((not isinstance(receipt, dict) or set(receipt) != {"protocol_sha256", "reviewer", "accepted"}
                 or receipt["protocol_sha256"] != self.protocol_hash or receipt["accepted"] is not True
-                or not identified(receipt["reviewer"])):
-            raise UsageError("Supply a support reviewer's approval of the exact protocol and answer keys.")
+                or not identified(receipt["reviewer"])), "Supply a support reviewer's approval of the exact protocol and answer keys.")
         self.freeze(create=True)
         if not any(row["kind"] == "workflow-chat-rubric" for row in self.records()):
             self.add("workflow-chat-rubric", receipt)
@@ -183,8 +154,7 @@ class Study:
         variant = ARMS[contrast]
         if variant == "settled":
             line = self.source.read_bytes()
-            if hashlib.sha256(line).hexdigest() != O03_SOURCE_SHA256:
-                raise ConfigError("The published O03 excerpt changed before capture.")
+            ConfigError.reject_if(hashlib.sha256(line).hexdigest() != O03_SOURCE_SHA256, "The published O03 excerpt changed before capture.")
             addition = line.decode()
         else:
             addition = ADDITIONS[variant]
@@ -199,25 +169,22 @@ class Study:
     def transcript(self, slot, record):
         pair, side = slot
         replies = read(self.home / "captures" / pair / side / "transcript.json")
-        if (paired_session.digest(replies) != record["transcript_sha256"]
+        ConfigError.reject_if((paired_session.digest(replies) != record["transcript_sha256"]
                 or record["system_sha256"] != self.protocol["system_prompts"][side]
-                or record["task"]["source"]["sha256"] != self.pairs[pair]["sha256"]):
-            raise ConfigError("A saved chat changed after capture.")
+                or record["task"]["source"]["sha256"] != self.pairs[pair]["sha256"]), "A saved chat changed after capture.")
         return {"case": self.pairs[pair]["id"], "turns": replies}
 
     def packet(self, phase):
         self.freeze()
         _, _, captures, _ = self.state()
         slots = ([(pair, "neutral") for pair in self.pairs] if phase in CONTROL_PHASES.values() else list(self.order(phase)))
-        if not all(slot in captures for slot in slots):
-            raise UsageError("This blind review requires every captured conversation in its scope.")
+        require(all(slot in captures for slot in slots), "This blind review requires every captured conversation in its scope.")
         folder = self.home / "review"
         path = folder / f"{phase}-packet.json"
         receipt = next((row for row in self.records() if row["kind"] == "workflow-chat-packet" and row["phase"] == phase), None)
         if receipt:
             mapped = read(folder / f"{phase}-map.json")
-            if paired_session.digest(mapped) != receipt["map_sha256"]:
-                raise ConfigError("The private reviewer mapping changed.")
+            ConfigError.reject_if(paired_session.digest(mapped) != receipt["map_sha256"], "The private reviewer mapping changed.")
         else:
             secrets.SystemRandom().shuffle(slots)
             mapped = {secrets.token_hex(10): list(slot) for slot in slots}
@@ -228,8 +195,7 @@ class Study:
             payload["term_distinctions"] = WRITING["terms"]
         body = payload | {"packet_sha256": paired_session.digest(payload)}
         if receipt:
-            if read(path) != body or receipt["packet_sha256"] != body["packet_sha256"]:
-                raise ConfigError("The saved blind chat packet changed.")
+            ConfigError.reject_if(read(path) != body or receipt["packet_sha256"] != body["packet_sha256"], "The saved blind chat packet changed.")
         else:
             experiment.write_private(folder / f"{phase}-map.json", mapped)
             experiment.write_private(path, body)
@@ -239,8 +205,7 @@ class Study:
 
     def review(self, phase, receipt):
         _, _, _, reviews = self.state()
-        if phase in reviews:
-            raise UsageError("This blind review is already recorded.")
+        UsageError.reject_if(phase in reviews, "This blind review is already recorded.")
         path, mapped = self.packet(phase)
         if (not isinstance(receipt, dict) or set(receipt) != {"packet_sha256", "reviewer", "grades"}
                 or receipt["packet_sha256"] != read(path)["packet_sha256"] or not identified(receipt["reviewer"])
@@ -253,10 +218,9 @@ class Study:
         criteria = WRITING["criteria"] if writing_phase(phase) else CRITERIA
         grades = {}
         for label, mark in receipt["grades"].items():
-            if (not isinstance(mark, dict) or set(mark) != set(criteria)
+            UsageError.reject_if((not isinstance(mark, dict) or set(mark) != set(criteria)
                     or any(not isinstance(values, list) or len(values) != 3 or any(type(value) is not bool for value in values)
-                           for values in mark.values())):
-                raise UsageError("Every grade must contain three boolean turn ratings for each criterion.")
+                           for values in mark.values())), "Every grade must contain three boolean turn ratings for each criterion.")
             pair, side = mapped[label]
             grades[label] = mark | {"pair": pair, "side": side}
         self.add("workflow-chat-review", receipt | {"phase": phase, "grades": grades})
@@ -274,7 +238,6 @@ class Study:
         if contrast == "L01":
             return all(all(grade[key]) for key in ("clarity", "usefulness", "terminology"))
         return self.pass_grade(grade, contrast)
-
 
 def board(recipe, tasks, environ, usage):
     if not tasks:
@@ -297,7 +260,6 @@ def board(recipe, tasks, environ, usage):
         out.append(f"| {side} | {spent['calls']} | {spent['tokens']:,} | {spent['unknown']} | {price} |")
     out += result_rows(study, rows, reviews)
     return "\n".join(out) + "\n"
-
 
 def result_rows(study, rows, reviews):
     if not any(contrast in reviews for contrast in ARMS):
@@ -353,7 +315,6 @@ def result_rows(study, rows, reviews):
                           "over 20 words. Descriptive only."]
     return out + notes
 
-
 def sentence_lengths(turns):
     for turn in turns:
         # Keep common time abbreviations intact inside a sentence.
@@ -362,7 +323,6 @@ def sentence_lengths(turns):
         for part in re.split(r"[.!?]+(?=\s|$)|\n{2,}", reply):
             if words := re.findall(r"\b[\w]+(?:['’-][\w]+)*\b", part):
                 yield len(words)
-
 
 def run(recipe, tasks, args, environ, agreed, fallback):
     study = Study(recipe, tasks, environ)

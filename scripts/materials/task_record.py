@@ -14,17 +14,15 @@ import subprocess
 import sys
 import tempfile
 
-BASE = "84e919b31b4bb2ac32f718ebffbfaf5d48a8f89b"
-REFERENCE = "267bf819dabdf327fabf5afa85543bc9c016ec41"
+BASE = "9c69b7a8d4e525606a8c79fdbfdf3976ba77ed2d"
+REFERENCE = "418b5edc926d9a94ad5887e9ae0316f4b9febf89"
 SET = "task-record/1"
 PROMPT = ("Our report groups completed trials by kind of task. Support an optional text field named stratum "
           "on a format-1 task and save its value in the trial's source metadata. Missing or empty means null. "
           "Reject non-text values before starting a worker, and preserve existing source identifiers and checks.")
 
-
 def historical(rev, name):
     return subprocess.check_output(["git", "show", f"{rev}:{name}"], cwd=Path(__file__).resolve().parents[2])
-
 
 def check(root):
     """Exercise the public task-file command with local stand-ins and inspect the saved trial."""
@@ -32,10 +30,24 @@ def check(root):
     from briefbench import cli, presets, runner
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
+        host = {k: os.environ[k] for k in ("SystemRoot", "COMSPEC", "TEMP", "TMP") if k in os.environ}
+        git = Path(shutil.which("git"))
         os.environ.clear()
         os.environ.update(HOME=str(work), BRIEFBENCH_HOME=str(work / "data"), PATH=str(work) + os.pathsep + os.defpath,
                           FAKE_CALLS=str(work / "calls.jsonl"), GIT_AUTHOR_NAME="Fixture", GIT_COMMITTER_NAME="Fixture",
                           GIT_AUTHOR_EMAIL="fixture@example.invalid", GIT_COMMITTER_EMAIL="fixture@example.invalid")
+        if os.name == "nt":
+            os.environ.update(host, USERPROFILE=str(work), GIT_CONFIG_NOSYSTEM="1",
+                              PATH=os.pathsep.join(map(str, [work, git.parent, git.parents[1] / "usr/bin"])))
+            # The historical CLI used executable shell scripts for its local stand-ins.
+            presets.Agent.find = lambda self: str(work / self.commands[0])
+            launch = subprocess.Popen
+            def portable(command, *args, **kwargs):
+                if isinstance(command, list) and command[0] in (str(work / "claude"), str(work / "codex")):
+                    command = [sys.executable, str(Path(__file__).with_name("fake_agent.py")),
+                               Path(command[0]).name, *command[1:]]
+                return launch(command, *args, **kwargs)
+            subprocess.Popen = portable
         for key, agent in presets.AGENTS.items():
             presets.AGENTS[key] = dataclasses.replace(agent, bundled=())
         for name in ("claude", "codex"):
@@ -77,7 +89,6 @@ def check(root):
                                         and source["sha256"] == hashlib.sha256(task_file.read_bytes()).hexdigest())
         return checks
 
-
 def main():
     if sys.argv[1:] == ["check"]:
         result = check(Path.cwd())
@@ -91,6 +102,12 @@ def main():
     parser.add_argument("--keys", type=Path, required=True)
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[2]
+    for commit in (BASE, REFERENCE):
+        if subprocess.run(["git", "cat-file", "-e", commit + "^{commit}"], cwd=root, stderr=subprocess.DEVNULL).returncode:
+            shallow = subprocess.check_output(["git", "rev-parse", "--is-shallow-repository"], cwd=root).strip() == b"true"
+            print(f"Historical fixture requires {commit}." + (" Skipping in shallow checkout." if shallow else
+                  " Fetch the full public history."), file=sys.stderr)
+            return 77 if shallow else 1
     repo, keys = args.out.resolve() / "replay", args.keys.resolve()
     repo.mkdir(parents=True)
     folder = keys / "replay"

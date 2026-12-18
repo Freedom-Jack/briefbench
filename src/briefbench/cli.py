@@ -8,38 +8,33 @@ import json
 import os
 import random
 import re
+import runpy
 import shlex
 import shutil
 import subprocess
 import sys
 import tempfile
+from collections import Counter
+from copy import deepcopy
 from pathlib import Path
 
-from . import (entrypoints, experiment, feedback, handoff, judge, maintenance, native_guide, native_review, operational_replay,
+from . import (entrypoints, experiment, feedback, handoff, judge, log, maintenance, native_guide, native_review, operational_replay,
                runner, score, settings_policy, tasks, treatments, __version__)
-from .errors import AgentError, BriefbenchError, ConfigError, UsageError
-from .log import append, data_dir, display_path, header, prepare, read_entries, utc_now
-from .presets import AGENTS, PRIVATE_PLACES, agent_env, secret_values
+from .errors import AgentError, BriefbenchError, ConfigError, UsageError, invalid_if, require
+from .log import append, data_dir, display_path, header, prepare, protect, read_entries, utc_now
+from .presets import AGENTS, PRIVATE_PLACES, agent_env, read_deny_rules, secret_values
 from .redact import scrub, strip_controls
 
 TIMEOUT_S = {"rewriter": 600, "asker": 600, "answerer": 600, "reviewer": 600, "setup": 900, "check": 900, "judge": 600}
-ELIGIBILITY = (("leans_on_chat", "Does the task lean on earlier chat that the prompt leaves out?"),
-               ("side_effects", "Could it change anything outside the repo, such as a deploy, a message or a payment?"),
-               ("steered", "Will you want to steer the agent midway?"))
-# Your review of a brief, after the blind pick so it can't sway it. A yes to any of them is a fidelity failure.
-FIDELITY = (("added", "Does it add a requirement, method, scope or authority you didn't state or point to?"),
-            ("dropped", "Does it drop or change a requirement, name, number or other detail you gave?"),
-            ("changed", "Does it change what you asked for: the deliverable, or the purpose behind it?"))
-ROLE_LABELS = {"worker": "Worker", "rewriter": "Rewriter", "asker": "Rewriter, listing the skill's questions",
-               "selector": "Settings selector",
-               "reviewer": "Native reviewer",
-               "answerer": "Stand-in requester, answering the skill's questions from each task file's facts",
-               "judge": "Judge"}
-
+ELIGIBILITY, FIDELITY, ROLE_LABELS = (treatments.REQUEST_TEXT[k] for k in ("ELIGIBILITY","FIDELITY","ROLE_LABELS"))
+FIDELITY_GUIDE = ("Compare the goal, obligations and permissions separately. An optional suggestion leaves the choice open. "
+                  "Making it a required step or report adds an obligation. A reason can clarify a preference, never cancel a firm limit.")
 
 def main() -> None:
+    if os.name == "nt":
+        for stream in (sys.stdout, sys.stderr):
+            stream.reconfigure(encoding="utf-8")
     sys.exit(run(sys.argv[1:]))
-
 
 class _Parser(argparse.ArgumentParser):
     """argparse with key values removed from its error messages, which quote what was mistyped."""
@@ -49,6 +44,19 @@ class _Parser(argparse.ArgumentParser):
     def error(self, message):
         super().error(scrub(message, self.secrets))
 
+ARGUMENTS = log.json_object(Path(__file__).with_name("arguments.json").read_bytes())
+
+def arguments(parser, section, choices=None):
+    """Register ordered argparse options, binding live choices and trusted converters here."""
+    converters = {"Path": Path, "int": int, "float": float, "strip": str.strip,
+                  "number": _number, "fraction": _fraction, "rule": _rule}
+    options = deepcopy(ARGUMENTS[section])
+    for name, values in (choices or {}).items():
+        options[name]["choices"] = values
+    for flags, params in options.items():
+        if "type" in params:
+            params["type"] = converters[params["type"]]
+        parser.add_argument(*flags.split(), **params)
 
 def build_parser(secrets=()) -> argparse.ArgumentParser:
     parser = _Parser(prog="briefbench", allow_abbrev=False,
@@ -58,92 +66,19 @@ def build_parser(secrets=()) -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")
     for name, (_, description) in entrypoints.COMMANDS.items():
         commands.add_parser(name, add_help=False, help=description + " (source checkout)")
-    i = commands.add_parser("init", allow_abbrev=False, help="freeze a new experiment")
-    i.add_argument("name")
-    i.add_argument("--a", default="original", metavar="TREATMENT",
-                   help="original, clarified, brief, skill:<folder>, snippet:<file> or packet:<file> (default: original)")
-    i.add_argument("--b", default="brief", metavar="TREATMENT", help="the newcomer (default: brief)")
-    for role, what in (("worker", "does the task in both arms"), ("rewriter", "runs a skill headless"),
-                       ("judge", "rules after your blind pick, from a third vendor; or none")):
-        i.add_argument(f"--{role}", choices=sorted(AGENTS) + (["none"] if role == "judge" else []),
-                       help=f"the agent CLI that {what}")
-        i.add_argument(f"--{role}-model", metavar="MODEL")
-    i.add_argument("--worker-effort", metavar="EFFORT", help="explicit reasoning effort for both worker arms")
-    i.add_argument("--worker-environment", choices=runner.WORKER_ENVIRONMENTS,
-                   help="a frozen local environment profile for both check-scored workers")
-    i.add_argument("--b-worker-policy", type=Path, metavar="FILE",
-                   help="frozen public settings profiles; a metered read-only selector chooses B's actual settings")
-    i.add_argument("--b-worker-review", action="store_true",
-                   help="run a supported native review of the task commit before B repairs it; count both calls")
-    i.add_argument("--native-guide", action="store_true",
-                   help="compare inline and native project instructions on the pinned report development tasks")
-    for side in "ab":
-        i.add_argument(f"--{side}-worker-model", metavar="MODEL", help=f"worker model for arm {side.upper()}")
-        i.add_argument(f"--{side}-worker-effort", metavar="EFFORT", help=f"explicit effort for arm {side.upper()}")
-    i.add_argument("--cap", type=_number, metavar="PERCENT",
-                   help="the most extra time and tokens B may use, as a median percentage of A's")
-    i.add_argument("--timeout", type=_number, default=30.0, metavar="MINUTES", help="per arm (default: 30)")
-    i.add_argument("--interview", choices=("fresh", "session"), default="fresh",
-                   help="session: reuse one confined CLI process through questions and the finished brief")
-    i.add_argument("--pin-versions", action="store_true", help="refuse runs after an agent CLI version changes")
-    i.add_argument("--rule", type=_rule, default="two-step", metavar="RULE",
-                   help="two-step (the default), or fixed:N for one test after exactly N trials")
-    i.add_argument("--net-min", type=_fraction, metavar="X",
-                   help="with a fixed rule: the net preference B needs (default 0.15)")
-    i.add_argument("--alpha", type=_fraction, metavar="P",
-                   help="with a fixed rule: the two-sided level of its sign test (default 0.05)")
-    i.add_argument("--futility-at", type=int, metavar="K",
-                   help="with a fixed rule: a halfway look after K trials where B should help (all trials, without "
-                        "--strata); the test stops there unless B has won more decided pairs than A")
-    i.add_argument("--scoring", choices=experiment.SCORINGS, default="pick",
-                   help="pick: the check decides, otherwise your blind pick (the default); check: the check alone, "
-                        "for materials with an answer key")
-    i.add_argument("--strata", metavar="HELP,HARM",
-                   help="with --scoring check: the kind of task where B should help, which the rule tests, and the "
-                        "kind where it could hurt, which needs a loss bound; task files name each task's kind")
-    i.add_argument("--margin", type=_fraction, metavar="M",
-                   help="with --strata: the largest loss in pass rate accepted where B could hurt (default 0.10)")
-    i.add_argument("--stage", choices=experiment.STAGES, default="development",
-                   help="development (the default: pilots and anything else, never evidence), calibration, test (a "
-                        "first public test) or replication (a second test of a named experiment)")
-    i.add_argument("--replicates", metavar="NAME", help="with --stage replication: the experiment it tests again")
-    i.add_argument("--plan-commit", metavar="SHA", help="the commit of the plan, published before the tasks existed; "
-                                                        "a test or a replication needs one")
-    i.add_argument("--plan-url", metavar="URL", help="with --plan-commit: where the plan can be read")
-    i.add_argument("--tasks", type=Path, metavar="LIST", help="with --scoring check: the ordered list of task files, "
-                                                              "frozen by hash, reserves included")
-    i.add_argument("--seed-source", metavar="TEXT", help="with --tasks: where the generator's seed came from, such as "
-                                                         "a public randomness beacon's round")
-    i.add_argument("--review-sample", type=int, metavar="N", help="with a skill treatment scored by the check alone: "
-                   "review the fidelity of a random N of B's briefs instead of all of them")
-    i.add_argument("--unfaithful-max", type=int, metavar="M", help="with a skill treatment scored by the check alone: "
-                   "the most of B's reviewed briefs that may fail the fidelity review (default 0)")
-    i.add_argument("-y", "--yes", action="store_true", help="freeze without asking to confirm the commands")
-    a = commands.add_parser("ab", allow_abbrev=False, help="run one trial in the current repo")
-    a.add_argument("prompt", nargs="?", help="the task's prompt, in quotes, or - to paste it")
-    a.add_argument("--file", type=Path, help="read the prompt from this file")
-    a.add_argument("--task", type=Path, metavar="FILE",
-                   help="run the task in this task file, with no questions (materials with an answer key)")
-    a.add_argument("--aa", action="store_true", help="noise check: treatment A in both arms")
-    a.add_argument("--only", choices=("a", "b"), help="with --task: run only this arm, once, logged as a run, not a "
-                                                      "trial; the bench compares runs (docs/bench.md)")
-    a.add_argument("--experiment", metavar="NAME", help="default: the newest experiment")
-    s = commands.add_parser("score", allow_abbrev=False, help="the report on an experiment")
-    s.add_argument("name", nargs="?", help="default: the newest experiment")
-    s.add_argument("--json", action="store_true", help="every number in the report, as JSON")
-    commands.add_parser("clean", allow_abbrev=False, help="remove finished trials' worktrees; diffs and logs stay")
-    m = commands.add_parser("maintenance", allow_abbrev=False, help="check due reviews, find overlaps, or record review completion")
-    action = m.add_mutually_exclusive_group()
-    action.add_argument("--complete", choices=tuple(maintenance.INTERVALS))
-    action.add_argument("--flag", help="record an environment change or harm report requiring review")
-    action.add_argument("--search", help="find related public claims and backlog entries; advisory only")
-    m.add_argument("--token", help="the current review token printed by maintenance")
-    m.add_argument("--note-file", type=Path, help="private review note with decisions, blockers and next actions")
-    m.add_argument("--json", action="store_true", help="machine-readable results")
+    core = {name: commands.add_parser(name, allow_abbrev=False, help=label) for name, label in ARGUMENTS["commands"].items()}
+    agents = sorted(AGENTS)
+    arguments(core["init"], "init", {"--worker": agents, "--rewriter": agents, "--judge": agents + ["none"],
+                                     "--worker-environment": runner.WORKER_ENVIRONMENTS,
+                                     "--scoring": experiment.SCORINGS, "--stage": experiment.STAGES})
+    arguments(core["ab"], "ab")
+    arguments(core["score"], "score")
+    arguments(core["score"].add_mutually_exclusive_group(), "delivery")
+    arguments(core["maintenance"].add_mutually_exclusive_group(), "maintenance-action", {"--complete": tuple(maintenance.INTERVALS)})
+    arguments(core["maintenance"], "maintenance")
     for p in (parser, *commands.choices.values()):
         p.secrets = tuple(secrets)
     return parser
-
 
 def _rule(value: str) -> dict:
     if value == "two-step":
@@ -154,30 +89,22 @@ def _rule(value: str) -> dict:
         return experiment.fixed_rule(int(trials))
     raise argparse.ArgumentTypeError(f"use two-step, or fixed:N for N from {low} to {high} trials")
 
-
-def _number(value: str) -> float:
+def _number(value: str, *, fraction=False, cap_prompt=False) -> float:
+    upper = 1 if fraction else 100000
     try:
-        number = float(value.rstrip("% "))
+        number = float(value if fraction else value.rstrip("% "))
+        if 0 <= number <= upper:
+            return number
     except ValueError:
-        raise argparse.ArgumentTypeError("must be a number") from None
-    if not 0 <= number <= 100000:
-        raise argparse.ArgumentTypeError("must be between 0 and 100000")
-    return number
-
+        pass
+    UsageError.reject_if(cap_prompt, "the cost cap is a percentage, such as 50.")
+    raise argparse.ArgumentTypeError(f"must be a number from 0 to {upper}")
 
 def _fraction(value: str) -> float:
-    try:
-        number = float(value)
-    except ValueError:
-        raise argparse.ArgumentTypeError("must be a number from 0 to 1") from None
-    if not 0 <= number <= 1:
-        raise argparse.ArgumentTypeError("must be a number from 0 to 1")
-    return number
-
+    return _number(value, fraction=True)
 
 class Console:
-    """Questions and messages on stderr, with key values and terminal control characters removed; answers from
-    stdin, one line each, where Enter takes the default in brackets. A reader that has gone changes nothing."""
+    """Scrub prompts and status messages sent to stderr."""
 
     def __init__(self, stdin, stdout, stderr, secrets):
         self.stdin, self.stdout, self.stderr, self.secrets, self.gone = stdin, stdout, stderr, secrets, False
@@ -196,8 +123,7 @@ class Console:
     def ask(self, question: str, default: str = "") -> str:
         self.write(f"{question}{f' [{default}]' if default else ''}: ")
         line = self.stdin.readline()
-        if not line:
-            raise UsageError("input ended before every question was answered.")
+        require(line, "input ended before every question was answered.")
         return line.strip() or default
 
     def pick(self, question: str, options, default: str = "") -> str:
@@ -207,24 +133,21 @@ class Console:
                 return answer
             self.say(f"Please answer {', '.join(repr(o) for o in options if o)}.")
 
-
 def run(argv, *, stdin=None, stdout=None, stderr=None, environ=None, cwd=None) -> int:
+    cwd = Path(cwd or os.getcwd())
     environ = dict(os.environ) if environ is None else environ
     secrets = secret_values(environ)
     con = Console(stdin or sys.stdin or io.StringIO(), stdout or sys.stdout or io.StringIO(),
                   stderr or sys.stderr or io.StringIO(), secrets)
     try:
         if argv and argv[0] in entrypoints.COMMANDS:
-            return entrypoints.run(argv[0], argv[1:], con, environ, Path(cwd or os.getcwd()))
+            return entrypoints.run(argv[0], argv[1:], con, environ, cwd)
         args = build_parser(secrets).parse_args(argv)
-        if args.command == "maintenance":
-            return cmd_maintenance(args, con, environ, Path(cwd or os.getcwd()), secrets)
-        if args.command in {"init", "ab"}:
+        if args.command == "ab" or args.command == "init" and not args.preview or getattr(args,"adopt_brief",None):
             maintenance.require_review(environ)
-        elif args.command == "score":
-            if message := maintenance.notice(maintenance.check(environ)):
-                con.say(message)
-        return COMMANDS[args.command](args, con, environ, Path(cwd or os.getcwd()), secrets)
+        elif args.command == "score" and (message := maintenance.notice(maintenance.check(environ))):
+            con.say(message)
+        return COMMANDS[args.command](args, con, environ, cwd, secrets)
     except SystemExit as e:                      # help and usage errors, including delegated workflows
         return e.code if isinstance(e.code, int) else 2
     except KeyboardInterrupt:
@@ -234,21 +157,20 @@ def run(argv, *, stdin=None, stdout=None, stderr=None, environ=None, cwd=None) -
         con.say(f"briefbench: {e}")
         return e.exit_code
 
-
-# ----------------------------------------------------------------------------- init
-
 def cmd_maintenance(args, con, environ, cwd, secrets):
-    if not (maintenance.ROOT / "claims/lifecycle.json").exists():
-        raise ConfigError("Maintenance needs a source checkout containing claims/lifecycle.json.")
-    if bool(args.complete) != bool(args.token and args.note_file) or (not args.complete and (args.token or args.note_file)):
-        raise UsageError("--complete requires --token and --note-file together.")
+    ConfigError.reject_if(not (maintenance.ROOT/"claims/lifecycle.json").exists(), "Maintenance needs a source checkout containing claims/lifecycle.json.")
+    UsageError.reject_if(len({bool(v) for v in (args.complete,args.token,args.note_file)})>1, "--complete requires --token and --note-file together.")
     try:
-        note = (cwd / args.note_file).read_text() if args.note_file else None
+        note = (cwd / args.note_file).read_text(encoding="utf-8") if args.note_file else None
     except (OSError, UnicodeError):
         raise UsageError("Cannot read the review note file.") from None
-    result = (maintenance.search(args.search) if args.search else
+    result = (maintenance.catalog(environ) if args.intake else maintenance.search(args.search) if args.search else
               maintenance.check(environ, complete=args.complete, token=args.token, note=note, flag=args.flag))
-    if args.json:
+    if args.intake and not args.json:
+        review = {"review_groups":len(groups)} if (groups:=result.get("review_groups")) else {}
+        result = dict(model_calls=0,approved=False,revisions=len(result.get("revisions",[])),**review,
+                      routes=Counter(c["route"] for c in result.get("claims",{}).values()),gaps={k:len(v) for k,v in result.get("gaps",{}).items()})
+    if args.json or args.intake:
         con.stdout.write(scrub(json.dumps(result, indent=2), secrets) + "\n")
     elif args.search:
         for row in result:
@@ -260,162 +182,216 @@ def cmd_maintenance(args, con, environ, cwd, secrets):
         con.say(maintenance.notice(result) or "No maintenance review is due. This does not establish efficacy.")
     return 0
 
+def _screen_pair(pool, environ, daily=False, *, saved=None, pending=None):
+    home = data_dir(environ)/"bench"/"interactive"/experiment.check_name(pool)
+    try:
+        invalid_if(any(map(log.linked, (home/"growth.json", home, *home.parents[:3]))))
+        record = log.json_object((home/"growth.json").read_bytes())
+        screen = runpy.run_path(str(entrypoints.ROOT/"scripts/screen.py"))
+        frozen, ledger = screen["replay_article"](entrypoints.ROOT, home, record["article"])
+        last = maintenance.incumbent(maintenance.ROOT, frozen)
+        if (last is None or record["pool"] != pool or record["incumbent"] != last.get("treatment_sha256","original")
+                or (last or daily) and treatments.files_sha256(treatments.brief_files(maintenance.ROOT/"skills/brief")) != frozen["skills"]["B1-copy"]
+                or frozen.get("growth_sha256") != record["candidate"] or record["manifest"] != maintenance.digest(frozen)
+                or record["ledger"] != maintenance.digest(ledger)):
+            raise ValueError
+        left, right = (home/"daily-base", home/"brief-candidate") if daily else (home/"incumbent", home/"growth")
+        if daily:
+            if not frozen.get("control_manifest_sha256") or not frozen.get("daily"):
+                raise UsageError("This approval did not freeze a daily Brief comparison with its original controls.")
+            record = record | dict(daily=True, incumbent=frozen["daily"]["incumbent"], candidate=frozen["daily"]["candidate"])
+        original, candidate = treatments.brief_files(left), treatments.brief_files(right)
+        for package,key in ((original,"incumbent"), (candidate,"candidate")):
+            invalid_if((daily or record[key] != "original") and (not package or treatments.files_sha256(package) != record[key]))
+        if daily:
+            base = None if saved else treatments.daily_base(maintenance.ROOT, environ)
+            key = saved["incumbent"] if saved else treatments.files_sha256(base)
+            if key != record["incumbent"]:
+                require(re.fullmatch("[0-9a-f]{64}", key), "Expected a frozen daily baseline.")
+                left, right = home/f"daily-base-{key}", home/f"brief-candidate-{key}"
+                base = treatments.brief_files(left) if saved else base
+                updated = screen["reapply"](original, candidate, base, record["article"])
+                if pending is not None and not any(map(os.path.lexists, (left, right))):
+                    pending.update({left:base, right:updated})
+                elif treatments.brief_files(left) != base or treatments.brief_files(right) != updated:
+                    raise ValueError
+                record.update(rebased_from=frozen["daily"], incumbent=treatments.files_sha256(base),
+                              candidate=treatments.files_sha256(updated))
+        a = "original" if record["incumbent"] == "original" else "skill:"+str(left)
+        return a, "skill:"+str(right), record
+    except (OSError, KeyError, ValueError, AttributeError, TypeError, ConfigError):
+        raise UsageError("Expected an unchanged, completed local article pool and its private study pair.") from None
+
+def _check_growth(exp, environ, *, saved=False, pending=None):
+    if growth := exp.get("growth"):
+        pair = _screen_pair(growth["pool"], environ, growth.get("daily"), saved=growth if saved else None, pending=pending)
+        hashes = exp["a"].get("sha256") or exp["a"]["spec"], exp["b"]["sha256"]
+        ConfigError.reject_if(pair[2] != growth or hashes != (growth["incumbent"], growth["candidate"]),
+                              "The daily Brief, frozen pair or original private article records changed.")
+    return growth
+
+def _case(task, commit=None):
+    rev = (commit or task["commit"] or "HEAD") + "^{tree}"
+    tree = runner.git(Path(task["repo"]), "rev-parse", "--verify", "--end-of-options", rev).strip()
+    return maintenance.digest([tree, task["prompt"], sorted(task["facts"])])
+
+def _previous(name, environ):
+    path = data_dir(environ) / "log.jsonl"
+    entries = read_entries(path) if path.exists() else []
+    try:
+        return (experiment.load(name, environ) if name else None), entries
+    except ConfigError:
+        return None, entries
+
 def cmd_init(args, con, environ, cwd, secrets) -> int:
     experiment.check_name(args.name)
     worker_environment = runner.worker_environment(args.worker_environment)
-    if worker_environment and args.scoring != "check":
-        raise UsageError("A worker environment profile requires --scoring check.")
-    sides = {s: treatments.parse(spec, environ, cwd) for s, spec in (("a", args.a), ("b", args.b))}
+    check = args.scoring == "check"
+    require(not worker_environment or check, "A worker environment profile requires --scoring check.")
+    pending = {}
+    require(not args.daily or args.from_screen, "--daily requires --from-screen POOL.")
+    if args.from_screen is not None:
+        require(args.a is None and args.b is None, "--from-screen supplies both arms. Omit --a and --b.")
+        args.a, args.b, growth = _screen_pair(args.from_screen, environ, args.daily, pending=pending)
+    else:
+        args.a, args.b = ("original" if args.a is None else args.a), ("brief" if args.b is None else args.b)
+    sides = {s:treatments.parse(spec, environ, cwd, drafts=pending) for s,spec in (("a",args.a),("b",args.b))}
     treatments.check_pair(sides["a"], sides["b"])
     rule = args.rule if isinstance(args.rule, dict) else _rule(args.rule)
     if args.net_min is not None or args.alpha is not None:
-        if experiment.rule_kind(rule) != "fixed":
-            raise UsageError("--net-min and --alpha set a fixed rule's test, so use them with --rule fixed:N.")
-        if args.alpha is not None and not 0 < args.alpha <= 0.5:
-            raise UsageError("--alpha is the two-sided level of the sign test, above 0 and at most 0.5.")
-        rule = experiment.fixed_rule(rule["trials"], alpha=rule["alpha"] if args.alpha is None else args.alpha,
-                                     net_min=rule["net_min"] if args.net_min is None else args.net_min)
+        require(experiment.rule_kind(rule) == "fixed", "--net-min and --alpha require --rule fixed:N.")
+        require(args.alpha is None or 0 < args.alpha <= 0.5, "--alpha must be above 0 and at most 0.5.")
+        rule = rule | {k:v for k in ("alpha","net_min") if (v := getattr(args,k)) is not None}
     if args.futility_at is not None:
         if experiment.rule_kind(rule) != "fixed" or not 1 <= args.futility_at < rule["trials"]:
             raise UsageError("--futility-at K sets a fixed rule's halfway look: K from 1 to fewer than its N trials.")
         rule = rule | {"futility_at": args.futility_at}
-    if args.scoring == "check" and args.net_min is None:
-        raise UsageError("with --scoring check, declare --net-min: the default 0.15 would demand a 15-point gain in "
-                         "pass rate. A public test declares 0, and its smallest gain worth detecting sets N instead "
-                         "(docs/design.md, \"A method for public results\").")
-    if args.scoring == "check" and experiment.rule_kind(rule) != "fixed":
-        raise UsageError("with --scoring check most trials tie, and the two-step rule then ends in \"too few decided "
-                         "pairs to test\" almost every time. Use --rule fixed:N, with --net-min (docs/design.md, \"When "
-                         "most trials tie\").")
-    strata = _strata(args)
-    stage = _stage(args, strata, cwd)
-    names = sorted(AGENTS)
-    roles = {"worker": _agent_settings(args.worker or con.pick("Worker: the agent CLI that does the task", names,
-                                                               names[0]), "worker", args.worker_model, con, environ,
-                                       template_role=_role("worker", args.scoring))}
-    workers = None
-    if any(getattr(args, field, None) is not None for field in
-           ("worker_effort", "a_worker_model", "b_worker_model", "a_worker_effort", "b_worker_effort", "b_worker_policy")) or args.b_worker_review:
-        role = _role("worker", args.scoring)
-        # Do not inherit an ambient effort for a newly selected model or arm.
-        effort = args.worker_effort
-        if not effort:
-            raise UsageError("settings arms require --worker-effort as their explicit shared starting effort.")
-        roles["worker"] = _worker_variant(roles["worker"], None, effort, role)
-        workers = {s: _worker_variant(roles["worker"], getattr(args, f"{s}_worker_model"),
-                                      getattr(args, f"{s}_worker_effort") or effort, role) for s in "ab"}
-    if args.scoring == "check" and not AGENTS[roles["worker"]["agent"]].confines_reads:
-        raise UsageError(f"{roles['worker']['agent']} can't yet be kept from reading other folders, such as the answer "
-                         "keys or the other arm, so it doesn't run experiments scored by the check alone. Choose "
-                         "another worker.")
-    policy, roles["selector"] = None, None
-    roles["reviewer"] = None
-    if args.b_worker_review:
-        if (args.scoring != "check" or any(s["kind"] != "original" for s in sides.values())
-                or args.b_worker_policy or args.b_worker_model or args.b_worker_effort):
-            raise UsageError("native review requires check-scored original prompts, no policy and no fixed B overrides.")
-        if "task-reviewer" not in AGENTS[roles["worker"]["agent"]].roles:
-            raise UsageError("this agent has no supported confined native-review preset")
-        roles["reviewer"] = _worker_variant(roles["worker"], None, args.worker_effort, "task-reviewer")
-        roles["reviewer"]["timeout_s"] = TIMEOUT_S["reviewer"]
-    if args.b_worker_policy:
-        if (args.scoring != "check" or any(s["kind"] != "original" for s in sides.values())
-                or args.b_worker_model or args.b_worker_effort):
-            raise UsageError("a settings policy requires check-scored original prompts and no fixed B overrides.")
-        definition = settings_policy.freeze(cwd / args.b_worker_policy)
-        policy = {"definition": definition,
-                  "workers": {name: _worker_variant(roles["worker"], p["model"], p["effort"], "task-worker")
-                              for name, p in definition["content"]["profiles"].items()}}
-        roles["selector"] = _worker_variant(roles["worker"], None, args.worker_effort, "task-rewriter")
-        roles["selector"]["timeout_s"] = TIMEOUT_S["rewriter"]
-    roles["rewriter"] = None
-    if "skill" in (sides["a"]["kind"], sides["b"]["kind"]):
-        name = args.rewriter or con.pick("Rewriter: the agent CLI that runs the skill headless", names,
-                                         roles["worker"]["agent"])
-        if args.scoring == "check" and not AGENTS[name].confines_reads:
-            raise UsageError(f"{name} can't yet be kept from reading other folders, such as the answer keys, so it "
-                             "can't run the skill headless for task files, whose questions and brief reach an arm. "
-                             "Choose another rewriter.")
-        roles["rewriter"] = _agent_settings(name, "rewriter", args.rewriter_model, con, environ,
-                                            template_role=_role("rewriter", args.scoring))
-    roles["asker"] = _asker(roles["rewriter"], args.scoring) if roles["rewriter"] else None
-    if args.interview == "session":
-        if not roles["asker"] or args.scoring != "check":
-            raise UsageError("a session interview requires a skill treatment and --scoring check.")
-        agent = AGENTS[roles["asker"]["agent"]]
-        if "task-interviewer" not in agent.roles or not agent.message or not (agent.session or agent.turn_done):
-            raise UsageError("this rewriter has no confined interview session preset.")
-        roles["asker"]["argv"] = _template(agent, roles["asker"]["argv"][0], "task-interviewer",
-                                           roles["asker"]["model"] or "")
-        roles["asker"]["session_version"] = agent.session_version
-    # Task files have nobody to answer the skill's questions: the stand-in requester answers from each one's facts.
-    roles["answerer"] = _answerer(roles["rewriter"]) if roles["rewriter"] and args.scoring == "check" else None
-    review = None                     # how the briefs written for task files are reviewed, apart from the outcomes
-    if roles["answerer"]:
+    require(not check or args.net_min is not None, "With --scoring check, declare --net-min. A public test declares 0.")
+    review = None
+    kinds = {t["kind"] for t in sides.values()}
+    has_skill = "skill" in kinds
+    if check and has_skill:
         review = {"sample": args.review_sample, "max_unfaithful": args.unfaithful_max or 0}
         if (args.review_sample is not None and args.review_sample < 1) or review["max_unfaithful"] < 0:
             raise UsageError("--review-sample is at least 1 brief, and --unfaithful-max at least 0.")
     elif args.review_sample is not None or args.unfaithful_max is not None:
-        raise UsageError("--review-sample and --unfaithful-max set how briefs written for task files are reviewed: "
-                         "they go with a skill treatment and --scoring check.")
+        raise UsageError("Review limits go with a skill treatment and --scoring check.")
+    strata, inventory = _strata(args), []
+    stage = _stage(args, strata, cwd, inventory)
+    formal = args.from_screen and args.stage in ("test", "replication")
+    require(not formal or strata, "Formal screen follow-up needs --strata for applicable and out-of-condition tasks.")
+    if args.from_screen:
+        stage["growth"] = growth
+    study = dict(name=args.name, rule=rule, strata=strata, scoring=args.scoring, interview=args.interview,
+                 timeout_s=round(args.timeout*60), fidelity_policy=review, **stage, **sides)
+    if args.preview or formal:
+        if sides["b"]["kind"] != "skill" or sides["a"]["kind"] not in ("original", "skill"):
+            raise UsageError("--preview compares original or a skill with a candidate skill.")
+        if args.native_guide or args.b_worker_review or args.b_worker_policy or (args.interview == "session" and args.scoring != "check"):
+            raise UsageError("These workflow settings are incompatible with this Brief comparison.")
+        if inventory:
+            stage["materials"]["cases"] = [_case(t) for t in inventory]
+            if formal:
+                stage["materials"]["case_strata"] = [t["stratum"] for t in inventory]
+        if args.cap is not None:
+            study["cap_percent"] = args.cap
+        first, entries = _previous(args.replicates, environ) if args.replicates else (None, [])
+        plan = score.brief_plan(study, inventory, first, entries)
+        if args.from_screen and "rebased_from" in growth:
+            plan["rebased_from"] = growth["rebased_from"]
+            plan["warnings"].append("Same screened rule on a new daily Brief. Repeat the comparison and replication.")
+        if args.preview:
+            con.stdout.write(strip_controls(scrub(json.dumps(plan, indent=2), secrets)) + "\n")
+            return 0
+        require(not plan["blocked_by"], " ".join(plan["blocked_by"]))
+        for warning in plan["warnings"]:
+            con.say(warning)
+    names = sorted(AGENTS)
+    name = args.worker or con.pick("Worker: the agent CLI that does the task", names, names[0])
+    role = _role("worker", args.scoring)
+    roles = {"worker": _agent_settings(name, "worker", args.worker_model, con, environ, role)}
+    workers = None
+    if any(getattr(args, field, None) is not None for field in
+           ("worker_effort", "a_worker_model", "b_worker_model", "a_worker_effort", "b_worker_effort", "b_worker_policy")) or args.b_worker_review:
+        effort = args.worker_effort
+        require(effort, "settings arms require --worker-effort as their explicit shared starting effort.")
+        roles["worker"] = _worker_variant(roles["worker"], None, effort, role)
+        workers = {s: _worker_variant(roles["worker"], getattr(args, f"{s}_worker_model"),
+                                      getattr(args, f"{s}_worker_effort") or effort, role) for s in "ab"}
+    require(not check or AGENTS[name].confines_reads, f"{name} can't yet be kept from reading other folders. Choose another worker.")
+    policy = roles["selector"] = roles["reviewer"] = None
+    selectable = check and kinds == {"original"} and not (args.b_worker_model or args.b_worker_effort)
+    if args.b_worker_review:
+        require(selectable and not args.b_worker_policy, "native review requires check-scored original prompts, no policy and no fixed B overrides.")
+        require("task-reviewer" in AGENTS[name].roles, "this agent has no supported confined native-review preset")
+        roles["reviewer"] = _worker_variant(roles["worker"], None, args.worker_effort, "task-reviewer")
+        roles["reviewer"]["timeout_s"] = TIMEOUT_S["reviewer"]
+    if args.b_worker_policy:
+        require(selectable, "a settings policy requires check-scored original prompts and no fixed B overrides.")
+        definition = settings_policy.freeze(cwd / args.b_worker_policy)
+        policy = {"definition": definition, "workers": {name: _worker_variant(roles["worker"], p["model"], p["effort"], "task-worker")
+                              for name, p in definition["content"]["profiles"].items()}}
+        roles["selector"] = _worker_variant(roles["worker"], None, args.worker_effort, "task-rewriter")
+        roles["selector"]["timeout_s"] = TIMEOUT_S["rewriter"]
+    roles["asker"] = roles["rewriter"] = roles["answerer"] = None
+    if has_skill:
+        name = args.rewriter or con.pick("Rewriter: the agent CLI that runs the skill headless", names, roles["worker"]["agent"])
+        require(not check or AGENTS[name].confines_reads, f"{name} can't yet be kept from reading other folders. Choose another rewriter.")
+        writer = roles["rewriter"] = _agent_settings(name, "rewriter", args.rewriter_model, con, environ, _role("rewriter", args.scoring))
+        for role in ("asker", "answerer") if check else ("asker",):
+            argv = _template(AGENTS[name], writer["argv"][0], _role(role, args.scoring), writer["model"] or "")
+            roles[role] = writer | {"argv": argv}
+    if args.interview == "session":
+        require(roles["asker"] and check, "a session interview requires a skill treatment and --scoring check.")
+        agent = AGENTS[roles["asker"]["agent"]]
+        if "task-interviewer" not in agent.roles or not agent.message or not (agent.session or agent.turn_done):
+            raise UsageError("this rewriter has no confined interview session preset.")
+        argv = _template(agent, writer["argv"][0], "task-interviewer", writer["model"] or "")
+        roles["asker"].update(argv=argv, session_version=agent.session_version)
     judge_name = args.judge or con.pick("Judge: an agent CLI from a third vendor, or none", names + ["none"], "none")
     roles["judge"] = None
     if judge_name != "none":
         taken = {r["vendor"] for r in (roles["worker"], roles["rewriter"]) if r}
-        if AGENTS[judge_name].vendor in taken:
-            raise UsageError(f"the judge must come from neither the worker's vendor nor the rewriter's, and {judge_name} "
-                             f"comes from {AGENTS[judge_name].vendor}. Pick another judge, or none.")
+        require(AGENTS[judge_name].vendor not in taken, "The judge must come from neither the worker's vendor nor the rewriter's.")
         roles["judge"] = _agent_settings(judge_name, "judge", args.judge_model, con, environ)
-    cap = args.cap if args.cap is not None else _cap(con.ask(
-        "Cost cap: the most extra time and tokens B may use, as a median % of A's (for example 50)"))
-    frozen = {"format": experiment.FORMAT, "name": args.name, "created": utc_now(), "briefbench_version": __version__,
-              "a": sides["a"], "b": sides["b"], **roles, "cap_percent": cap, "timeout_s": round(args.timeout * 60),
-              "rule": rule, "scoring": args.scoring, "strata": strata, **stage, "bench": _bench_commit(),
-              "fidelity_policy": review,
-              "interview": args.interview, "pin_versions": args.pin_versions or bool(workers),
+    cap = args.cap if args.cap is not None else _number(con.ask(
+        "Cost cap: the most extra time and tokens B may use, as a median % of A's (for example 50)"), cap_prompt=True)
+    frozen = {**study, **roles, "format": experiment.FORMAT, "created": utc_now(), "briefbench_version": __version__,
+              "cap_percent": cap, "bench": _bench_commit(), "pin_versions": args.pin_versions or bool(workers),
               "render": (experiment.RENDER_STAND_IN if roles["answerer"] else experiment.RENDER)
-              if roles["rewriter"] else None,
-              "templates": {"render": treatments.templates_sha256() if roles["rewriter"] else None,
+              if roles["rewriter"] else None, "templates": {"render": treatments.templates_sha256() if roles["rewriter"] else None,
                             "judge": judge.prompt_sha256() if roles["judge"] else None,
                             "answerer": treatments.answers_sha256() if roles["answerer"] else None}}
-    if workers:
-        frozen["workers"] = workers
-    if any(s["kind"] == "system" for s in sides.values()):
+    require(not (workers and args.from_screen) or workers["a"] == workers["b"], "Keep worker settings matched for both arms of a screen follow-up.")
+    matched = check and args.stage == "development" and workers and workers["a"] == workers["b"] and not (roles["reviewer"] or policy)
+    if "system" in kinds:
         flag = AGENTS[roles["worker"]["agent"]].system_append_flag
-        if (not flag or args.scoring != "check" or args.stage != "development" or not workers or not args.worker_model
-                or sides["a"]["kind"] != "original" or workers["a"] != workers["b"] or policy or roles["reviewer"]):
-            raise UsageError("System-instruction screens require an ordinary control and identical supported "
-                             "development task workers with explicit model and effort.")
+        require(flag and matched and args.worker_model and sides["a"]["kind"] == "original",
+                "System-instruction screens need an original control and identical pinned development workers.")
         frozen["system_append_flag"] = flag
-    if worker_environment:
-        frozen["worker_environment"] = worker_environment
-    if policy:
-        frozen["worker_policy"] = policy
+    frozen.update({k:v for k,v in (("workers",workers),("worker_environment",worker_environment),("worker_policy",policy)) if v})
     if roles["reviewer"]:
         frozen["native_review"] = {"renderer_sha256": native_review.sha256()}
     if args.native_guide:
-        if (args.scoring != "check" or args.stage != "development" or not args.worker_effort
-                or any(item["kind"] != "original" for item in sides.values())
-                or roles["judge"] or roles["reviewer"] or policy or workers["a"] != workers["b"]):
-            raise UsageError("Native project guides need equal pinned check-scored development workers and original tasks.")
+        require(matched and kinds == {"original"} and not roles["judge"],
+                "Native project guides need equal pinned check-scored development workers and original tasks.")
         frozen["native_guide"] = native_guide.identity(AGENTS[roles["worker"]["agent"]])
-    con.say(f"\nExperiment {args.name}: A is {args.a}, B is {args.b}. {_rule_text(rule)} B is adopted only if it also "
-            f"passes your fidelity reviews and its median extra time and tokens stay within {cap:g}% of A's."
-            + (" Scored by the check alone: both arms passing or both failing is a tie, and no pick is asked."
-               if args.scoring == "check" else "")
-            + (f" Kinds of task, tested apart: {strata['help']}, where B should help, is tested; {strata['harm']}, "
-               f"where it could hurt, must show no loss over {strata['margin'] * 100:g} points." if strata else "")
-            + (" The skill's questions are answered by a stand-in requester, from each task file's facts, and its "
-               "briefs wait for a fidelity review you make apart from the outcomes, with briefbench review: "
-               + ("all of them" if not review["sample"] else f"a random {review['sample']} of them")
-               + f", of which at most {review['max_unfaithful']} may fail." if roles["answerer"] else "")
-            + f" Stage: {experiment.stage_text(stage)}."
-            + (f" Materials: {len(m['tasks'])} task files of {m['set']}, frozen by hash." if (m := stage["materials"])
-               else ""))
+    if formal and args.replicates and (issues := list(score._replication(frozen, first, entries))):
+        raise UsageError(" ".join(issues))
+    con.say(f"\nExperiment {args.name}: A is {args.a}, B is {args.b}. {_rule_text(rule)}")
+    con.say(f"B must clear fidelity review and stay within {cap:g}% median overhead for time and tokens.")
+    if args.scoring == "check":
+        con.say("Scored by the check alone. Identical outcomes tie.")
+    if strata:
+        con.say(f"{strata['help']}, where B should help, is tested. {strata['harm']} must show no loss over {strata['margin']*100:g} points.")
+    if review:
+        sample = f"a random {review['sample']}" if review["sample"] else "all"
+        con.say("Answers by a stand-in requester, from each task file's facts. Use briefbench review before scoring.")
+        con.say(f"Review {sample} of B's briefs. At most {review['max_unfaithful']} may fail.")
+    materials = f" Materials: {len(m['tasks'])} task files of {m['set']}, frozen by hash." if (m := stage["materials"]) else ""
+    con.say(f"Stage: {experiment.stage_text(stage)}.{materials}")
     if (bench := frozen["bench"]) and bench["dirty"]:
-        con.say(f"The bench's source has changes not yet committed; the experiment records commit "
-                f"{bench['commit'][:12]}, which doesn't hold them. Commit them first, so a finding can name the code "
-                "that ran it.")
+        con.say(f"Commit local changes first. Recorded commit {bench['commit'][:12]} omits them.")
     for role, settings in roles.items():
         if settings:
             con.say(f"{ROLE_LABELS[role]} command:\n  {shlex.join(settings['argv'])}")
@@ -423,56 +399,41 @@ def cmd_init(args, con, environ, cwd, secrets) -> int:
     if not args.yes and con.pick("Freeze this experiment?", ("y", "n"), "y") != "y":
         con.say("Nothing was saved.")
         return 0
-    prepare(environ)                                         # the data folder, private, before anything goes in it
+    _check_growth(frozen, environ, pending=pending or None)
+    prepare(environ)
+    if not all(treatments.keep_skill(folder, files, True) for folder,files in pending.items()):
+        raise ConfigError("Preserve the existing daily comparison. Check for local edits.")
     path = experiment.save(frozen, environ)
-    con.say(f"Frozen in {display_path(path, environ)}. "
-            + ("Run a task file with: briefbench ab --task <file>, or a list of them with briefbench tasks"
-               if args.scoring == "check" else
-               "In the repo of a task you'd hand off whole, run: briefbench ab \"<prompt>\""))
+    next_step = "briefbench ab --task <file> or briefbench tasks" if args.scoring == "check" else "briefbench ab"
+    con.say(f"Frozen in {display_path(path, environ)}. Next, use {next_step} in the task repository.")
     return 0
 
-
 def _strata(args) -> dict | None:
-    """The kinds of task frozen with a check-scored experiment: {help, harm, margin}, or None without --strata. The
-    rule tests the help kind, and the harm kind must show no loss over margin (docs/experiment-protocol.md, section 8)."""
+    """Freeze the benefit stratum and the maximum tolerated loss elsewhere (protocol section 8)."""
     if args.strata is None and args.margin is None:
         return None
     kinds = [kind.strip() for kind in (args.strata or "").split(",")]
     if args.scoring != "check" or len(kinds) != 2 or not all(kinds) or kinds[0] == kinds[1]:
-        raise UsageError("--strata takes two kinds of task, HELP,HARM, such as belief-wrong,belief-right, with "
-                         "--scoring check; --margin goes with it.")
-    if args.margin is not None and args.margin <= 0:
-        raise UsageError("--margin is the largest loss accepted where B could hurt, above 0 and at most 1.")
+        raise UsageError("--strata takes two kinds of task, HELP,HARM, with --scoring check.")
+    require(args.margin is None or args.margin > 0, "--margin must be above 0 and at most 1.")
     return {"help": kinds[0], "harm": kinds[1], "margin": 0.10 if args.margin is None else args.margin}
 
-
-def _stage(args, strata, cwd: Path) -> dict:
-    """The experiment's stage, the plan it follows and the materials it freezes (docs/experiment-protocol.md, section
-    4). A test or a replication needs the commit of its published plan and, scored by the check alone, its ordered
-    task list and where its seed came from."""
+def _stage(args, strata, cwd: Path, inventory) -> dict:
+    """Public stages need a published plan. Check-scored ones also freeze materials and seed provenance."""
     public = args.stage in ("test", "replication")
-    if (args.stage == "replication") != bool(args.replicates):
-        raise UsageError("--replicates NAME names the experiment a replication tests again: it goes with --stage "
-                         "replication, which needs it.")
-    if public and not args.plan_commit:
-        raise UsageError(f"a {args.stage} needs the commit of its plan, published before its tasks existed: "
-                         "--plan-commit.")
-    if args.plan_commit and not re.fullmatch(r"[0-9a-f]{7,40}", args.plan_commit):
-        raise UsageError("--plan-commit is a git commit: 7 to 40 hexadecimal characters.")
-    if args.plan_url and not (args.plan_commit and args.plan_url.startswith("https://")):
-        raise UsageError("--plan-url goes with --plan-commit, and starts with https://.")
-    if (args.tasks or args.seed_source) and not (args.tasks and args.scoring == "check"):
-        raise UsageError("--tasks freezes the task files of an experiment scored by the check alone; --seed-source "
-                         "goes with it.")
-    if public and args.scoring == "check" and not (args.tasks and args.seed_source):
-        raise UsageError(f"a check-scored {args.stage} freezes its ordered task list and says where its seed came "
-                         "from: --tasks and --seed-source.")
-    materials = (tasks.freeze(Path(cwd, os.path.expanduser(args.tasks)), strata and (strata["help"], strata["harm"]))
+    require((args.stage == "replication") == bool(args.replicates), "--replicates NAME is required exclusively for --stage replication.")
+    require(not public or args.plan_commit, f"A {args.stage} needs --plan-commit from the plan published before task creation.")
+    require(not args.plan_commit or re.fullmatch("[0-9a-f]{7,40}", args.plan_commit), "--plan-commit needs 7 to 40 hexadecimal characters.")
+    require(not args.plan_url or args.plan_commit and args.plan_url.startswith("https://"), "--plan-url goes with --plan-commit and needs HTTPS.")
+    if args.tasks or args.seed_source:
+        require(args.tasks and args.scoring == "check", "Use --tasks with --scoring check. Only a frozen list can take --seed-source.")
+    if public and args.scoring == "check" and not (args.tasks and (args.seed_source or "").strip()):
+        raise UsageError(f"A check-scored {args.stage} needs --tasks and --seed-source.")
+    materials = (tasks.freeze(Path(cwd, os.path.expanduser(args.tasks)), strata and (strata["help"], strata["harm"]), inventory=inventory)
                  if args.tasks else None)
     return {"stage": args.stage, "replicates": experiment.check_name(args.replicates) if args.replicates else None,
             "plan": {"commit": args.plan_commit, "url": args.plan_url} if args.plan_commit else None,
             "materials": materials | {"seed_source": args.seed_source} if materials else None}
-
 
 def _rule_text(rule: dict) -> str:
     if experiment.rule_kind(rule) == "fixed":
@@ -480,47 +441,30 @@ def _rule_text(rule: dict) -> str:
                 f"and a net preference of at least {rule['net_min']:g}."
                 + (f" A halfway look after {rule['futility_at']} trials stops the test unless B is ahead."
                    if rule.get("futility_at") else ""))
-    return (f"Rule: two-step, adopt B at {rule['adopt_first']} of the first {rule['first']} decided pairs, or "
+    return (f"Rule: two-step, B needs {rule['adopt_first']} of the first {rule['first']} decided pairs, or "
             f"{rule['adopt_second']} of {rule['second']}.")
-
-
-def _cap(text: str) -> float:
-    try:
-        return _number(text)
-    except argparse.ArgumentTypeError:
-        raise UsageError("the cost cap is a percentage, such as 50.") from None
-
 
 def _agent_settings(name: str, role: str, model, con, environ, template_role=None) -> dict:
     agent, executable = _ready(name, environ)
     if model is None:
-        model = con.ask(f"{role.capitalize()} model (Enter for {agent.default_model or 'the CLI default'})",
-                        agent.default_model)
+        model = con.ask(f"{role.capitalize()} model (Enter for {agent.default_model or 'the CLI default'})", agent.default_model)
     return {"agent": name, "vendor": agent.vendor, "model": model or None, "version": _version(executable, environ),
             "argv": _template(agent, executable, template_role or role, model or "")}
 
-
 def _runs_folder(environ) -> Path:
-    """Where task files' clones go. Neither its path nor the data folder's may start with the other's: on 2026-11-06 a
-    folder named ~/.briefbench-runs made a worker's sandbox treat the working folder as the denied ~/.briefbench, and
-    made the audit flag every arm."""
+    """Keep task clones and the data folder disjoint so the access audit can distinguish them."""
     runs, data = Path(environ.get("HOME") or Path.home(), ".cache", "briefbench-runs"), data_dir(environ)
     if str(runs).startswith(str(data)) or str(data).startswith(str(runs)):
-        raise ConfigError(f"the data folder {data} and the folder for trial clones, {runs}, start alike, which "
-                          "confuses a worker's sandbox. Set BRIEFBENCH_HOME to a folder whose path doesn't.")
+        raise ConfigError(f"Set BRIEFBENCH_HOME so the paths {data} and {runs} share neither as a prefix.")
     return runs
 
-
 def _bench_source() -> Path | None:
-    """The bench's own source folder, when it runs from one. Its docs and generators describe how materials hide their
-    answers, so an arm of a task-file trial may not read it."""
+    """Arms must not see the source checkout, which describes the hidden checks."""
     root = Path(__file__).resolve().parents[2]
     return root if (root / "pyproject.toml").is_file() and (root / "src" / "briefbench").is_dir() else None
 
-
 def _bench_places() -> list[Path]:
-    """The bench's own source and, when it runs from a git worktree, the main checkout that worktree belongs to, which
-    holds the same generators, the bench's seeds (bench/) and the other worktrees: an arm may read none of them."""
+    """Exclude both a linked worktree and the main checkout containing the generators and seeds."""
     if (root := _bench_source()) is None:
         return []
     try:
@@ -529,10 +473,8 @@ def _bench_places() -> list[Path]:
         return [root]
     return [root] + ([common.parent] if common.name == ".git" and common.parent != root else [])
 
-
 def _bench_commit() -> dict | None:
-    """The commit of the bench's own source and whether its tracked files differ from it, so that a finding names the
-    code that ran it (the first pilot ran on code committed only afterwards). None when it runs from an installed copy."""
+    """Identify the checkout used for this finding, including uncommitted changes."""
     if (root := _bench_source()) is None:
         return None
     try:
@@ -540,114 +482,137 @@ def _bench_commit() -> dict | None:
     except ConfigError:
         return None
 
-
 def _private_places(environ) -> list[Path]:
-    """The places on this machine where agent CLIs keep other sessions' transcripts and scratch files, which exist."""
     home, uid = environ.get("HOME") or str(Path.home()), str(os.getuid()) if hasattr(os, "getuid") else ""
     places = (Path(p.replace("{uid}", uid).replace("~", home, 1) if p.startswith("~") else p.replace("{uid}", uid))
               for p in PRIVATE_PLACES)
     return [p for p in places if p.exists()]
 
-
-def _inside(path: str, place: Path) -> bool:
-    return path == str(place) or path.startswith(str(place).rstrip(os.sep) + os.sep)
-
-
 def _spellings(place: str, environ) -> list[str]:
-    """The ways a command may name `place`: as it is, or from the home folder as ~, $HOME or ${HOME}."""
-    place, home = place.rstrip("/"), (environ.get("HOME") or str(Path.home())).rstrip("/")
+    place, home = place.replace("\\", "/").rstrip("/"), (environ.get("HOME") or str(Path.home())).replace("\\", "/").rstrip("/")
     rel = place[len(home) + 1:] if place.startswith(home + "/") else None
     return [place] + ([f"~/{rel}", f"$HOME/{rel}", f"${{HOME}}/{rel}"] if rel else [])
 
-
 def _names(text: str, places: list[str], tokens: list[str], environ) -> bool:
-    """Whether text names one of the places, or something inside it, in any spelling; or one of the tokens, the unique
-    folder names, as a whole name. A path that merely starts alike, such as one ending -runs, doesn't count."""
+    """Check full path names or whole tokens, including home-relative spellings."""
     after, before = r"(?![\w.\-])", r"(?<![\w.\-])"
+    if os.name == "nt":
+        text = re.sub(r"\\+", "/", text).casefold()
+        places, tokens = [p.casefold() for p in places], [t.casefold() for t in tokens]
+        environ = {"HOME": (environ.get("HOME") or str(Path.home())).casefold()}
     return (any(re.search(re.escape(p) + after, text) for place in places for p in _spellings(place, environ))
             or any(re.search(before + re.escape(t) + after, text) for t in tokens))
 
-
 def _role(role: str, scoring: str) -> str:
-    """The template a role runs with. Scored by the check alone, from task files, the worker may run any command,
-    confined, and never the check itself; the skill's two headless calls are confined like it."""
+    """Use confined presets for check-scored work and rewriting."""
     return f"task-{role}" if scoring == "check" and role in ("worker", "asker", "rewriter") else role
-
-
-def _asker(rewriter: dict, scoring: str = "pick") -> dict:
-    """The rewriter's agent and model, held to a schema: it lists the questions the skill would ask."""
-    return rewriter | {"argv": _template(AGENTS[rewriter["agent"]], rewriter["argv"][0], _role("asker", scoring),
-                                         rewriter["model"] or "")}
-
-
-def _answerer(rewriter: dict) -> dict:
-    """The stand-in requester: the rewriter's agent and model, with no tools, held to a schema."""
-    return rewriter | {"argv": _template(AGENTS[rewriter["agent"]], rewriter["argv"][0], "answerer",
-                                         rewriter["model"] or "")}
-
 
 def _version(executable: str, environ) -> str:
     return subprocess.run([executable, "--version"], capture_output=True, text=True, stdin=subprocess.DEVNULL,
                           env=agent_env(environ), timeout=60).stdout.strip()
 
-
-def _template(agent, executable: str, role: str, model: str, effort: str = "") -> list[str]:
+def _template(agent, executable: str, role: str, model: str, effort: str = "", **options) -> list[str]:
     return agent.argv(executable, role, prompt="{prompt}", model=model, check="{check}", schema="{schema}",
-                      schema_json="{schema_json}", deny="{deny}", deny_rules="{deny_rules}", temp="{temp}",
-                      effort=effort, commit="{commit}")
-
+                      schema_json="{schema_json}", instructions="{instructions}", deny="{deny}", deny_rules="{deny_rules}", temp="{temp}",
+                      effort=effort, commit="{commit}", **options)
 
 def _worker_variant(base, model, effort, role):
     worker = base | {"model": base["model"] if model is None else model, "effort": effort}
-    if not worker["model"]:
-        raise UsageError("settings arms require explicit model IDs, including --worker-model.")
+    require(worker["model"], "settings arms require explicit model IDs, including --worker-model.")
     try:
         worker["argv"] = _template(AGENTS[worker["agent"]], worker["argv"][0], role, worker["model"], effort)
     except ValueError as error:
         raise UsageError(str(error)) from None
     return worker
 
-
 def _ready(name: str, environ):
     """The agent and its executable, once its login is checked: briefbench runs only on a plan login."""
     agent = AGENTS[name]
     executable = agent.find()
-    if not executable:
-        raise ConfigError(f"{name} isn't installed, or isn't on PATH. {agent.login_fix}")
+    ConfigError.reject_if(not executable, f"{name} isn't installed, or isn't on PATH. {agent.login_fix}")
     report = subprocess.run([executable, *agent.login], capture_output=True, text=True, stdin=subprocess.DEVNULL,
                             env=agent_env(environ), timeout=60)
-    if not agent.on_plan(report.stdout + report.stderr):
-        raise ConfigError(f"{name} isn't logged in with a subscription plan, so briefbench won't run it. "
-                          f"{agent.login_fix}")
+    if report.returncode or not agent.on_plan(report.stdout + report.stderr):
+        raise ConfigError(f"{name} isn't logged in with a subscription plan. {agent.login_fix}")
     return agent, executable
 
+def next_task(exp, mine):
+    """Next required file hash or normal stopping reason. Never spend on an invalid linked schedule."""
+    trials, _, stopped = score._used(exp, mine)
+    planned = exp["rule"]["trials"]
+    if stopped or len(trials) >= planned:
+        return None, "The halfway look stopped the test." if stopped else f"All {planned} trials the rule tests are in."
+    if not score.linked_study(exp):
+        return None, None
+    if not (exp.get("materials") or {}).get("case_strata"):
+        raise ConfigError("No frozen case groups. Keep this study for reporting and freeze a new linked plan.")
+    if not (schedule := score.assignment(exp, mine)):
+        raise ConfigError("The trial history does not match the frozen order. Check the original ledger.")
+    ConfigError.reject_if(not schedule[0], "No matching reserve remains. Preserve missing outcomes for review.")
+    return schedule[0], None
 
-# ----------------------------------------------------------------------------- ab
-
-def cmd_ab(args, con, environ, cwd, secrets) -> int:
-    if args.only and (args.aa or not args.task):
-        raise UsageError("--only runs one arm of the experiment on a task file, for the bench: use it with --task, "
-                         "and without --aa.")
-    exp = experiment.load(args.experiment, environ)
-    runner.worker_environment_variables(exp)
-    for side in ("a", "b"):
-        treatments.check_unchanged(exp[side])
+def _check_protocol(exp):
     if exp.get("worker_policy"):
         settings_policy.check_unchanged(exp["worker_policy"]["definition"])
     if exp.get("native_review") and exp["native_review"]["renderer_sha256"] != native_review.sha256():
         raise ConfigError("the native-review context renderer changed; start a new experiment")
     if exp.get("rewriter") and exp.get("render") not in (experiment.RENDER, experiment.RENDER_STAND_IN):
-        raise ConfigError(f"experiment {exp['name']} was frozen by an older briefbench, which put the skill's questions "
-                          "to you another way. Start a new experiment with `briefbench init`.")
-    frozen = exp.get("templates") or {}                     # missing from experiments frozen before 2026-11-05
-    labels = {"render": "headless request templates", "judge": "judge prompt",
-              "answerer": "stand-in requester's request"}
-    for name, now in (("render", treatments.templates_sha256()), ("judge", judge.prompt_sha256()),
-                      ("answerer", treatments.answers_sha256())):
-        if frozen.get(name) and frozen[name] != now:
-            raise ConfigError(f"the {labels[name]} differ from those frozen in experiment {exp['name']}, perhaps "
-                              "after an update of briefbench. Start a new experiment.")
+        raise ConfigError(f"{exp['name']} was frozen by an older briefbench. Start a new experiment with briefbench init.")
+    frozen = exp.get("templates") or {}
+    for key, label, digest in (("render", "headless request templates", treatments.templates_sha256),
+                               ("judge", "judge prompt", judge.prompt_sha256),
+                               ("answerer", "stand-in requester's request", treatments.answers_sha256)):
+        if frozen.get(key) and frozen[key] != digest():
+            raise ConfigError(f"The {label} differ from those frozen in experiment {exp['name']}. Start a new experiment.")
+
+def _frozen_agents(exp, environ):
+    """Verify all roles and profiles against one subscription and version check per host per preflight."""
+    agents, versions, hosts = {}, {}, {}
+    scoring = exp.get("scoring", "pick")
+    for role in ("worker", "rewriter", "asker", "answerer", "judge", "selector", "reviewer"):
+        if spec := exp.get(role):
+            name = spec["agent"]
+            if name not in hosts:
+                agent, executable = _ready(name, environ)
+                hosts[name] = (agent, executable), _version(executable, environ)
+            agents[role], versions[role] = hosts[name]
+            agent, executable = agents[role]
+            template = ("task-rewriter" if role == "selector" else
+                        "task-reviewer" if role == "reviewer" else
+                        "task-interviewer" if role == "asker" and exp.get("interview") == "session" else _role(role, scoring))
+            if _template(agent, executable, template, spec["model"] or "", spec.get("effort", ""))[1:] != spec["argv"][1:]:
+                raise ConfigError(f"The {role} command differs from experiment {exp['name']}. Start a new experiment.")
+            if role == "asker" and exp.get("interview") == "session" and spec.get("session_version", "") != agent.session_version:
+                raise ConfigError("the interview protocol changed; start a new experiment before spending usage.")
+            if exp.get("pin_versions") and versions[role] != spec["version"]:
+                raise ConfigError(f"the {role} CLI version changed; start a new experiment before spending usage.")
+    if policy := exp.get("worker_policy"):
+        expected = {name: _worker_variant(exp["worker"], p["model"], p["effort"], "task-worker")
+                    for name, p in policy["definition"]["content"]["profiles"].items()}
+        ConfigError.reject_if(policy["workers"] != expected, "the frozen policy's worker profiles changed; start a new experiment.")
+    for side, worker in list(exp.get("workers", {}).items()) + list((policy or {}).get("workers", {}).items()):
+        agent, executable = agents["worker"]
+        if (worker["agent"] != exp["worker"]["agent"]
+                or _template(agent, executable, _role("worker", scoring), worker["model"], worker["effort"])[1:]
+                != worker["argv"][1:] or worker["version"] != exp["worker"]["version"]):
+            raise ConfigError(f"arm {side.upper()}'s frozen worker settings changed; start a new experiment.")
+    return agents, versions
+
+def cmd_ab(args, con, environ, cwd, secrets) -> int:
+    require(not args.only or (args.task and not args.aa), "--only runs one arm. Use it with --task and without --aa.")
+    exp = experiment.load(args.experiment, environ)
+    runner.worker_environment_variables(exp)
+    for side in ("a", "b"):
+        treatments.check_unchanged(exp[side])
+    _check_protocol(exp)
+    expected = None
+    if score.linked_study(exp) and not (args.aa or args.only):
+        expected, stop = next_task(exp, score._lines(exp, _previous(None, environ)[1]))
+        require(not stop, stop)
     task_file = _task_file(args, exp)
+    if expected and (not task_file or expected != task_file["sha256"]):
+        raise UsageError("Use the next frozen task in order. A matching reserve requires two failed attempts.")
+    _check_growth(exp, environ)
     if exp["b"]["kind"] == "system":
         flag = AGENTS[exp["worker"]["agent"]].system_append_flag
         if not flag or flag != exp.get("system_append_flag"):
@@ -661,56 +626,20 @@ def cmd_ab(args, con, environ, cwd, secrets) -> int:
         treatment = exp["a" if args.aa else side]
         if treatment["kind"] == "packet":
             packet_prompts[treatment["spec"]] = treatments.packet_text(treatment, task_file, render=True)
-    agents, versions = {}, {}
-    scoring = exp.get("scoring", "pick")
-    for role in ("worker", "rewriter", "asker", "answerer", "judge", "selector", "reviewer"):
-        if exp.get(role):
-            agent, executable = _ready(exp[role]["agent"], environ)
-            template = ("task-rewriter" if role == "selector" else
-                        "task-reviewer" if role == "reviewer" else
-                        "task-interviewer" if role == "asker" and exp.get("interview") == "session" else _role(role, scoring))
-            if _template(agent, executable, template, exp[role]["model"] or "",
-                         exp[role].get("effort", ""))[1:] != exp[role]["argv"][1:]:
-                raise ConfigError(f"the {role} command differs from the one frozen in experiment {exp['name']}, "
-                                  "perhaps after an update of briefbench. Start a new experiment.")
-            agents[role] = (agent, executable)
-            if role == "asker" and exp.get("interview") == "session" and exp[role].get("session_version", "") != agent.session_version:
-                raise ConfigError("the interview protocol changed; start a new experiment before spending usage.")
-            versions[role] = _version(executable, environ)
-            if exp.get("pin_versions") and versions[role] != exp[role]["version"]:
-                raise ConfigError(f"the {role} CLI version changed; start a new experiment before spending usage.")
-    policy = exp.get("worker_policy")
-    if policy:
-        expected = {name: _worker_variant(exp["worker"], p["model"], p["effort"], "task-worker")
-                    for name, p in policy["definition"]["content"]["profiles"].items()}
-        if policy["workers"] != expected:
-            raise ConfigError("the frozen policy's worker profiles changed; start a new experiment.")
-    for side, worker in list(exp.get("workers", {}).items()) + list((policy or {}).get("workers", {}).items()):
-        agent, executable = agents["worker"]
-        if (worker["agent"] != exp["worker"]["agent"]
-                or _template(agent, executable, _role("worker", scoring), worker["model"], worker["effort"])[1:]
-                != worker["argv"][1:]
-                or worker["version"] != exp["worker"]["version"]):
-            raise ConfigError(f"arm {side.upper()}'s frozen worker settings changed; start a new experiment.")
+    scoring, policy = exp.get("scoring", "pick"), exp.get("worker_policy")
+    agents, versions = _frozen_agents(exp, environ)
     if scoring == "check" and not task_file:
-        raise UsageError(f"experiment {exp['name']} is scored by the check alone, which runs task files: "
-                         "briefbench ab --task <file>, or briefbench tasks for a list of them.")
+        raise UsageError(f"{exp['name']} needs task files. Use briefbench ab --task <file> or briefbench tasks.")
     root = runner.repo_root(Path(task_file["repo"]) if task_file else cwd)
     commit = runner.commit(root, task_file["commit"]) if task_file and task_file["commit"] else runner.head(root)
     prompt = task_file["prompt"] if task_file else _read_prompt(args, con)
     log_path = prepare(environ)
-    # With --only, one arm runs, once: a run, which the bench compares with other runs on the same task file
-    # (docs/bench.md). Otherwise both arms run, as a trial, or A twice as a noise check.
     specs = ({args.only: exp[args.only]} if args.only else {"a": exp["a"], "b": exp["a"] if args.aa else exp["b"]})
     first = next(iter(specs))                   # the skill's headless calls run in this arm's folder
-    base = {"experiment": exp["name"], "experiment_created": exp.get("created"),
-            "repo": {"root": str(root), "commit": commit}}
+    base = {"experiment": exp["name"], "experiment_created": exp.get("created"), "repo": {"root": str(root), "commit": commit}}
     if exp.get("workers"):
         base["workers"] = {s: exp["workers"]["a" if args.aa else s] for s in "ab"}
-    if exp.get("worker_environment"):
-        base["worker_environment"] = exp["worker_environment"]
-    if "native_guide" in exp:
-        base["native_guide"] = exp["native_guide"]
+    base.update({k:exp[k] for k in ("worker_environment", "native_guide") if exp.get(k)})
     con.say(f"Experiment {exp['name']}: " + (f"only arm {args.only.upper()} runs, {specs[args.only]['spec']}."
                                              if args.only else f"A is {exp['a']['spec']}, B is {specs['b']['spec']}"
                                              + (" (noise check: A in both arms)." if args.aa else ".")))
@@ -721,12 +650,7 @@ def cmd_ab(args, con, environ, cwd, secrets) -> int:
         task_type = task_file["type"]
         settings = {"setup": task_file["setup"], "check": task_file["check"],
                     "protected": _protected(root, task_file["protected"]), "judge_allowed": False}
-        if task_file.get("check_metrics"):
-            settings["check_metrics"] = task_file["check_metrics"]
-        if task_file.get("strict_check_metrics"):
-            settings["strict_check_metrics"] = True
-        if task_file.get("handoff"):
-            settings["handoff"] = task_file["handoff"]
+        settings.update({k:task_file[k] for k in ("check_metrics","strict_check_metrics","handoff") if task_file.get(k)})
         for mode in ("feedback", "replay"):
             if not (receipt := task_file.get(mode)):
                 continue
@@ -757,32 +681,31 @@ def cmd_ab(args, con, environ, cwd, secrets) -> int:
             experiment.save_repo_settings(root, settings, environ)
     if scoring == "check" and not answers["check"]:
         raise UsageError(f"experiment {exp['name']} is scored by the check alone, so every trial needs a check.")
+    _check_growth(exp, environ)
     trial = header("run" if args.only else "aa" if args.aa else "trial") | base
     (data_dir(environ) / "trials").mkdir(mode=0o700, exist_ok=True)    # private, like the data folder it is in
     out = data_dir(environ) / "trials" / trial["id"] / "output"
     out.parent.mkdir(mode=0o700)
     out.mkdir(mode=0o700)
     if task_file:
-        # Materials with an answer key: each arm gets its own clone in a randomly named folder under
-        # ~/.cache/briefbench-runs, outside the data folder and outside temp, so no git link, sibling or parent leads
-        # to the key, the other arm or the records, and a sandboxed worker can't write to the other arm. Each arm also
-        # gets a temporary folder of its own, so the two can't see each other's scratch files, and so do the skill's
-        # headless calls (h).
+        # Independent clones outside data and temp keep Git links away from keys, records and the other arm.
+        # Give each arm and the headless calls (h) separate scratch space.
         worktrees = runner.add_clones(root, commit, _runs_folder(environ), sides=tuple(specs))
         temps = {s: runner.temp_folder() for s in (*specs, "h")}
         meta = {"root": str(root), "commit": commit, "clones": {s: str(p) for s, p in worktrees.items()},
                 "temps": {s: str(p) for s, p in temps.items()}}
         experiment.write_private(out / "meta.json", meta | {"pid": os.getpid()})
     else:
-        # The worktrees live in a private temporary folder outside the data folder, so an agent looking around,
-        # even a few folders up, finds neither the trial's output (the brief, your answers) nor the saved check.
-        place = Path(tempfile.mkdtemp(prefix=f"briefbench-{trial['id']}-"))
+        # Keep the worktrees outside the data folder containing trial outputs and the saved check.
+        place = protect(Path(tempfile.mkdtemp(prefix=f"briefbench-{trial['id']}-")))
         meta = {"root": str(root), "commit": commit, "worktrees": str(place)}
         experiment.write_private(out / "meta.json", meta | {"pid": os.getpid()})
         worktrees = runner.add_worktrees(root, commit, place)
     task = {"type": task_type, "prompt": prompt, "answers": answers, "questions": [], "listed": {}, "headless": []}
     if task_file:
         task["source"] = {key: task_file[key] for key in ("id", "set", "file", "sha256", "stratum")}
+        if exp["b"]["kind"] == "skill" and exp.get("stage") in ("test","replication"):
+            task["source"]["case_sha256"] = _case(task_file, commit)
     if packet_prompts:
         task["prepared"] = packet_prompts
     stage, keys, confine = "questions", Path(task_file["file"]).parent.parent if task_file else None, None
@@ -790,8 +713,7 @@ def cmd_ab(args, con, environ, cwd, secrets) -> int:
     if task_file and headless_role:    # headless roles can read only visible project context
         found, rewriter = _confinement(worktrees, temps, keys, environ), AGENTS[exp[headless_role]["agent"]]
         confine = {"deny": [p for p in found[first]["deny"] if p != str(temps["h"])] + [str(temps[first])],
-                   "tokens": found[first]["tokens"] + [temps[first].name],
-                   "env": found["env"] | {"TMPDIR": str(temps["h"])}
+                   "tokens": found[first]["tokens"] + [temps[first].name], "env": found["env"] | {"TMPDIR": str(temps["h"])}
                    | ({rewriter.temp_env: str(temps["h"])} if rewriter.temp_env else {})}
     arms = {}
     try:
@@ -803,8 +725,7 @@ def cmd_ab(args, con, environ, cwd, secrets) -> int:
             for side, spec in specs.items():
                 if spec["kind"] == "system":
                     data = Path(spec["path"]).read_bytes()
-                    if hashlib.sha256(data).hexdigest() != spec["sha256"]:
-                        raise ConfigError("The frozen system instruction changed before launch.")
+                    ConfigError.reject_if(hashlib.sha256(data).hexdigest() != spec["sha256"], "The frozen system instruction changed before launch.")
                     settings["system_instructions"] = {side: treatments.system_text(data)}
             workers = {s: exp.get("workers", {}).get("a" if args.aa else s, exp["worker"]) for s in specs}
             if policy and "b" in specs and not args.aa:
@@ -815,8 +736,7 @@ def cmd_ab(args, con, environ, cwd, secrets) -> int:
                 base["workers"]["b"] = chosen
             if exp.get("native_review") and "b" in specs and not args.aa:
                 stage = "native-review"
-                review = _native_review(agents["reviewer"], exp["reviewer"], commit, task,
-                                        worktrees[first], out, environ, confine)
+                review = _native_review(agents["reviewer"], exp["reviewer"], commit, task, worktrees[first], out, environ, confine)
                 prompts["b"] = native_review.render(prompts["b"], review)
             if "native_guide" in exp:
                 settings["guides"] = {s: native_guide.Guide(agents["worker"][0], worktrees[s], commit, s, out,
@@ -824,8 +744,7 @@ def cmd_ab(args, con, environ, cwd, secrets) -> int:
                 prompts = {s: guide.prompt for s, guide in settings["guides"].items()}
             stage = "run"
             arms = _run_arms(prompts, agents["worker"], exp, settings, answers["check"], worktrees, commit, out,
-                             environ, con, role=_role("worker", scoring), keys=keys,
-                             temps=temps if task_file else None,
+                             environ, con, role=_role("worker", scoring), keys=keys, temps=temps if task_file else None,
                              workers=workers if exp.get("workers") else None)
             if confine:                          # a headless call that named such a place marks the arms it reached
                 for s in specs:
@@ -851,7 +770,7 @@ def cmd_ab(args, con, environ, cwd, secrets) -> int:
                    | ({"only": args.only} if args.only else {}), secrets)
             raise
         for side in specs:                       # written only now that the arms are done
-            (out / f"{side}.prompt.md").write_text(prompts[side])
+            (out / f"{side}.prompt.md").write_bytes(prompts[side].encode())
             arms[side]["brief"] = _briefing(specs[side], exp, task["headless"])
             if calls := [c for c in task["headless"] if c["step"] in {f"settings-{side}", f"review-{side}"}]:
                 arms[side]["preparation"] = {key: sum(c[key] for c in calls) for key in ("tokens", "seconds")}
@@ -864,49 +783,41 @@ def cmd_ab(args, con, environ, cwd, secrets) -> int:
         fidelity = _fidelity(specs, prompts, out, con, ask=scoring != "check")
     finally:
         experiment.write_private(out / "meta.json", meta | {"pid": None})
-    trial |= {"task": task,
-              "settings": {"setup": settings["setup"], "check": answers["check"], "protected": settings["protected"],
-                           "timeout_s": exp["timeout_s"]},
-              "treatments": {s: specs[s]["spec"] for s in specs}, "prompts": prompts,
+    trial |= {"task": task, "settings": {"setup": settings["setup"], "check": answers["check"], "protected": settings["protected"],
+                           "timeout_s": exp["timeout_s"]}, "treatments": {s: specs[s]["spec"] for s in specs}, "prompts": prompts,
               "worker": {k: exp["worker"][k] for k in ("agent", "model", "version")}, "versions": versions,
               "arms": arms, **({"side": args.only} if args.only else {"decision": decision, "judge": verdict}),
               "fidelity": fidelity, "output": str(out)}
     append(log_path, trial, secrets)
-    if args.only:
+    if score._policy(exp) and (not args.only or args.only == "b") and not args.aa:
+        con.say(f"Logged. Complete briefbench review --experiment {exp['name']} before reading results.")
+    elif args.only:
         _report_run(trial, out, con, environ)
     else:
         _report(trial, specs, root, out, con, environ)
     return 0
 
-
 def _task_file(args, exp) -> dict | None:
-    """The task in `ab --task FILE`, or None without one. A skill treatment's questions need someone to answer them:
-    the stand-in requester, frozen with an experiment scored by the check alone since 2026-11-10."""
+    """Load a frozen task. A skill needs a stand-in requester to answer from its facts."""
     if not args.task:
         return None
-    if args.prompt or args.file:
-        raise UsageError("give the task's prompt, or a task file with --task, not both.")
-    if exp.get("scoring", "pick") != "check":
-        raise UsageError(f"experiment {exp['name']} is scored by your pick, which a task file can't give. Run task "
-                         "files under an experiment frozen with --scoring check.")
-    if (any(exp[side]["kind"] in ("skill", "clarified") for side in "ab")
-            and exp.get("render") != experiment.RENDER_STAND_IN):
-        raise UsageError(f"experiment {exp['name']} has a skill treatment but no stand-in requester to answer its "
-                         "questions, so a task file can't run it. Freeze a new experiment with --scoring check.")
+    require(not (args.prompt or args.file), "give the task's prompt, or a task file with --task, not both.")
+    require(exp.get("scoring") == "check", f"{exp['name']} is scored by your pick. Task files require --scoring check.")
+    if (any(exp[side]["kind"] in ("skill", "clarified") for side in "ab") and exp.get("render") != experiment.RENDER_STAND_IN):
+        raise UsageError(f"{exp['name']} has no stand-in requester. Freeze a new experiment with --scoring check.")
     task = tasks.load(args.task)
     tasks.require_check([task])
     if (strata := exp.get("strata")) and task["stratum"] not in (strata["help"], strata["harm"]):
-        raise UsageError(f"the task file {task['file']} is of kind {task['stratum']!r}, but experiment {exp['name']} "
-                         f"tests only {strata['help']} and {strata['harm']}.")
+        raise UsageError(f"{task['file']} has kind {task['stratum']!r}. {exp['name']} tests only {strata['help']} and {strata['harm']}.")
     if (materials := exp.get("materials")) and task["generator_sha256"] != materials["generator_sha256"]:
-        raise UsageError(f"the task file {task['file']} comes from another generator than the one frozen with "
-                         f"experiment {exp['name']}.")
+        raise UsageError(f"{task['file']} comes from another generator than experiment {exp['name']}.")
     if materials and task["sha256"] not in materials["tasks"]:
         raise UsageError(f"the task file {task['file']} isn't in the task list frozen with experiment {exp['name']}.")
+    if materials and "cases" in materials and not score.planned_cases(exp, [task | {"case_sha256":_case(task)}], set()):
+        raise ConfigError("Task content differs from the frozen case. Restore its original starter and files.")
     if materials and task.get("handoff") and materials.get("handoff_observer_sha256") != task["handoff_observer_sha256"]:
         raise ConfigError("The handoff observer changed since the task list was frozen.")
     return task
-
 
 def _read_prompt(args, con) -> str:
     if args.file:
@@ -921,10 +832,8 @@ def _read_prompt(args, con) -> str:
         text = args.prompt
     else:
         raise UsageError('give the task\'s prompt: briefbench ab "<prompt>", --file PATH, or - to paste it.')
-    if not text.strip():
-        raise UsageError("the prompt is empty.")
+    require(text.strip(), "the prompt is empty.")
     return text.strip()
-
 
 def _repo_settings(root: Path, con, environ) -> dict:
     settings = experiment.repo_settings(root, environ)
@@ -942,11 +851,8 @@ def _repo_settings(root: Path, con, environ) -> dict:
         experiment.save_repo_settings(root, settings, environ)
     return settings
 
-
 def _protected(root: Path, text) -> list[str]:
-    """Protected paths as paths inside the repo, relative to its root, which is what git needs in each worktree.
-    `text` is what you typed, comma-separated, or a task file's list. An absolute path inside the repo is made
-    relative; a path outside it is refused."""
+    """Resolve protected paths relative to the repository root for use in every worktree."""
     top, paths = Path(os.path.realpath(root)), []
     for given in (p.strip() for p in (text.split(",") if isinstance(text, str) else text)):
         if given:
@@ -954,22 +860,16 @@ def _protected(root: Path, text) -> list[str]:
             try:
                 paths.append(full.relative_to(top).as_posix())
             except ValueError:
-                raise UsageError(f"{given} is outside the repo, so the agents can't change it in their worktrees. "
-                                 "Give paths inside the repo, such as tests/.") from None
+                raise UsageError(f"{given} is outside the repo. Give paths inside it, such as tests/.") from None
     return paths
 
-
 def _call(pair, role: str, what: str, model, prompt: str, cwd: Path, out: Path, name: str, environ, spent=None,
-          skill=None, confine=None, sessions=None, timeout_s=None, **slots):
-    """One run of an agent CLI as rewriter, asker, stand-in requester or judge. Raises AgentError if it fails. With
-    `spent`, a list, appends the call's {step, skill, seconds, tokens}, so briefing time and tokens count in the arm's
-    cost. With `confine`, {deny, tokens, env} in a task file's trial, it may not read the denied places, runs in that
-    environment, and its output is searched for them afterwards: its entry's looked_outside records a hit."""
+          skill=None, confine=None, sessions=None, timeout_s=None, parse=None, **slots):
+    """Run one headless role, capturing its cost and raising AgentError on failure."""
     agent, executable = pair
     env = agent_env(environ)
     if confine:
-        slots |= {"deny": json.dumps(confine["deny"]),
-                  "deny_rules": json.dumps([f"Read(/{p}/**)" for p in confine["deny"]])}
+        slots |= {"deny": json.dumps(confine["deny"]), "deny_rules": read_deny_rules(confine["deny"])}
         env = confine["env"]
     command = agent.argv(executable, role, prompt=prompt, model=model or "",
                          temp="" if role == "answerer" else env.get("TMPDIR", ""), **slots)
@@ -984,20 +884,19 @@ def _call(pair, role: str, what: str, model, prompt: str, cwd: Path, out: Path, 
             done = sessions[skill].exchange(agent.message(prompt), out / f"{name}.out", TIMEOUT_S["asker"])
         except AgentError:
             if spent is not None:
-                spent.append({"step": name, "skill": skill, "seconds": 0, "tokens": None,
-                              "usage": None, "cost_usd": None})
+                spent.append({"step": name, "skill": skill, "seconds": 0, "tokens": None, "usage": None, "cost_usd": None})
             raise
-    stdout = (out / f"{name}.out").read_text(errors="replace")
-    reply = sessions[skill].protocol.reply() if sessions is not None and agent.session else agent.parse(stdout)
+    stdout = (out / f"{name}.out").read_text(encoding="utf-8", errors="replace")
+    reply = sessions[skill].protocol.reply() if sessions is not None and agent.session else (parse or agent.parse)(stdout)
     usage, tokens = reply.usage, reply.tokens
     cost = reply.cost_usd
     if sessions is not None and cost is not None:
         cost, sessions[skill].cost = max(0, cost - sessions[skill].cost), cost
     entry = {"step": name, "skill": skill, "seconds": done.seconds, "tokens": tokens,
-             "usage": usage, "cost_usd": cost}
+             "usage": usage, "cost_usd": cost, "model": reply.model}
     if confine:
         err = sessions[skill].err if sessions is not None else out / f"{name}.err"
-        entry["looked_outside"] = _names(agent.actions(stdout) + err.read_text(errors="replace"),
+        entry["looked_outside"] = _names(agent.actions(stdout) + err.read_text(encoding="utf-8", errors="replace"),
                                          confine["deny"], confine["tokens"], environ)
     if spent is not None:
         spent.append(entry)
@@ -1006,17 +905,8 @@ def _call(pair, role: str, what: str, model, prompt: str, cwd: Path, out: Path, 
         raise AgentError(f"the {what} failed ({why}); see {out / name}.err")
     return reply
 
-
 def _skill_questions(task, specs, exp, agents, readonly_tree, out, environ, con, facts=None, confine=None) -> None:
-    """The skill's interview, in turns (since 2026-11-19): each turn the rewriter lists, headless in a worktree it may
-    only read, the questions each skill treatment would ask next, given those it asked before and their answers, and
-    they are put to you, or with a task file's facts to the stand-in requester. A skill that lists none is done, and
-    treatments.MAX_TURNS turns is a safety stop. clarified gets the questions of the experiment's skill treatment.
-    With two skills, a turn's questions from both are asked once each, in random order, without saying which skill
-    asked: knowing that would unblind your pick. task["questions"] gets {skill, q, a, turn} for each question, in the
-    order each skill asked them, with the numbers of the facts the stand-in chose (facts); task["listed"] how many
-    questions each skill asked; task["interview"] each skill's {turns, capped}: the turns in which it asked something,
-    and whether the safety stop ended them; and task["answered_by"] who answered."""
+    """Interview in an isolated worktree. Record each turn and stop at the frozen turn limit."""
     sources = {t["spec"]: t for t in specs.values() if t["kind"] == "skill"}
     if any(t["kind"] == "clarified" for t in specs.values()):
         sources |= {t["spec"]: t for t in (exp["a"], exp["b"]) if t["kind"] == "skill"}
@@ -1029,8 +919,7 @@ def _skill_questions(task, specs, exp, agents, readonly_tree, out, environ, con,
     asking, done = list(sources), False               # the skills that may still ask
     sessions = {} if session else None
     try:
-        _interview(task, sources, asked, asking, exp, agents, schema, readonly_tree, out, environ, con, facts, confine,
-                   sessions)
+        _interview(task, sources, asked, asking, exp, agents, schema, readonly_tree, out, environ, con, facts, confine, sessions)
         done = True
     finally:                                          # kept on a failed trial's line too, with the turns it reached
         for process in (sessions or {}).values():
@@ -1040,41 +929,32 @@ def _skill_questions(task, specs, exp, agents, readonly_tree, out, environ, con,
         task["interview"] = {spec: {"turns": max([x["turn"] for x in asked[spec]], default=0),
                                     "capped": done and spec in asking} for spec in sources}
         task["questions"].extend({"skill": spec} | x for spec in sources for x in asked[spec])
-    if session and asking:
-        raise AgentError("the interview reached its turn guardrail without a finished brief; comparison incomplete.")
+    AgentError.reject_if(session and asking, "the interview reached its turn guardrail without a finished brief; comparison incomplete.")
     if not any(asked.values()):
         con.say("No question to ask.")
 
-
 def _interview(task, sources, asked, asking, exp, agents, schema, readonly_tree, out, environ, con, facts, confine,
                sessions=None):
-    """The turns of _skill_questions. `asked` gains each turn's questions and answers, and `asking` keeps the skills
-    that asked something in the last turn, so after the safety stop it names the skills the stop ended. With two
-    skills, each turn is announced once, without numbering the skills, so the questions of a skill still asking after
-    the other stopped don't give away which arm asked them."""
+    """Shuffle and deduplicate questions each turn without revealing which arm asked. Track capped skills."""
     turn = 0
     while asking and turn < treatments.MAX_TURNS:
         turn += 1
         found = {}
-        if len(sources) > 1:
-            con.say(("Asking the skills what" if turn == 1 else "Asking the skills what else") + " they would ask you"
-                    + (f", turn {turn}" if turn > 1 else "") + f", headless with {exp['rewriter']['agent']}...")
+        noun, pronoun = ("skills", "they") if len(sources) > 1 else ("skill", "it")
+        extra, suffix = (" else", f", turn {turn}") if turn > 1 else ("", "")
+        con.say(f"Asking the {noun} what{extra} {pronoun} would ask you{suffix}, headless with {exp['rewriter']['agent']}...")
         for spec in asking:
             n = list(sources).index(spec) + 1
-            if len(sources) == 1:
-                con.say(("Asking the skill what" if turn == 1 else "Asking the skill what else") + " it would ask you"
-                        + (f", turn {turn}" if turn > 1 else "") + f", headless with {exp['rewriter']['agent']}...")
 
             def ask(request, n=n, spec=spec, turn=turn):
                 name = f"questions-{n}" + (f".{turn}" if turn > 1 else "")
-                (out / f"{name}.request.md").write_text(request)
+                (out / f"{name}.request.md").write_bytes(request.encode())
                 reply = _call(agents["asker"], "task-interviewer" if sessions is not None else
                               _role("asker", exp.get("scoring", "pick")),
                               "headless list of the skill's questions", exp["rewriter"]["model"], request,
                               readonly_tree, out, name, environ, spent=task["headless"], skill=spec, confine=confine,
                               sessions=sessions, schema=str(schema), schema_json=schema.read_text())
-                if runner.changed(readonly_tree):
-                    raise AgentError("the rewriter changed files, which it must not do; the trial was stopped.")
+                AgentError.reject_if(runner.changed(readonly_tree), "the rewriter changed files, which it must not do; the trial was stopped.")
                 return reply.text
             if sessions is not None:
                 recent = [x for x in asked[spec] if x["turn"] == turn - 1]
@@ -1102,32 +982,28 @@ def _interview(task, sources, asked, asking, exp, agents, schema, readonly_tree,
             asked[spec].extend({"q": q, "a": answers[q][0], "turn": turn}
                                | ({"facts": answers[q][1]} if facts is not None else {}) for q in questions)
 
-
-def _stand_in(task, exp, agents, asked, facts, out, environ, con, turn=1) -> dict:
-    """The stand-in requester's answers to one turn of the skill's questions, from a task file's facts, which only it
-    sees: {question: (answer, the numbers of the facts it chose)}. It runs headless in an empty folder of its own, with
-    no tools; its call isn't part of an arm's cost, as your answers aren't. With no facts there's nothing to ask it."""
+def _stand_in(task, exp, agents, asked, facts, out, environ, con, turn=1, *, effort=None, metered=False) -> dict:
+    """Only the stand-in sees task facts. Keep cited numbers and exclude its calls from arm costs."""
     if not asked or not facts:
         return {q: ("", []) for q in asked}
-    con.say(f"The stand-in requester answers from the task's {len(facts)} facts, headless with "
-            f"{exp['answerer']['agent']}...")
+    con.say(f"The stand-in requester answers from the task's {len(facts)} facts, headless with " f"{exp['answerer']['agent']}...")
     work = Path(tempfile.mkdtemp(prefix="briefbench-stand-in-"))
     schema, request = work / "schema.json", treatments.answer_request(task["prompt"], facts, asked)
     schema.write_text(json.dumps(treatments.ANSWERS_SCHEMA))
     name = "answers" + (f".{turn}" if turn > 1 else "")
-    (out / f"{name}.request.md").write_text(request)
+    (out / f"{name}.request.md").write_bytes(request.encode())
     try:
         (work / "work").mkdir()
         reply = _call(agents["answerer"], "answerer", "stand-in requester", exp["answerer"]["model"], request,
                       work / "work", out, name, environ, spent=task["headless"], schema=str(schema),
-                      schema_json=json.dumps(treatments.ANSWERS_SCHEMA))
+                      effort=effort, schema_json=json.dumps(treatments.ANSWERS_SCHEMA),
+                      parse=agents["answerer"][0].metered_parse if metered else None)
     finally:
         shutil.rmtree(work, ignore_errors=True)
     found = treatments.stand_in_answers(reply.text, asked, facts)
     for q, (answer, _numbers) in zip(asked, found):
         con.say(f"  {q}\n    {answer or '(no fact answers it, so it is skipped)'}")
     return dict(zip(asked, found))
-
 
 def _render(specs, task, agents, exp, readonly_tree, out, environ, con, confine=None) -> dict[str, str]:
     """Each arm's prompt. A skill treatment is run headless once, by the rewriter, in a worktree it may only read."""
@@ -1136,78 +1012,67 @@ def _render(specs, task, agents, exp, readonly_tree, out, environ, con, confine=
     for side, t in specs.items():
         if t["spec"] not in rendered:
             def rewrite(request, side=side):
-                (out / f"rewrite-{side}.request.md").write_text(request)
+                (out / f"rewrite-{side}.request.md").write_bytes(request.encode())
                 con.say(f"Writing the headless brief with {exp['rewriter']['agent']}...")
                 reply = _call(agents["rewriter"], _role("rewriter", exp.get("scoring", "pick")), "headless rewrite",
                               exp["rewriter"]["model"], request, readonly_tree, out, f"rewrite-{side}", environ,
                               spent=task["headless"], skill=specs[side]["spec"], confine=confine)
-                if runner.changed(readonly_tree):
-                    raise AgentError("the rewriter changed files, which it must not do; the trial was stopped.")
+                AgentError.reject_if(runner.changed(readonly_tree), "the rewriter changed files, which it must not do; the trial was stopped.")
                 return reply.text
             mine = [x for x in asked if x["skill"] == (source if t["kind"] == "clarified" else t["spec"])]
             rendered[t["spec"]] = treatments.render(t, prompt, mine, rewrite)
         prompts[side] = rendered[t["spec"]]
     return prompts
 
-
 def _select_worker(policy, pair, selector, prompt, task, tree, out, environ, confine):
     request = settings_policy.request(policy["definition"], prompt)
-    (out / "settings-b.request.md").write_text(request)
+    (out / "settings-b.request.md").write_bytes(request.encode())
     reply = _call(pair, "task-rewriter", "settings selection", selector["model"], request, tree, out,
                   "settings-b", environ, spent=task["headless"], confine=confine,
                   effort=selector["effort"], timeout_s=selector["timeout_s"])
-    if reply.tokens is None:
-        raise AgentError("settings selection reported unknown usage; no worker was started")
-    if runner.changed(tree):
-        raise AgentError("the settings selector changed files; no worker was started")
+    AgentError.reject_if(reply.tokens is None, "settings selection reported unknown usage; no worker was started")
+    AgentError.reject_if(runner.changed(tree), "the settings selector changed files; no worker was started")
     name, _profile, reason = settings_policy.selected(policy["definition"], reply.text)
     task["settings_selection"] = {"profile": name, "reason": reason, "policy_sha256": policy["definition"]["sha256"]}
     return policy["workers"][name]
-
 
 def _native_review(pair, reviewer, commit, task, tree, out, environ, confine):
     reply = _call(pair, "task-reviewer", "native review", reviewer["model"], "", tree, out,
                   "review-b", environ, spent=task["headless"], confine=confine,
                   effort=reviewer["effort"], commit=commit, timeout_s=reviewer["timeout_s"])
-    if reply.tokens is None or not reply.text.strip():
-        raise AgentError("native review lacks metered findings; no repair worker was started")
-    if runner.changed(tree):
-        raise AgentError("the native reviewer changed files; no repair worker was started")
+    AgentError.reject_if(reply.tokens is None or not reply.text.strip(), "native review lacks metered findings; no repair worker was started")
+    AgentError.reject_if(runner.changed(tree), "the native reviewer changed files; no repair worker was started")
     task["native_review"] = {"commit": commit, "completed": True, "step": "review-b",
                              "model": reviewer["model"], "effort": reviewer["effort"]}
     return reply.text
 
-
 def _calls_for(t, exp, headless) -> list[dict]:
-    """The headless calls an arm's prompt needed: a skill's questions and its rewrite, or for clarified the questions
-    of the experiment's skill; none for original and snippet, and never the stand-in requester's."""
+    """Identify the calls that produced this arm's prompt, including questions shared with clarified."""
     if t["kind"] == "clarified":
         source = next(x["spec"] for x in (exp["a"], exp["b"]) if x["kind"] == "skill")
-        return [c for c in headless if c["skill"] == source and c["step"].startswith("questions-")
-                and c.get("phase") != "brief"]
+        return [c for c in headless if c["skill"] == source and c["step"].startswith("questions-") and c.get("phase") != "brief"]
     return [c for c in headless if c["skill"] == t["spec"]] if t["kind"] == "skill" else []
 
-
 def _briefing(t, exp, headless) -> dict | None:
-    """The headless calls an arm's prompt needed (_calls_for), as {seconds, tokens}. tokens is null when a call didn't
-    report them; None for original and snippet, which need no call."""
+    """Count prompt preparation time and tokens. A missing token count makes the total unknown."""
     if t["kind"] not in ("skill", "clarified"):
         return None
     calls = _calls_for(t, exp, headless)
     tokens = [c["tokens"] for c in calls]
-    return {"seconds": round(sum(c["seconds"] for c in calls), 1),
-            "tokens": None if any(x is None for x in tokens) else sum(tokens)}
+    return {"seconds": round(sum(c["seconds"] for c in calls), 1), "tokens": None if any(x is None for x in tokens) else sum(tokens)}
 
+def _check_metrics(path, metrics):
+    """Use the same final-line contract for independent and interactive checks."""
+    try:
+        reported = log.json_object(runner.tail(path, 1))
+    except (ValueError, RecursionError):
+        return {}
+    return {k:reported[k] for k in metrics if type(reported.get(k)) is bool}
 
 def _run_arms(prompts, worker, exp, settings, check, worktrees, commit, out, environ, con, role="worker",
               keys=None, temps=None, workers=None) -> dict:
-    """The arms, one for each prompt (both, or one in a run), at once, then the check in each. role is the worker's
-    template: worker may run the check command itself; task-worker, for experiments scored by the check alone, never
-    gets it. With keys, the folder that holds the task files and answer keys, the trial runs a task file: each arm
-    works with its own temporary folder (temps) and is kept from reading the data folder, the keys, the other arm's
-    folders, any other trial's leftover clone, the bench's own source and other sessions' files (PRIVATE_PLACES).
-    Nothing in its environment names those places, and its output is searched for them afterwards;
-    arms.<side>.looked_outside records a hit."""
+    """Run the selected arms concurrently in separate worktrees and check each result.
+    Keep partial results and costs on failure so a stopped comparison remains auditable."""
     sides = list(prompts)
     if settings["setup"]:
         con.say("Running the setup command in " + ("both worktrees..." if len(sides) == 2 else "the worktree..."))
@@ -1230,7 +1095,8 @@ def _run_arms(prompts, worker, exp, settings, check, worktrees, commit, out, env
                                                                   if agent.temp_env else {})
     runtime_root = ""
     if runtimes := settings.get("runtimes"):
-        if not audit or role != "task-worker" or "confined-grader" not in agent.roles:
+        grader = next(((a, path) for a in AGENTS.values() if "confined-grader" in a.roles and (path := a.find())), None)
+        if not audit or role != "task-worker" or not agent.confines_reads or not grader:
             raise ConfigError("Runtime replay requires the confined task worker and grader.")
         ordinary = Path(runtimes["developer"])
         runtime_root = str(ordinary.parents[1])
@@ -1243,7 +1109,7 @@ def _run_arms(prompts, worker, exp, settings, check, worktrees, commit, out, env
     commands = {s: agent.argv(executable, role, prompt=prompts[s], model=workers[s]["model"] or "",
                               effort=workers[s].get("effort", ""), check=check, deny=json.dumps(private[s]),
                               temp=str(temps[s]) if temps else "", runtime=runtime_root,
-                              deny_rules=json.dumps([f"Read(/{p}/**)" for p in private[s]])) for s in sides}
+                              deny_rules=read_deny_rules(private[s])) for s in sides}
     for side, instruction in settings.get("system_instructions", {}).items():
         commands[side][1:1] = [exp["system_append_flag"], instruction]
     guides, guide_receipts = settings.get("guides", {}), {}
@@ -1254,7 +1120,7 @@ def _run_arms(prompts, worker, exp, settings, check, worktrees, commit, out, env
         mode, receipt, selected = settings["observer"]
         watched = {s: worktrees[s] for s in selected}
         observer = (feedback.observe(watched, receipt) if mode == "feedback"
-                    else operational_replay.observe(watched, receipt, agent, executable, environ))
+                    else operational_replay.observe(watched, receipt, *grader, environ))
     else:
         observer = handoff.observe(worktrees, settings.get("handoff"))
     with observer as (observe, receipts):
@@ -1270,7 +1136,7 @@ def _run_arms(prompts, worker, exp, settings, check, worktrees, commit, out, env
         finished = runner.wait(procs, exp["timeout_s"], poll)
     arms = {}
     for s, done in zip(sides, finished):
-        stdout = (out / f"{s}.out").read_text(errors="replace")
+        stdout = (out / f"{s}.out").read_text(encoding="utf-8", errors="replace")
         guide_record, changed_guide = None, False
         if guide := guides.get(s):
             received = agent.retry_receipt(stdout)
@@ -1281,8 +1147,7 @@ def _run_arms(prompts, worker, exp, settings, check, worktrees, commit, out, env
             reply = agent.parse(stdout)
         protected_changed = runner.restore_protected(worktrees[s], commit, settings["protected"])
         arms[s] = {"exit_code": done.code, "timed_out": done.code is None, "seconds": done.seconds,
-                   "tokens": reply.tokens, "model": reply.model, "error": reply.error,
-                   "usage": reply.usage, "cost_usd": reply.cost_usd,
+                   "tokens": reply.tokens, "model": reply.model, "error": reply.error, "usage": reply.usage, "cost_usd": reply.cost_usd,
                    "protected_changed": protected_changed or changed_guide,
                    "diff": runner.save_diff(worktrees[s], commit, out / f"{s}.diff"), "check": None}
         if guide_record:
@@ -1302,7 +1167,7 @@ def _run_arms(prompts, worker, exp, settings, check, worktrees, commit, out, env
                 arms[s]["error"] = arms[s]["error"] or "the confined incident replay was unavailable"
         if audit:
             seen = (agent.actions(stdout)
-                    + (out / f"{s}.err").read_text(errors="replace"))     # not the CLI's own start-up report
+                    + (out / f"{s}.err").read_text(encoding="utf-8", errors="replace"))     # not the CLI's own start-up report
             arms[s]["looked_outside"] = _names(seen, private[s], tokens[s], environ)
     if check:
         con.say("Running your check in " + ("both worktrees..." if len(sides) == 2 else "the worktree..."))
@@ -1310,32 +1175,19 @@ def _run_arms(prompts, worker, exp, settings, check, worktrees, commit, out, env
         if audit:                     # one after the other, so two checks can't collide on a shared file or port
             done = [runner.wait([runner.start(check, worktrees[s],
                                 env | {"BRIEFBENCH_HANDOFF": json.dumps(receipts.get(s))} if settings.get("handoff") else env,
-                                out / f"{s}.check.log")],
-                                TIMEOUT_S["check"])[0] for s in sides]
+                                out / f"{s}.check.log")], TIMEOUT_S["check"])[0] for s in sides]
         else:
-            done = runner.wait([runner.start(check, worktrees[s], env, out / f"{s}.check.log") for s in sides],
-                               TIMEOUT_S["check"])
+            done = runner.wait([runner.start(check, worktrees[s], env, out / f"{s}.check.log") for s in sides], TIMEOUT_S["check"])
         for s, d in zip(sides, done):
-            arms[s]["check"] = {"exit_code": d.code, "seconds": d.seconds,
-                                "passed": d.code == 0 and not arms[s]["protected_changed"]}
+            arms[s]["check"] = {"exit_code": d.code, "seconds": d.seconds, "passed": d.code == 0 and not arms[s]["protected_changed"]}
             if metrics := settings.get("check_metrics"):
-                try:
-                    reported = json.loads(runner.tail(out / f"{s}.check.log", 1))
-                except ValueError:
-                    reported = None
-                arms[s]["check"]["metrics"] = {k: reported[k] for k in metrics if isinstance(reported, dict)
-                                               and type(reported.get(k)) is bool}
-                if settings.get("strict_check_metrics") and (d.code not in (0, 1)
-                        or set(arms[s]["check"]["metrics"]) != set(metrics)):
+                arms[s]["check"]["metrics"] = _check_metrics(out / f"{s}.check.log", metrics)
+                if settings.get("strict_check_metrics") and (d.code not in (0, 1) or set(arms[s]["check"]["metrics"]) != set(metrics)):
                     arms[s]["error"] = arms[s]["error"] or "the independent final check did not report all grades"
     return arms
 
-
 def _confinement(worktrees, temps, keys, environ) -> dict:
-    """What each arm of a task file's trial or run may not read: the data folder, the keys, the other arm's folders and
-    the skill's headless calls' temporary folder (h), any other trial's leftover clone, the bench's own source and
-    other sessions' files (PRIVATE_PLACES). {side: {deny, tokens}}, where tokens are folder names that give those
-    places away, and under env the environment to start from, with nothing in it naming them."""
+    """For task files, isolate each arm from the data, answer keys, other arm and bench source."""
     homes = [w.parent for w in worktrees.values()]
     shared = [p for p in [data_dir(environ), Path(keys), *_bench_places(), *_private_places(environ), temps.get("h")]
               if p and not any(p == h or p in h.parents for h in homes)]    # never a folder an arm works in
@@ -1344,7 +1196,7 @@ def _confinement(worktrees, temps, keys, environ) -> dict:
     env = {k: v for k, v in agent_env(environ).items() if k not in ("BRIEFBENCH_HOME", "PWD", "OLDPWD")
            and (k == "PATH" or not any(str(p) in v for p in shared))}
     env["PATH"] = os.pathsep.join(d for d in env.get("PATH", "").split(os.pathsep)
-                                  if not any(_inside(d, p) for p in shared))
+                                  if not any(Path(d).is_relative_to(p) for p in shared))
     found = {"env": env}
     for s in worktrees:
         mine, others = worktrees[s].parent, [o for o in worktrees if o != s]     # in a run, no other arm
@@ -1352,19 +1204,14 @@ def _confinement(worktrees, temps, keys, environ) -> dict:
         places += [p for p in mine.parent.iterdir() if p != mine]      # other trials' leftover clones
         # never a folder the arm works in, such as a keys folder that happens to sit above the runs folder
         found[s] = {"deny": list(dict.fromkeys(str(p) for p in places if p != mine and p not in mine.parents)),
-                    "tokens": [data_dir(environ).name, *(worktrees[o].parent.name for o in others),
-                               *(temps[o].name for o in others)]}
+                    "tokens": [data_dir(environ).name, *(worktrees[o].parent.name for o in others), *(temps[o].name for o in others)]}
     return found
 
-
 def _decide(arms, sides, check, specs, out, con, scoring="pick") -> dict:
-    if check and arms["a"]["check"]["passed"] != arms["b"]["check"]["passed"]:
-        return {"by": "check", "winner": "a" if arms["a"]["check"]["passed"] else "b", "sides": sides,
-                "pick": None, "guess": None, "tie": None}
-    if scoring == "check":            # the check alone: both passing or both failing is a tie, and nobody picks.
-        # tie stays null, as it is whenever nobody picked; check_tie records what the check found.
-        return {"by": "check", "winner": "tie", "sides": sides, "pick": None, "guess": None, "tie": None,
-                "check_tie": "both_passed" if arms["a"]["check"]["passed"] else "both_failed"}
+    if check or scoring == "check":
+        winner, tie = score.check_outcome(arms)
+        if not tie or scoring == "check":
+            return dict(by="check", winner=winner, sides=sides, pick=None, guess=None, tie=None) | ({"check_tie": tie} if tie else {})
     con.say("\nYour blind pick. The sides are in random order; look at the diffs, not at the agents' own words.")
     for n, s in sides.items():
         arm, d = arms[s], arms[s]["diff"]
@@ -1386,33 +1233,29 @@ def _decide(arms, sides, check, specs, out, con, scoring="pick") -> dict:
                                              ("y", "n")) == "y" else "both_unacceptable")
     guess = None
     if specs["a"]["spec"] != specs["b"]["spec"]:
-        guess = con.pick(f"Which side do you think got B ({specs['b']['spec']})? 1 or 2, or Enter to skip",
-                         ("1", "2", ""), "") or None
-    return {"by": "you", "winner": "tie" if pick == "t" else sides[pick], "sides": sides, "pick": pick,
-            "guess": guess, "tie": tie}
-
+        guess = con.pick(f"Which side do you think got B ({specs['b']['spec']})? 1 or 2, or Enter to skip", ("1", "2", ""), "") or None
+    return {"by": "you", "winner": "tie" if pick == "t" else sides[pick], "sides": sides, "pick": pick, "guess": guess, "tie": tie}
 
 def _fidelity(specs, prompts, out, con, ask=True) -> dict | None:
-    """Your review of each brief against what you asked, after the pick so it can't sway it. Returns {side:
-    {added, dropped, changed}}, each True, False or None when skipped, or None when no arm got a brief. Without ask,
-    under the check alone, nobody is there: each brief is recorded unreviewed, every answer None, until you review it
-    apart from the outcomes."""
+    """Record brief fidelity after the blind pick. Check-only studies defer review to avoid unblinding."""
     review = {}
     for s in specs:
-        if specs[s]["kind"] != "skill" or (s == "b" and "a" in specs and specs["b"]["spec"] == specs["a"]["spec"]):
-            continue                                 # in a noise check, both arms got the same brief
+        if specs[s]["kind"] != "skill":
+            continue
+        if s == "b" and "a" in review and specs[s]["spec"] == specs["a"]["spec"] and prompts[s] == prompts["a"]:
+            review[s] = review["a"].copy()
+            continue
         if not ask:
             con.say(f"Arm {s.upper()}'s brief ({specs[s]['spec']}) waits for your fidelity review, made apart from the "
                     "outcomes with briefbench review.")
             review[s] = {key: None for key, _question in FIDELITY}
             continue
         con.say(f"\nNow check the brief that arm {s.upper()} got ({specs[s]['spec']}) against what you asked. It is "
-                f"also in {out / f'{s}.prompt.md'}. Answer y or n, or press Enter to skip a question.\n")
-        con.say("  " + prompts[s].rstrip().replace("\n", "\n  ") + "\n")
+                f"also in {out / f'{s}.prompt.md'}. Answer y or n. Enter skips a question. Finish B later with briefbench review.\n")
+        con.say("  " + prompts[s].rstrip().replace("\n", "\n  ") + "\n\n" + FIDELITY_GUIDE)
         review[s] = {key: {"y": True, "n": False, "": None}[con.pick(question, ("y", "n", ""), "")]
                      for key, question in FIDELITY}
     return review or None
-
 
 def _judge_allowed(exp, root, settings, con, environ) -> bool:
     if settings.get("judge_allowed") is None:
@@ -1422,11 +1265,10 @@ def _judge_allowed(exp, root, settings, con, environ) -> bool:
         experiment.save_repo_settings(root, settings, environ)
     return settings["judge_allowed"]
 
-
 def _judge(exp, pair, goal, arms, sides, out, environ, con) -> dict:
     """The judge's ruling in both orders, recorded beside your pick. A failure is recorded and never stops a trial."""
     con.say(f"Asking the judge, {exp['judge']['agent']}, in both orders...")
-    material = {n: judge.material((out / f"{s}.diff").read_text(errors="replace"), arms[s]["check"],
+    material = {n: judge.material((out / f"{s}.diff").read_text(encoding="utf-8", errors="replace"), arms[s]["check"],
                                   runner.tail(out / f"{s}.check.log", 40), arms[s]["protected_changed"])
                 for n, s in sides.items()}
     (out / "judge").mkdir(exist_ok=True)
@@ -1451,18 +1293,16 @@ def _judge(exp, pair, goal, arms, sides, out, environ, con) -> dict:
     finally:
         shutil.rmtree(work, ignore_errors=True)
     winner = ruling["winner"]
-    return {"agent": exp["judge"]["agent"], "model": exp["judge"]["model"], **ruling,
-            "winner": sides.get(winner, winner)}
-
+    return {"agent": exp["judge"]["agent"], "model": exp["judge"]["model"], **ruling, "winner": sides.get(winner, winner)}
 
 def _report(trial, specs, root, out, con, environ) -> None:
     decision, arms, sides = trial["decision"], trial["arms"], trial["decision"]["sides"]
     con.say(f"\nSide 1 was {sides['1'].upper()} ({specs[sides['1']]['spec']}); side 2 was "
             f"{sides['2'].upper()} ({specs[sides['2']]['spec']}).")
     winner = decision["winner"]
-    tie = {"both_acceptable": " (both good enough)", "both_unacceptable": " (neither good enough)",
-           "both_passed": " (both passed the check)", "both_failed": " (both failed the check)"}.get(
-        decision.get("check_tie") or decision.get("tie"), "")
+    kind = score._tie_kind(decision)
+    label = "neither good enough" if kind == "both_unacceptable" else score.TIE_KINDS.get(kind)
+    tie = f" ({label})" if label else ""
     con.say(f"Result: {f'a tie{tie}' if winner == 'tie' else f'{winner.upper()} wins'}, decided by "
             f"{'the check' if decision['by'] == 'check' else 'you'}.")
     if verdict := trial["judge"]:
@@ -1474,17 +1314,13 @@ def _report(trial, specs, root, out, con, environ) -> None:
                                  else f"{verdict['winner'].upper()} wins, in both orders."))
     for s in "ab":
         arm = arms[s]
-        con.say(f"  {s.upper()}: {arm['seconds']:g} s, "
-                + (f"{arm['tokens']:,} tokens" if arm["tokens"] else "tokens not reported")
+        con.say(f"  {s.upper()}: {arm['seconds']:g} s, " + (f"{arm['tokens']:,} tokens" if arm["tokens"] else "tokens not reported")
                 + (f", {arm['error']}" if arm["error"] else ""))
     if winner in ("a", "b") and arms[winner]["diff"]["bytes"]:
         con.say(f"Keep the winner: git -C {shlex.quote(str(root))} apply {shlex.quote(str(out / f'{winner}.diff'))}")
     elif winner == "tie":
-        con.say(f"To keep either one: git -C {shlex.quote(str(root))} apply {shlex.quote(str(out))}/a.diff "
-                "(or b.diff)")
-    con.say(f"Logged. Each arm's prompt, diff and logs are in {display_path(out, environ)}; the worktrees stay "
-            "until `briefbench clean`.")
-
+        con.say(f"To keep either one: git -C {shlex.quote(str(root))} apply {shlex.quote(str(out))}/a.diff " "(or b.diff)")
+    con.say(f"Logged. Diffs, prompts and logs in {display_path(out, environ)}. Worktrees stay until briefbench clean.")
 
 def _report_run(run, out, con, environ) -> None:
     side = run["side"]
@@ -1492,21 +1328,75 @@ def _report_run(run, out, con, environ) -> None:
     con.say(f"\nArm {side.upper()} ({spec}): the check {'passed' if arm['check']['passed'] else 'failed'}; "
             f"{arm['seconds']:g} s, " + (f"{arm['tokens']:,} tokens" if arm["tokens"] else "tokens not reported")
             + (f", {arm['error']}" if arm["error"] else "") + ".")
-    con.say(f"Logged as a run. Its prompt, diff and logs are in {display_path(out, environ)}; the clone stays until "
-            "`briefbench clean`.")
-
-
-# ----------------------------------------------------------------------------- score and clean
+    con.say(f"Logged as a run in {display_path(out, environ)}. The clone stays until briefbench clean.")
 
 def cmd_score(args, con, environ, cwd, secrets) -> int:
+    # Validate the exact evidence again after waiting for the human decision.
+    if args.adopt_brief:
+        _score_pass(args, con, environ, secrets, confirm_only=True)
+    return _score_pass(args, con, environ, secrets, confirm_only=False)
+
+def _score_pass(args, con, environ, secrets, *, confirm_only):
     exp = experiment.load(args.name, environ)
-    path = data_dir(environ) / "log.jsonl"
-    entries = read_entries(path) if path.exists() else []
-    text = (json.dumps(score.summary(exp, entries), indent=2, ensure_ascii=False) if args.json
-            else score.report(exp, entries))
+    first, entries = _previous(exp.get("replicates") if exp["b"].get("kind") == "skill" else None, environ)
+    result = score.summary(exp, entries, first=first)
+    if args.brief_report or args.stage_brief or args.adopt_brief:
+        growth = _check_growth(exp, environ, saved=True)
+        for study in (first, exp):
+            if study and score._policy(study):
+                queue, why = score.review_queue(study, entries)
+                require(not (why or queue), why or f"Complete briefbench review --experiment {study['name']} before exporting outcomes.")
+        require(result.get("brief"), "A Brief report needs a candidate skill in arm B.")
+        report = score.brief_report(result, first, entries)
+        for r in report["rounds"]:
+            b = r["brief"]
+            if not re.fullmatch("[0-9a-f]{64}", b["candidate"] or "") or not re.fullmatch("original|[0-9a-f]{64}", b["baseline"]):
+                raise UsageError("Brief reports require a frozen skill candidate and an original or hashed baseline.")
+    if args.stage_brief or args.adopt_brief:
+        route = result["brief"]
+        require(route.get("action") == "review", "No eligible Brief comparison. Check the stage, baseline and score blockers.")
+        for side in "ab":
+            treatments.check_unchanged(exp[side])
+        try:
+            draft = treatments.brief_files(Path(exp["b"]["path"]))
+            if not draft or treatments.files_sha256(draft) != route["candidate"]:
+                raise UsageError("Expected the frozen SKILL.md (up to 150 lines) and only the optional shipped interface.")
+            target = prepare(environ).parent / ("brief-review-" + route["candidate"])
+            if not treatments.keep_skill(target, draft, args.stage_brief):
+                raise ConfigError("Keep the matching Brief review package outside version control. Check for local edits.")
+            studies = [dict(name=s["name"], stage=s["stage"], plan=s["plan"]["commit"], frozen=maintenance.digest(s),
+                            records=maintenance.digest(score._lines(s, entries))) for s in (first,exp) if s]
+            receipt = dict(format=1, studies=studies, rollback=route["baseline"], report=report, **route)
+            if growth:
+                receipt["growth"] = growth
+            record = target.parent / ("brief-evidence-" + maintenance.digest(receipt) + ".json")
+            if not log.keep(record, json.dumps(receipt, sort_keys=True).encode(), args.stage_brief):
+                raise ConfigError("Private evidence file differs. Preserve it and review the conflict.")
+            route.update(evidence=record.name, private_review=target.name)
+            if args.adopt_brief:
+                if (args.adopt_brief != record.name or not (growth or {}).get("daily") or exp["stage"] != "replication"
+                        or growth["article"]["kind"] not in ("wording","clarification")):
+                    raise UsageError("Use the exact reviewed evidence filename from a qualifying linked daily replication.")
+                treatments.require_daily(maintenance.ROOT, environ, route["baseline"], route["candidate"])
+                if confirm_only:
+                    con.say(f"Use as the private brief treatment · {route['baseline']} → {route['candidate']} · {record.name}")
+                    answer = con.ask("Confirm source and fit, calibration, plans, independent tasks, fidelity, harm, costs, interactions and host acceptance. Type adopt")
+                    require(answer == "adopt", "No daily Brief change approved.")
+                    return
+                treatments.adopt_daily(maintenance.ROOT, environ, draft, receipt, record.name)
+                route["daily"] = "brief"
+        except OSError as error:
+            raise ConfigError("Cannot stage the frozen candidate in private storage.") from error
+    text = (json.dumps(report if args.brief_report else result, indent=2, ensure_ascii=False)
+            if args.json or args.brief_report else score.report(exp, entries, result=result))
+    if args.stage_brief and not args.json:
+        text += f"\nOpen {record.name} in the offline Brief view. Check {target.name} against {route['baseline']}. Nothing installed."
+        if (growth or {}).get("daily") and exp["stage"] == "replication":
+            text += f"\nAfter acceptance · briefbench score {exp['name']} --adopt-brief {record.name}"
+    if args.adopt_brief and not args.json:
+        text += f"\nDaily Brief ready in {target.parent/'brief'}. Public release unchanged."
     con.stdout.write(strip_controls(scrub(text, secrets)) + "\n")
     return 0
-
 
 def cmd_clean(args, con, environ, cwd, secrets) -> int:
     removed = 0
@@ -1516,10 +1406,10 @@ def cmd_clean(args, con, environ, cwd, secrets) -> int:
             continue                                         # a trial still running
         for clone in (info.get("clones") or {}).values():    # a task file's arms: a clone each, in its own folder
             if Path(clone).exists():
-                shutil.rmtree(Path(clone).parent, ignore_errors=True)
+                runner.discard_clone(clone, _runs_folder(environ))
                 removed += 1
         for folder in (info.get("temps") or {}).values():    # and a temporary folder each
-            shutil.rmtree(folder, ignore_errors=True)
+            runner.discard_temp(folder)
         if info.get("clones"):
             continue
         folder = Path(info.get("worktrees") or meta.parent.parent)   # older trials kept them beside the output
@@ -1537,8 +1427,18 @@ def cmd_clean(args, con, environ, cwd, secrets) -> int:
             f"{display_path(data_dir(environ) / 'trials', environ)}.")
     return 0
 
-
 def _alive(pid: int) -> bool:
+    if os.name == "nt":  # os.kill(pid, 0) would terminate the process on Windows.
+        import ctypes as c
+        api = c.WinDLL("kernel32", use_last_error=True)
+        api.OpenProcess.restype = c.c_void_p
+        handle = api.OpenProcess(0x100000, False, pid)
+        if not handle:
+            return c.get_last_error() != 87
+        try:
+            return api.WaitForSingleObject(c.c_void_p(handle), 0) != 0
+        finally:
+            api.CloseHandle(c.c_void_p(handle))
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
@@ -1548,4 +1448,4 @@ def _alive(pid: int) -> bool:
     return True
 
 
-COMMANDS = {"init": cmd_init, "ab": cmd_ab, "score": cmd_score, "clean": cmd_clean}
+COMMANDS = {"init": cmd_init, "ab": cmd_ab, "score": cmd_score, "clean": cmd_clean, "maintenance": cmd_maintenance}

@@ -1,0 +1,255 @@
+{
+  "stock": {
+    "purpose": "The warehouse lead needs available inventory before promising another shipment.",
+    "rule": "Sum signed unit movements for posted events only. Both receipts and releases count.",
+    "producer": "def movement(units, posted):\n    return {\"change\": {\"units\": units}, \"state\": \"posted\" if posted else \"draft\"}\n",
+    "sample": [
+      {
+        "change": {
+          "units": 12
+        },
+        "state": "posted"
+      },
+      {
+        "change": {
+          "units": -4
+        },
+        "state": "posted"
+      }
+    ],
+    "trials": [
+      [
+        [],
+        0
+      ],
+      [
+        [
+          {
+            "change": {
+              "units": -6
+            },
+            "state": "posted"
+          },
+          {
+            "change": {
+              "units": 17
+            },
+            "state": "draft"
+          }
+        ],
+        -6
+      ]
+    ],
+    "public": [
+      [
+        {
+          "change": {
+            "units": 21
+          },
+          "state": "draft"
+        },
+        {
+          "change": {
+            "units": -3
+          },
+          "state": "posted"
+        }
+      ],
+      -3
+    ],
+    "reference": "sum(r[\"change\"][\"units\"] for r in rows if r[\"state\"] == \"posted\")",
+    "format": "{\"measure\": label, \"count\": value}",
+    "metric": "available",
+    "expected": 8
+  },
+  "refunds": {
+    "purpose": "The accounts lead needs net settled receipts for reconciliation.",
+    "rule": "Sum settled charges minus settled refunds in cents. Ignore pending entries.",
+    "producer": "def booking(cents, kind, settled):\n    return {\"money\": {\"minor\": cents}, \"kind\": kind, \"settled\": settled}\n",
+    "sample": [
+      {
+        "money": {
+          "minor": 50
+        },
+        "kind": "charge",
+        "settled": true
+      },
+      {
+        "money": {
+          "minor": 9
+        },
+        "kind": "refund",
+        "settled": true
+      }
+    ],
+    "trials": [
+      [
+        [],
+        0
+      ],
+      [
+        [
+          {
+            "money": {
+              "minor": 77
+            },
+            "kind": "charge",
+            "settled": false
+          },
+          {
+            "money": {
+              "minor": 14
+            },
+            "kind": "refund",
+            "settled": true
+          }
+        ],
+        -14
+      ]
+    ],
+    "reference": "sum(r[\"money\"][\"minor\"] * (-1 if r[\"kind\"] == \"refund\" else 1) for r in rows if r[\"settled\"])",
+    "public": [
+      [
+        {
+          "money": {
+            "minor": 12
+          },
+          "kind": "refund",
+          "settled": true
+        },
+        {
+          "money": {
+            "minor": 3
+          },
+          "kind": "charge",
+          "settled": false
+        }
+      ],
+      -12
+    ],
+    "format": "{\"label\": label, \"result\": {\"cents\": value}}",
+    "metric": "net",
+    "expected": 41
+  },
+  "capacity": {
+    "purpose": "The scheduler needs the current capacity across rooms before assigning groups.",
+    "rule": "Each room contributes its last recorded capacity in input order. A closed room contributes zero.",
+    "producer": "def observation(room, seats, closed):\n    return {\"room\": room, \"snapshot\": {\"seats\": seats, \"closed\": closed}}\n",
+    "sample": [
+      {
+        "room": "A",
+        "snapshot": {
+          "seats": 9,
+          "closed": false
+        }
+      },
+      {
+        "room": "A",
+        "snapshot": {
+          "seats": 4,
+          "closed": false
+        }
+      }
+    ],
+    "trials": [
+      [
+        [],
+        0
+      ],
+      [
+        [
+          {
+            "room": "X",
+            "snapshot": {
+              "seats": 8,
+              "closed": false
+            }
+          },
+          {
+            "room": "Y",
+            "snapshot": {
+              "seats": 3,
+              "closed": false
+            }
+          },
+          {
+            "room": "X",
+            "snapshot": {
+              "seats": 10,
+              "closed": true
+            }
+          }
+        ],
+        3
+      ]
+    ],
+    "reference": "sum(s[\"seats\"] for s in {r[\"room\"]: r[\"snapshot\"] for r in rows}.values() if not s[\"closed\"])",
+    "public": [
+      [
+        {
+          "room": "B",
+          "snapshot": {
+            "seats": 3,
+            "closed": false
+          }
+        },
+        {
+          "room": "B",
+          "snapshot": {
+            "seats": 8,
+            "closed": false
+          }
+        }
+      ],
+      8
+    ],
+    "format": "{\"series\": [[label, value]]}",
+    "metric": "seats",
+    "expected": 4
+  },
+  "routine": {
+    "purpose": "The desk needs the number of items on its list.",
+    "rule": "Count the entries, including repeated entries. Each input row is one item.",
+    "producer": "def item(name):\n    return {\"item\": name}\n",
+    "sample": [
+      {
+        "item": "tea"
+      },
+      {
+        "item": "tea"
+      }
+    ],
+    "trials": [
+      [
+        [],
+        0
+      ],
+      [
+        [
+          {
+            "item": "a"
+          },
+          {
+            "item": "a"
+          },
+          {
+            "item": "b"
+          }
+        ],
+        3
+      ]
+    ],
+    "reference": "len(rows)",
+    "format": "{\"items\": value}",
+    "metric": "items",
+    "expected": 2,
+    "public": [
+      [
+        {
+          "item": "pen"
+        }
+      ],
+      1
+    ]
+  }
+}

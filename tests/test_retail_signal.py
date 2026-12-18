@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import runpy
 import sys
+import tomllib
 from types import SimpleNamespace
 
 import pytest
@@ -199,7 +200,9 @@ def test_forecast_capture_uses_matching_inputs_and_stops_on_unknown_usage(study,
         inputs = work.parent / "inputs"
         values = {p.name: p.read_bytes() for p in inputs.iterdir()}
         calls.append(values)
-        assert all(str(inputs / name) in str(argv[:-1]) for name in values)
+        profile = next(c for c in argv[:-1] if c.startswith("permissions.briefbench="))
+        fs = tomllib.loads(profile)["permissions"]["briefbench"]["filesystem"]
+        assert values and all(fs[str(inputs / name)] == "read" for name in values)
         code = "from pathlib import Path\n"
         for name, content in files[side].items():
             code += f"Path({name!r}).write_text({content!r})\n"

@@ -92,6 +92,17 @@ def test_reviewer_spending_ceiling_survives_resume(agents):
     assert len(agents()) == 1
 
 
+def test_an_orphan_review_receipt_cannot_open_another_packet(agents):
+    request = packet()
+    review(request, os.environ, execute=True)
+    ledger = log.data_dir(os.environ) / log.LOG_NAME
+    finish = log.read_entries(ledger)[-1]
+    ledger.write_text(json.dumps(finish)+"\n")
+    with pytest.raises(AgentError, match="Unknown reviewer usage"):
+        review(request | {"id":"second"}, os.environ, execute=True)
+    assert len(agents()) == 1
+
+
 def test_packet_tool_activity_is_metered_and_rejected(agents, monkeypatch):
     agent = presets.AGENTS['claude-code']
     sample = {'type': 'result', 'usage': {'input_tokens': 30, 'server_tool_use': {'web_fetch_requests': 0}},

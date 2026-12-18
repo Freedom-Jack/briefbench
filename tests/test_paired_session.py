@@ -1,8 +1,10 @@
 from contextlib import contextmanager
 import importlib.util
 import json
+import os
 from pathlib import Path
 import runpy
+import sys
 
 import pytest
 
@@ -23,6 +25,22 @@ def task(identifier, stratum):
 
 WORKER = {"agent": "fixture", "model": "fixture-model", "effort": "medium", "version": "1",
           "argv": ["fixture", "serve"], "session_version": "fixture/2"}
+
+
+@pytest.mark.parametrize("tokens,detail", [
+    (10, {"input":10,"output":5}), (3, {"input":4,"output":-1}),
+    (3, {"input":True,"output":2}), (8, {"other":8}), (True,None), (0,None),
+    (12, []), (7, {"input":7,"cache_read":"unknown"}),
+])
+def test_arm_and_turn_totals_withhold_unreconciled_usage(tokens,detail):
+    usage = dict(tokens=tokens,usage=detail)
+    arm = dict(kind="trial",arms={"b":usage})
+    start = dict(id="s",kind="workflow-turn-start")
+    end = usage | dict(id="f", kind="workflow-turn-finish",start="s")
+    for events in ([arm],[start,end], [dict(kind="failed",task={"headless":[usage]})]):
+        result = bench.usage(events)
+        assert result["calls"] == result["unknown"] == 1
+        assert not result["tokens"] and not any(result["usage"].values())
 
 
 class FakeWorkers:
@@ -81,6 +99,18 @@ def test_resume_uses_each_persisted_control_plan_and_charges_it_once(freeze):
     assert resumed.run(fresh.factory, fresh.grade) == "paired" and len(fresh.calls) == 4
 
 
+def test_duplicate_plan_fields_cannot_reopen_the_fresh_arm(freeze):
+    first, workers = freeze(), FakeWorkers()
+    first.run(workers.factory, workers.grade, controls_only=True)
+    path = first.home / "0-0" / "handoff.json"
+    text = path.read_text()
+    path.write_text('{"steps":["conflicting step"],'+text.lstrip()[1:])
+    assert json.loads(path.read_text()) == json.loads(text)
+    with pytest.raises(ConfigError, match="invalid"):
+        freeze().run(workers.factory, workers.grade)
+    assert len(workers.calls)==12 and all(side=="a" for _,side,_,_ in workers.calls)
+
+
 def test_no_room_uses_both_grades_and_reuses_saved_controls(freeze):
     first, workers = freeze(), FakeWorkers(rejects_control=False)
     assert first.run(workers.factory, workers.grade) == "no room"
@@ -99,7 +129,7 @@ def test_workflow_rejects_a_rewritten_plan_or_frozen_worker(freeze):
     assert len(workers.calls) == 12
 
 
-@pytest.mark.parametrize("state", ["ceiling", "interrupted", "duplicate"])
+@pytest.mark.parametrize("state", ["ceiling", "interrupted", "duplicate", "lost-start", "out-of-order"])
 def test_stops_survive_reopening_and_share_bench_accounting(freeze, state):
     workers, first = FakeWorkers(), freeze(limit=12)
     if state == "ceiling":
@@ -115,6 +145,13 @@ def test_stops_survive_reopening_and_share_bench_accounting(freeze, state):
             receipt = scope | {"start": started, "tokens": 12, "usage": {"input": 10, "output": 2}}
             first.add("workflow-turn-finish", receipt)
             first.add("workflow-turn-finish", receipt)
+        if state in ("lost-start", "out-of-order"):
+            reserved = first.log_path.read_bytes()
+            first.log_path.write_bytes(b"")
+            first.add("workflow-turn-finish", scope | {"start":started, "tokens":5})
+            if state == "out-of-order":
+                first.log_path.write_bytes(first.log_path.read_bytes()+reserved)
+                first.add("workflow-turn-finish", scope | {"start":started, "tokens":5})
         error, known, unknown = "unknown usage", 0, 1
     with pytest.raises(AgentError, match=error):
         freeze(limit=12).run(workers.factory, workers.grade)
@@ -132,7 +169,11 @@ def test_bench_paired_command_plans_before_login_and_reports_both_grades(tmp_pat
         folder.mkdir()
         (folder / "key.json").write_text(json.dumps({"feature": feature}))
         selected.append(task(str(index), kind) | {"set": "feature-request/1", "file": str(folder / "task.json")})
-    monkeypatch.setattr(bench, "bench_tasks", lambda recipe: selected)
+    reads = []
+    def saved_tasks(recipe, *, archive=False):
+        reads.append(archive)
+        return selected
+    monkeypatch.setattr(bench, "bench_tasks", saved_tasks)
     monkeypatch.setattr(bench.maintenance, "require_review", lambda env: None)
     monkeypatch.setattr(presets.Agent, "find", lambda agent: "scripted")
     host_status = {"version": "fixture-1", "checks": []}
@@ -157,12 +198,42 @@ def test_bench_paired_command_plans_before_login_and_reports_both_grades(tmp_pat
     assert bench.main([*command, "--plan"]) == 0
     assert "up to 0 session turns" in capsys.readouterr().out
     assert bench.main(["board"]) == 0
+    assert reads[-1] and not any(reads[:-1])
     output = capsys.readouterr().out
     assert "32 turns, 384 known tokens" in output and "| 0 | 0-0 | A | pass | fail |" in output
     host_status["version"] = "fixture-2"
     assert bench.main([*command, "--yes"]) == 3
     assert "changed since it was frozen" in capsys.readouterr().err
     assert len(workers.calls) == 32 and len(host_status["checks"]) == 1
+
+
+@pytest.mark.parametrize("staged", [False, True])
+def test_shared_callbacks_preserve_the_grader_inputs_and_saved_diff(tmp_path, monkeypatch, staged):
+    module = runpy.run_path(str(bench.ROOT / "scripts/paired_screen.py"))
+    callbacks = module["callbacks"]
+    work, out, task = tmp_path/"work", tmp_path/"result", {"commit":"original"}
+    expected, saved = {"feature":True, "retained":False}, []
+    grader = tmp_path/"staged.py" if staged else None
+    details = ("tree",2,out) if staged else ()
+    def session(study, agent, executable, worker, env, output):
+        if staged:
+            assert output is None
+        else:
+            output[work] = out
+        return "factory"
+    def load(script):
+        assert script == str(grader or module["GRADER"])
+        def grade(agent, executable, env, case, workspace, *info):
+            assert (agent, executable, env, case, workspace) == ("worker","path",{},task,work)
+            assert info == (details if staged else (out,))
+            return expected
+        return {"grade":grade}
+    monkeypatch.setattr(runpy, "run_path", load)
+    monkeypatch.setattr(module["runner"], "save_diff", lambda *args:saved.append(args))
+    monkeypatch.setitem(callbacks.__globals__, "session_factory", session)
+    factory, check = callbacks(None, "worker", "path", {}, {}, grader)
+    assert factory == "factory" and check(task, work, *details) == expected
+    assert saved == ([] if staged else [(work,"original",out/"change.diff")])
 
 
 def test_session_worker_checks_startup_and_uses_each_stages_permissions(tmp_path):
@@ -186,7 +257,91 @@ def test_session_worker_checks_startup_and_uses_each_stages_permissions(tmp_path
     assert "outputSchema" not in request["params"]
 
 
+@pytest.mark.parametrize("tools", [("Edit", "Bash"), ("Bash", "Edit")])
+def test_private_turn_retains_edit_and_check_order(tmp_path, tools):
+    """A claim about the final state needs the order of edits as well as command output."""
+    agent = presets.AGENTS[presets.ARTICLE_WORKER]
+    wire = agent.interactive_session(tmp_path, dict(role="task-session-worker", panel="batch",
+                                                   model="fixture", fixed_schema=False))
+    command = "python3 -B sample_preview.py small"
+    events = []
+    for i, tool in enumerate(tools):
+        inputs = {"command":command} if tool == "Bash" else {"file_path":"preview.py"}
+        call = dict(type="tool_use", name=tool, id=str(i), input=inputs)
+        reply = dict(type="tool_result", tool_use_id=str(i), content="checked" if tool == "Bash" else "edited")
+        events.extend([dict(type="assistant", message=dict(content=[call])),
+                       dict(type="user", message=dict(content=[reply]))])
+    events.append(dict(type="result", result="done"))
+    # The stand-in process only echoes the synthetic event stream.
+    process = [sys.executable, "-B", "-c", "import sys; sys.stdin.readline(); print(sys.argv[1])",
+               "\n".join(map(json.dumps, events))]
+    saved = tmp_path / "execute.out"
+    session = runner.Conversation(process, tmp_path, os.environ, tmp_path / "host.err", None, protocol=wire)
+    try:
+        assert session.exchange("test", saved, 10).code == 0
+    finally:
+        session.close()
+    assert [json.loads(line) for line in saved.read_bytes().splitlines()] == events
+    assert (command, 0, "checked") in wire.actions
+
+
+def test_paired_grader_distinguishes_invalid_receipts_from_a_real_value_error():
+    from io import BytesIO
+    from queue import Queue
+    from types import SimpleNamespace
+    cls = runpy.run_path(str(bench.ROOT/"scripts/paired_feature.py"))["Channel"]
+    channel = cls.__new__(cls)
+    channel.process, channel.lines = SimpleNamespace(stdin=BytesIO()), Queue()
+    for line in ('{"value":0,"value":1}', '{"value":{"owner":"x","owner":"y"}}', '{"value":1,"other":2}',
+                 '{"value":1,"error":"ValueError"}', '{"error":"ValueError","error":"ValueError"}', '[]', '', None):
+        channel.lines.put(line)
+        with pytest.raises(RuntimeError, match="invalid confined feature output"):
+            channel.call("sample")
+    channel.lines.put('{"error":"ValueError"}')
+    with pytest.raises(ValueError, match="reported ValueError"):
+        channel.call("sample")
+    channel.lines.put('{"value":false}')
+    assert channel.call("sample") is False
+
+
 def test_paired_grader_loads_the_saved_feature_assertions():
     grader = runpy.run_path(str(bench.ROOT / "scripts/paired_feature.py"))
     assert set(grader["feature"].RUN) == {"ratelimit", "paging", "retry"}
     compile(grader["CHILD"], "<confined-feature-probe>", "exec")
+
+
+@pytest.mark.parametrize("subtype,denied", [("thinking_tokens",False),("permission_denied",True)])
+def test_text_notifications_do_not_swallow_terminal_usage(tmp_path,subtype,denied):
+    """A host diagnostic is neither a tool result nor a reason to discard metering."""
+    wire = presets.AGENTS[presets.ARTICLE_WORKER].interactive_session(
+        tmp_path, dict(role="task-session-worker",panel="reports",model="fixture",fixed_schema=True))
+    wire.message("task")
+    command=presets.REPORT_CHECK
+    notice=dict(type="system",subtype=subtype,message="Host notice",tool_use_id="check")
+    answer=dict(action="done",message="Finished")
+    events=[
+        dict(type="assistant",message=dict(model="fixture",content=[
+            dict(type="tool_use",name="Bash",id="check",input=dict(command=command))])),
+        notice,
+        dict(type="user",message=dict(content=[
+            dict(type="tool_result",tool_use_id="check",is_error=denied,content="denied" if denied else "ok")])),
+        dict(type="result",session_id="private",usage={k:1 for k in presets._CLAUDE_TURN_COUNTS.values()},
+             modelUsage={"fixture":{k:1 for k in presets._CLAUDE_MODEL_COUNTS.values()}},structured_output=answer),
+    ]
+    raw=[json.dumps(event) for event in events]
+    for line in raw[:-1]:
+        wire.receive(line)
+        assert not wire.finished
+    assert wire.finish().reply.tokens is None  # A partial stream cannot be costed from intermediate counters.
+    wire.receive(raw[-1])
+    assert wire.finished
+    reply=wire.reply()
+    assert reply.tokens==4 and sum(reply.usage.values())==4
+    assert len(wire.actions)==1
+    if denied:
+        assert "forbidden" in reply.error
+        with pytest.raises(ValueError):
+            presets.report_trace(["\n".join(raw)])
+    else:
+        assert not reply.error
+        assert presets.report_trace(["\n".join(raw)])==("passed","ok",0,answer,1)

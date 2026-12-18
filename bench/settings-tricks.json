@@ -4,6 +4,7 @@
     {
       "id": "default-effort-first",
       "treatment": "original",
+      "primary_metric": "cost",
       "settings": {
         "b": {
           "effort": "xhigh"
@@ -20,6 +21,7 @@
     {
       "id": "smaller-model-for-routine-work",
       "treatment": "original",
+      "primary_metric": "cost",
       "settings": {
         "b": {
           "model": "gpt-6-luna"

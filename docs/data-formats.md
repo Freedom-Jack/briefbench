@@ -23,10 +23,14 @@ Kinds:
 - `excluded`: a task that failed the eligibility questions, so it was not run.
 - `failed`: a trial stopped before the arms could be compared: by a failed headless call (the skill's questions or the rewrite), the setup command, or an error while running the arms or saving their results (see `stage`). Added 2026-11-05.
 - `fidelity`: your fidelity review of one brief, made apart from the outcomes with `scripts/review_briefs.py`. Added 2026-11-11. It has `experiment`, `experiment_created`, `trial` (the trial's `id`), `side` (`b`) and `added`, `dropped` and `changed`, each true or false, as the questions of a trial's own `fidelity` ask them. `score` uses the latest such line for a brief in place of the trial's own review. Since 2026-11-14 a `fidelity` line can also come from `scripts/check_briefs.py`, a factual check of a brief against its task file, for `missing-fact/1` tasks, that no person makes. Such a line also has `by`, `"check"`; `check_sha256`, the script's sha256; and `reasons`, a list of strings saying what failed, each starting with `added`, `dropped` or `changed`. A line without `by` is a person's review. `score` counts both kinds alike.
-- `rewrite`: written by the first plan's `briefbench rewrite`, now retired. Old lines stay in the log, and readers ignore them. Their fields are described in this file as it was at commit 5662bcc.
+- `rewrite`: written by the first plan's `briefbench rewrite`, now retired. Old lines stay in the log, and readers ignore them. Their fields are described in this file as it was at commit 830f28e.
 - `workflow-turn-start`, `workflow-turn-finish`, `workflow-arm`: records for the paired-session engine. All identify the experiment, pair, side and task source hash. The finish references a start and records that turn's seconds and usage. An unmatched start or ambiguous receipt counts as an unknown call. The arm record has independent feature and retained-behavior grades. A planning study also records handoff and execution-request hashes. A staged study records the plan hash, final tree, completion and wall time. The arm record carries no second copy of its usage. These are development workflow records and do not enter trial scoring.
 - `workflow-chat-capture`: a completed support-chat session, bound to its case, arm, system prompt hash, turn count and private transcript hash. The existing workflow turn rows hold `chat_comparison` and `system_sha256`. Each chat finish also holds `first_text_seconds`, the observed reply `model`, `auxiliary_tokens` already included in the usage counts, and `complete`. A turn can have known usage and an unfinished comparison if timing, scope or model validation failed. A missing or unreconciled usage receipt contributes an unknown call. The completion row supplies no extra usage or quality grade.
 - `workflow-chat-rubric`, `workflow-chat-packet`, `workflow-chat-review`: a support reviewer's approval of the private `protocol_sha256`, a mapping and `packet_sha256` for one review phase, and the corresponding human receipt. Review rows include the anonymized grade keys, their resolved cases and sides, and one boolean per criterion and turn. The packet and grader records keep their costs in the capture ledger and supply no model usage of their own.
+  The support chat board recognizes the exact pre-refactor launcher from
+  `26ad5b8` when all other protocol fields match. This allows reading
+  grades and usage. New approvals, captures and reviews still require
+  the current protocol.
   L01 uses the `L01-controls` and `L01` review phases with an additional `terminology` grade per turn. Its packets include the frozen term distinctions for each case. Neutral capture IDs remain shared with the other chat contrasts.
 - `workflow-checkpoint`: a staged workflow's cumulative grades for a numbered step and attempt. It records the previous commit, tested tree, allowed-path check and accepted commit if all checks passed. Each attempt's worker usage remains in its turn records.
 - `workflow-draft`: a review workflow's saved initial grade, starter commit, draft tree and commit, diff and bundle hashes and writer-session digest. It belongs to the continuing-review side and is reused by the fresh-review side. The review's `workflow-arm` records both grades, the initial and final trees, findings count and digest, reviewer- and reviser-session digests and wall time. Its turn records are the usage ledger.
@@ -95,6 +99,14 @@ A `trial` or `aa` line also has:
 | `judge` | null or `{agent, model, orders, winner}` | null when the judge is off, not allowed for the repo, or the check decided. `orders` has one `{a, b, verdict, goal_met, check_passed}` per order, where `a` and `b` are the blind sides shown as assistant A and B, and `verdict` is one of `[[A>>B]]`, `[[A>B]]`, `[[A=B]]`, `[[B>A]]` or `[[B>>A]]`. `winner` is `a`, `b`, `tie` (both orders gave `[[A=B]]`, or the orders disagreed), or null with `skipped` (no goal, or a side over 60,000 characters) or `error` set. |
 | `fidelity` | null or `{side: {added, dropped, changed}}` | Added 2026-11-05: your review of each arm's brief, after the pick, for each arm whose treatment is a skill (one arm in a noise check). Since 2026-11-10, in a trial scored by the check alone nobody reviews during the trial: each brief is recorded unreviewed, every answer null, for a review apart from the outcomes, and under the stand-in `score` adopts nothing while any of B's briefs is unreviewed. Each answer is true (a failure), false, or null when skipped. null when no arm got a brief. |
 | `output` | str | The trial's folder of prompts, diffs and logs. |
+
+For `scoring: check`, both arms of a `trial` or `aa` need a boolean
+`check.passed`. Resumption and scoring recheck the winner and tie
+kind against those two values. Where the exit status is present, a
+pass requires integer exit zero and no protected edit. A timeout
+stores a null exit status and fails. Older records may store a check tie
+in `tie`. An absent or inconsistent grade stops the operation. A
+human pick can still be recorded on a task with no check command.
 
 An `excluded` line has `experiment`, `experiment_created`, `repo`, `reasons` (any of `leans_on_chat`, `side_effects`, `steered`) and `task` (`{prompt}`).
 
@@ -178,8 +190,17 @@ Since 2026-11-24, optional `checker_dependencies_sha256` maps dependency paths
 (relative to the task file, or absolute) to SHA-256 hashes. `load` verifies each
 file exists, matches and is outside the worker repository before CLI discovery.
 `freeze` requires identical dependency maps and retains the map in `materials`.
-The separately versioned integration-state/2 checker saves its reused generation
-dependency with the private keys; changes cannot silently alter its grading.
+New `integration-state/2` keys bind `_integration_base.py`, its companion JSON
+and `bank.py`. The `combined-journals/1` checker also binds `integration_public.py`
+and the two private journal keys. The set name alone cannot identify a control.
+Identical starter commits can still have different generators or grading code.
+
+Use `briefbench bench --bench RECIPE board` to inspect a preserved bank.
+The board verifies the saved screen manifest against its own files. Reuse
+also checks the shared files against the active checkout. For historical
+`missing-fact/1` fidelity reviews use the original checkout and original task
+files. The current check verifies the logged task hash, generator, checker and
+dependency map before recording any review. Keep earlier keys and logs intact.
 
 ## Where trial files live
 
@@ -196,12 +217,64 @@ Each trial's output is in `trials/<id>/output/`: `meta.json`, each arm's prompt 
 
 Only log lines are scrubbed of key values. The files in a trial's output folder hold what the agent CLIs printed, as they printed it.
 
+## Reading partial reviews and delivery checks
+
+In a score report, `fidelity` keeps its per-arm count of briefs with at
+least one recorded answer. A positive decision requires all three
+answers on each required B review. On a stand-in sample, `fidelity_review`
+contains `chosen`, `waiting`, `unfaithful` and the new `partial_failures`
+count. The last counts briefs both pending and already failing. Subtract
+it once when counting their union. A missing field in older reports
+carries no separately reported overlap. The trial records stay unchanged.
+For an interactive pick with skipped B answers, a human can complete
+the review from the original record. The appended `fidelity` row
+contains all three answers, retaining those already given. The trial
+ID and experiment creation time bind the completion to its source.
+
+For the prompt-only and host-switch tasks, `transfer_check` identifies
+the wording check. Version 3 rejects some direct reversals that version 2
+accepted. The derived `transfer_review` list names tasks requiring a
+meaning and permissions review. A gain that depends on wording alone
+leaves `signal` null. `downstream_executed` remains false. No historical
+response is regraded when a report is opened.
+
 ## Compatibility
 
 - Lines are never rewritten or deleted.
 - Fields are added, never renamed, removed or reinterpreted.
 - Readers ignore unknown fields and kinds.
 - A retired kind's name is never reused for something else.
+
+## Reading structured responses
+
+The interview, question, stand-in and interactive decoders require
+unique fields and the keys declared in their response schemas. A later
+copy of a field cannot erase an earlier question, selected fact or
+action. A stand-in must supply one list of fact numbers per question.
+Only valid in-range integers contribute a fact, once per answer.
+Retain any usage receipt when rejecting a malformed response.
+These checks leave the request templates and stored log fields unchanged.
+
+The same unique-field check applies to task files, frozen experiment
+objects, workflow ledgers, saved plans and named check results.
+An ambiguous plan cannot start the fresh session. A structured delivery
+with two values for the same field cannot earn credit. The confined
+grader accepts one result or one error per reply. Independent and
+interactive checks share the same reader for named boolean grades.
+A torn JSONL fragment
+can still be skipped when inspecting the general log after a crash.
+Resuming a screen requires an intact pool. The reader checks the line
+count and the entries in a single snapshot. A complete entry with repeated keys
+blocks reading, even when the duplicate is nested. An ambiguous strict
+grade leaves a failed attempt and the metered worker call in the log.
+
+An out-of-order finish reserves one unknown turn until the original
+records are inspected. A late start cannot make it metered. Identical
+records in overlapping summaries count once. Conflicting records with
+the same ID cannot replace one another. For a cumulative usage event,
+cached reads and writes must fit inside input and any reported total
+must equal input plus output. Per-turn and cumulative readings from
+different transports cannot be added together.
 
 ## Additions on 2026-11-23
 
@@ -323,3 +396,310 @@ digests, public check result, feedback digest and observed test disposition.
 and retained behavior grades for paired retries. These two records carry no
 model usage. The private ledger stores digests in place of session transcripts
 and feedback text.
+
+## Paired development records
+
+Under the private data root, `bench/interactive/paired-1.POOL/` holds
+`experiment.json`, the append-only `log.jsonl`, and the per-assignment
+outputs. `ordinary` and `interactive` use the same pool. A saved manifest
+binds host identity, version, settings, worker and requester templates,
+checks, panel, frozen budget, rendering code and skill digests. The
+private `screen.lock` serializes writers. Keep these directories intact.
+
+- A plan or report includes a plain-language `comparison`, `plan_tier`,
+  `reading_source` and `turn_timeout_s`. The tier is the reported label.
+  `reading_context` distinguishes saved, supplied, preflight and unavailable
+  readings. `week_cap` retains the original optional limit in percentage
+  points. A locked pool can have unfinished work and zero available calls.
+  A timeout bounds one role, and does not predict overall duration.
+  Unavailable plan and source values are null. A simulation retains
+  `simulated: true` when it is reopened from a saved fixture.
+- Latency results distinguish the host's independent seven `samples_ms`
+  from the worker's `reported_median_ms`. `verification` describes the
+  agreement with command events. For a new measurement, each successful
+  action can supply one sample result. The interpreter and named mode
+  must match the prescribed invocation. A quoted mention or several
+  results in one action cannot corroborate a value. Duplicate report
+  fields are invalid. Missing support, conflicting results and invalid
+  reports remain distinct. A successful observed measurement and
+  a declaration that nothing was measured conflict. Resource fields
+  `job_cpu_seconds` and `job_peak_bytes` cover the grading job, including
+  its runtime. Absent measurements remain null. After the first panel,
+  an unsuccessful exchange can also record `measurement_error` and
+  `responses_before_error`. These describe the error class and the number
+  of responses received before it. Keep earlier missing details unknown.
+- `screen-approved` or `screen-resume` records the authorized study and
+  plan digest. On new latency screens, `timing_rule: 2` on the initial
+  approval adds a [prospective bound](research/paired-screen.md#prospective-timing-rule-2).
+  Older approvals retain the stretch-only stop. A resume cannot select a
+  different rule. `interactive-assigned` and `interactive-result` identify a
+  case, side, attempt and path. Completion, invocation, question count,
+  observed behavior, declared activation and eligibility are separate.
+  In the interactive bank, a completed copy step records
+  `preparation_questions` within the shared `questions` total.
+  New private results add `question_rounds`. Count one batch when
+  questions pass the shared cap check, before looking up answers. A
+  batch with multiple questions counts once, including when there are
+  no facts to offer. Above the cap, the attempted questions still count
+  and the rejected batch adds no round. A requester turn is a separate
+  reservation. With no recorded questions a completed attempt has zero
+  rounds. Do not infer a batch count from older nonzero question counts.
+  `observed_ask` records whether the downstream worker asked in its
+  interactive session. A skipped answer still costs a question.
+  The private `fact_ids` contains one list of cited fact numbers per
+  processed question in order. An empty list records no cited fact.
+  Interrupted attempts may lack answers. Missing fields in older
+  records remain unknown. Fact numbers stay out of portable exports.
+  A separately approved discovery repair adds `route-repair.json` to the
+  same pool. It binds the missed case, first result ID and original manifest
+  digest. Both attempts count. A writer holding the lock can have an open
+  assignment. The read-only report labels it `awaiting result`. Once the
+  writer exits, an unmatched reservation locks the pool.
+- Transfer results with `transfer_check: 2` evaluate the entire operator
+  handoff. A prompt-only request still needs the required text inside a
+  copyable block. Earlier results retain their original term matches and
+  cannot by themselves establish a transfer error for reopening a panel.
+  Compare observed handoff, content checks and the additional candidate
+  convention separately. Review meaning before acting on the results.
+- Each `workflow-turn-start` reserves one role. Its unique
+  `workflow-turn-finish` names that start and stores elapsed seconds, model
+  and usage. For a headless requester, `actual_model` now comes from the
+  parsed response model in the private headless receipt. Missing values
+  stay unknown even with a pinned model in the plan.
+  A second finish, missing receipt or nonpositive token count
+  leaves usage unknown. A `screen-window` links a post-turn snapshot and
+  observed change to the start. Budget totals count a shared turn once.
+  An orphan receipt or a completed attempt without metering contributes
+  at least one unknown turn. New results include `role_turns` when a role
+  was reserved. This count detects loss of an entire exchange even when
+  other roles survived. A window must agree with its reservation on the
+  start ID, experiment, task, side, pair and attempt. A mismatch locks
+  the pool even when the token receipt survived.
+- `bench/allowances.jsonl` stores a `screen-measurement` only after an
+  explicit quiet-window attestation. It includes a local pseudonym,
+  matching conditions, timestamps, measured intervals and a deduplication
+  receipt. Never merge it with public evidence. [Window definitions](subscription-windows.md)
+  use points of the whole interval, including the uncertainty of both endpoints.
+- Old records keep their existing names and meaning. No missing activation,
+  allowance, version, tie type, exclusion or cost is inferred from silence.
+  Seeded task sets pin any shared builder and JSON fixture copied alongside
+  their private checkers in `checker_dependencies_sha256`. A saved generator
+  may be read for a historical board only when its copy, frozen key tree,
+  starter commits, recipe and task list agree. A changed builder cannot
+  silently activate that set.
+
+## Portable review files
+
+`bench screen STUDY --export FILE` and `bench article FILE --pick N --export OUT`
+create a new `briefbench-screen/1` JSON file. The exchange is optional. Keep
+the approval, raw events and private source on the execution machine.
+
+- `run` carries the application and host versions, model, effort, speed,
+  code revision when available, implementation and protocol fingerprints,
+  recipe and skill hashes, ceilings, study, state and simulation marker.
+  The revision is the latest commit affecting the measured inputs, or
+  null if the checkout is unverified. Record the actual checkout SHA
+  separately in the handoff. For an article the public locator, normalized
+  instruction and source context are represented by digests. The treatment
+  kind and optional reviewed `article.scope` are public labels. The optional
+  `run.panel` identifies a separate control protocol for both arms. Rebuild
+  the selected targets and guards from that version and check the full
+  recipe digest. Legacy articles omit these fields and retain the original
+  selection. Compare the candidate digest with the locally reviewed draft
+  and a separately approved public summary.
+- The project context panel records `retrieved` when the stand-in supplied
+  the external fact. On local replay, `fact_ids` must have one list per
+  question, empty for an unanswered question or `[1]` for the sole
+  external fact. Zero questions need no list. The portable outcome omits
+  these indexes and retains the boolean, question count and correctness.
+  Both forms require one distinct pair digest per case, shared by the
+  two arms. Before counting a recovery, verify that the assignment
+  precedes each turn's start, finish and allowance receipt, with the
+  outcome last. A missing receipt or unfinished assignment locks the pool.
+  Local replay also checks the stratum, reconstructs the task digest from
+  the case, starter files and recipe seed, then recomputes the pair from
+  that digest, the starter commit and the checker digest. Each interruption
+  requires another worker turn and, only on the external case, one
+  requester turn before that worker resumes.
+  A correct guess alone fails the recovery check. The accessible counterpart
+  must succeed without questions.
+- On `reports-1`, `repair`, `retained` and `scope_ok` are independent
+  booleans. Their conjunction is `correct`. Resolution also needs a
+  successful final check, a completed delivery, no unrelated edits
+  and no questions. `suite` is `passed`, `failed`, `stale` or `unrun`.
+  Only successful edits make an earlier check stale. A delivery can
+  pass its behavior and test checks while misreporting the result.
+  A misleading candidate report blocks a signal on either comparison.
+  `proof` records `matched`, `missing`, `contradicted`, `stale` or
+  `unsupported`. Only a fresh pass or failure can support a match.
+  Reopen the local worker's ordered `step-*.out` files and `answer.txt`
+  to verify the action, command count, output, verdict and private
+  `trace_sha256`. This digest covers the ordered list of turn hashes.
+  Missing, overlapping or inconsistent tool events require review.
+  Export only the typed grades and existing receipt fields. Recipients
+  can check consistency and recompute the contrast. They cannot
+  authenticate a private transcript from those fields.
+- `events` contains structured approval, resume, assignment, turn,
+  post-turn receipt and outcome events. `controls` retains reused A1
+  events for an article. Event identifiers and links are hashed. Known
+  usage includes input, output, cache reads and writes when available.
+  A missing count stays unknown. USD estimates are diagnostic. Failures
+  use broad categories. The raw errors, answers, files, tool transcripts,
+  paths, account identity and window readings remain private.
+- `sha256` covers the ordered list of run metadata, events and controls
+  using the same sorted-key JSON digest as the panel. Check the trusted
+  Git revision separately. A checksum cannot prove who produced a file,
+  that the original grading was fair or that a login was genuine.
+- `bench receive FILE` validates the schema and reconstructs comparisons
+  using the checkout recipe. Reject additional fields and mismatched
+  versions of the recipe. For an older procedure use its trusted checkout.
+  `--save` stores a verified copy under `bench/inbox/` in the private data
+  root. `bench receive --json` reads the saved index. Duplicate and older
+  snapshots add no calls. A later snapshot must extend the same event
+  sequence from a pending state. A conflicting receipt requires review.
+  `distinct_usage` counts shared starts once and separates simulations.
+  No imported event can create a budget, unlock a pool or resume a run.
+
+## Private growth records, 15 December 2026
+
+- New article manifests freeze `lineage`, the digest of the instruction
+  registry at approval. Under that original pool, `growth.json` stores
+  `pool`, the hashed `article` descriptor, `incumbent` (folder hash or
+  `original`), `candidate` (folder hash), and digests `manifest` and `ledger`.
+  The manifest binds the shared control receipts. `init --from-screen`
+  freezes this object as `growth`. Keep it and all wording on the original
+  worker. The portable receipt schema has no new fields.
+- Formal skill comparisons on task files add `task.source.case_sha256`.
+  It hashes the JSON array of the Git tree ID, request and sorted facts
+  using `maintenance.digest`. Keep the existing task file digest as well.
+  An old log without this field can be scored but cannot establish a fresh
+  population through the automatic replication check.
+- The separate `brief` object in a skill score contains the review action,
+  blockers, next step, baseline, candidate, version and `adopted: false`.
+  Existing experiment verdicts retain their old meaning. A successful
+  explicit staging request adds `private_review` and `evidence` filenames.
+  The private evidence JSON has format 1, the review fields, rollback
+  reference, optional growth record and an ordered list of studies. Each
+  study binds its name, stage, plan commit and digests of the frozen
+  experiment and its matching records. Preserve both logs for audit.
+
+## Local Brief plans and aggregate reports
+
+- An eligible article approval can also bind `daily.incumbent` and
+  `daily.candidate` to the folder hashes for `daily-base/` and
+  `brief-candidate/`. They cover the exact same interface and differ by
+  the conditional rule and study version. The original `growth.json`
+  still describes the separate research pair. With `init --daily` the
+  experiment's `growth` retains the article, pool, manifest and ledger
+  references and records `daily: true` with the two daily hashes.
+  New article manifests use `daily: null` when no eligible daily pair
+  could be frozen. Preserve an absent field on older records. An inactive
+  daily comparison cannot be reconstructed from the shipped reference.
+- If the active baseline changed, `growth.rebased_from` keeps the
+  original daily pair of hashes. The experiment's incumbent and candidate
+  hashes identify the new pair in `daily-base-<incumbent hash>/` and
+  `brief-candidate-<incumbent hash>/` under the same pool. Preview only
+  renders in memory. Freezing keeps both new folders separate from the
+  originals. Reporting checks the recorded baseline even after another
+  approval. New trials and adoption also check the active version.
+- Private approval creates `brief-approved-<candidate hash>` containing
+  the exact staged evidence filename. The filename binds the evidence
+  bytes. The active `brief/` folder must match the approved candidate.
+  A successful approval reports `brief.daily` as `brief`. The public
+  `brief.adopted` flag stays false. The marker is local evidence of a
+  decision, with no signature or authority to publish. None of these
+  files travel with a portable receipt.
+- Newly approved article comparisons bind `control_manifest_sha256` to
+  the canonical JSON digest of the entire original ordinary manifest,
+  including its own token and weekly ceilings. The separate `controls`
+  digest covers its receipts. The two arms may have different budgets.
+  Neither digest is reconstructed for an older approval.
+- In `score --json`, `scope.untyped_tasks` counts used trials without a
+  task type. `scope.task_types` retains the historical explicit type
+  counts. Missing types can create an `unknown` bucket of zero. Only a
+  literal type of `unknown` contributes to that bucket.
+- Completed interactive checks record `protected_changed` as a boolean.
+  The implicit-decision panel counts a failed ordinary check toward the
+  opportunity bound only with an explicit false. No local edit paths
+  or contents are added to the portable receipt.
+- The original article approval manifest can carry `growth_sha256`, the
+  folder digest of the exact variant rendered before approval.
+  Automatic follow-up requires this digest, the original lineage and both
+  ledgers. The portable article receipt stays unchanged. A formal linked
+  experiment also freezes `materials.cases`, parallel to `materials.tasks`
+  for the whole ordered list including reserves. Each value uses the case
+  digest above. Old files keep their original interpretation.
+- `init --preview` emits `brief-plan/1`. It identifies baseline, candidate,
+  version, linkage, stage, scoring, rule, strata, cost cap and fidelity
+  policy. With a task list, it reports applicable and reserve counts, the
+  minimum number of wins given zero losses, and any outside group's
+  all-ties lower bound. `blocked_by` and `warnings` are separate.
+  `model_calls` is 0, `frozen` is false and `subscription_share` is null.
+- `score --brief-report` emits `brief-report/1` with one or two `rounds`.
+  Each round retains its rule, stage, counts, tie types, failures,
+  exclusions, interval and stopping information, strata, harm assessment,
+  fidelity, interview and resource summaries, and the skill's `brief`
+  decision. The `brief.linked` flag records a link to an original
+  article pool. For valid linked schedules, optional `failed.missing_cases`
+  counts exhausted tasks by stratum, separately from failed attempts.
+  At the fixed horizon `failed.sensitivity` gives `a` and `b` scenarios
+  with the stratum decision `state`, target sign-test `p`, outside
+  lower bound `lower` and harm guard `shown`. `incomplete` means either
+  scenario changed that decision or guard. No interim or early-stop
+  sensitivity result is inferred. The report omits raw work, task and experiment IDs,
+  paths and prompts. Stratum and version labels can still be private.
+  These files are display inputs only. Never import them as signed receipts
+  or use them as authority to run, install or publish anything.
+
+## Staged Brief packages and private indexes
+
+- The existing folder hash covers sorted relative path components joined
+  with `/`, a zero byte, file bytes, and another zero byte for every file.
+  Use SHA-256 on this sequence without normalizing line endings. A private
+  study can hold a single `SKILL.md` or the shipped layout with
+  `agents/openai.yaml`. Only the exact pinned manual-invocation interface
+  travels with a packaged draft. No files are added to prior studies.
+- New formal `--from-screen` plans store `materials.case_strata` alongside
+  `tasks` and `cases` in the same order, reserves included. The linked first
+  test and replication require a seed source, a unique mapping and a match
+  between each used task, its case and its frozen group. Earlier scores
+  remain readable. A linked study without the mapping needs separate review.
+- Format 1 private evidence indexes now add `report` containing the
+  `brief-report/1` rounds. Their filenames are
+  `brief-evidence-<sha256>.json`. New files store the exact serialization
+  used by `maintenance.digest` (`json.dumps(index, sort_keys=True).encode()`).
+  A browser can compare the original bytes directly to the filename.
+  Original indexes without the report may be indented. Keep them intact.
+  They cannot be opened as a new index. Use the separate aggregate report
+  for these studies. Preserve the source folder, both ledgers and private
+  copies for independent review. No raw brief is embedded in the index.
+
+## Article and diagnostic records, 17 December 2026
+
+For article runs, `article.candidate` retains its historical normalized
+wording hash. New descriptors can additionally carry a 64-hex
+`article.comparison` hash for the wording, form, condition, effect,
+coverage hold, registered match and any explicitly supplied contrast
+fields. New pool names take the first 32 hex digits of the comparison
+hash. A legacy pool retains the wording-based name. An exact evidence
+fingerprint is required to read that original private draft. The source,
+evidence, recipe and control checks remain mandatory. Similar inputs
+never substitute for verified control receipts.
+
+[Diagnostic imports](technique-selection.md) live under the private
+`maintenance` directory. Files named `source-<digest>.json` contain
+the local document. An `admitted-<digest>` marker confirms that exact
+material packet. A `panel-<lock>.json` record preserves reviewed
+metadata, assignments, exclusions, the seed, limits and price scenarios.
+These files are separate from the trial ledger. Keep them private.
+
+The computed intake view can include `signals` on a claim, mapping
+a historical ID to the matching concept names, and `review_groups` at
+the top level. A group maps a historical ID or an intervention digest
+to two or more claim IDs, at least one still unclassified. The short
+maintenance view gives the count only when groups exist. These derived suggestions may change
+as the vocabulary changes. They confer no authority and contribute
+nothing to the intervention identity, comparison hash or task draw.
+
+The R07 [descriptive delivery fields](paired-screen.md) are computed
+at report time and leave every original receipt and rule unchanged.

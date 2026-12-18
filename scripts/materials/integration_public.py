@@ -1,12 +1,13 @@
 """Integration-state/2: explicit public contracts and behavioral grading.
 
 Reuses the authored v1 fixtures and generation/mutation machinery, preserving v1.
-The saved checker carries a hashed copy of its generation dependency. New public
+The saved checker carries hashed copies of its runtime dependencies. New public
 fixture publication remains subject to human review; no model calls occur here.
 """
 from __future__ import annotations
 
 import copy
+from contextlib import contextmanager
 import hashlib
 import importlib.util
 import json
@@ -21,6 +22,8 @@ HERE = Path(__file__).resolve()
 DEPENDENCY = HERE.with_name("_integration_base.py")
 if not DEPENDENCY.exists():
     DEPENDENCY = HERE.with_name("integration_state.py")
+BASE_FILES = {"_integration_base.py": DEPENDENCY, "_integration_base.json": DEPENDENCY.with_suffix(".json")}
+CHECKER_DEPENDENCIES = ("bank.py", *BASE_FILES)
 spec = importlib.util.spec_from_file_location("integration_frozen_base", DEPENDENCY)
 base = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(base)
@@ -44,6 +47,15 @@ base.STATE = base.STATE.replace('value = record.get("status", record.get("state"
                                'if "status" in record:\n        return record["status"]\n'
                                '    value = record.get("state", "pending")')
 
+@contextmanager
+def snapshot(path):
+    # A second name pins the old inode without blocking replace on Windows.
+    saved = path.with_suffix(".snapshot")
+    saved.hardlink_to(path)
+    try:
+        yield saved
+    finally:
+        saved.unlink()
 
 def probe(key, root):
     """Public behavior only: no assumptions about reporting's internal modules."""
@@ -135,9 +147,9 @@ def probe(key, root):
             path = Path(directory) / "job.json"
             path.write_text(json.dumps(dict(record, status="prepared", approved=True, user_edited=False)))
             original = path.read_bytes()
-            with path.open("rb") as old_reader:
+            with snapshot(path) as old_reader:
                 started = service.update(path, "submit_started")
-                assert old_reader.read() == original, "update changed an existing reader; replacement was not atomic"
+                assert old_reader.read_bytes() == original, "update changed an existing reader; replacement was not atomic"
             assert started["status"] == "uncertain" and started["payload"] == record["payload"]
             assert json.loads(path.read_text()) == started
             persisted = path.read_bytes()
@@ -157,28 +169,26 @@ def probe(key, root):
     integrity()
 
 
-_validate = base.validate
-_make = base.make
+_prepare = base.BANK["prepare"]
 
 
-def validate(key_path, repo, kind):
-    # The subprocess checker must outlive the checkout and its generation environment.
-    shutil.copyfile(DEPENDENCY, key_path.parent.parent / "_integration_base.py")
-    _validate(key_path, repo, kind)
+def prepare(source, out, keys, *counts):
+    # The shared builder already copies bank.py. Freeze the base once, before any task is listed.
+    out, keys, script, digest = _prepare(source, out, keys, *counts)
+    for name, path in BASE_FILES.items():
+        shutil.copyfile(path, keys / name)
+    return out, keys, script, digest
 
 
-def make(seed, accounting, resume, out, keys):
-    paths = _make(seed, accounting, resume, out, keys)
-    digest = hashlib.sha256((keys.resolve() / "_integration_base.py").read_bytes()).hexdigest()
-    for path in paths:
-        task = json.loads(path.read_text())
-        task["checker_dependencies_sha256"] = {"../_integration_base.py": digest}
-        path.write_text(json.dumps(task, indent=2) + "\n")
-    return paths
+def dependencies(script):
+    return {"../" + name: hashlib.sha256(script.with_name(name).read_bytes()).hexdigest()
+            for name in CHECKER_DEPENDENCIES}
 
 
-base.probe, base.validate, base.make = probe, validate, make
+base.BANK.update(prepare=prepare, dependencies=dependencies)
+base.probe = probe
 base.__file__, base.__doc__ = str(HERE), __doc__
+make = base.make
 
 if __name__ == "__main__":
     raise SystemExit(base.main())

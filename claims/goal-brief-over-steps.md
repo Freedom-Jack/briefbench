@@ -72,8 +72,8 @@ scoped screen. On 23 November, `bench-2-codex.goal-brief-over-steps-7d807a8b`
 completed all ten selected tasks using pinned Codex CLI 0.171.0-alpha.13,
 requested `gpt-6.1-sol`, medium effort and five-minute workers. The unchanged
 treatment hash is `7d807a8bbf4e1943a89599629261a352ddcd3b9e149cfe9641b1afdb3e773701`.
-See the [campaign report](../docs/status/2026-11-23-f01-f24.md#completed-f02-screen)
-and [scoreboard](../bench/board-2-codex.md).
+See the campaign report (local only)
+and scoreboard (local only).
 
 Treatment passed 5/10: 0/4 gap features, 4/4 complete features, a failed import
 sentinel and a passed complete-data sentinel. There were **zero gains, zero

@@ -1,0 +1,64 @@
+# Publishes the static screening log in site/ to GitHub Pages (https://freedom-jack.github.io/briefbench/).
+# The page reads public-evidence.json next to index.html, so the build copies bench/public-evidence.json in;
+# the repository keeps a single copy. Nothing is installed or built: the page has no dependencies.
+# Before the first run, a maintainer sets Settings > Pages > Source to "GitHub Actions".
+name: pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+      - "bench/public-evidence.json"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deployment at a time; a newer push waits rather than cancelling one in progress.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    # Leave sites that have not enabled Pages alone. Offline CI runs independently.
+    if: github.event_name == 'workflow_dispatch' || github.event.repository.has_pages == true
+    name: assemble the site
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pages: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/configure-pages@v5
+      - name: Copy the page and the evidence into _site
+        run: |
+          python3 -c "import json; json.load(open('bench/public-evidence.json'))"
+          mkdir _site
+          cp site/index.html site/styles.css site/app.js _site/
+          cp bench/public-evidence.json _site/public-evidence.json
+          ls -l _site
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    name: deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

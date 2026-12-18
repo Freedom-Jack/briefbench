@@ -4,6 +4,7 @@
     {
       "id": "raise-effort-for-easy-to-miss-cases",
       "treatment": "original",
+      "primary_metric": "quality",
       "settings": {
         "b": {
           "effort": "high"
@@ -26,6 +27,7 @@
     {
       "id": "smaller-model-for-routine-work",
       "treatment": "original",
+      "primary_metric": "cost",
       "settings": {
         "b": {
           "model": "claude-sonnet-5-5"

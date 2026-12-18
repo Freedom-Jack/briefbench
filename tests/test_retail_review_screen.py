@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import runpy
 import sys
+import tomllib
 from types import SimpleNamespace
 
 import pytest
@@ -73,7 +74,9 @@ def setup(tmp_path, repo, agents, monkeypatch):
             supplied = not rewritten and "../inputs/transactions.csv" in command[-1]
             assert supplied == stages.is_file()
             if supplied:
-                assert stages.read_bytes() == raw.read_bytes() and str(stages) in str(command[:-1])
+                profile = next(c for c in command[:-1] if c.startswith("permissions.briefbench="))
+                fs = tomllib.loads(profile)["permissions"]["briefbench"]["filesystem"]
+                assert stages.read_bytes() == raw.read_bytes() and fs[str(stages)] == "read"
             assert environ.get("BRIEFBENCH_HOME") is None
             calls.append(supplied)
             text = "From ../inputs/transactions.csv." if supplied else "From the summaries."

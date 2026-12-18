@@ -19,7 +19,7 @@ period the worker cannot access during development.
 ## Outside evidence
 
 Rieseberg gives an example request for discovery and independent validation.
-The [July development baseline](../docs/status/2026-11-24-article-next.md#r09-historical-baseline)
+The July development baseline (local only)
 establishes a historical comparator and simulation targets for identifiable
 customers. The licensed retail data measure observed 60-day non-return.
 
@@ -42,14 +42,14 @@ once for average precision and Brier score against the control and baseline.
 
 ## Status
 
-**26 November development result.** The candidate failed the advance-notice requirement. [Independent review, measured outcomes and cost](../docs/status/2026-11-26-agent-reviewed-comparisons.md#r09)
+**26 November development result.** The candidate failed the advance-notice requirement. Independent review, measured outcomes and cost (local only)
 
 **Earlier protocol and preparation**
 
 Prepared as a later development batch with one control and one treatment, about
 300,000 processed tokens before stops. A retail reviewer must approve the
 simulation tolerances, observation lead and forecast decision rule. The historical follow-up remains sealed until capture and candidate review.
-The [task board](../bench/board-article-r09.md) tracks evidence and cost.
+The task board (local only) tracks evidence and cost.
 
 ### Seven-day historical replay, 2 December
 

@@ -1,6 +1,17 @@
 # Review of the 2026-11-04 design
 
-Review date: 2026-11-05. This reviews the public-project design written on 2026-11-04 (design, build plan, experiment protocol, evidence records, community plan and design research) against the two research threads it drew on, the code already built, and the constraints you set earlier. The decisions it reaches are folded into [design.md](design.md) and [build-plan.md](build-plan.md). Later decisions changed some of what it describes; design.md's "Decisions" lists them. Since 2026-11-18 only prompting advice people have posted is tested, so the value report's five skill refinements and the outside judge, which this review kept as claim cards, are no longer cards.
+Review date: 2026-11-05. This reviews the public-project design written on 2026-11-04 (design, build plan, experiment protocol, evidence records, community plan and design research) against the two research threads it drew on, the code already built, and the constraints you set earlier. The decisions it reaches are folded into [design.md](design.md) and [build-plan.md](build-plan.md). Later decisions changed some of what it describes; the [design history](design-history.md#decision-log-5-to-20-november-2026) keeps their dated log, and design.md's "Decisions" lists those still holding. Since 2026-11-18 only prompting advice people have posted is tested, so the value report's five skill refinements and the outside judge, which this review kept as claim cards, are no longer cards.
+
+## 6 December 2026 review decisions
+
+The 4 December review identified two ways the bench could mislead readers. Several source entries share the same runs, and a worker unable to ask a question is a weak control for interactive use. The [phase map](build-plan.md#1-phase-map) addresses both before further article studies.
+
+| Disposition | Decision |
+| --- | --- |
+| Adopted | Repair the historical fixture and clean-checkout CI. Check whether a screen can reach its decision, use its primary metric for ceiling checks and include known-harm sentinels. Report power sensitivity and label intervals after futility stops. Keep compatible baselines reusable. |
+| Modified | Publish one audited aggregate JSON with computed labels and two static Pages views. A visitor can follow an article to a trick, outcome and skill decision, or count the underlying comparisons once. Raw reports, status logs and private receipts stay local. |
+| Modified | Reaffirm that `brief` starts empty of tricks: specific tactics (including asking clarifying questions) enter only after winning on the bench, while the candidate v0.3 two-path shell handles same-session execution by default and falls back to handoff only for explicit prompt-only requests or adopted host setting/mode switches. Test the product with a scripted requester who gives the ordinary interactive agent the same opportunity to ask, starting with a four-task metered pilot before any separately signed-off eight-task panel. The four owner judgments and Round 2 table review remain open. |
+| Deferred | F22 self/fresh and F14/F24 inline/native deep dives, a dynamic I01 router, a third host, memory/compaction studies and Docker/API-key frameworks. Technique selection requires a confirmed technique. The external projects contribute methods to the shared bench without adding a framework. |
 
 ## Bottom line
 
@@ -51,7 +62,7 @@ Every statistical claim in both designs was recomputed by exact enumeration on 2
 
 | The 2026-11-04 design | Your decisions, the research, and the code | Revision |
 | --- | --- | --- |
-| Keep `briefbench rewrite` and its API provider layer | You retired them on 2026-11-03: every model call through agent CLIs on your plans, never a paid API; no API keys are set on your machine | Stays retired; it is in git at commit 5662bcc |
+| Keep `briefbench rewrite` and its API provider layer | You retired them on 2026-11-03: every model call through agent CLIs on your plans, never a paid API; no API keys are set on your machine | Stays retired; it is in git at commit 830f28e |
 | Gate all new work on a two-vendor live check with API keys | That check tested the retired command | Replaced by the bench's own live tests through Claude Code and Codex on your plans (`uv run pytest -m live`). Both pass on 2026-11-05, through Claude Code 2.1.317 and Codex 0.166.0-alpha.6; they cover the judge and the headless calls |
 | Run experiments by hand in native-host sessions; build a runner only in P5 | The bench runs the skill headless as a black box (your 2026-11-03 decision), and that runner is built | Headless runs are the default. Every finding names its environment; a native-host study is a separate manual protocol |
 | Build an evidence backend: eight entity types, revisions, an event index, staging, content-addressed artifacts (5–10 engineering days) | "Keep it small" and "stitch existing tools"; the built bench already freezes experiments, logs trials and reports | Keep the existing files and add fields. Claim cards are Markdown files in `claims/`; a finding is the JSON from `score --json`. The heavier model waits until imports from other tools exist |

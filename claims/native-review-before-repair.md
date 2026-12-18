@@ -65,7 +65,7 @@ selected commit and produced findings, but its only usage envelope reported all
 zeros. The runner preserved `tokens: null` and stopped before repair. One failed
 preparation, zero completed downstream tasks, zero retries; no quality-effect
 conclusion is available. The remaining three reviews and all four repairs were
-not run. [Full metering audit and accounting](../docs/status/2026-11-24-policy-native-batches.md).
+not run. Full metering audit and accounting (local only).
 
 The comparison has **728,537 known shared-control tokens plus one unknown native
 call**. Its total consumption and full ceiling percentage are unknown. No retry,
@@ -78,11 +78,11 @@ occurred.
 
 The installed app server's thread-specific usage lookup returned the exact
 thread but no usage groups for this attempt. The retained unknown remains.
-[Lookup record](../docs/status/2026-11-24-policy-native-batches.md#native-review-actual-dispatch-incomplete-at-unknown-usage-stop)
+Lookup record (local only)
 
 An offline native review with a scripted response reproduced the zero-only
 stdout. Persistent capture recovered the exact fixture usage from the
 internal review child. A future hosted launcher needs a confined,
 separately authenticated subscription profile and verified complete child
 receipts. The original ephemeral call still has unknown usage.
-[Rehearsal](../docs/status/2026-11-24-policy-native-batches.md#native-review-child-usage-rehearsal)
+Rehearsal (local only)

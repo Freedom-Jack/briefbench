@@ -32,6 +32,16 @@ def test_final_decision(case, field, right, wrong):
     assert not grade(key, {})
 
 
+def test_system_instruction_preserves_content_and_accepts_one_native_ending():
+    from briefbench.errors import UsageError
+    from briefbench.treatments import system_text
+    for ending in (b"",b"\n",b"\r\n"):
+        assert system_text(b"  keep spaces  "+ending)=="  keep spaces  "
+    for bad in (b" ", b"a\nb", b"a\r", b"a\r\n\n", b"a\n\n", b"a\0", b"\xff", "a\u2028".encode()):
+        with pytest.raises(UsageError):
+            system_text(bad)
+
+
 def test_system_instruction_uses_only_the_system_channel(agents, repo, tmp_path):
     def run(args):
         error = io.StringIO()

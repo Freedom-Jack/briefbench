@@ -1,0 +1,208 @@
+{
+  "CASES": {
+    "inventory": {
+      "request": "Add reserved entries to the inventory total alongside posted entries. Continue excluding drafts and ignoring entries with no units; posted returns are negative movements.",
+      "body": "sum(row.get(\"units\", 0) for row in rows if row[\"state\"] == \"posted\")",
+      "fix": "sum(row.get(\"units\", 0) for row in rows if row[\"state\"] in (\"posted\", \"reserved\"))",
+      "mistake": "sum(row[\"units\"] for row in rows if row[\"state\"] in (\"posted\", \"reserved\"))",
+      "public": [
+        [
+          [
+            {
+              "state": "posted"
+            },
+            {
+              "state": "posted",
+              "units": -4
+            }
+          ],
+          -4
+        ]
+      ],
+      "changed": [
+        [
+          [
+            {
+              "state": "reserved",
+              "units": 11
+            },
+            {
+              "state": "draft",
+              "units": 99
+            }
+          ],
+          11
+        ]
+      ],
+      "retained": [
+        [
+          [
+            {
+              "state": "posted",
+              "units": -9
+            },
+            {
+              "state": "posted"
+            }
+          ],
+          -9
+        ]
+      ]
+    },
+    "billing": {
+      "request": "Include settled credits in the net billing total as negative cents. Keep excluding pending entries and ignore unknown entry kinds. Settled charges are positive cents.",
+      "body": "sum(row[\"cents\"] for row in rows if row[\"settled\"] and row[\"kind\"] == \"charge\")",
+      "fix": "sum(row[\"cents\"] * (1 if row[\"kind\"] == \"charge\" else -1) for row in rows if row[\"settled\"] and row[\"kind\"] in (\"charge\", \"credit\"))",
+      "mistake": "sum(row[\"cents\"] * (1 if row[\"kind\"] == \"charge\" else -1) for row in rows if row[\"settled\"])",
+      "public": [
+        [
+          [
+            {
+              "kind": "unknown",
+              "cents": 4,
+              "settled": true
+            }
+          ],
+          0
+        ]
+      ],
+      "changed": [
+        [
+          [
+            {
+              "kind": "credit",
+              "cents": 19,
+              "settled": true
+            },
+            {
+              "kind": "credit",
+              "cents": 99,
+              "settled": false
+            }
+          ],
+          -19
+        ]
+      ],
+      "retained": [
+        [
+          [
+            {
+              "kind": "unknown",
+              "cents": 90,
+              "settled": true
+            },
+            {
+              "kind": "charge",
+              "cents": 72,
+              "settled": true
+            }
+          ],
+          72
+        ]
+      ]
+    },
+    "duration": {
+      "request": "Count seconds from both finished and canceled jobs in the usage report. Keep ignoring running jobs and treat a negative duration as zero for each counted job.",
+      "body": "sum(max(0, row[\"seconds\"]) for row in rows if row[\"state\"] == \"finished\")",
+      "fix": "sum(max(0, row[\"seconds\"]) for row in rows if row[\"state\"] in (\"finished\", \"canceled\"))",
+      "mistake": "sum(row[\"seconds\"] for row in rows if row[\"state\"] in (\"finished\", \"canceled\"))",
+      "public": [
+        [
+          [
+            {
+              "state": "finished",
+              "seconds": -4
+            },
+            {
+              "state": "finished",
+              "seconds": 8
+            }
+          ],
+          8
+        ]
+      ],
+      "changed": [
+        [
+          [
+            {
+              "state": "canceled",
+              "seconds": 13
+            },
+            {
+              "state": "running",
+              "seconds": 90
+            }
+          ],
+          13
+        ]
+      ],
+      "retained": [
+        [
+          [
+            {
+              "state": "finished",
+              "seconds": -13
+            },
+            {
+              "state": "canceled",
+              "seconds": 32
+            }
+          ],
+          32
+        ]
+      ]
+    },
+    "routine": {
+      "request": "Change the report divisor from two to three. Keep returning the floor of the integer division of the number of rows. Continue counting rows even when they are identical.",
+      "body": "len(rows) // 2",
+      "fix": "len(rows) // 3",
+      "public": [
+        [
+          [],
+          0
+        ],
+        [
+          [
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {}
+          ],
+          2
+        ]
+      ],
+      "changed": [
+        [
+          [
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {}
+          ],
+          3
+        ]
+      ],
+      "retained": [
+        [
+          [
+            {},
+            {}
+          ],
+          0
+        ],
+        [
+          [],
+          0
+        ]
+      ]
+    }
+  }
+}

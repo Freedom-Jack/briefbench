@@ -1,12 +1,581 @@
 # Candidate queue
 
-Updated 2 Dec 2026. **This is the standing work queue for upcoming bench candidates.** It contains the five practitioner articles the repository explicitly names, your two personal candidate ideas, and the other suggestions already recorded elsewhere. Future bench sessions resume this queue without asking the maintainer to name the articles again.
+Updated 18 Dec 2026. **This is the standing work queue for upcoming bench candidates.** It holds the five practitioner articles the repository names, three maintainer proposals and the other suggestions recorded elsewhere. Bench work resumes from this list. The sources are recorded here once.
 
-There are **24 suggestions from the five practitioner case studies, two personal ideas, and 33 additional source entries** below. These are **59 source-attributed entries, not 59 independent tricks**: repeated advice retains its source, and some existing claim cards combine more than one entry. This inventory does not filter items out because of age, present skill fit or missing evaluation support. Those remain separate decisions under [the design](docs/design.md).
+There are **24 suggestions from the five practitioner case studies, three maintainer proposals, and 33 additional source entries** below. These are **60 source-attributed entries, not 60 independent tricks**: repeated advice retains its source, and some existing claim cards combine more than one entry. This inventory does not filter items out because of age, present skill fit or missing evaluation support. Those remain separate decisions under [the design](docs/design.md).
 
 The five-article set comes from [More case studies: famous practitioners](docs/research/value-of-prompting/report.md#more-case-studies-famous-practitioners). That section records 30 points: 24 actionable suggestions below and six observations/examples kept as references at the end. Its Mollick case includes a companion essay.
 
+**What is public here.** Entries link public evidence: the [screening log](bench/campaign.md), its [audited evidence](bench/public-evidence.json), claim cards and dated reports. Per-run logs, boards, task-level tables and working records stay on the maintainer's machine. An entry names such a record in plain text, marked "(local only)", and links the matching screening-log entry where there is one. Before 8 December the screening log was called the leaderboard.
+
 ## Resume here
+
+**18 December 2026 · [Round handoff](https://github.com/Freedom-Jack/briefbench/blob/round-2026-12-handoff/ROUND_HANDOFF.md).** Start new work from
+`main`. Keep the daily package at 0.2.1. The first product work is to
+apply late corrections inside the copyable prompt and ask for essential
+material the recipient cannot access. Keep regression examples separate
+from fresh evaluation. The stopped report pool stays locked. Check the
+current plan and its own authorization before any live work. The
+[early stopping study](docs/research/anytime-valid-stopping/report.md)
+is a research proposal. All frozen scoring and stopping rules stand.
+
+**17 December 2026 · Current development status.** The
+[0.2.2 daily candidate](docs/skill-acceptance.md#daily-candidate-022-17-december-2026)
+is packaged separately. Keep 0.2.1 as the daily reference. Both hosts loaded the skill. The single-host comparison
+found a missing-input regression. Keep the initial excluded receipt
+and set-aside work in the private account. Do not repeat the screen on
+another host. The earlier four examples below used a different package
+and renderer.
+
+**Prompting research.** The local 28-item review separates the effect on
+a request, the missing incremental comparison against daily Brief and the
+adoption gate. It retains old grades and records exploratory checks
+separately. Do not infer an effect from a control-only result. Keep all
+personal source inventories, receipts and comparisons local. For new
+sources use [offline consolidation and selection](docs/technique-selection.md)
+before allocating a model budget. Inspect `signals` and `review_groups`
+for leads on uncertain passages. Verify the action and condition before
+linking evidence. Unknown or mixed mechanisms may need
+[batch interpretation](docs/technique-selection.md#resolve-uncertain-interpretations-in-one-batch).
+The four-case diagnostic is offline. Keep the ten-task default and use
+the `reports/2` checker only with matching controls. Do not reuse
+older scores under a new grader. Read the [existing control rule](docs/bench.md#article-coverage-before-running-controls)
+for the verification and scope questions. The original
+`reports-1` pool stopped without a terminal receipt. Keep it locked.
+The new `reports-2` protocol states the restricted tool contract in both
+arms. Preview separately and require specific approval for new work.
+If eligible, inspect its ledger and use the same four assignments
+for both questions. Stop separately for a missing proof opportunity, a
+closed scope comparison or an integrity flag. No automatic experiment,
+retry or installation change follows from this handoff.
+
+**17 December 2026 · [Brief 0.2.2-rc.1](docs/skill-acceptance.md#faithful-editing-17-december-2026).**
+The four-case development check finished all eight first responses
+(44,992 processed tokens, no retries). The candidate passed all four.
+Allowing the extra reporting duty in one baseline reply gives one win,
+zero losses and three both-pass ties. Disallowing it gives two wins
+and two both-pass ties. Neither reading has a both-fail tie, a failed
+call or an exclusion. The two-recovery follow-up rule depends on that
+disagreement. Stop here. Keep the installed 0.2.1 reference unchanged.
+
+**Offline verification.** On the pinned Python 3.11.17, `2ff1174` passed
+1,319 offline checks and the earlier `b3426e3` passed 1,293. Each run
+skipped two Windows checks and deselected ten live tests. The fixes let
+the reviewer finish skipped B questions locally, preserve all prior
+answers and block invalid grades. The four-task stopping bound matched
+all 50,625 partial states in an offline enumeration. The public advice
+filter separates 18 prompt-design entries, 17 mixed interventions and
+25 background entries. These are source classifications only. They
+leave every recorded outcome intact. The private reports stay local.
+Estimates and screen runs now use the same grade checks. Automatic
+scores require agreement between both grades and the recorded decision
+before resuming a study or issuing a report. The follow-up check for
+conflicting exit statuses and protected edits passed 157 focused tests.
+Those tests overlap the suite above.
+
+**Next decision.** Review whether the disputed reporting duty was implied
+by the requested plan. Keep that decision separate from the four earlier
+owner judgments and the second-round human check below. No further
+inference is approved. Use the [read-only package comparison](docs/skill-acceptance.md#faithful-editing-17-december-2026)
+for handoff. The earlier 16-row study uses a different candidate.
+
+**Scope.** Start with a [prompting technique](docs/design.md#research-scope-and-product-boundary).
+A skill may supply instructions or rewrite the request. Attribute results
+to the tested change. Keep findings on settings and activation separate
+from wording. The comparison page links equivalent, related and potentially
+conflicting advice independently of shared runs and usage.
+
+**17 December 2026 · [Integrated offline checks](PROJECT_HANDOFF.md).**
+On `7a8b8d8`, Python 3.11.17 and 3.14.8 each passed 1,264 offline
+tests, skipped two Windows checks and deselected ten live tests.
+On `063bc15`, both passed 1,245. Independent review of that revision
+covered accounting, private ledgers, interactive reporting and task loading.
+
+A clean install and a source archive reproduced the same offline page
+and skill package. Single lookups agreed with all 60 public entries,
+58 comparisons and 42 usage groups. These groups can overlap.
+The 15 entries with no eligible miss map to 14 comparisons. F01
+and F13 share the same six controls.
+The public snapshot, daily skill and adoption decisions are unchanged.
+
+**Integration history.**
+Both Python versions identified the same seven integration failures on
+`1417c64`. Revision `1a5b9ca` passed 285 targeted checks, including
+the card list, the older daily report and the damaged-manifest refusal.
+Python 3.11.17 and an independent 3.14.8 run each passed 1,152 offline
+tests, skipped two Windows checks and deselected ten live tests.
+No model experiment, private adoption or release.
+
+The [N16 evidence](claims/report-check-output.md) and [N15 scope](claims/ambitious-scope.md)
+comparisons use the same four [report projects](docs/bench.md#article-coverage-before-running-controls).
+Three unchanged starters passed the public suite. None implemented
+the requested change. Three authored solutions dropped older entries
+when new ones were present. Each passed the separate lists and failed
+the combined check. On macOS, scripted workers on each Python version
+made four control and eight candidate deliveries using actual unit
+tests and independent read-only grades. Both comparisons reused
+the four controls. An altered private turn blocked replay and reuse.
+The exported grades reproduced both comparisons without exposing
+the command output. These checks cannot establish a treatment effect.
+
+**Interruption and cost audit.** The saved report distinguishes questions
+from batches within the shared cap. It includes copy preparation, retries
+and unmetered turns. Check the retry subtotal within each arm. Missing
+or duplicate identifiers withhold totals, and a missing duration stays
+unknown. The offline checks cover these cases and reject a batch count
+that disagrees with the worker turns. A retry can measure additional
+work but cannot establish how much effort a person saved.
+
+**Read-only checks.** [Preview the daily package and public comparisons](docs/paired-screen.md#try-it-without-a-model).
+The [first-response regression](docs/skill-acceptance.md#preserving-a-clear-request-16-december)
+now exercises both packages with scripted replies. Public entries and
+shared usage groups can be checked without loading a private ledger.
+The [article lookup](docs/bench.md#article-coverage-before-running-controls)
+groups the two report suggestions under one cold control estimate.
+
+**Next.** Review the [four open requests](docs/skill-acceptance.md#interactive-captures-on-26-november)
+with their requester. Under the [second-round plan](claims/plans/questions-first-2.md),
+a person must check both final answers against the planted rate for
+each decided pair before reading the verdict. Both local answer sheets
+list those pairs in ledger order. The human check is still open.
+The 16 first-response rows still have no model results.
+
+The [project context](claims/ask-questions-first.md#missing-project-context-16-december-2026)
+and report comparisons need separate approval for real controls.
+Preview the four controls shared by N15 and N16 with
+`uv run --locked briefbench bench screen ordinary --worker claude-code --panel reports-2 --plan`.
+Allow for 720,000 processed tokens and up to 16 worker turns. Verify
+a relevant gap on compatible controls before considering either
+follow-up. Preserve the six- and eight-control stops, missing usage
+locks and human reviews. Neither cue can generate a private Brief draft.
+
+**Earlier verification.**
+Product revision `311cea3` passed 1,083 offline checks on Python 3.11.17
+and 1,083 on 3.14.8. Each skipped two Windows share-mode checks and
+deselected ten live tests. On `9d1ddc0`, the local 3.11 run and the
+independent 3.14 review each recorded 1,069 passes. The checks establish
+consistency with saved records. Their provenance still depends on the
+original environment.
+
+The original [offline assignment](https://github.com/Freedom-Jack/briefbench/blob/3e7d9fbcb23d4097c354751895c26a15f006ebfe/orders/20261216-222614-1897/RESULT.md)
+was accepted at `937e66e`. Five older returns were retained. No order
+awaits pickup. No new model experiment, private adoption or release.
+
+| Completed work | Evidence and limits |
+| --- | --- |
+| [N10 project context](claims/ask-questions-first.md#missing-project-context-16-december-2026) · `67e0a03`, `9d1ddc0` | The local replay checks the planned task digest, stratum, distinct pairs, turn order, questions and citations. Portable reports omit private citations. In a constructed example both sides wrote two correct files, yet only one recovered the missing fact. Asking about the documented default prevented a signal. |
+| [Six coding controls](claims/ask-questions-first.md#ordinary-controls-16-december-2026) · `dfb81df` | All six passed on the first attempt. Keep B1 and B2 closed for this comparison. The [decision audit](https://github.com/Freedom-Jack/briefbench/blob/3e7d9fbcb23d4097c354751895c26a15f006ebfe/orders/20261216-222614-1897/artifacts/decision-audit.md) used the frozen keys to identify seven fact citations in six answers. Four citations concerned missing decisions. They cannot establish whether the questions were necessary or rewriting saved work. |
+| [First responses](docs/skill-acceptance.md#preserving-a-clear-request-16-december) | Both package hashes matched. Scripted replies exercised the offline route on `15b045e`, `67e0a03`, `9d1ddc0` and `311cea3`. All 16 rows in the original comparison remain unmeasured. No retry. |
+| [Interactive confirmation](docs/bench.md#review-a-saved-interactive-comparison) · `514b897` | The old patch for `4d7bb0e` conflicted with integrated repairs. The integrated parser keeps reporting and reuse. Starting a missing arm requires `--yes --subscription-only` on that invocation, including partial reuse and retries. Reports, plans and full reuse stay available. No approval carries over. |
+| [Daily Brief](docs/paired-screen.md#activate-a-reviewed-daily-brief) · `23ef0cb` | Recheck the linked pair after input. Reconfirm both scores and the evidence on adoption. Simulated consecutive activations preserved the first report. A partial pair blocks preview and freeze. |
+| [Sample reports](tests/test_window_queries.py) · `311cea3` | Require the prescribed interpreter, complete command and an unambiguous result per action. Earlier versions could credit a quoted mention or a conflicting reading. All 58 focused checks passed on both versions. The [private turn](tests/test_paired_session.py) preserves edit order even when the compact command listing is identical. Keep earlier grades on their frozen versions. |
+
+A fresh `context-1` plan lists one external default and one documented
+default. It estimates 360,000 processed tokens and at most 11 role
+turns for two new A1 assignments. The plan and the minimal-edit
+preview made zero model calls and froze nothing. No treatment is open.
+Keep the six-case and original eight-case stops separate.
+
+**Earlier snapshots.** Follow the next action above where it supersedes a
+dated instruction. Preserve the evidence and original limits below.
+
+**17 December 2026 · [New machine and project handoff](PROJECT_HANDOFF.md).**
+The [first-response return](https://github.com/Freedom-Jack/briefbench/blob/288115908ab290fb3a7d6211f61d48be80ad8262/orders/20261216-184902-270/RESULT.md)
+is reviewed and held. Both package hashes match `15b045e`. All 16 rows
+were held before inference because extra usage was enabled even at its cap.
+No measured responses, no skill decision, no retry. Private driver and
+offline route checks remain outstanding. Keep the six-task stop in force.
+
+**Next.** Check the [existing offline assignment](https://github.com/Freedom-Jack/briefbench/blob/e7324725d2393742cc141d78f554e40825efa6ce/orders/20261216-222614-1897/ORDER.md)
+for its return before touching the consent patch. Independently trace N10
+through shared coverage, scoring and private candidate generation using
+existing synthetic examples. Preserve the documented-default guard.
+Do not extend or duplicate orders, start live runs or publish a release.
+Older next actions below are historical where superseded.
+
+**16 December 2026 · Identify the recipient of a missing decision.**
+The [read-only report](docs/bench.md#review-a-saved-interactive-comparison)
+matches saved attempts to their task, starter and checker. On the
+implicit coding panel it separates facts supplied to Brief, the worker,
+both, or a combined session. Missing citations and incomplete records
+stay distinct. Receipt alone gives no credit for the copy or task outcome.
+The real six-task stop is unchanged. No new model evidence was collected.
+
+The check used constructed receipts on the existing six generated tasks.
+All three omitted decisions were located without exposing text or changing
+the ledger. Earlier attempts can be read without installing a matching
+worker. This path cannot grant reuse, make a review decision or launch
+an arm.
+
+**Next.** Check the first responses against the frozen rubric and compare
+the separately assigned question audit with the real aggregate receipts.
+Review the consent patch against the combined interactive parser and pool
+checks before integrating it. Both orders remain on their own source pins.
+Keep the extra-usage discrepancy open and the six-case stop in force.
+
+**16 December 2026 · Daily selection and review.** Accepted the
+[repair return for 3e79e87](https://github.com/Freedom-Jack/briefbench/blob/4f8765cf1b5b56968e37efaba0710e669313daba/orders/20261216-183747-1566/RESULT.md)
+at `011dd02`. Both returned suites had 1,052 passes and two failures
+from the same obsolete metadata expectation. A regular, singly linked
+`.DS_Store` may remain in place at either package level. It is never
+copied. Extra content, links, local edits and changed evidence still
+block approval. Both staging layouts and consecutive private increments
+passed focused synthetic checks after integration on top of `ba332f2`.
+The complete suite has not run on the integrated version.
+
+Preview names now identify the frozen candidate. A missing daily pair
+in a new approval is disclosed. Preserve incompatible pools for reporting
+on their original revision and never spend to work around a prior stop.
+Check the current baseline before prompting and again under the approval
+lock. A competing update during confirmation still invalidates the second
+approval. The unsupported requester transport remains untested.
+
+**Next.** Distinguish downstream recovery from a contribution by Brief.
+Review the separate first-response and offline consent orders on their
+original pins when returned. No added assignment, model run or release.
+
+**16 December 2026 · Select checks from the source condition.** The
+[article path](docs/bench.md#article-coverage-before-running-controls)
+now resolves reviewed effects against a shared, versioned index.
+[N10](claims/ask-questions-first.md#missing-project-context-16-december-2026)
+adds one external project convention and reuses the documented
+registration with a stricter interruption check. Its separate two-case
+A1 preview estimates 360,000 processed tokens and at most 11 role turns.
+No new calls were made or approved. Keep the original eight-case stop
+and the six coding controls below. The reason for the earlier ceiling
+remains unknown. N16 needs independent verification of reported commands.
+N15 still needs a bounded scope comparison. Neither can use a file grade
+alone.
+
+**Next.** Review the new shared example and the protected behavior before
+any field comparison. Verify the integrated changes alongside the pending
+repairs when authorized. Earlier assignments keep their original versions
+and scopes. No additional assignment, live experiment or release.
+
+**16 December 2026 · Check actual edits and queued increments.** The
+[consolidated offline follow-up](https://github.com/Freedom-Jack/briefbench/blob/e7324725d2393742cc141d78f554e40825efa6ce/orders/20261216-222614-1897/ORDER.md)
+pins `4d7bb0e`. Review the aggregate six-task question audit and the
+interactive consent patch independently of the earlier repair order.
+Verify that the second same-base rule survives on the first approved
+version without inheriting scores. This assignment permits no live runs.
+Treat enabled extra usage at a cap as unresolved for every separate study.
+
+After that pin, `score` also measures [whether the delivered prompt
+changed](docs/paired-screen.md#review-a-brief-candidate) without questions,
+by arm and task stratum. Use the original frozen rubric for the separate
+first-response comparison below. The new descriptive count concerns
+recorded downstream deliveries only. Preserve the distinction between
+necessary edits and needless rewriting. Include paired-arm and older-log
+coverage in the next integrated check after patch review.
+
+**16 December 2026 · Use the installed Brief for the first increment.**
+Accepted the [independent verification](https://github.com/Freedom-Jack/briefbench/blob/1fc6fdb7176e095a843000d67254058daa32a19b/orders/20261216-165822-1858/RESULT.md)
+of `47b7ca0`. The two approved increments were synthetic. Of 146 rows,
+141 passed, three exposed product issues, one environment conflict cleared
+on an isolated rerun and one transport was unavailable on the panel.
+R2 now preserves the actual installed baseline. Stale evidence is checked
+before confirmation and again on activation. A local two-increment exercise
+preserved a custom instruction and kept it out of the research pair.
+
+The [combined repair and regression order](https://github.com/Freedom-Jack/briefbench/blob/065f789f142f1e210a44325f6d9afc8b883a8691/orders/20261216-183747-1566/ORDER.md)
+pins `3e79e87`. Review its limited fixes for R1, R3, M1, M3 and M5 and
+the independent installed-baseline checks together when returned.
+
+**16 December 2026 · Stop the six-case comparison.** All
+[six ordinary controls](https://github.com/Freedom-Jack/briefbench/blob/0db8cfd8a4f1b89da0e9d530f2dfd978eea9d401/orders/20261216-170418-30/RESULT.md)
+on `47b7ca0` passed. The [claim decision](claims/ask-questions-first.md#ordinary-controls-16-december-2026)
+leaves zero of the two required gains possible. Do not retry, replace
+the pool or run B1 or B2. Retain the reported extra-usage discrepancy,
+missing requester model observations and rounded times for offline
+review. No attributable allowance percentage or paired effect is known.
+
+**Next.** Check the first responses independently of task completion.
+Preserve the subscription-only stop, including disabled overage. The
+reported A1 exception grants no authority for this or any other study.
+
+After handling A1, Computer B has a separate
+[first-response assignment](https://github.com/Freedom-Jack/briefbench/blob/037fae5bff3e3cfca60444de2b99bb54c91b9cca/orders/20261216-184902-270/ORDER.md)
+on `15b045e`. Apply the [frozen comparison](docs/skill-acceptance.md#preserving-a-clear-request-16-december)
+of 0.2.1 and the isolated 0.2.2-acceptance.1 candidate. Eight control turns
+first. Stop on two exact copies, otherwise allow eight matched candidate
+turns. Claude Code subscription only, `claude-opus-5-5`, medium, 1,100,000
+processed tokens checked between turns, no retries. Hold on unknown usage,
+limits or authorization. Review the returned safeguards before deciding
+whether to continue. No posted trick, installation or release follows
+from this diagnostic. The daily version remains 0.2.1.
+
+**Automatic updates after a baseline change.** Two synthetic rules
+screened against one personalized Brief now survive a change of base.
+The second preview reproduced the original candidate, applied its rule
+to the newly approved version and required fresh scoring. The original
+packages remained untouched. Verify this together with header and
+heading preservation on the integrated code. The earlier repair order
+predates both changes. Use existing evidence and fake agents only.
+Actual adoption still requires the formal test, an independent
+replication, human acceptance and approval of the exact package.
+
+**16 December 2026 · From a verified increment to daily Brief.**
+Accepted the [combined return](https://github.com/Freedom-Jack/briefbench/blob/8fd7b4f4d417fdbb65d6c631387958c2c0232d69/orders/20261216-150743-1660/RESULT.md)
+for `06c3513` and integrated its limited evidence corrections in
+`d6c27ab`. The 12 histories showed no established reuse of an actual
+control between stages. Five shared controls across entries and eight
+reused context. Preserve N21's unknown overlap. Separate this clarification
+from proof of independence. The 1,042 passing checks per environment
+apply only to the tested revision with the returned patch.
+
+The [private daily route](docs/paired-screen.md#activate-a-reviewed-daily-brief)
+now tests one additional conditional rule against the current daily
+package. Two successive synthetic changes exercised independent scoring,
+explicit approval, selection and rejection of stale evidence. No real
+rule has passed this route. Keep the ten repeated directions at development
+level. Do not backfill prior approvals or transfer worker gains to Brief.
+
+**Next.** The [consolidated offline order](https://github.com/Freedom-Jack/briefbench/blob/604f57e61b396b4cd9b2e8d6c3151bf8e6c80cb6/orders/20261216-165822-1858/ORDER.md)
+is pinned to `47b7ca0`. Check its return before acceptance. Avoid repeating
+the historical study or the accepted patch. The [copyable Brief comparison](claims/ask-questions-first.md#does-the-copyable-brief-recover-the-decision-16-december-2026)
+distinguishes recovery by Brief from a receiving worker's follow-up.
+The owner separately authorized the [six ordinary controls](https://github.com/Freedom-Jack/briefbench/blob/82981f9b0757d6cd69550e77c2b3a22e7c36a38c/orders/20261216-170418-30/ORDER.md)
+on the same pin after offline verification and subscription checks.
+Keep the 1,200,000 token stop between turns. No retries or candidates.
+Review returned evidence for two distinct correctable misses before
+proposing B1. Do not duplicate either assignment. Human acceptance,
+usage locks and release conditions remain in force.
+
+**16 December 2026 · Separate Brief questions from worker follow-up.**
+The [combined verification and correction order](https://github.com/Freedom-Jack/briefbench/blob/d23ac03fdc0fa9f9a48a8e41d987b08755bc0735/orders/20261216-150743-1660/ORDER.md)
+was delivered for 06c3513. Check the returned artifacts before accepting
+either it or the retained dd6bee0 history. Review the limited patch and
+its applicability separately. Leave the order unchanged.
+
+After that pin, the [interactive comparison](docs/bench.md#one-implicit-feature-decision)
+began checking the complete B1 baseline package and distinguishing
+preparation questions from downstream questions. A local fake session
+verified one of each and the unchanged common cap. Changing only the
+interface with the same version blocked discovery. Include the later
+delta in the next independent regression, including old records without
+role counts, skipped answers and the two transports. Reuse existing
+checks. Before a real plan, keep the current copyable Brief comparison
+separate from the experimental same-session workflow. No live panel,
+formal adoption, version change or release is authorized by these checks.
+
+**16 December 2026 · Review of the consolidated offline return.**
+The [dd6bee0 return](https://github.com/Freedom-Jack/briefbench/blob/1e831fbf48c7f55bc76f2c3db829a32ec8000cd3/orders/20261216-052756-1460/RESULT.md)
+is reviewed and retained. Reuse the 86 verification rows across 14 groups
+and the 72 supplemental notes as drafts. Each reported offline suite passed
+1,038 tests with two platform skips. The 41 + 41 trial example exercised
+private staging on synthetic data. It supplies no efficacy evidence.
+The [12 histories](https://github.com/Freedom-Jack/briefbench/blob/1e831fbf48c7f55bc76f2c3db829a32ec8000cd3/orders/20261216-052756-1460/artifacts/lineage.csv)
+mix shared controls across entries with reuse between stages. Before
+acceptance, resolve that distinction from existing records only. Keep
+unknown overlap unknown. B04 and N24 contain repeated material. N27
+shares input history. N24's estimated list price fell while tokens rose.
+F03, N17 and N34 share evidence and an amended rule. N32 changed grading.
+N21 and N35 lacked confirmation. Keep all ten repeated directions at
+development level and Brief at 0.2.1.
+
+Verify the linked-study stop reasons, original control manifest binding,
+historical task counts, two-step denominator, host checks and the six-case
+gate together on the next pinned revision. Include only the necessary
+metric, missing-count and evidence wording fixes as a separate reviewable
+patch in that assignment. No repeat of the 72 notes or historical trials.
+For real Brief performance, the first unrun step is still a separate
+ordinary-only plan and approval. Preserve the four requester decisions,
+Round 2 human review, H/U usage locks and closed I panel.
+
+**16 December 2026 · Ordinary controls before a Brief candidate.**
+Accepted the [14e7911 offline return](https://github.com/Freedom-Jack/briefbench/blob/74ad17150dedfcefda5c1e4113e7406375eac441/orders/20261216-033635-1911/RESULT.md)
+after checking all six groups and resolving the two design questions below.
+The [consolidated order](https://github.com/Freedom-Jack/briefbench/blob/74ad17150dedfcefda5c1e4113e7406375eac441/orders/20261216-052756-1460/ORDER.md)
+is pinned to dd6bee0. Keep it unchanged. Remote delivery alone cannot
+confirm work on the second computer. Check its return before acceptance.
+
+The [six-case screen](docs/bench.md#one-implicit-feature-decision) now
+withholds the candidate until all ordinary results are available and
+at least two distinct misses on incomplete requests have been reviewed
+for relevance. This change follows dd6bee0. It has focused offline
+coverage only. Carry its remaining independent checks into a later batch.
+No arms have run on this panel. Before any real use, review the ordinary
+plan, permissions and usage separately. Do not rerun historical panels.
+
+Prioritize actual Brief performance, controlled conversion of eligible
+evidence to private candidates and lower verification cost. Defer
+optional interface work. For necessary interface changes, delegate
+implementation, fixes and testing together with explicit file limits
+and a patch return. Codex retains core changes and final acceptance.
+
+**16 December 2026 · Linked studies and everyday Brief use.**
+The [14e7911 return](https://github.com/Freedom-Jack/briefbench/blob/ce60dfdfb506b2fbc861459b83f76b91a4e3ac42/orders/20261216-033635-1911/RESULT.md)
+and [32 verification rows](https://github.com/Freedom-Jack/briefbench/blob/ce60dfdfb506b2fbc861459b83f76b91a4e3ac42/orders/20261216-033635-1911/artifacts/verification.csv)
+confirm D2, O5 and O6 on that revision. Each offline suite passed 1,036
+checks and skipped two Windows-only checks. The browser used a simulated
+clipboard. No live or human acceptance follows. The [observations](https://github.com/Freedom-Jack/briefbench/blob/ce60dfdfb506b2fbc861459b83f76b91a4e3ac42/orders/20261216-033635-1911/artifacts/observations.md)
+prompted two changes. O10 now replays both ledgers before offering a
+candidate and again before running a linked trial. O12 enforces the
+frozen order, one retry and same-group reserves. Two sensitivity
+recounts preserve missing outcomes. Semantic manifest identity (O7)
+continues to tolerate whitespace.
+
+Next, check the consolidated offline return against its pinned revision.
+Prioritize the path from the screened package to replication, [draft
+editing](docs/paired-screen.md#use-brief-and-check-a-rewrite) and separate
+screen and follow-up rows. Review the remaining 72 proposed Chinese
+annotations and the independence of the 12 signals before adding any
+interpretation to the local comparison. Reuse the 102 existing entries.
+Ten directions repeated in development. No rule has cleared adoption.
+Keep Brief 0.2.1, H/U locked, I closed, the four requester decisions and
+the Round 2 human review pending. Continue independent work below.
+
+**15 December 2026 · Packaged Brief and private evidence review.**
+Accepted the [9eabea1 offline assessment](https://github.com/Freedom-Jack/briefbench/blob/4fb6f3bafc570421a1fe083fdeabced86104cf4e/orders/20261216-000310-1462/RESULT.md)
+after checking the [35 observations](https://github.com/Freedom-Jack/briefbench/blob/4fb6f3bafc570421a1fe083fdeabced86104cf4e/orders/20261216-000310-1462/artifacts/verification.csv)
+and [limitations](https://github.com/Freedom-Jack/briefbench/blob/4fb6f3bafc570421a1fe083fdeabced86104cf4e/orders/20261216-000310-1462/artifacts/observations.md).
+Both offline environments passed 1,033 tests with two native Windows
+skips each. D1 and O2 cleared on that pin. The returned D2 interval
+label and O5 review guidance were corrected in the following change.
+O6 also blocked incremental adoption. A hash covering only `SKILL.md`
+cannot identify the installed two-file layout. Keep the exact manual
+interface with the candidate and verify the current incumbent at reuse.
+
+Next, review the new pinned offline handoff once it returns. Check a
+packaged incumbent through a second candidate, frozen case assignments,
+the private evidence index and [offline review](docs/paired-screen.md#inspect-the-tested-change).
+No unscreened rule enters the installed skill. Keep Brief 0.2.1 and
+the existing 102-entry disposition. The 12 development signals include
+10 directional repeats. None has cleared the formal gates. Preserve the
+four requester decisions and the human reading of the Round 2 answer
+table before its verdict. The six-case coding panel remains unrun.
+H/U stay locked and I stays closed. Continue independent work below.
+
+**15 December 2026 · Offline review and Brief workspace.** Accepted the
+[six-checkpoint return for ef38da4](https://github.com/Freedom-Jack/briefbench/blob/e98f4544a9fc44055692c7750de48d2e86a844b0/orders/20261215-210436-1058/RESULT.md)
+and checked its [observations](https://github.com/Freedom-Jack/briefbench/blob/e98f4544a9fc44055692c7750de48d2e86a844b0/orders/20261215-210436-1058/artifacts/observations.md).
+The two offline suites each passed 1,028 checks with one shared assertion
+failure and two native Windows skips. The refusal worked. The revised
+test checks the directory conflict and absence of a new trial. Rows and
+comparison cards now identify counts recovered from matching public data.
+Keep path-dependent frozen material IDs. Check case content separately.
+
+The [Brief workspace](docs/paired-screen.md#use-brief-and-check-a-rewrite)
+now includes a no-call study preview, a literal check for the requester
+and separate round summaries. New screens bind the candidate at approval.
+Keep prior checkouts for old protocols. Verify the current offline handoff
+on its exact pin next, especially the frozen candidate, blind batch review,
+held reports and separation of public and local evidence. Check the
+original host and human decisions separately. The four P0 requests and
+Round 2's 121 final answers still need their intended reviewers. No new
+host call, account change, adoption or release is approved. H/U stay
+locked and I stays closed. Continue the scoped evidence work below
+without duplicating the 102-entry review.
+
+**15 December 2026 · Candidate flow and local evidence review.** The development return on the
+[exchange branch](https://github.com/Freedom-Jack/briefbench/tree/e6827b3a07c66887a8ca1ff2b98eb4893964fbd6/orders/briefbench-all-advice)
+covers the original 60 slots and N01–N42. Use its coverage table for the
+additional sources. Keep the audited public snapshot separate. The
+follow-ups are development observations. No adoption, release, new run or
+account change is authorized. Keep H/U locked and I closed.
+
+Reviewed the [offline return](https://github.com/Freedom-Jack/briefbench/blob/8138b3c9915ab47834f205b66ff27b45509cf924/orders/20261215-161118-1473/RESULT.md)
+for `9b9bfd9` and the [corrections](https://github.com/Freedom-Jack/briefbench/blob/8138b3c9915ab47834f205b66ff27b45509cf924/orders/20261215-161118-1473/artifacts/reconciliation.md).
+Ten of twelve reported directions repeated, with task overlap, changed
+rules or graders and worker-authored checks in the set. No signal earns
+adoption. N24 reduced estimated list cost while median tokens rose.
+N32's screen depends on a later grader change. Count development usage
+once, including failed work. The return reconciles 43,849,604 metered
+and 610,452 estimated tokens. Subscription share remains unknown.
+
+Next, inspect the new offline handoff on its pinned revision. Verify that
+the two original ledgers reproduce the signal, both formal rounds pass
+separately, and the private review copy matches the tested bytes. Keep
+the live host and independent human judgments open. The worker's local
+account change is absent here. The [implicit decision panel](docs/bench.md#one-implicit-feature-decision)
+is available for separate review, with no model trials. Before any live
+work, obtain the exact scope, conditions, settings and budget approval.
+B04 needs a resource study with a quality guard, N24 needs a user-relevant
+cost measure, and N27 needs a context-matched command comparison. Do not
+replay the A1 ceiling or treat shorter diffs as better task outcomes.
+Use the [private candidate path](docs/paired-screen.md#review-a-brief-candidate)
+only when the original reviewed wording or clarification screen qualifies.
+
+**14 December 2026 · Material integrity.** The three failures on `22b158e`
+reproduced on Windows. Eight focused offline checks passed on Python 3.11 for
+the material and review changes included in `f16c566`. The full retest on a
+different build covers only that build. At the next evidence review, match
+the tested revision and [frozen dependencies](docs/data-formats.md#task-files-format-1)
+before comparing results. Preserve the old keys, H/U locks and closed I panel.
+Host acceptance and human judgments remain open.
+
+**13 December 2026 · Continuous handoff.** [Claude Code starts here](docs/CLAUDE-HANDOFF.md).
+Resume the latest verified checkpoint. Claude Code owns all tests, routine fixes,
+retests, host checks, source and queue preparation, approved research and
+sanitized return. Continue across the full queue even when an item is blocked.
+Group ready comparisons, costs, missing approvals and sharing decisions in
+one request. Local Codex owns version refinement, architecture, key decisions
+and result review. Preserve H/U locks and the conditional closure of I.
+The local Git round trip used synthetic agents. Live host acceptance, human
+judgments and unapproved experiments remain open.
+
+**13 December 2026 · Local product handoff.** Start with the
+[zero-call preview](docs/paired-screen.md#try-it-without-a-model) in
+the project that will run the bench. Use the original reports to check
+for prior work. Keep the two incomplete pools locked and the conditional
+panel closed. No article run, source review sign-off, model switch or
+release is scheduled or approved by this handoff. A later experiment
+needs its own scope, cost and approval in the intended host.
+
+**12 December 2026 · Local development.** Follow the [paired screen](docs/paired-screen.md)
+for the Phase 1 repairs and Phase 3 development comparisons. Native Windows
+startup, temporary installation and the registered preview work. Keep both
+incomplete usage ledgers locked. The clarification route has no final receipt
+and the rewrite route remains unverified. Nine unattended control executions
+finished before a missing terminal receipt. No copy arm ran. Never transfer
+these controls to a replacement run. The adapter now handles the two
+observed idle events. Offline replay confirms that both final receipts
+remain unavailable. Preserve the independent human gates below.
+
+The ordinary interactive panel completed with six passes and two apparent
+transfer misses. Both misses came from the checker. The corrected checker
+accepts the stored outputs in a diagnostic replay. Keep the original scores
+and the December 8 panel ceiling. No candidate comparison is open. Reconsider
+only after a genuine, prospectively covered ordinary failure under verified
+metering and access. No public test, adoption or release follows from this work.
+
+**Source review, 12 December.** The [public ledger](bench/public-evidence.json)
+now separates conditions, what ran, coverage limits and skill fit for all
+60 entries. F08's ordering claim remains a project interpretation. F19 still
+needs an implementation endpoint and F22 a matched continuing reviewer.
+R07's earlier controls cover a different workload. Check the
+[new latency result](claims/unreasonable-goals.md#status) before
+proposing more work. The six pressure pairs gave six joint passes.
+The two-gain rule was out of reach after the ordinary repeats. Keep the
+original operational goals. New plans now
+[check attainable gains](docs/research/paired-screen.md#prospective-timing-rule-2)
+before spending on pressure. No further run is authorized. No entry reached
+adoption. Preserve the seven retired proposals, the comparison-specific
+usage stops and the unscored human work. Updated host defaults and the
+new Windows launcher require fresh versioned controls.
+
+**8 December 2026.** Phase 1A and the static screening log passed review. The Phase 2 harness passed review, and Phase 2B's Claude Code transport ran the frozen four-task pilot. Ordinary interactive Opus 5.5 resolved all four tasks, so the eight-task panel is paused at that control ceiling. Work moves to targeted finalist screening on Opus 5.5 and to closing this queue before `brief` is released. The [phase map and exit gates](docs/build-plan.md#1-phase-map) set the order for further work. Prior article authorizations below apply to their dated batches.
+
+| Phase | Next action |
+| --- | --- |
+| 0 · Sync and align | Complete on the reviewed Phase 0 branch. |
+| 1 · Repair the shared bench | Reviewed. The static site reads the [public evidence](bench/public-evidence.json). |
+| 2 · Prepare the product comparison | Complete. The Claude Code transport ran the pilot with complete usage receipts. `bench interactive --pool NAME` starts a fresh pool beside a locked one, which keeps its records. |
+| 3 · Measure the product | The [frozen four-task pilot](docs/build-plan.md#four-task-metering-pilot-frozen-8-december-2026) ran on 8 December in pool `bench-2.interactive-2`, on Claude Code 2.1.335 with `claude-opus-5-5` at medium effort. All 8 arms were invoked and resolved on the first attempt, giving four ties. There were no failures, retries, handoffs or turns with unknown usage, and it used 684,996 tokens. A1 passed all four tasks, so the eight-task `bench-2` panel (1.5–4.5M) is paused. Next come targeted finalist screens on Opus 5.5. Design each one on its claim card, and run it only after its estimate is stated and approved. Reopen the panel only with tasks on which A1 fails, added through the [bank update procedure](docs/bench.md#design-a-screen-and-update-the-bank). [Pilot result](docs/build-plan.md#pilot-result-8-december-2026) |
+| 4 · Decide | Review both comparisons and human fidelity before deciding on the v0.3 delivery shell and whether any tested trick earned adoption. The skill grows from empty; unconfirmed tricks stay out. |
+
+**Human P0 work remains open.** The requester still needs to judge four original cases across both hosts. Round 2 ran all 121 planned trials on 14 and 15 Nov 2026 and is not scored yet: its plan has the maintainer read both runs' final answers in every decided pair before anyone reads the verdict, and that reading is still to do. Automated trials cannot supply either judgment. [Acceptance record](docs/skill-acceptance.md#interactive-captures-on-26-november) · [Round 2 plan](claims/plans/questions-first-2.md)
+
+**Queued maintainer research (8 December 2026).** **I03** (splitting a complex task across separate single-host sessions by role instead of one continuous session) is queued behind the current Phase 3/4 priorities. It shares the harder-task prerequisite exposed by the 8 December A1 control ceiling and adds no model authorization or claim card. Cross-model pipelines remain intentionally out of scope for this single-host bench.
+
+**Methods retained from the external review.** These inform the shared bench and the candidate. No external framework is adopted.
+
+- Keep counterexamples where a rule should stay inactive as regression cases. [Superpowers](https://github.com/obra/superpowers/blob/main/skills/writing-skills/SKILL.md)
+- Pair against an ordinary agent and report skill invocation separately from task resolution. [SkillsBench 1.1](https://www.skillsbench.ai/blogs/skillsbench-1-1)
+- Test conditional clarification followed by work in the same session as a candidate posted trick inside the v0.3 delivery shell—not as a hardcoded core rule. B2 is explicitly invoked and needs no always-on hook. [Claude Code Prompt Improver](https://github.com/severity1/claude-code-prompt-improver)
+- Group observed failures, test small changes on development cases and check the frozen candidate on held-out cases. [Sentry prompt-optimizer](https://github.com/getsentry/skills/blob/main/skills/prompt-optimizer/SKILL.md)
+
+### Earlier queue decisions
 
 **Development follow-up, 2 December.** Scripted owners, blind code reviews, historical prediction replays, model switches and native terminal probes produced [new matched results](bench/2026-12-02-follow-up.md). R02 exposed a real information gap. F22 exposed a reviewable defect on a planted-fault challenge. Sixteen of the previous eighteen baseline ceilings stand on their original tasks. B06 now has verified one-turn activation and a quality tie on two cases. The public ledger carries the revised observations across all 59 entries. For the skill, F09/F19 support asking for missing decisions when they matter. R02 only needs additional buyer information for a question that depends on it. F14 requires the project convention to be known and F22 measures a downstream reviewer. The results support existing conditional behavior and identify no justified instruction to add. Reopen the remaining entries on the specific failures, user outcomes or receipts listed in the report. R09 still needs a fresh prospective period for confirmation.
 
@@ -14,51 +583,55 @@ The five-article set comes from [More case studies: famous practitioners](docs/r
 
 The original B02 stream ended without a terminal usage receipt after a five-minute maximum-effort timeout. The feed comparison failed the full grade at both settings. I02's completed event reported all usage fields as zero despite tool activity, and the ephemeral thread has no saved session. Resume those batches if attributable usage can be recovered under their frozen limits. R09's auditor recorded one day of lead against seven required. This closes the candidate at its advance-notice check, with held-out accuracy unscored. No new model calls were made. The [updated public findings](bench/campaign.md) also distinguish human outcomes from missing data or tooling.
 
-**Plain-prompt leaderboard, 29 November.** All 59 source entries were reviewed against their recorded baselines. The [public page](bench/campaign.md) gives scoped observations, separate setting or workflow outcomes where applicable, and inclusion in the skill. Maintain an entry when new matched evidence arrives. The local campaign command retains detailed usage and historical dispositions.
+**Plain-prompt screening log, 29 November.** All 59 source entries were reviewed against their recorded baselines. The [public page](bench/campaign.md) gives scoped observations, separate setting or workflow outcomes where applicable, and inclusion in the skill. Maintain an entry when new matched evidence arrives. The local campaign command retains detailed usage and historical dispositions.
 
 **Daily acceptance, 29 November.** The owner clarified one of five real requests. Both original replies missed the required ask-and-wait behavior. The four other cases remain open for owner judgment. Both hosts passed the missing-input replay and two synthetic contrasts each. The tested wording is packaged for local daily use as 0.2.1. The next owner decision concerns fidelity on those four original cases. [Results and acceptance criteria](docs/skill-acceptance.md#required-input-29-november)
 
-**Conditional advice, 29 November.** The leaderboard now identifies what ran for each of the 40 benched entries. B01 and R01 let the rewriter choose whether to ask. On the Codex feature tasks B01 chose the four incomplete requests and skipped four complete ones, but obtained all four missing decisions on only two requests. R01 asked on all ten Codex tasks and could replace the deliverable. R03 assigned the technique to both tasks, so its one gain and one loss leave selection unmeasured. The article review closed with zero adoptions. Reopen a skill comparison when a representative request exposes a specific gap the article's technique could address. The independent human acceptance and release checks remain open. [Interview audit](claims/ask-questions-first.md#when-the-interview-started) · [Leaderboard](bench/campaign.md)
+**Conditional advice, 29 November.** The screening log now identifies what ran for each of the 40 benched entries. B01 and R01 let the rewriter choose whether to ask. On the Codex feature tasks B01 chose the four incomplete requests and skipped four complete ones, but obtained all four missing decisions on only two requests. R01 asked on all ten Codex tasks and could replace the deliverable. R03 assigned the technique to both tasks, so its one gain and one loss leave selection unmeasured. The article review closed with zero adoptions. Reopen a skill comparison when a representative request exposes a specific gap the article's technique could address. The independent human acceptance and release checks remain open. [Interview audit](claims/ask-questions-first.md#when-the-interview-started) · [Screening log](bench/campaign.md)
 
-**O01 follow-up, 27 November.** The [system-instruction decision screen](claims/explore-broadly.md#prospective-decision-screen-27-november) closed at its control ceiling. On five frozen local mock cases all ten ordinary Opus 5.5 decisions were correct. The six new workers used 256,060 tokens. Adding four reused controls once gives 424,860 tokens, 114.2 summed worker seconds and 30 tool calls. Zero treatment workers ran. O01 provides no signal for extending the campaign. [Final decision board](bench/board-article-decisions-1-claude.md#final-decisions-and-resource-use)
+**O01 follow-up, 27 November.** The [system-instruction decision screen](claims/explore-broadly.md#prospective-decision-screen-27-november) closed at its control ceiling. On five frozen local mock cases all ten ordinary Opus 5.5 decisions were correct. The six new workers used 256,060 tokens. Adding four reused controls once gives 424,860 tokens, 114.2 summed worker seconds and 30 tool calls. Zero treatment workers ran. O01 provides no signal for extending the campaign. Final decision board (local only) · [O01](bench/campaign.md#o01)
 
-The November disposition counted 40 benched entries and 19 outside its original scope. The [current leaderboard](bench/campaign.md) accounts for all 59 source entries. No article is waiting on the maintainer. A new article starts with the procedure below. For a previously benched trick, reopen the comparison only when a new, representative task or an independently improved measurement answers a gap in the evidence.
+The November disposition counted 40 benched entries and 19 outside its original scope. The [screening log](bench/campaign.md) then accounted for all 59 source entries; it has 60 since I03 was queued on 8 December. No article is waiting on the maintainer. A new article starts with the procedure below. For a previously benched trick, reopen the comparison only when a new, representative task or an independently improved measurement answers a gap in the evidence.
 
-**Daily skill and GitHub finish line, 26 November.** The leaderboard links the article advice, actual outcomes, costs and skill decision. Controls that already pass close the current comparison. A real workplace outcome outside the inexpensive bench has a scope decision. Calibration, public tests and release retain their separate approval rules.
+**Daily skill and GitHub finish line, 26 November.** The screening log links the article advice, actual outcomes, costs and skill decision. Controls that already pass close the current comparison. A real workplace outcome outside the inexpensive bench has a scope decision. Calibration, public tests and release retain their separate approval rules.
 
 **Daily skill, 26 November.** No article-derived change had qualified. Version 0.2.0 was packaged. Five real prompts ran on each supported host. Both expanded an already-adequate request. Human acceptance remains a separate release judgment. [Skill validation](docs/skill-acceptance.md#interactive-captures-on-26-november)
 
-**Product review, 26 November.** The recommendation is to keep 0.2.0 with zero new tricks and close this review without a model run. The ten captures contain no requester answers or downstream outcomes. Earlier [clarification studies](claims/results/questions-first.md) found both gains when missing facts were supplied and losses when complete requests were narrowed. Reopen the daily-skill question if the owner identifies a consequential missed or unnecessary question, or a change to the intended deliverable, in the [acceptance review](docs/skill-acceptance.md#interactive-captures-on-26-november). The existing [equal-information control](docs/design.md#treatments) would isolate rewriting on the same answers. Human acceptance remains pending.
+**Product review, 26 November.** The recommendation is to keep 0.2.0 with zero new tricks and close this review without a model run. The ten captures contain no requester answers or downstream outcomes. Earlier clarification studies ([round 1 report](claims/results/questions-first.md#round-1-worse); round 2 and the other records local only) found both gains when missing facts were supplied and losses when complete requests were narrowed. Reopen the daily-skill question if the owner identifies a consequential missed or unnecessary question, or a change to the intended deliverable, in the [acceptance review](docs/skill-acceptance.md#interactive-captures-on-26-november). The existing [equal-information control](docs/design.md#treatments) would isolate rewriting on the same answers. Human acceptance remains pending.
 
-**Article processing, 24 November.** Start with `uv run briefbench bench campaign` and the [processing procedure](docs/article-run.md). The first authorized batch finished at 20 unique workers and 1,572,383 processed tokens. F23 and F01/F13 stopped at the source-specific controls' ceiling. F24 inline and F05 written delegation completed with no clear difference. An exact-label grading issue limits both. [Actual outcomes and costs](docs/status/2026-11-24-article-results.md) · [Task board](bench/board-article-3-codex.md)
+**Article processing, 24 November.** Start with `uv run briefbench bench campaign` and the [processing procedure](docs/article-run.md). The first authorized batch finished at 20 unique workers and 1,572,383 processed tokens. F23 and F01/F13 stopped at the source-specific controls' ceiling. F24 inline and F05 written delegation completed with no clear difference. An exact-label grading issue limits both. Actual outcomes and costs (local only) · Task board (local only) · [F23](bench/campaign.md#f23) · [F01](bench/campaign.md#f01) · [F13](bench/campaign.md#f13) · [F24](bench/campaign.md#f24) · [F05](bench/campaign.md#f05)
 
-**26 November batch complete.** F08 and F21 stopped after the shared controls passed every independent behavior check. Higher-effort Opus tied on all six B03 tasks. Sonnet tied on all eight B04 tasks and used fewer resources on the routine tasks. In total, 42 workers used 2,495,519 processed tokens, counting shared controls once. All calls were metered. Neither settings comparison settles quality on fresh tasks. [F08/F21 control review](docs/status/2026-11-26-regression-results.md) · [Settings results and batch costs](docs/status/2026-11-26-settings-results.md)
+**26 November batch complete.** F08 and F21 stopped after the shared controls passed every independent behavior check. Higher-effort Opus tied on all six B03 tasks. Sonnet tied on all eight B04 tasks and used fewer resources on the routine tasks. In total, 42 workers used 2,495,519 processed tokens, counting shared controls once. All calls were metered. Neither settings comparison settles quality on fresh tasks. F08/F21 control review (local only) · Settings results and batch costs (local only) · [F08](bench/campaign.md#f08) · [F21](bench/campaign.md#f21) · [B03](bench/campaign.md#b03) · [B04](bench/campaign.md#b04)
 
-**Standing authorization for the current queue, 26 November.** The maintainer approved the remaining development work through completion. Estimate before execution, reuse compatible controls and enforce the recorded cost, usage and no-room stops. The [leaderboard](bench/campaign.md) gives each source’s disposition, actual use and remaining prerequisite. The [original preparations](docs/status/2026-11-24-article-next.md) preserve the cold estimates.
+**Standing authorization for the current queue, 26 November.** The maintainer approved the remaining development work through completion. Estimate before execution, reuse compatible controls and enforce the recorded cost, usage and no-room stops. The [screening log](bench/campaign.md) gives each source’s disposition, actual use and remaining prerequisite. The original preparations (local only) preserve the cold estimates.
 
-**Report contracts.** All six relevant controls passed F23’s API check and F24’s publishing check on Codex. F24’s six relevant inline controls on Claude Code also passed. The three treatments stopped at their respective ceilings. Across both hosts, 16 controls used 786,184 tokens. [Results and receipts](docs/status/2026-11-26-report-contracts.md)
+**Report contracts.** All six relevant controls passed F23’s API check and F24’s publishing check on Codex. F24’s six relevant inline controls on Claude Code also passed. The three treatments stopped at their respective ceilings. Across both hosts, 16 controls used 786,184 tokens. Results and receipts (local only) · [F23](bench/campaign.md#f23) · [F24](bench/campaign.md#f24)
 
-**[Review of the 47 earlier entries](docs/status/2026-11-26-article-dispositions.md).** Independent agent reviewers may assess a frozen code change, memo or support reply for development use. Advice about real human time, learning and project decisions is outside this bench. Original human protocols and saved receipts are preserved. [Current public decisions](bench/campaign.md) · [Task coverage review](docs/status/2026-11-26-coverage-followup.md) · [Host and engineering comparisons](docs/status/2026-11-26-technical-closeout.md)
+**Review of the 47 earlier entries (local only).** Independent agent reviewers may assess a frozen code change, memo or support reply for development use. Advice about real human time, learning and project decisions is outside this bench. Original human protocols and saved receipts are preserved. [Current public decisions](bench/campaign.md) · Task coverage review (local only) · Host and engineering comparisons (local only)
 
-**Session and retail results.** The six F22 draft reviews reported zero findings, and all three session workflows stopped at their source controls. R05’s two treatments verified the affected runtime and tied on functional correctness. R07 and R10 reached their separate ceilings. These workflows, the report comparisons and the four F12 workers used **4,670,783 processed tokens across 82 model calls or session turns** in this continuation. [Session workflows](docs/status/2026-11-26-session-workflows.md) · [Rieseberg comparisons](docs/status/2026-11-26-rieseberg-results.md)
+**Session and retail results.** The six F22 draft reviews reported zero findings, and all three session workflows stopped at their source controls. R05’s two treatments verified the affected runtime and tied on functional correctness. R07 and R10 reached their separate ceilings. These workflows, the report comparisons and the four F12 workers used **4,670,783 processed tokens across 82 model calls or session turns** in this continuation. Session workflows (local only) · Rieseberg comparisons (local only) · [F22](bench/campaign.md#f22) · [R05](bench/campaign.md#r05) · [R07](bench/campaign.md#r07) · [R10](bench/campaign.md#r10) · [F12](bench/campaign.md#f12)
 
 **Daily skill and reusable bench, 26 November.** The [0.2.0 package and installed copies](docs/skill-acceptance.md#validation-record) matched. The [comparison walkthrough](docs/article-run.md#add-estimate-run-resume-and-report-a-comparison) exercises the public command with stand-in workers, including exact control reuse, resume, usage stops and control ceilings. Final verification passed all 804 offline tests on Python 3.11 and again on 3.14. The ten live-only tests were deselected on each.
 
-The [first source reassessment](docs/status/2026-11-23-scope-reassessment.md) and [November preparation record](docs/status/2026-11-24-article-next.md) preserve earlier eligibility decisions and approval estimates. An entry can have a completed development disposition while the evidence for adoption remains insufficient.
+The first source reassessment (local only) and November preparation record (local only) preserve earlier eligibility decisions and approval estimates. An entry can have a completed development disposition while the evidence for adoption remains insufficient.
 
 ### Standard continuation procedure
 
-1. On a request to continue bench work, read this queue, the relevant build-plan package and linked claim/results records automatically. Follow a specific user priority first; otherwise resume the first unblocked task in the working order above. Do not ask the maintainer to repeat an already recorded candidate list.
+1. Bench work starts from this queue, the relevant build-plan package and the linked claim and results records. A priority the maintainer names comes first; otherwise the first unblocked task in the working order above resumes. The recorded candidate list is authoritative and is not restated.
 2. Run `uv run briefbench maintenance` and handle any due review under [the maintenance procedure](docs/maintenance.md). Before creating a card/treatment, search current and historical advice and record typed relationships in `claims/lifecycle.json`. Advance preparation within the authorized scope. Resolve source fidelity, scope and evaluation prerequisites before selecting a model comparison. If an item is blocked, record the specific blocker and continue independent queued preparation; ask only for genuinely missing decisions.
 3. For a new screen, first complete the [comparison on its card](claims/README.md#planning-a-new-screen) and use the [bank update procedure](docs/bench.md#design-a-screen-and-update-the-bank) for any additions or retirements. Before model execution, state the selected comparison, estimated work, reusable controls and missing work, and use the existing authorization for that scope or obtain it where required. Keep frozen settings, caps, unknown-usage stops and the separate approvals for calibration/public tests. Queue membership does not authorize a larger campaign.
 4. At a stopping point, update the affected entry or its linked card with its state, evidence, blocker and next action, and keep this resume table current. Preserve screened, failed, deferred and retired dispositions; never silently drop an item.
 
 This is a persistent project queue, resumed during bench work; it does not schedule background runs. Experimental changes stay in variants, and development results retain the existing fidelity, equal-information and adoption gates.
 
-## Your two personal candidate ideas
+## Maintainer proposals
 
 - [x] **I01:** Recommend the model, effort and multi-agent setting appropriate to the task. [Following model and effort advice tied a fixed default; multi-agent choice remains open](bench/campaign.md#i01).
 - [x] **I02:** Recommend relevant host commands when they suit the task; `/goal` and `/loop` are examples, not limits. [Benched · Stopped at missing usage](bench/campaign.md#i02).
+- [ ] **I03:** Split a complex task across separate single-host sessions by role (for example, planning, implementation and verification) instead of completing it in one continuous session. [Queued · Awaits harder shared tasks and matched single-session verify control](bench/campaign.md#i03).
+  - **Provenance and scope:** Maintainer workflow proposal on one maintained host (Claude Code or Codex) with fixed model and settings; cross-model pipelines are intentionally excluded. Not posted advice; any future `brief` fit is at most a vendor-neutral Path B handoff note backed by a posted source and passing adoption gates.
+  - **Overlaps:** Related in `claims/lifecycle.json` to `F16` (plan/execute split), `F20` (staged steps), `F22` (fresh-session code review) and `D02` (native multi-agent delegation), none of which settles an end-to-end role-split pipeline.
+  - **Blocker and next action:** Parked behind the Phase 3/4 priorities. Reopen only after adding a reusable harder shared task slot where single-session controls actually fail, then freeze a matched comparison (single continuous session including a self-verify turn vs. fresh-session role handoffs passing only the spec/workspace, plus an easy routine sentinel for overhead), state expected usage and obtain approval.
 
 ## The five practitioner articles
 
@@ -68,7 +641,7 @@ This is a persistent project queue, resumed during bench work; it does not sched
 
 - [x] **F01:** Give the agent a real way to verify its work. [Benched · Ordinary workers already passed](bench/campaign.md#f01).
 - [x] **F02:** Describe the task, guardrails and exit criteria rather than prescribing steps. [Benched · No clear improvement](bench/campaign.md#f02).
-- [x] **F03:** Delete prompt instructions and add back only what the model needs. [One project rule reduced test edits; long-term rule selection remains open](bench/campaign.md#f03).
+- [x] **F03:** Delete prompt instructions and add back only what the model needs. [Untested. F14 only added a rule. Reopen with a deletion and selective-restoration comparison.](bench/campaign.md#f03)
 - [x] **F04:** Delegate tasks slightly harder than you expect the model can handle. [Out of scope · Needs real project decisions](bench/campaign.md#f04).
 
 ### Ethan Mollick — The twilight of the chatbots
@@ -83,7 +656,7 @@ This is a persistent project queue, resumed during bench work; it does not sched
 
 [Original source](https://karpathy.bearblog.dev/sequoia-ascent-2026/) · [Repository record](docs/research/value-of-prompting/report.md#andrej-karpathy-sequoia-ascent-talk-april-2026).
 
-- [x] **F08:** Build an objective pass/fail check first. [Benched · Plain workers’ tests caught both real bugs](bench/campaign.md#f08).
+- [x] **F08:** Use verifiable outcomes and feedback in agent work. The earlier “build an objective pass/fail check first” reading is a project sequence proposal. [Incomplete. Only 1/6 original controls passed the full grade. Test-first remains untested.](bench/campaign.md#f08)
 - [x] **F09:** Have the agent draft a specification; review its top-level decisions. [Scripted owner feedback recovered all twelve missing decisions](bench/campaign.md#f09).
 - [x] **F10:** Keep a small private evaluation set and rerun it when models change. [A frozen suite caught opposite task-level movements after a model switch](bench/campaign.md#f10).
 - [x] **F11:** Retain your understanding of the work when delegating thinking. [Out of scope · Measures people over time](bench/campaign.md#f11).
@@ -193,7 +766,7 @@ This is a persistent project queue, resumed during bench work; it does not sched
 
 ## Existing results and pending work
 
-This table preserves the first 23 November development snapshot. The [current leaderboard](bench/campaign.md) includes the later comparisons. The [Codex scoreboard](bench/board-2-codex.md) and [original execution report](docs/status/2026-11-23-article-queue.md) retain the earlier task-level evidence.
+This table preserves the first 23 November development snapshot. The [current screening log](bench/campaign.md) includes the later comparisons. The Codex scoreboard (local only) and original execution report (local only) retain the earlier task-level evidence.
 
 | Candidate | 23 November development record |
 | --- | --- |
@@ -206,23 +779,23 @@ No entry is adopted merely by appearing here. This update starts no experiments 
 
 ## Historical project proposals retained separately
 
-These seven cards were removed by [the 18 Nov scope decision](https://github.com/Freedom-Jack/briefbench/commit/0d67b20594385c17e101c0a49bb2e1023105ff0b). They remain visible here as historical proposals, not additional personal ideas or newly ready claims.
+These seven cards were removed by [the 18 Nov scope decision](https://github.com/Freedom-Jack/briefbench/commit/9e3498220d5ac60d3c5f2eb72e61e7773ddbf6e6). They remain visible here as historical proposals, not additional maintainer proposals or newly ready claims.
 
 | Item | Origin / record |
 | --- | --- |
-| Outside validation | Public setup advice, overlapping R10; [retired card](https://github.com/Freedom-Jack/briefbench/blob/c893ab2/claims/outside-check.md) |
-| Karpathy-inspired CLAUDE.md | Third-party adaptation, not a file written by Karpathy; [retired card](https://github.com/Freedom-Jack/briefbench/blob/c893ab2/claims/karpathy-claude-md.md) |
-| Keep the user's reason prominent | Project research suggestion; [retired card](https://github.com/Freedom-Jack/briefbench/blob/c893ab2/claims/reason-prominent.md) |
-| State the supplied scope boundary | Project research suggestion; [retired card](https://github.com/Freedom-Jack/briefbench/blob/c893ab2/claims/scope-boundary.md) |
-| Carry the user's autonomy preference | Project research suggestion; [retired card](https://github.com/Freedom-Jack/briefbench/blob/c893ab2/claims/autonomy-preference.md) |
-| Keep briefs short | Project research suggestion; [retired card](https://github.com/Freedom-Jack/briefbench/blob/c893ab2/claims/short-briefs.md) |
-| Keep one vendor-neutral skill rather than model-specific versions | Project architecture suggestion/current design constraint; [retired card](https://github.com/Freedom-Jack/briefbench/blob/c893ab2/claims/no-model-variants.md) |
+| Outside validation | Public setup advice, overlapping R10; [retired card](https://github.com/Freedom-Jack/briefbench/blob/2cc154133a87a6e1e83cd9399f3dfd1b9d806877/claims/outside-check.md) |
+| Karpathy-inspired CLAUDE.md | Third-party adaptation, not a file written by Karpathy; [retired card](https://github.com/Freedom-Jack/briefbench/blob/2cc154133a87a6e1e83cd9399f3dfd1b9d806877/claims/karpathy-claude-md.md) |
+| Keep the user's reason prominent | Project research suggestion; [retired card](https://github.com/Freedom-Jack/briefbench/blob/2cc154133a87a6e1e83cd9399f3dfd1b9d806877/claims/reason-prominent.md) |
+| State the supplied scope boundary | Project research suggestion; [retired card](https://github.com/Freedom-Jack/briefbench/blob/2cc154133a87a6e1e83cd9399f3dfd1b9d806877/claims/scope-boundary.md) |
+| Carry the user's autonomy preference | Project research suggestion; [retired card](https://github.com/Freedom-Jack/briefbench/blob/2cc154133a87a6e1e83cd9399f3dfd1b9d806877/claims/autonomy-preference.md) |
+| Keep briefs short | Project research suggestion; [retired card](https://github.com/Freedom-Jack/briefbench/blob/2cc154133a87a6e1e83cd9399f3dfd1b9d806877/claims/short-briefs.md) |
+| Keep one vendor-neutral skill rather than model-specific versions | Project architecture suggestion/current design constraint; [retired card](https://github.com/Freedom-Jack/briefbench/blob/2cc154133a87a6e1e83cd9399f3dfd1b9d806877/claims/no-model-variants.md) |
 
 ## Source observations and other project records
 
 The six non-prescriptive points in the five-article inventory are Cherny's Bun porting example and long-running-agent capability claim; Mollick's expertise/success association, agent-app/chatbot comparison and illustrative time-savings calculation; and Karpathy's observation that functioning code may still have poor quality. The Rieseberg inventory also retains four contextual points: the outcome/creative-work distinction, greater abstraction with model capability, the warning about persona vocabulary versus methods, and cross-model transfer. These remain in the [source report](docs/research/value-of-prompting/report.md); they are not counted as extra prompting suggestions.
 
-The maintainer's quality-first preference, real-use acceptance, open-source component reuse and the request for this list are project preferences/work, not four more personal trick candidates. Their details remain in [settings design](docs/status/2026-11-23-settings-proposal.md), [acceptance](docs/skill-acceptance.md), [research](docs/research/README.md) and the [build plan](docs/build-plan.md). Earlier Microsoft/NVIDIA component leads remain reuse leads; the exact NVIDIA artifact is unidentified and must not be guessed.
+The maintainer's quality-first preference, real-use acceptance, open-source component reuse and the request for this list are project preferences/work, not four more maintainer proposals. Their details remain in settings design (local only), [acceptance](docs/skill-acceptance.md), [research](docs/research/README.md) and the [build plan](docs/build-plan.md). Earlier Microsoft/NVIDIA component leads remain reuse leads; the exact NVIDIA artifact is unidentified and must not be guessed.
 
 Broader vendor-guide bibliographies, supporting papers and optimizer/routing-tool catalogues remain in the [research index](docs/research/README.md), [value report](docs/research/value-of-prompting/report.md#sources), [optimizer landscape](docs/research/prompt-optimizer-landscape/report.md), [settings report](docs/research/settings-advice/report.md#who-already-does-this) and [design's deferred list](docs/design.md#deferred). A bibliography citation or engineering prerequisite is not automatically another queued trick.
 
@@ -230,7 +803,7 @@ Broader vendor-guide bibliographies, supporting papers and optimizer/routing-too
 
 On 24 Nov 2026 the maintainer approved [designing the comparison before selecting tasks](claims/README.md#planning-a-new-screen) and [prospective task retirement](docs/bench.md#retiring-a-task). The [F02 direct comparison](claims/goal-brief-over-steps.md#direct-comparison-results) used this procedure and ran five distinct scenarios from existing materials.
 
-The maintainer requested [lifecycle research](docs/research/trick-lifecycle/report.md), then authorized implementation on 23 Nov 2026 with reviews triggered by the next backend use, explicitly without recurrent/scheduled jobs. [The implemented procedure](docs/maintenance.md) covers canonical links, advisory overlap search, scoped adoption/retirement records and private review timestamps. The initial registry preserves existing source mappings and seven historical records; the [F01–F24 campaign](docs/status/2026-11-23-f01-f24.md) adds reviewed relationships while other unclassified sources remain pending. No trick is marked adopted, no skill is changed, and no model comparison is authorized by maintenance completion. The campaign completed the initial use-triggered source checklist, retained unresolved classification and prerequisites, and kept the completion notes private. This is project maintenance work, outside the 59 source entries; it creates no claim card.
+The maintainer requested [lifecycle research](docs/research/trick-lifecycle/report.md), then authorized implementation on 23 Nov 2026 with reviews triggered by the next backend use, explicitly without recurrent/scheduled jobs. [The implemented procedure](docs/maintenance.md) covers canonical links, advisory overlap search, scoped adoption/retirement records and private review timestamps. The initial registry preserves existing source mappings and seven historical records; the F01–F24 campaign (local only) adds reviewed relationships while other unclassified sources remain pending. No trick is marked adopted, no skill is changed, and no model comparison is authorized by maintenance completion. The campaign completed the initial use-triggered source checklist, retained unresolved classification and prerequisites, and kept the completion notes private. This is project maintenance work, outside the 59 source entries; it creates no claim card.
 
 ## Maintaining this list
 

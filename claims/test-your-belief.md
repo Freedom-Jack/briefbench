@@ -42,11 +42,11 @@ What the pilot implies for the size of a test: if the plain prompt really fails 
 
 ### Prospective shared cohort comparison
 
-The earlier planted-cause tasks always had an identifiable driver. On a compact cohort report, ask whether the observed records support the manager’s specific descriptive claim given incomplete follow-up. A second project supplies a true, identifiable belief as the contrast. Both arms start with the same provisional appendix. Grade the declared direction against possible outcomes for the missing data, and independently check the supporting counts. No inference about causal onboarding effects is required. [Frozen comparison and task selection](../docs/status/2026-11-26-coverage-followup.md#cohort-reports)
+The earlier planted-cause tasks always had an identifiable driver. On a compact cohort report, ask whether the observed records support the manager’s specific descriptive claim given incomplete follow-up. A second project supplies a true, identifiable belief as the contrast. Both arms start with the same provisional appendix. Grade the declared direction against possible outcomes for the missing data, and independently check the supporting counts. No inference about causal onboarding effects is required. Frozen comparison and task selection (local only)
 
 ## Status
 
-In the new inherited-report screen, two controls each returned the correct quarter-specific answer with missing follow-up or complete data. The challenge-your-belief treatment stopped on this four-control ceiling. [26 November coverage follow-up](../docs/status/2026-11-26-coverage-followup.md#cohort-results)
+In the new inherited-report screen, two controls each returned the correct quarter-specific answer with missing follow-up or complete data. The challenge-your-belief treatment stopped on this four-control ceiling. 26 November coverage follow-up (local only)
 
 deferred: the materials can be generated fresh for every experiment, and they run unattended, but on 9 Nov 2026 three calibrations found no room on Claude Code with Opus 5.5 (below). A test waits for a worker or materials where the plain prompt misses a stated belief at least 30% of the time. It was the first test of the essay ([design](../docs/design.md), "Posts under test").
 
@@ -66,7 +66,7 @@ Calibrations under the method for public results, 9 Nov 2026: development data, 
 
 So after the two revisions a calibration allows, the label is "no room on this model": on these materials, Claude Code with Opus 5.5 already tests a stated belief against the other data without being asked, so the plain prompt leaves the trick almost nothing to fix. It is a finding about the materials and this worker, not about the trick, which was never run. The three calibrations used 60 runs, 1 failed run in all, at a median of 51 seconds and 0.17 million tokens a run, 11 million tokens in all. A test would need a worker or materials where the plain prompt misses at least 30% of the time.
 
-Bench, 21 Nov 2026: development, not evidence ([board](../bench/board.md); bench-1, Claude Code 2.1.330 with `claude-opus-5-5`). The table reads **no room**: the plain prompt named the real cause in 8 of 8 runs on the wrong-belief tasks (and 8 of 8 where the belief was right), so the add-on did not run (`run` without `--anyway`) and used no tokens.
+Bench, 21 Nov 2026: development, not evidence (board (local only); bench-1, Claude Code 2.1.330 with `claude-opus-5-5`). The table reads **no room**: the plain prompt named the real cause in 8 of 8 runs on the wrong-belief tasks (and 8 of 8 where the belief was right), so the add-on did not run (`run` without `--anyway`) and used no tokens.
 
 briefbench evidence: none yet.
 

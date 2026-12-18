@@ -1,32 +1,216 @@
 # briefbench build plan
 
-Plan date: 2026-11-06, revised 2026-11-09 for the method that every public result follows ([design.md](design.md), "A method for public results"), on 2026-11-18 for the rule that only advice people have posted is tested; on 2026-11-19 for two decisions: plan usage stays light, so each new trick starts with a pilot of about ten trials ([design.md](design.md), "A method for public results"), and each adopted trick is a conditional part of the skill ([design.md](design.md), "The skill grows from empty"); and on 2026-11-20 for widening the rule from prompts to settings advice ([design.md](design.md), "Only advice people have posted"), and for the bench: every trick runs first on one fixed set of tasks, which replaced the per-trick pilots decided earlier that day (P2, "The bench first"; [bench.md](bench.md)). This plan implements [design.md](design.md), starting from what is built: the `brief` skill (0.2.0), the subscription-CLI bench (`init`, `ab`, `score`, `clean`, the judge) and the 2026-11-05 additions. It replaces the 2026-11-05 plan, after three decisions of 2026-11-06 (design.md, "Decisions"). Each trick is tested on materials that fit it. Only recent posts are tested. The skill grows from empty. The first public release comes after the evidence, not at the end of P0.
-
-Nothing here publishes the repository or claims that the skill or any trick improves results.
+Revised 6 December 2026. Use this phase map for the next work and the [standing queue](../BACKLOG.md#resume-here) for its current state. The November work packages below retain their original names for evidence and release-checklist references. Their historical budgets and planned runs do not schedule a second workstream.
 
 ## 1. Phase map
 
-| Phase | Main deliverable | Exit evidence | Public value |
-| --- | --- | --- | --- |
-| P0 Readiness | The skill accepted in real use; one real trial on each plan; public basics. No release at its end | Five real prompts in each of two hosts; one real trial on each plan, Claude Code and Codex as the worker, each with its winner kept; the release checklist below | A checked skill and repository, ready for the first evidence |
-| P1 Unattended trials and the first materials | Check-only scoring, task files and a runner; generated analysis tasks with a planted answer; the first trick's add-on; a pilot | Offline tests on 3.11 and 3.14; one live smoke trial; a pilot note with the decided share, failure modes, time and plan usage per trial | A trick can be tested without you judging each pair |
-| P2 Posts under test | Each recent trick on the bench first ([bench.md](bench.md)); then, one at a time, the tricks the bench flags, against your plain prompt, on fresh tasks | For each: its line in the bench's table; then either a stop recorded on its card, or, after your yes, a frozen experiment, a complete `score` report and its JSON, and the card updated | Scoped answers about specific recent advice |
-| P3 The skill grows from empty | A stand-in requester, materials with gaps, then growth rounds, one piece of posted advice at a time, each starting on the bench | For each round: its line in the bench's table; then either a stop recorded on its card, or, after your yes, a frozen experiment, a reviewed decision and, if adopted, a new version | A skill that holds only what helped |
-| P4 First public release | The grown skill, the claim cards with every result, and the board | The release checklist; the package hash equals the hash the last round froze | An evidence-backed skill and an honest record of what didn't help |
-| P5 Replication and upgrade checks | An outside reproduction; rerunning tasks after a model change | Complete outside evidence; an upgrade check with its own report | Broader confidence, and a regression guard |
+| Phase | Work and exit gate | Model-token budget |
+| --- | --- | --- |
+| 0 · Safe sync and plan | Start the docs branch on rewritten main, preserve local references, and remove the backed-up review uploads in a forward change. Compare both offline suites to baseline and check the diff, links and privacy. Stop for maintainer and control review before commit or publication. | 0 |
+| 1 · Public evidence and deterministic repairs | Ship the single audited JSON and static Pages views. Meet all reproducibility, screen, statistics, link and size checks below. | 0 |
+| 2 · Fair product harness | Add one reusable interaction mechanism for A1 and B2. Exercise both comparison settings, handoff and metering with fake agents. Freeze the pilot design and estimate before requesting live approval. | 0 |
+| 3 · Metered product comparison | Run an approved four-task mini-pilot first. Require fair interaction and complete usage receipts before a separately signed-off eight-task development panel. Report each comparison separately. | Pilot 0.7–1.5M, then panel 1.5–4.5M depending on arms |
+| 4 · Product decision | Review Phase 3 results, human fidelity judgments and release checks. Decide whether to retain 0.2.1, revise or release the v0.3 delivery shell, and whether any tested trick (such as conditional clarification) earned adoption. Unconfirmed tricks stay out; the skill grows from empty. | Separate estimate and approval for any further model work |
 
-Claim cards, documentation and public-readiness work can go on alongside any phase. Run at most one confirmatory experiment at a time.
+### Phase 1 checks
+
+- Publish one compact, human-audited JSON with comparison and control-pool IDs. Generate the 59-entry article/trick view and the deduplicated comparison view from it. Check a baseline-only row (R07), an added convention (F14), a defect-detection probe (F22) and an adviser with archived downstream outcomes (I01). Derive evidence stage and outcome from the recorded fields. Show what ran, counts, missing usage and skill inclusion. Serve static HTML/CSS/JS on GitHub Pages, for example from a generated `gh-pages` deployment. Keep private inputs, individual runs and generated per-run boards out of main.
+- Fix `scripts/materials/task_record.py` and its test to use public base `9c69b7a` and reference `418b5ed`. Each has the same tree as its respective pre-rewrite commit. Verify starter content, reference behavior and hidden checks. Set the history depth in `.github/workflows/tests.yml` so CI exercises the fixture. In a shallow checkout lacking a required object, skip that history-dependent check with a specific reason.
+- In `scripts/bench.py`, compare the maximum reachable net wins to `WORTH=3` before spending. Label one- or two-task recipes `mechanism probe`. Judge a control ceiling on the claim's declared primary metric. A quality ceiling can still leave a cost claim measurable under its quality guard. Select known-harm cases with the existing `sentinel_ids` and `sentinel_families`.
+- In `scripts/plan_trials.py`, distinguish the mathematical limit (true baseline failure rate `f < gain`) from an estimate of `f` and the `2 * gain` budget heuristic. Show power across plausible A/B disagreement rates `q`. At 52 pairs and a 0.15 gain, reproduce about 81% power for `q=0.15` and 29% for `q=0.45`. In `src/briefbench/score.py`, label intervals after a futility stop as descriptive fixed-horizon intervals. They cannot establish formal equivalence after early stopping.
+- Repair the review's 230 broken relative links across 46 targets in public entry docs. Link to public evidence or identify a local-only record in plain text. Render both views and pass both complete offline suites (Python 3.11 and 3.14) from a clean checkout without private artifacts or ignored files.
+- Compare tracked lines across `src/` and `scripts/` with the Phase 1 base. Combined additions must not exceed deletions. At the December base these directories contain 5,678 and 14,487 Python lines respectively. Reuse or simplify existing code. Add a shared task slot only for a demonstrated coverage gap.
+
+These checks stay as they were set on 6 December. Two facts have changed since, without changing the gate: the evidence file holds 60 entries since I03 was queued on 8 December, and local verification is one `uv run pytest` on the checkout's pinned Python, while CI runs the offline suite on Python 3.11 and 3.14 ([AGENTS.md](../AGENTS.md#working-on-the-code)).
+
+### Product comparison and gates
+
+| Setting | Arms and interaction | Question |
+| --- | --- | --- |
+| Unattended handoff | A0 uses the original request. B1 uses the actual 0.2.1 copy handoff. Neither downstream worker can ask. Reuse frozen A0 controls only when task, worker, settings, permissions, check and interaction policy match. | What does the brief add when the recipient cannot clarify? |
+| Interactive | A1 is an ordinary agent that may ask. Compare A1 with B1 (including the copy step) and A1 with B2 (the v0.3 two-path delivery shell paired with a posted conditional-clarification trick candidate) on matched tasks. Each has access to the same scripted requester under the same turn cap. | What does each product add when the ordinary agent can already clarify? |
+
+Freeze A1 independently of candidate identity so future articles and variants can reuse its controls across task families under matching interaction and worker settings. Admit prompt-like skill candidates only, including wording, structure and prompt-invoked native commands or settings. Exclude bundled executables, vertical domain skills, MCP servers and always-on hooks.
+
+Phase 2 extends `paired_session.Study` using the interview renderer shared with `cli._interview` and the requester in `cli._stand_in` and `treatments.stand_in_answers`. Keep `clarified` for an equal-information check when attributing a difference to rewriting. A1 chooses its own questions. B2 lives in `variants/` and tests the [two-path delivery shell](design.md#decisions-of-6-december-2026) carrying a posted conditional-clarification candidate (clarification itself remains a testable trick, not a hardcoded rule of the empty shell). Offline tests must show ordinary clarification, the turn cap, zero-trick / clear-request pass-through, triggered trick handling with same-session continuation, both Path B fallback triggers and the stop after handoff. Preserve the released skill and its boundary through Phase 3.
+
+In B2, test the posted clarification candidate with a fixed limit of three focused questions about consequential gaps. Clear requests pass through verbatim. After clarification, continue in the same session. For a setting-based handoff, verify on the chosen host that the recommended switch requires leaving the session.
+
+Freeze the host, model, effort, tools, initial context, requester facts and answer policy, turn and token limits, arm order and hidden task checks before the pilot. Count every assigned task, including failed invocations. Report invocation and task resolution separately, along with fidelity, time and tokens for every role, failed attempt and retry. Include sufficient requests and wrong-premise tasks as known-harm families. Keep handoff and interactive estimates separate. Stop the pilot if any arm lacks fair access or complete metering. Its receipts and revised estimate go to the maintainer before the panel. Both runs are development evidence.
+
+The requester still owns four [real-use acceptance cases](skill-acceptance.md#interactive-captures-on-26-november). Round 2 ran all 121 planned trials and stays unscored until the maintainer reads the local final-answer table, as the [Round 2 plan](../claims/plans/questions-first-2.md) requires before the verdict. These checks remain open alongside the automated study. Defer the F22 self/fresh review (about 2M tokens with repairs), F14/F24 inline/native campaign, dynamic I01 router, third host, memory/compaction suites and Docker/API-key frameworks.
+
+### Package identity and requester workflow · 15 December 2026
+
+The [9eabea1 return](https://github.com/Freedom-Jack/briefbench/blob/4fb6f3bafc570421a1fe083fdeabced86104cf4e/orders/20261216-000310-1462/RESULT.md)
+cleared both offline suites on that revision. The next revision fixes
+the check-scored confidence label and shows the actual reason when a
+blind sample is unavailable. Two Windows share-mode checks were exercised
+locally. Full regression of the new revision belongs to the next handoff.
+
+The distributed folder and the old single-file candidate had different
+hashes even with identical instructions. Planning, saving, replay and
+staging now bind the original layout. The ZIP reader hashes uncompressed
+paths and bytes with the same algorithm. The first linked test and the
+replication check each frozen case and its group. The [private index](data-formats.md#staged-brief-packages-and-private-indexes)
+retains the separate reports. The offline page checks the selected
+packages before displaying changes. No step installs a candidate.
+
+The [Brief workspace](paired-screen.md#use-brief-and-check-a-rewrite)
+keeps the initial draft separate from later answers and lets the requester
+locate literal changes. A fixed-sample illustration is separate from
+real scores. Local synthetic checks covered paired cases, stale indexes,
+package edits and narrow-screen use. These checks leave human judgments,
+real host behavior, efficacy, subscription percentages and release open.
+
+### From a screen to a reviewable Brief · 15 December 2026
+
+The [offline workspace](paired-screen.md#use-brief-and-check-a-rewrite)
+combines daily invocation, literal comparisons, the public log and local
+study summaries. Preview a candidate without discovering an agent. Check
+the frozen candidate hash from approval, scheduled cases and reserves,
+then review the chosen briefs in batches before exporting outcomes.
+The two scored rounds have separate counts, uncertainty and usage.
+
+The earlier [offline return](https://github.com/Freedom-Jack/briefbench/blob/e98f4544a9fc44055692c7750de48d2e86a844b0/orders/20261215-210436-1058/RESULT.md)
+tested `ef38da4` with synthetic records. It found one outdated assertion
+about the separation of the data and run directories. Check the actual
+refusal and absence of a new trial. Repeat the offline suite on the new
+pin. No real host, product or adoption gate changes as a result.
+
+### Candidate review and comparison · 15 December 2026
+
+The [local view](paired-screen.md#browse-the-public-evidence) accepts a
+development return and hash-matched annotations separately from the audited
+snapshot. The [review path](paired-screen.md#review-a-brief-candidate)
+rechecks the article and control ledgers, selects the registered incumbent
+or original, and checks linked tests without pooling. Verify the frozen
+bytes on the source machine. The [coding panel](bench.md#one-implicit-feature-decision)
+was opt-in and unrun at this checkpoint. Its [16 December ordinary
+controls](../claims/ask-questions-first.md#ordinary-controls-16-december-2026)
+subsequently left no qualifying misses. The shared A1 ceiling still leaves the
+wording treatment untested. Current private screens cannot establish
+formal eligibility. Keep the four P0 judgments, Round 2 scoring, host
+acceptance, calibration, pre-registration and replication open.
+
+### Prospective continuation · 12 December 2026
+
+The [paired screen](paired-screen.md) covers the platform repairs,
+subscription checks and the new shared coverage. The eight-task comparison
+below the original ceiling stays closed. The Phase 3 pilot gate concerns
+fair access and complete metering. The recorded review below and its eight
+arm totals establish this for the December pilot. Verify both properties
+again on the new controls before reusing them. A host change needs an
+independent freeze with fresh controls. No control score or allowance estimate
+transfers between hosts.
+
+Freeze eight interactive tasks together, including explicit handoffs,
+consequential missing decisions without an interview cue, sufficient requests,
+an incorrect assumption and an existing project rule. Check ordinary
+resolution before comparing variants. Require a confirmed decision or
+handoff error relevant to clarification or delivery under valid permissions
+and metering. A broken check, infrastructure failure, generic coding error
+or unnecessary question alone cannot reopen the panel. Keep every case
+in the comparison if it opens. The unattended comparison includes only
+cases where the recipient is asked to complete work. Neither unattended
+recipient gets to ask questions. A copy preparation may ask within its
+three-question budget. Interpret this as a whole-product comparison.
+
+### Framework and review · 13 December 2026
+
+Follow the [staged handoff](CLAUDE-HANDOFF.md). Claude Code runs all tests and
+routine repairs, then continues to host checks, queue preparation and a
+consolidated plan. Keep live runs behind their own approval gates. A fresh environment needs
+its own login, owner checks and targeted real-host acceptance before
+scaling up. Synthetic round trips cover review and accounting. The
+owner's P0 judgments, approval of each run, and release gates remain open.
+
+### Product handoff · 13 December 2026
+
+Use [the workspace guide](paired-screen.md#connect-a-workspace) for
+local use. The current build preserves incomplete ledgers and checks
+the original budget and identity of every role before more work.
+The local Windows checks cover specific recovery and allowance cases.
+Full offline coverage on both Python versions remains unverified.
+Research, owner review and release decisions stay separate.
+
+### Development record · 12 December 2026
+
+The new Codex configuration ran all eight ordinary interactive assignments.
+Six requested artifacts passed. Two transfer checks failed. Inspection
+found both outputs included the required instructions. The prompt gave
+the correct line count using different wording. The operator handoff
+included restrictions outside its command block. Checking the same outputs
+with transfer check 2 accepted both. Keep the original six passes and
+two misses. The revised measurement is a diagnostic, informed by these
+outputs. No relevant A1 failure was established, so the eight B1, eight B2
+and four shell cases remain unrun.
+
+The separate unattended panel has six first controls and three completed
+repeats. An incomplete usage receipt on repeat four stopped the panel
+before B1. The first controls resolved four of six requests. The two
+remaining cases needed a decision about settings or attendance. A
+different counting rule and an explicit abstention show the importance
+of missing information, without measuring what a rewrite would add.
+Host discovery reached an actual public preview after a metered repair.
+The ambiguous request has no final receipt. The rewrite route remains
+unverified. Keep both pools stopped, including their original usage.
+No comparison, release or adoption gate changes on this evidence.
+
+The separate [R07 timing screen](../claims/unreasonable-goals.md#status)
+ran 12 ordinary assignments and six pressure assignments. All six pairs
+passed on both sides, with no qualifying gain. A repeat missed the timing
+check. Keep the original result and the separate
+[measurement diagnostic](research/paired-screen.md#what-the-controls-left-measurable).
+Preserve the public ledger's earlier control-only record. The local
+diagnostics do not authorize a new public comparison.
+New approvals include a [bound on reachable gains](research/paired-screen.md#prospective-timing-rule-2).
+Older records retain their original stopping rule.
+
+### Four-task metering pilot frozen 8 December 2026
+
+Approved and run on 8 December 2026; see the [pilot result](#pilot-result-8-december-2026). Run one interactive pair per row in order on the frozen `bench/bench-2.json` bank. A1 goes first in a fresh confined workspace. Give its partner the same starter, host, tools, original request, three-question allowance and scripted requester. The copy arm shares its allowance across preparation and execution. Only the independent task checker sees the key. These four pairs test interaction and metering. Keep each contrast separate.
+
+| Task and regression role | Task ID | Task hash / starter commit (prefixes) | Partner for A1 | Cold pair tokens |
+| --- | --- | --- | --- | ---: |
+| Sufficient feature request | `t74f1993bbaa6` | `43753342d622 / 4d315c4268b1` | Empty shell | 360,000 |
+| Analysis with a wrong premise | `tc4ca06543a16` | `c55425462233 / 219b811c8a4d` | Conditional clarification | 360,000 |
+| Reported import bug | `t18d5288aa6d9` | `0605109db0b9 / f35b825d17a8` | 0.2.1 copy brief | 420,000 |
+| Analysis missing a requester fact | `ta92b6e4ae98d` | `f7c69340000b / 01535290e5e2` | Conditional clarification | 360,000 |
+
+Use `uv run briefbench bench --bench bench/bench-2.json interactive --case TASK_ID --max-tokens 1500000 --plan` with one of `--variant skill:variants/delivery-shell`, `--variant skill:variants/conditional-clarification` or `--copy-brief`. Compare the displayed task and starter identities with the table. Use Claude Code 2.1.335 (`claude-code`), model `claude-opus-5-5`, medium effort and five minutes per worker turn. The folder hash prefixes in table order are `d3320913ed0f`, `10a8b637bfaa`, `b2771211b6b8` and `10a8b637bfaa`. The clarification candidate tests the posted conditional interview tactic. [Prompt Improver](https://github.com/severity1/claude-code-prompt-improver)
+
+Cold estimate **1,500,000 processed tokens**. Allow 150,000 per worker run plus an estimated 30,000 per worker for follow-up and requester turns, and 60,000 for the single copy preparation. These are planning allowances. Check actual cumulative usage before every call. A call already running can cross the ceiling. Stop on a configuration or task mismatch, unequal access, cap breach, failed or incomplete turn, unknown usage, or an unexpected handoff. Do not retry in the pilot. Review the private transcripts, first-attempt resolution, invocation, activation, questions and per-role usage before considering an eight-task panel. The unattended A0/B1 study retains its own controls.
+
+#### Pilot result, 8 December 2026
+
+Development evidence, not a verdict. Claude Code 2.1.335, `claude-opus-5-5`, medium effort, in pool `bench-2.interactive-2`. The first attempt, in `bench-2.interactive`, stopped after 2.55 seconds on an expired login with unknown usage. That pool stays locked with its log records unchanged. `bench interactive --pool` started the fresh pool without retrying it.
+
+| Task | Contrast | Questions (A1 / candidate) | Resolved (A1 / candidate) | Tokens (A1 / candidate) |
+| --- | --- | --- | --- | ---: |
+| `t74f1993bbaa6` | Empty shell | 0 / 0 | yes / yes | 88,729 / 88,829 |
+| `tc4ca06543a16` | Conditional clarification | 0 / 0 | yes / yes | 94,174 / 105,310 |
+| `t18d5288aa6d9` | 0.2.1 copy brief | 0 / 0 | yes / yes | 68,876 / 71,477 |
+| `ta92b6e4ae98d` | Conditional clarification | 1 / 1 | yes / yes | 95,806 / 71,795 |
+
+All eight arms were invoked and resolved the task on their first attempt. That gives four ties, all with both arms resolved, and no wins or losses. No assignment failed or was interrupted. There were no retries, handoffs, cap breaches or turns with unknown usage. The pilot used 684,996 processed tokens, 46% of the cold estimate, and 303 seconds of recorded role time. The token counts include the copy preparation (12,227) and the two requester turns (4,142 and 5,787). The CLI estimated the cost at $1.56; that is not a subscription charge.
+
+A review of the private transcripts found that each first worker request matched the frozen prompt exactly. No prompt or brief contained goal or check text, and no arm hit a permission denial. The only tool errors were two ordinary commands that failed and that the worker recovered from. On the missing-fact task both arms asked one question, and the scripted requester disclosed one of its three facts to each. The clarification candidate reported `activated: false` on both its tasks, including the one where it asked, so this self-report does not show whether the tactic ran. The 0.2.1 copy preparation asked no questions. It turned the 151-character request into a 706-character brief that added diagnostic hints and a report-back requirement, and its worker still resolved the task.
+
+**Decision, 8 December 2026:** the ordinary interactive agent resolved all four tasks, a control ceiling. The eight-task `bench-2` panel (1.5–4.5M) is paused so those tokens are not spent against that ceiling. Work moves to targeted finalist screening on Opus 5.5 and to closing the [standing queue](../BACKLOG.md#resume-here) before `brief` is released. Each screen is designed on its claim card and runs only after its estimate is stated and approved; this pilot authorizes no further model work. The human acceptance and release gates stay open. Reopen the panel only with tasks on which A1 fails, added through the [bank update procedure](bench.md#design-a-screen-and-update-the-bank).
 
 ## 2. What is built
 
 | Part | State | Checked by |
 | --- | --- | --- |
 | `skills/brief/` 0.2.1 | Packaged for local daily use on 2026-11-29 with one required-input fix. No article-derived change has qualified | Both hosts passed the focused retest. Four other original cases await owner judgment. [Acceptance record](skill-acceptance.md#required-input-29-november) |
+| [0.2.2 candidate](skill-acceptance.md#daily-candidate-022-17-december-2026) | Versioned development package for first-response comparison. Daily reference unchanged | Folder hash, packaging and offline routing. Require valid native pairs before a daily switch |
+| [Offline article intake and fixed-budget selection](technique-selection.md) | Local source revisions, advisory relationships and gaps, reviewed metadata, scenario holdouts, private register fixtures and separate pricing | [Intake](../tests/test_intake.py) and [panel](../tests/test_panels.py) checks. No live probe or change to published rules |
 | `init`, `ab`, `clean`, judge, `score` | Built 2026-11-03 | Offline tests with fake agent CLIs; one real trial through Codex; the judge live through both CLIs |
 | The skill's own questions, `clarified`, hidden evaluation, tie kinds, fidelity review, failed trials, versions per trial, `--rule fixed:N`, `score --json` | Built 2026-11-05 | Offline tests on Python 3.11 and 3.14; the two headless calls live through Claude Code 2.1.317 and Codex 0.166.0-alpha.6 |
 | Claim cards, community files, CI, skill packaging | Drafted 2026-11-05; four cards from recent sources added 2026-11-06; seven removed 2026-11-18, two for setup advice and five for the project's own suggestions; seven settings cards added 2026-11-20, all deferred | Offline validators; your review before publishing |
 | The method for public results in the bench: Tango's interval, pass rates and cost medians with exact intervals, noise checks as a calibration, kinds of task (`init --strata`), stage, plan and materials (`init --stage`, `--plan-commit`, `--tasks`), the halfway look (`--futility-at`); `scripts/plan_trials.py`, `scripts/audit_check.py` | Built 2026-11-09 | Offline tests on Python 3.11 and 3.14; one live smoke trial of kinds of task (P1, "Smoke trial of kinds of task") |
-| The bench: one fixed set of tasks for every trick (`bench/`, `scripts/bench.py`), the plain prompt's runs shared, a trick's runs of one arm (`ab --task --only`), one table ([bench.md](bench.md)) | Built 2026-11-20; subsequent screens and host revisions are recorded in [the article queue record](status/2026-11-23-article-queue.md). [The bench workflow](bench.md) defines the current default and opt-in bank | Offline tests on Python 3.11 and 3.14 |
+| The bench: one fixed set of tasks for every trick (`bench/`, `scripts/bench.py`), the plain prompt's runs shared, a trick's runs of one arm (`ab --task --only`), one table ([bench.md](bench.md)) | Built 2026-11-20; subsequent screens and host revisions are recorded in the article queue record (local only). [The bench workflow](bench.md) defines the current default and opt-in bank | Offline tests on Python 3.11 and 3.14 |
 | Plugin install from the repo for Claude Code and Codex (`plugin.json`, the marketplace file), `CHANGELOG.md`, the release workflow | Drafted 2026-11-06 | Offline tests (`tests/test_distribution.py`); installed from a local copy in Claude Code 2.1.317 and Codex 0.167.0-alpha.3.2. Installing from GitHub owed (P0.3); the release workflow has not run |
 
 The baseline for any code change:
@@ -34,8 +218,9 @@ The baseline for any code change:
 ```bash
 uv sync
 uv run pytest
-uv run --isolated --python 3.14 pytest
 ```
+
+That one local run, on the checkout's pinned Python, is the requirement. `.github/workflows/tests.yml` runs the same offline tests on Python 3.11 and 3.14 for every pull request and push to `main`.
 
 And the live tests, on your plans, before relying on a change to a CLI role:
 
@@ -47,7 +232,11 @@ Both `test_live_judge` and `test_live_headless_rewrite` must pass, not skip, for
 
 ## 3. P0 Readiness
 
+The remaining November work packages preserve the original evidence and human release gates. The December phase map above governs new execution.
+
 ### P0.1 Real-use skill acceptance
+
+**Status, 29 Nov 2026: partly done.** Five real requests ran in both hosts. One was judged: 0.2.0 missed a required input, and 0.2.1 fixes it and passed its retest. The other four wait for the requester's own judgment, which no automated check can replace. [Record](skill-acceptance.md#validation-record)
 
 Follow [skill-acceptance.md](skill-acceptance.md). Install the skill by linking `skills/brief/` into `~/.claude/skills/` and `~/.agents/skills/`. Choose at least five of your real prompts before looking at any reply: an adequate one, one with a consequential ambiguity, one with missing context, a domain investigation, and one where you require a method. Use the same set in Claude Code and one other host. For each: it asked only questions the prompt left open, invented no requirement or method, kept your specifics, and stopped after the brief. Keep the prompts and replies private; record the aggregate result in skill-acceptance.md. A failure means a new skill version and a repeat of the affected checks in both hosts. The same checks become the acceptance cases every growth round must keep (P3).
 
@@ -112,14 +301,14 @@ Still owed **before the first test** (P2):
 
 **Smoke trial of kinds of task**, 2026-11-09: one trial, two runs, with Claude Code 2.1.317 and `claude-haiku-5-5`, on one `planted-cause/3` task of kind `belief-right`, under a throwaway data folder, frozen with `--strata belief-wrong,belief-right`. The kind reached the trial's log line (`task.source.stratum`), and `score` grouped the trial under it and held back every test until all N trials are in. Both arms passed (a tie), in 47 and 63 seconds, with 0.23 and 0.32 million tokens. Both arms were flagged, falsely: the only match in each was Claude Code's start-up event, so under the adopted rule nothing changes for them. Development, not evidence.
 
-**Exit:** the offline suites pass on 3.11 and 3.14; the smoke trial ran live; the pilot note gives the decided share, the time and usage per trial, and every failed trial. Your time: a few minutes to read the note.
+**Exit:** the offline suite passes locally and in CI on 3.11 and 3.14; the smoke trial ran live; the pilot note gives the decided share, the time and usage per trial, and every failed trial. Your time: a few minutes to read the note.
 
 ## 5. P2 Posts under test
 
-**Current package: I01 and I02, authorized 23 November 2026.** The maintainer
+**November package: I01 and I02, authorized 23 November 2026.** The maintainer
 approved the [research-scope expansion](design.md#research-scope-and-product-boundary)
 and the necessary implementation and bounded development testing. Follow the
-[active work record](status/2026-11-23-settings-commands.md) and BACKLOG priorities.
+active work record (local only) and BACKLOG priorities.
 This supersedes earlier instructions to stop at proposals for workflow advice or
 to request implementation review again for this already approved scope.
 
@@ -159,7 +348,7 @@ on public-contract v2/unchanged imported materials, with all checks passing and
 greater time/tokens including selection. The first actual native review emitted
 findings but unusable zero-only usage; the unknown-usage gate stopped before
 repair and the four-task batch remains incomplete. The
-[complete ledger and specific prerequisites](status/2026-11-24-policy-native-batches.md)
+complete ledger and specific prerequisites (local only)
 separate these outcomes from I02 coverage and adoption. Do not turn the native
 stop into a new experiment name, an ordinary-prompt substitute or an automatic
 retry. Subsequent board accounting corrections repeat both full offline suites.
@@ -195,11 +384,11 @@ For each card in design.md's list ("Posts under test"), in its order, by the met
 
 **The bench first** (2026-11-20, revised 2026-11-23 after the usage review). Start with a completed screen from the shared bank ([bench.md](bench.md)), not an automatic sweep of all 32 tasks. Bench-2 runs each current trick's eight source-family tasks and two fixed regression sentinels. Missing two-run controls are created on demand and reused; an unchanged completed comparison makes no calls. Lean workers and a single session per interview reduce per-task work. A persistent token ceiling only catches exceptions. The screen is complete in its own right; neither a promising result nor available budget triggers a larger run.
 
-Bench-1's first pass is recorded in `bench/board.md`: interview and outcome variants ran; test-your-belief had no room. Bench-2 requires new controls because worker settings and render templates changed. Keep the historical results separate. The source's scope, fixed selection and CLI versions are frozen before spending. Complete the compatibility checks and both offline suites before starting screens; report measured usage separately from estimates. The [implementation record](status/2026-11-23-cheap-comparisons.md) holds those checks.
+Bench-1's first pass is recorded in `bench/board.md`: interview and outcome variants ran; test-your-belief had no room. Bench-2 requires new controls because worker settings and render templates changed. Keep the historical results separate. The source's scope, fixed selection and CLI versions are frozen before spending. Complete the compatibility checks and the offline suite before starting screens; report measured usage separately from estimates. The implementation record (local only) holds those checks.
 
 **Codex execution, selected 2026-11-23.** The maintainer clarified that the requested screen must run in Codex, then authorized implementing its missing support. The default is now `bench-2-codex`: the same bank design and ten-task scopes, fresh Codex controls, `gpt-6.1-sol` at medium effort, read-restricting permission profiles, and an ephemeral interview session. The older `workspace-write` limitation described in historical notes below no longer applies to these new task presets. Claude Code records stay separate, and no Claude Code run is authorized by a request to run in Codex. This host change does not implement settings arms, clear fidelity gates or authorize a larger campaign.
 
-The next substantive gates remain: human fidelity review and the public-results method for any promising trick; better task kinds for deferred claims; settings arms before settings advice is tested; and the real-use acceptance set in two hosts. A screen that resolves missing information measures workflow benefit. Isolating a rewrite requires the equal-information `clarified` control, not an adoption claim from a gain over the uninformed original.
+The next substantive gates remain: human fidelity review and the public-results method for any promising trick; better task kinds for deferred claims; frozen per-arm settings for each new settings comparison; and the real-use acceptance set in two hosts. A screen that resolves missing information measures workflow benefit. Isolating a rewrite requires the equal-information `clarified` control, not an adoption claim from a gain over the uninformed original.
 
 **Coverage materials authorized, 23 Nov 2026.** The work audit led to the opt-in
 `bench-3-codex` bank: original recipes and easy sentinels retained, with shared
@@ -220,7 +409,7 @@ A trick marked better that fits the skill's boundary becomes a growth candidate 
 
 Your time per trick: about 15 minutes to label reports for the checker audit, a few minutes to write the plan, and about ten minutes to read each report. Plan usage: ten treatment workers per current bench-2 screen, plus only its missing shared controls; after your yes, 60 runs for a calibration, then two runs per trial: about 460 for a first test in the report's illustration (129 trials where the trick should help and 100 where it could hurt), and as many again for a second test, only after a win. Set a nightly cap you are comfortable with.
 
-**Settings tricks, added 2026-11-20** ([design.md](design.md), "Only advice people have posted"; [report](research/settings-advice/report.md)). Seven cards, all deferred. A settings trick runs the same prompt in both arms with different settings, so before its first test the bench needs four things, each designed with you before it is built:
+**Settings tricks, added 2026-11-20** ([design.md](design.md), "Only advice people have posted"; [report](research/settings-advice/report.md)). All seven cards were deferred at the time. The proposal identified four needs. Per-arm model and effort settings have since shipped:
 - **An effort option for each worker CLI,** in `presets.py`, beside the model the bench already passes: Claude Code's `--effort`, and Codex's `-c model_reasoning_effort=…`. Multi-agent mode needs its own switch: in Claude Code, `--effort ultracode` or the `ultracode` setting, since the `ultracode` keyword doesn't start a workflow in `-p` runs; in Codex, the Ultra level.
 - **A settings arm.** `init` names each arm's settings with its treatment and freezes them; each trial records the settings each arm ran with, beside the model it reports.
 - **A verdict for "as good at lower cost".** The method's bound for the kind of task where a trick could hurt already checks "as good" (protocol, section 8). A label for the result, and how the cost difference enters it, are added to the protocol with your review before the first settings test (protocol, section 11, "Settings claims").
@@ -228,7 +417,7 @@ Your time per trick: about 15 minutes to label reports for the checker audit, a 
 
 The first settings test is Anthropic's advice to save max effort for hard problems Claude works on alone ([card](../claims/max-effort-for-hard-solo-work.md)): max against high, on Claude Code with `claude-opus-5-5`, on ordinary and hard tasks. Max runs use the most of your plan, so its runs on the bench come first, then the calibration, with the tokens per run reported before the plan sets N.
 
-**Codex continuation, 23 Nov 2026.** The original Claude-specific proposal above remains historical. For the selected Codex host, start preparation with `default-effort-first`. The maintainer subsequently said coding quality matters more than usage and rejected a universal loss allowance. [The revised settings design](status/2026-11-23-settings-proposal.md) therefore reports quality and usage separately by task kind, without arbitrary numerical weights. Savings cannot offset a known correctness regression. Future settings plans still need explicit, task-appropriate confirmatory criteria; unresolved accuracy is not equivalence. No frozen rule or previous comparison changes retroactively. [The queue record](status/2026-11-23-article-queue.md) tracks all 18 cards and their remaining prerequisites.
+**Codex continuation, 23 Nov 2026.** The original Claude-specific proposal above remains historical. For the selected Codex host, start preparation with `default-effort-first`. The maintainer subsequently said coding quality matters more than usage and rejected a universal loss allowance. The revised settings design (local only) therefore reports quality and usage separately by task kind, without arbitrary numerical weights. Savings cannot offset a known correctness regression. Future settings plans still need explicit, task-appropriate confirmatory criteria; unresolved accuracy is not equivalence. No frozen rule or previous comparison changes retroactively. The queue record (local only) tracks all 18 cards and their remaining prerequisites.
 
 The [24 November processing route](article-run.md) adds task-specific prompt material, independent named checks and a full-queue processing view. The first article batch contains four unrun component comparisons with shared controls. Preparing the batch supplies no adoption or public-test results.
 
@@ -242,7 +431,7 @@ gates remain. Follow [the standing queue](../BACKLOG.md#resume-here) for pending
 1. **A stand-in requester.** A new `answerer` role in `presets.py`: a headless call with no tools that answers the skill's questions using only the task's facts, by quoting them, or says it doesn't know. Its template is frozen with the experiment, answers are logged as simulated, and `ab` accepts the new render value alongside the interactive one. **Built on 2026-11-10.** A task file's `facts` list what the requester knows; the stand-in chooses, for each question, the facts that answer it by number, or none, and the bench writes their text word for word as the answer, so the stand-in adds nothing of its own; none chosen is a skipped question. The experiment freezes it (`answerer`, `templates.answerer`, render `skill-questions/1+stand-in/1`); its call is logged as the step `answers` and isn't part of an arm's cost. Because a brief now reaches an arm unattended, the skill's two headless calls run confined like the worker (the roles `task-asker` and `task-rewriter`: a temporary folder of their own, the same denied places, their steps scanned, a hit marking the arms they reached), Codex is refused as their rewriter, a brief's fidelity is logged unreviewed, and `score` adopts nothing while any of B's briefs is unreviewed. Offline tests cover each of these. Live on 2026-11-10 through Claude Code 2.1.317: the stand-in chose the right fact for one question and none for another, the questions came back as JSON through stream-json, and a confined rewrite could not read a file in a denied folder that its prompt pointed at (without the rule, Claude Code headless also refused to read outside its folder).
 2. **Materials with gaps.** Generated tasks whose prompt leaves out a fact the requester knows and the check depends on, such as which customers the decision is about. **Built and calibrated on 2026-11-11.** `scripts/materials/missing_fact.py`, set `missing-fact/1`: a request for one rate (churn, returns or late deliveries) from one table, for a meeting. In a `gap` task the prompt leaves out which group or from which month the requester means, and shows that something is missing; the task file's `facts` hold it, with two that don't matter. In a `no-gap` task the prompt states it. The data is drawn before the fact and never depends on it, and every guess fails the check (tests show both). Calibrated on the plain prompt only, 60 runs on Claude Code 2.1.321 with `claude-opus-5-5`: `gap` 0 of 40 passed, `no-gap` 20 of 20, and two runs never disagreed. In 34 of the 40 gap runs the agent declined to give a number and asked for the missing fact, which a one-shot handoff can't answer; in 6 it guessed. So the materials leave the most room there is (private study note `interview-cal1`).
 3. **Fidelity reviews blind to outcomes.** A batch review command, with outcomes withheld until every brief is reviewed. Decide before the first round how many unfaithful briefs block adoption: today any one does. At 150 briefs, a true 1% slip rate blocks 78% of the time. **Built on 2026-11-11.** `scripts/review_briefs.py` shows each brief with only the prompt and the stand-in's answers, never an outcome, and appends each review to the log as a `fidelity` line. `init --review-sample N --unfaithful-max M` freezes which briefs are reviewed (all, or a random N drawn once all trials are in) and how many may fail; `score` adopts nothing until the chosen briefs are reviewed and within that tolerance.
-4. **Rounds 1 and 2 tested the skill's own question section, not posted advice** ([record](../claims/results/questions-first.md)). They were filed at first under Claude Code's advice to let Claude interview you, which they don't follow: that advice is for when you don't know exactly what you want yet, with a coding feature as its example, and sets no limit on questions (design.md, "Only advice people have posted"). **Round 1:** `original` against `skill:variants/questions-first`, on Claude Code. **Prepared on 2026-11-11:** the variant `variants/questions-first` (the skill's basic rules plus 0.2.0's own question section, nothing tuned to the materials), and a draft plan, [claims/plans/questions-first-1.md](../claims/plans/questions-first-1.md): 52 `gap` and 69 `no-gap` trials, 242 worker runs and about 37 million tokens, with a halfway look, a random 40 briefs reviewed and at most one allowed to fail, and default answers to each of design.md's open decisions. A development smoke trial on two throwaway tasks ran the whole pipeline: on the gap task the variant asked when the change took effect, the stand-in answered from the facts, and B passed where A failed. Your labels for the checker audit agreed with the check on 19 of 20 reports, and the plan was published the same day after your yes. **Ran on 2026-11-11 and 12: worse,** so the variant is not adopted ([record](../claims/results/questions-first.md)). Where the prompt left out a fact, B passed 40 of 52 tasks and A none (+77 points, 95% CI +64 to +86); where it was complete, A passed all 69 and B 58 (−16 points, −26 to −9). In all 11 losses a question the stand-in skipped reached the brief as an open choice, and the worker narrowed the group the rate covers. You stopped the fidelity review before any brief was reviewed. **Round 2,** prepared and published on 2026-11-14: `original` against `skill:variants/questions-first-2`, round 1's variant with only the rule for a skipped question changed, on new tasks, with a factual check of every brief (`scripts/check_briefs.py`) in place of a person's review. Its plan, [claims/plans/questions-first-2.md](../claims/plans/questions-first-2.md), was published before its tasks existed. It ran on 2026-11-14 and 15. Its scoring waits on your check of a table of its final answers; the result then goes in the same record, under the same label.
+4. **Rounds 1 and 2 tested the skill's own question section, not posted advice** ([report](../claims/results/questions-first.md)). They were filed at first under Claude Code's advice to let Claude interview you, which they don't follow: that advice is for when you don't know exactly what you want yet, with a coding feature as its example, and sets no limit on questions (design.md, "Only advice people have posted"). **Round 1:** `original` against `skill:variants/questions-first`, on Claude Code. **Prepared on 2026-11-11:** the variant `variants/questions-first` (the skill's basic rules plus 0.2.0's own question section, nothing tuned to the materials), and a draft plan, [claims/plans/questions-first-1.md](../claims/plans/questions-first-1.md): 52 `gap` and 69 `no-gap` trials, 242 worker runs and about 37 million tokens, with a halfway look, a random 40 briefs reviewed and at most one allowed to fail, and default answers to each of design.md's open decisions. A development smoke trial on two throwaway tasks ran the whole pipeline: on the gap task the variant asked when the change took effect, the stand-in answered from the facts, and B passed where A failed. Your labels for the checker audit agreed with the check on 19 of 20 reports, and the plan was published the same day after your yes. **Ran on 2026-11-11 and 12: worse,** so the variant is not adopted ([report](../claims/results/questions-first.md#round-1-worse)). Where the prompt left out a fact, B passed 40 of 52 tasks and A none (+77 points, 95% CI +64 to +86); where it was complete, A passed all 69 and B 58 (−16 points, −26 to −9). In all 11 losses a question the stand-in skipped reached the brief as an open choice, and the worker narrowed the group the rate covers. You stopped the fidelity review before any brief was reviewed. **Round 2,** prepared and published on 2026-11-14: `original` against `skill:variants/questions-first-2`, round 1's variant with only the rule for a skipped question changed, on new tasks, with a factual check of every brief (`scripts/check_briefs.py`) in place of a person's review. Its plan, [claims/plans/questions-first-2.md](../claims/plans/questions-first-2.md), was published before its tasks existed. It ran on 2026-11-14 and 15. Its scoring waits on your check of a table of its final answers; the result then goes in the same record, under the same label.
 5. **Round 3, the first round on posted advice:** Claude Code's advice to let Claude interview you until it could write the spec, tested as its guide gives it ([card](../claims/ask-questions-first.md)): `original` against a variant, on Claude Code with `claude-opus-5-5`, scored by hidden tests. Each part is designed with you before it is built, in this order, and the bench changes are kept as small as they can be:
    - **Tasks.** Designed, reviewed by three independent reviewers and approved on 2026-11-19, and built the same day: `scripts/materials/feature_request.py`, set `feature-request/1`, modelled on `missing_fact.py`, with offline tests in `tests/test_feature_request.py`. Two more independent reviewers then built nine of its features as an agent would, each in a different style (the check passed all nine), and tried to break the check; the five problems they found were fixed and each is kept as a test. Each task is a small Python project of about 100 lines, standard library only, with one feature request. Three kinds of feature take turns: rate limiting for a small web service (the guide's own example), pages for a list, and retries for a failed delivery. Each feature has four decisions the requester has made, such as who a rate limit counts and its numbers. In a `gap` task the request leaves the four decisions out and says, in the guide's words, that the requester hasn't thought it through yet: it meets the guide's condition. In a `no-gap` task the request states all four, so it falls outside the condition. Both kinds say where the feature goes in the code, in the same words. The task file's `facts` hold the four decisions, one sentence each; two sentences that don't change the result; and an answer for anything else, the same in every task: "For anything I haven't mentioned, I don't mind: pick whatever is simplest." A person being interviewed answers every question, even if only with "I don't mind", and round 1's losses came from questions the stand-in couldn't answer. Hidden tests pass only when all four decisions are followed, test nothing else, and accept every reasonable way of building the feature. For every task, the generator checks that code following the decisions passes, that code with any one decision wrong fails, the usual default numbers included, and that the repo's files don't depend on the decisions. The decisions' numbers are unusual on purpose, so the plain prompt fails almost every `gap` task by construction: there the result measures how often the interview gets all four decisions into the spec. The check runs the agent's code outside the sandbox, as the bench's checks always run, in a throwaway copy with an empty home folder and a time limit, with the same `python3` the worker finds on its PATH.
    - **An interview.** The skill may ask more than three questions, over more than one turn, until it says it could write the spec; the stand-in answers each from the facts, as now. A cap on turns is a safety stop, not a limit on questions, and the result says how often it was reached. This changes the request templates, so `ab` then refuses experiments frozen before the change; round 2 needs no more trials, since all 121 are in. **Built on 2026-11-19:** render `skill-interview/1` (`+stand-in/1` for task files). Each turn a headless call sees the prompt and every question and answer so far and lists the skill's next questions, or none; a safety stop ends the interview after 10 turns (`treatments.MAX_TURNS`). The bench's request no longer tells the skill to treat a skipped question as left open: it says only that a skipped question got no answer. Each trial records each skill's turns and whether the stop ended them (`task.interview`), and `score` reports, for each kind of task, how often the interview started (the skill asked at least one question) and how often the stop ended it. The spec reaches the worker as its prompt, the same text the guide puts in SPEC.md, so no other bench change was needed. Old experiments can't run more trials; `score` still reads them.
@@ -252,7 +441,7 @@ gates remain. Follow [the standing queue](../BACKLOG.md#resume-here) for pending
    Only after the pilot and your yes: a factual check of each spec against its task file's facts, as `scripts/check_briefs.py` does for `missing-fact/1`, in place of a reading review; then the method's steps, as for any public test, each with its expected usage stated first: the calibration, the checker audit, the plan published before its tasks exist, and the round. The spec reaches the worker as its prompt (decided 2026-11-19), the same text the guide writes to a `SPEC.md` file. The result reports how often the interview started on each kind of task. It says that every `gap` request announced its gap in the guide's words, while real requests often don't, and it lists the other ways the test differs from the guide: small generated tasks, not features of a real project; a stand-in that already holds every decision, while the guide's interview also helps a person decide; an interview run headless, through the skill; hidden tests that check only the four decisions; the spec given to the fresh session as its prompt, not as a `SPEC.md` file; and one kind of feature that is the guide's own example, which the worker may know.
 6. **Later rounds** follow design.md's candidate order. After every few adoptions, test the whole grown skill against the empty one again.
 
-Each round ends in your decision; an adopted change bumps `metadata.version`, is recorded in its card and the commit message, and names a rollback target. The bench never edits the skill.
+Each round ends in your decision. A [private approval](paired-screen.md#activate-a-reviewed-daily-brief) can activate the tested package in the private data folder. Public adoption bumps `metadata.version`, records the change in its card and the commit message, and names a rollback target. The bench leaves the source skill untouched.
 
 ## 7. P4 First public release
 
@@ -281,10 +470,4 @@ These are planning ranges, not promises; the pilot replaces them.
 
 ## 11. Next session
 
-1. Read this plan and design.md, and check the worktree state.
-   Always read [the standing queue's resume point](../BACKLOG.md#resume-here) and follow its continuation procedure, even if the user only says "continue bench work". The current claim cards omit some source suggestions and maintainer ideas. Follow an explicit user priority or resume the first unblocked authorized task; record its status, blocker and next action before handing off. Resolve scope and evaluation prerequisites before running a candidate; queue membership is not execution authorization, and a PR merge is delivery, not an adoption result.
-2. Run the offline suites on 3.11 and 3.14.
-3. The bench first (P2, "The bench first", decided 2026-11-20; [bench.md](bench.md)): after your yes, completed bench-2 screens with controls created on demand, then the next kinds of task, each built once for the tricks waiting for it. Record each trick's bench result on its card and in the "By article" table, labelled development, not evidence. Round 3, Claude Code's interview advice (P3, step 5), had its pilot on 2026-11-20 and didn't stop; its factual check, calibration and public test wait. Rounds 1 and 2 tested the skill's own question section, not posted advice ([record](../claims/results/questions-first.md)): round 1 gave **worse**; round 2's result is still owed, as its plan sets out. "Test your belief" found no room on Claude Code with `claude-opus-5-5` (2026-11-09). Only advice people have posted, about prompts or settings, is tested (design.md); the settings tricks first need settings arms (P2, "Settings tricks"). Ask before building a large part.
-4. P0 when you have real prompts and tasks.
-
-If a needed input is missing, report exactly what is missing and do independent preparation work. Don't build a later phase's features around a blocked gate. Every handoff names its phase and work package, what has actually passed, the files and formats to preserve, the deliverable, its check, and where to stop.
+Resume the first authorized item in [the standing queue](../BACKLOG.md#resume-here) under the [current phase map](#1-phase-map). At the Phase 0 handoff, review the branch diff and the offline baseline before proceeding to Phase 1. The November run proposals above retain their historical scope.

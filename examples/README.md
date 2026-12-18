@@ -2,6 +2,8 @@
 
 > **Demonstrations, not evidence.** The prompts and answers below were written for this page; they are not anyone's real work. The questions and briefs are actual output of the skill, run headless through the bench's two calls. Nothing here shows that a brief improves an agent's results: that needs an experiment ([docs/build-plan.md](../docs/build-plan.md), P3).
 
+For the bench's side, [audit three bench tasks yourself](bench-audit.md): what a worker is given and how the hidden check grades it, with zero model calls.
+
 Produced on 2026-11-05 with skill version 0.2.0 (bench hash `584e1717d2b6c840…`), through Claude Code 2.1.317 on a subscription plan, model `claude-opus-5-5` as reported. Each case ran in an empty git repo, so the skill could see that the files the prompts mention don't exist. A headless run asks nothing itself: the bench lists the questions the skill would ask, puts them to you, then writes the brief from your answers. Typing `/brief` in a host may phrase things differently.
 
 ## A vague request gets the context it was missing

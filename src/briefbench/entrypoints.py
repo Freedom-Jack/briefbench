@@ -18,7 +18,6 @@ COMMANDS = {
     "check-briefs": ("check_briefs.py", "check recorded briefs for structural problems"),
 }
 
-
 class _Output:
     def __init__(self, stream, secrets):
         self.stream, self.secrets = stream, secrets
@@ -29,6 +28,19 @@ class _Output:
     def __getattr__(self, name):
         return getattr(self.stream, name)
 
+def _environment(values):
+    # Win32 distinguishes an empty Git config entry from a missing one. The CRT drops empty strings.
+    if os.environ == values:
+        return
+    for key in os.environ.keys() - values.keys():
+        del os.environ[key]
+    for key, value in values.items():
+        if os.environ.get(key) != value:
+            os.environ[key] = value
+            if os.name == "nt" and not value:
+                import ctypes
+                if not ctypes.windll.kernel32.SetEnvironmentVariableW(key, ""):
+                    raise ctypes.WinError()
 
 def run(command, argv, con, environ, cwd):
     """The synchronous CLI owns these streams/environment until its delegated workflow returns."""
@@ -39,8 +51,7 @@ def run(command, argv, con, environ, cwd):
     previous_env, previous_cwd = dict(os.environ), Path.cwd()
     previous_argv, previous_stdin = sys.argv, sys.stdin
     try:
-        os.environ.clear()
-        os.environ.update(environ)
+        _environment(environ)
         os.chdir(cwd)
         sys.argv, sys.stdin = [f"briefbench {command}", *argv], con.stdin
         with redirect_stdout(_Output(con.stdout, con.secrets)), redirect_stderr(_Output(con.stderr, con.secrets)):
@@ -48,5 +59,4 @@ def run(command, argv, con, environ, cwd):
     finally:
         sys.argv, sys.stdin = previous_argv, previous_stdin
         os.chdir(previous_cwd)
-        os.environ.clear()
-        os.environ.update(previous_env)
+        _environment(previous_env)

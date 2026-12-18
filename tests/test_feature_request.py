@@ -3,6 +3,7 @@ growth, offline. Every file is written under a temporary folder."""
 import ast
 import importlib.util
 import json
+import os
 import random
 import shlex
 import subprocess
@@ -231,11 +232,13 @@ def test_the_script_and_every_repo_file_are_python_3_9(made):
                 ast.parse(text, feature_version=(3, 9))
 
 
-@pytest.mark.skipif(not Path("/usr/bin/python3").is_file(), reason="no /usr/bin/python3 here")
 def test_the_check_runs_on_the_systems_python3(made, tmp_path):
+    system = sys._base_executable if os.name == "nt" else "/usr/bin/python3"
+    if not Path(system).is_file():
+        pytest.skip("no system Python 3 here")
     path, task, plan = next(x for x in each(made) if x[2]["feature"] == "ratelimit")
     command = shlex.split(task["check"])
-    done = subprocess.run(["/usr/bin/python3", *command[1:]], cwd=build(plan, tmp_path / "ref"), capture_output=True,
+    done = subprocess.run([system, *command[1:]], cwd=build(plan, tmp_path / "ref"), capture_output=True,
                           text=True)
     assert done.returncode == 0, done.stdout + done.stderr
 
@@ -246,7 +249,7 @@ def test_the_worker_python_is_the_first_outside_the_checkout_and_any_virtualenv(
         place.mkdir(parents=True)
         (place / "python3").write_text("#!/bin/sh\n")
         (place / "python3").chmod(0o755)
-    monkeypatch.setenv("PATH", ":".join(str(p) for p in places.values()))
+    monkeypatch.setenv("PATH", os.pathsep.join(str(p) for p in places.values()))
     monkeypatch.setenv("VIRTUAL_ENV", str(tmp_path / "venv"))
     assert fr.worker_python(tmp_path / "checkout") == str(places["system/bin"] / "python3")
 

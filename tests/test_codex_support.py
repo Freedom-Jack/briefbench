@@ -12,6 +12,39 @@ from briefbench.log import read_entries
 ROOT = Path(__file__).resolve().parents[1]
 
 
+@pytest.mark.skipif(os.name == "nt", reason="POSIX executable links")
+@pytest.mark.parametrize("target", ["codex", "launcher"])
+def test_confined_session_resolves_a_native_link_but_preserves_named_wrappers(tmp_path, monkeypatch, target):
+    host = presets.AGENTS["codex"]
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    binary = tmp_path / "installed" / target
+    binary.parent.mkdir()
+    binary.write_text("#!/bin/sh\nexit 1\n")
+    binary.chmod(0o700)
+    link = bindir / "codex"
+    link.symlink_to(Path("..") / "installed" / target)
+    monkeypatch.setenv("PATH", str(bindir))
+    executable = host.find()
+    assert executable == str(binary.resolve() if target == "codex" else link)
+    args = host.argv(executable, "task-interviewer", model="test-model", deny="[]")
+    assert args[:2] == [executable, "app-server"]
+    profile = tomllib.loads(next(s for s in args if s.startswith("permissions.briefbench=")))
+    assert profile["permissions"]["briefbench"]["filesystem"][":root"] == "deny"
+    assert str(binary.parent) not in profile["permissions"]["briefbench"]["filesystem"]
+
+
+@pytest.mark.parametrize("agent,init", [
+    ("codex", {"id":2,"result":{"private":"startup"}}),
+    ("claude-code", {"type":"system","subtype":"init","private":"startup"}),
+])
+def test_action_scan_keeps_non_events_and_malformed_records(agent,init):
+    lines = ['"private"', 'bad output', 'null', '1', '["path"]',
+             '{"unknown":"path"}', '{"id":4,"error":"path"}', '{"method":"action"}']
+    stream = "\n".join([json.dumps(init),*lines])
+    assert presets.AGENTS[agent].actions(stream).splitlines()==lines
+
+
 def policy(role, **slots):
     args = presets.AGENTS['codex'].argv('codex', role, prompt='task', model='test-model',
                                       deny=json.dumps(['/private/keys']), temp='/private/scratch', **slots)
@@ -33,6 +66,8 @@ def test_task_roles_fail_closed_and_do_not_inherit_tools_or_effort():
         assert not config['permissions']['briefbench']['network']['enabled']
         assert not config['features']['plugins'] and not config['features']['memories']
         assert not config['features']['multi_agent'] and not config['features']['multi_agent_v2']
+        if role == 'task-interviewer':
+            assert config['features']['code_mode_host']
         if role != 'task-interviewer': assert '--ignore-user-config' in args
         if role == 'answerer': assert not config['features']['shell_tool'] and not config['features']['unified_exec']
 
@@ -49,6 +84,7 @@ def test_session_refuses_unapplied_permissions_and_never_grants_requests(tmp_pat
 
 def test_ignored_user_config_does_not_create_disabled_servers_without_transports(tmp_path, monkeypatch):
     monkeypatch.setenv('HOME', str(tmp_path))
+    monkeypatch.setenv('CODEX_HOME', str(tmp_path / '.codex'))
     folder = tmp_path / '.codex'; folder.mkdir()
     (folder / 'config.toml').write_text('[mcp_servers.example]\ncommand="some-server"\n')
     assert policy('answerer')[1]['mcp_servers'] == {}
@@ -89,6 +125,46 @@ def complete(wire, turn, thread='own', status='completed'):
     wire.receive(json.dumps({'method': 'turn/completed', 'params': {
         'threadId': thread, 'turn': {'id': turn, 'status': status},
     }}))
+
+
+@pytest.mark.parametrize("extra", [
+    {}, {"tool":"spawnAgent"}, {"receiverThreadIds":["peer"]}, {"agentsStates":{"peer":"idle"}},
+    {"prompt":"help"}, {"status":"failed"}, {"type":"mcpToolCall"}, {"type":"webSearch"}])
+def test_idle_wait_requires_a_terminal_receipt_and_does_not_authorize_communication(tmp_path, extra):
+    wire = session_wire(tmp_path)
+    wire.receive('{"id":3,"result":{"turn":{"id":"first"}}}')
+    usage(wire, "first", 100)
+    item = dict(type="collabAgentToolCall", tool="wait", status="completed", receiverThreadIds=[],
+                agentsStates={}, prompt=None) | extra
+    wire.receive(json.dumps({"method":"item/completed","params":{"threadId":"own","turnId":"first","item":item}}))
+    if extra:
+        assert wire.finished and wire.reply().error and wire.reply().tokens is None
+        return
+    assert not wire.finished and wire.reply().tokens is None
+    usage(wire, "first", 240)
+    complete(wire,"first")
+    assert wire.finished and wire.reply().tokens==264
+
+
+@pytest.mark.parametrize("extra", [
+    {}, {"server":"third-party"}, {"pluginId":"add-on"}, {"arguments":{"server":"other"}},
+    {"result":{"content":[{"type":"text","text":'{"resources":[{"uri":"test"}]}'}]}},
+    {"error":"denied"}, {"tool":"read_mcp_resource"}, {"status":"failed"}])
+def test_only_the_builtin_unscoped_empty_catalogue_can_finish_normally(tmp_path,extra):
+    wire = session_wire(tmp_path)
+    wire.receive('{"id":3,"result":{"turn":{"id":"first"}}}')
+    usage(wire, "first", 50)
+    item = dict(type="mcpToolCall", server="codex", tool="list_mcp_resources", status="completed",
+                arguments={}, result={"content":[{"type":"text","text":'{"resources":[]}'}],
+                                      "structuredContent":None,"_meta":None}) | extra
+    wire.receive(json.dumps({"method":"item/completed","params":{"threadId":"own","turnId":"first","item":item}}))
+    if extra:
+        assert wire.finished and wire.reply().error and wire.reply().tokens is None
+        return
+    assert not wire.finished and wire.reply().tokens is None
+    usage(wire,"first",100)
+    complete(wire,"first")
+    assert wire.finished and wire.reply().tokens==110
 
 
 def test_session_waits_for_its_late_usage_and_ignores_other_receipts(tmp_path):

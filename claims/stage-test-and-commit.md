@@ -173,13 +173,13 @@ scripted responder, with separately matched turn receipts. These checks
 used zero subscription turns. The worker comparison awaits separate approval.
 Measuring practical review or recovery for a developer would require a
 participant to inspect changes or recover an earlier state while recording
-time and correctness. [Task board](../bench/board-3-codex.md)
+time and correctness. Task board (local only)
 
 ## Status
 
 **Prospective correction, 26 November.** The rehearsals above used
 `integration-state/1`. Before the first subscription turn, the
-[grading audit](../docs/status/2026-11-24-grading-audit.md) identified a
+grading audit (local only) identified a
 contract-valid accounting implementation that a private helper check could
 reject. The hosted recipe now takes the first accounting and recovery
 tasks from the saved `integration-state/2` public-contract bank and the
@@ -204,6 +204,6 @@ suite after editing. The frozen ceiling stopped the six staged sessions
 before any hosted checkpoints or stage repairs. Six control turns used
 388,331 processed tokens and 178.3 turn-seconds. The staged effect remains
 unmeasured. No instruction was adopted.
-[Outcomes and costs](../docs/status/2026-11-26-session-workflows.md#f20-staged-plan)
+Outcomes and costs (local only)
 
 briefbench evidence: none yet for the staged treatment.

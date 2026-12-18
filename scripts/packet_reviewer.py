@@ -82,18 +82,15 @@ def review_request(request, env, *, execute, fallback=150_000):
     if speaker.vendor in {presets.AGENTS[worker].vendor for worker in request["workers"]}:
         raise ConfigError("The packet reviewer must be independent of all worker and rewriter vendors.")
     budget = request["budget"]
-    if type(budget) is not int or not 0 < budget <= 6_000_000:
-        raise ConfigError("Supply a positive, bounded reviewer budget.")
+    ConfigError.reject_if(type(budget) is not int or not 0 < budget <= 6_000_000, "Supply a positive, bounded reviewer budget.")
     data = log.data_dir(env)
     ledger = data / log.LOG_NAME
     rows = [r for r in log.read_entries(ledger) if r.get("experiment") == name] if ledger.exists() else []
     digest = paired_session.digest(request | {"review_instructions": INSTRUCTION})
     folder = data / "packet-reviews" / study / task
     for row in rows:
-        if row["budget"] != budget:
-            raise ConfigError("The reviewer budget differs from the saved study.")
-        if row["pair"] == task and row["request_sha256"] != digest:
-            raise ConfigError("This review ID already names a different packet or rubric.")
+        ConfigError.reject_if(row["budget"] != budget, "The reviewer budget differs from the saved study.")
+        ConfigError.reject_if(row["pair"] == task and row["request_sha256"] != digest, "This review ID already names a different packet or rubric.")
     own = [r for r in rows if r["pair"] == task]
     attempts = log.workflow_calls(own)
     if own and (len(attempts) != 1 or len(own) != 2 or not attempts[0]):
@@ -105,20 +102,17 @@ def review_request(request, env, *, execute, fallback=150_000):
             receipt = json.loads(path.read_bytes())
         except (OSError, ValueError):
             raise ConfigError("The saved reviewer receipt is missing or unreadable.") from None
-        if (paired_session.digest(receipt) != completed["receipt_sha256"]
-                or not conforms(receipt.get("response"), request["schema"])):
-            raise ConfigError("The saved reviewer receipt changed or failed its response schema.")
+        ConfigError.reject_if((paired_session.digest(receipt) != completed["receipt_sha256"]
+                or not conforms(receipt.get("response"), request["schema"])), "The saved reviewer receipt changed or failed its response schema.")
         if not execute:
             print("This assessment has a verified receipt. No additional calls.")
         return path
     calls = log.workflow_calls(rows)
-    if any(not c or not c.get("tokens") for c in calls):
-        raise AgentError("Unknown reviewer usage or an unfinished attempt stops the study.")
-    if completed:
-        raise AgentError("This review attempt failed. Its usage is retained.")
+    AgentError.reject_if(len(rows) != 2*len(calls) or any(not c.get("tokens") for c in calls),
+                         "Unknown reviewer usage or an unfinished attempt stops the study.")
+    AgentError.reject_if(completed, "This review attempt failed. Its usage is retained.")
     spent = sum(c["tokens"] for c in calls)
-    if spent >= budget or len(calls) >= 24:
-        raise AgentError("The reviewer budget or 24-call study limit is exhausted.")
+    AgentError.reject_if(spent >= budget or len(calls) >= 24, "The reviewer budget or 24-call study limit is exhausted.")
     if not execute:
         print(f"One independent review, about {fallback:,} processed tokens. {spent:,} used of {budget:,}.")
         return None
@@ -157,6 +151,5 @@ def review_request(request, env, *, execute, fallback=150_000):
     log.append(ledger, log.header("workflow-turn-finish") | common | {
         "start": start["id"], "ok": ok, "seconds": done.seconds, "tokens": reply.tokens,
         "usage": reply.usage, "cost_usd": reply.cost_usd, "receipt_sha256": paired_session.digest(receipt)}, secrets)
-    if not ok:
-        raise AgentError("The independent review did not return a metered structured assessment. Inspect its private receipt.")
+    AgentError.reject_if(not ok, "The independent review did not return a metered structured assessment. Inspect its private receipt.")
     return folder / "receipt.json"

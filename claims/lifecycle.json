@@ -2,6 +2,18 @@
   "format": 1,
   "relations": [
     {
+      "from": "report-check-output",
+      "to": "worker-verification",
+      "relation": "related",
+      "reason": "Both arms can run the check. Only the request to show its command and output varies."
+    },
+    {
+      "from": "ambitious-scope",
+      "to": "depth-rewrite",
+      "relation": "related",
+      "reason": "The worker receives an ambition cue within fixed requirements. Asking for a deeper rewrite changes the prompt first."
+    },
+    {
       "from": "F24",
       "to": "inline-project-example",
       "relation": "component",
@@ -532,14 +544,38 @@
     {
       "from": "F08",
       "to": "write-check-first",
-      "relation": "component",
-      "reason": "Runnable test-first coding component of agentic verifiability; private evals and broader workflows need separate evidence."
+      "relation": "related",
+      "reason": "12 Dec recheck of the transcript supports verifiability. The coding sequence on this card is a project interpretation. Private evals and ordering require their own tests."
     },
     {
       "from": "F21",
       "to": "test-feedback-loop",
       "relation": "component",
       "reason": "Prescribed use of existing tests after editing and repair on failure tests one part of the supervised workflow."
+    },
+    {
+      "from": "I03",
+      "to": "F16",
+      "relation": "related",
+      "reason": "8 Dec maintainer intake: I03 tests an end-to-end single-host multi-session role split (such as planning, implementation and verification), whereas F16 isolates only the planning-to-execution boundary; F16's small-bank control ceiling does not settle I03."
+    },
+    {
+      "from": "I03",
+      "to": "F20",
+      "relation": "related",
+      "reason": "8 Dec maintainer intake: Staged step-by-step delivery with tested commits overlaps multi-stage execution, but keeps one continuing session rather than resetting sessions across roles."
+    },
+    {
+      "from": "I03",
+      "to": "F22",
+      "relation": "related",
+      "reason": "8 Dec maintainer intake: Fresh-session code review isolates the verification boundary of a multi-session workflow; I03 covers end-to-end role splitting on the same host and excludes cross-model review."
+    },
+    {
+      "from": "I03",
+      "to": "D02",
+      "relation": "related",
+      "reason": "8 Dec maintainer intake: Native multi-agent mode targets parallel divisible subtasks inside one host invocation, whereas I03 tests sequential role-based session resets; neither transfers evidence to the other."
     }
   ],
   "instructions": [],
@@ -547,31 +583,31 @@
   "historical": {
     "outside-check": {
       "text": "Historical retired record: Outside validation; removed under the 18 Nov scope decision. See BACKLOG.md for provenance and the original record.",
-      "path": "https://github.com/Freedom-Jack/briefbench/blob/c893ab2/claims/outside-check.md"
+      "path": "https://github.com/Freedom-Jack/briefbench/blob/2cc154133a87a6e1e83cd9399f3dfd1b9d806877/claims/outside-check.md"
     },
     "karpathy-claude-md": {
       "text": "Historical retired record: Karpathy-inspired CLAUDE.md; removed under the 18 Nov scope decision. See BACKLOG.md for provenance and the original record.",
-      "path": "https://github.com/Freedom-Jack/briefbench/blob/c893ab2/claims/karpathy-claude-md.md"
+      "path": "https://github.com/Freedom-Jack/briefbench/blob/2cc154133a87a6e1e83cd9399f3dfd1b9d806877/claims/karpathy-claude-md.md"
     },
     "reason-prominent": {
       "text": "Historical retired record: Keep the user's reason prominent; removed under the 18 Nov scope decision. See BACKLOG.md for provenance and the original record.",
-      "path": "https://github.com/Freedom-Jack/briefbench/blob/c893ab2/claims/reason-prominent.md"
+      "path": "https://github.com/Freedom-Jack/briefbench/blob/2cc154133a87a6e1e83cd9399f3dfd1b9d806877/claims/reason-prominent.md"
     },
     "scope-boundary": {
       "text": "Historical retired record: State the supplied scope boundary; removed under the 18 Nov scope decision. See BACKLOG.md for provenance and the original record.",
-      "path": "https://github.com/Freedom-Jack/briefbench/blob/c893ab2/claims/scope-boundary.md"
+      "path": "https://github.com/Freedom-Jack/briefbench/blob/2cc154133a87a6e1e83cd9399f3dfd1b9d806877/claims/scope-boundary.md"
     },
     "autonomy-preference": {
       "text": "Historical retired record: Carry the user's autonomy preference; removed under the 18 Nov scope decision. See BACKLOG.md for provenance and the original record.",
-      "path": "https://github.com/Freedom-Jack/briefbench/blob/c893ab2/claims/autonomy-preference.md"
+      "path": "https://github.com/Freedom-Jack/briefbench/blob/2cc154133a87a6e1e83cd9399f3dfd1b9d806877/claims/autonomy-preference.md"
     },
     "short-briefs": {
       "text": "Historical retired record: Keep briefs short; removed under the 18 Nov scope decision. See BACKLOG.md for provenance and the original record.",
-      "path": "https://github.com/Freedom-Jack/briefbench/blob/c893ab2/claims/short-briefs.md"
+      "path": "https://github.com/Freedom-Jack/briefbench/blob/2cc154133a87a6e1e83cd9399f3dfd1b9d806877/claims/short-briefs.md"
     },
     "no-model-variants": {
       "text": "Historical retired record: Keep one vendor-neutral skill rather than model-specific versions; removed under the 18 Nov scope decision. See BACKLOG.md for provenance and the original record.",
-      "path": "https://github.com/Freedom-Jack/briefbench/blob/c893ab2/claims/no-model-variants.md"
+      "path": "https://github.com/Freedom-Jack/briefbench/blob/2cc154133a87a6e1e83cd9399f3dfd1b9d806877/claims/no-model-variants.md"
     }
   }
 }

@@ -19,11 +19,17 @@ testing when accepting code.
 
 ## Outside evidence
 
+**12 December 2026.** The [source](https://addyosmani.com/blog/ai-coding-workflow/)
+describes an optional fresh review. Three verified detections and zero false
+alarms across six variants show that the planted cases are reviewable.
+Incremental benefit requires matched continuing reviewers with the same
+drafts, review budget, repair permissions and independently scored final work.
+
 The source describes practice without paired results. The
 [native review study](native-review-before-repair.md) started from a seeded
 commit and stopped at an unknown usage receipt. It used a different control.
-[R10](../docs/status/2026-11-23-scope-reassessment.md#r10) includes other
-forms of independent validation. See the [preparation record](../docs/status/2026-11-24-article-next.md#f22-second-session-review-design)
+R10 (local only) includes other
+forms of independent validation. See the preparation record (local only)
 for the installed-host permission rehearsal.
 
 ## Fit with the brief skill
@@ -72,7 +78,7 @@ The installed-host rehearsal used a local scripted responder to complete
 read the same supplied diff and were denied a write. The independent grader
 recognized the scripted correction and preserved behavior in both pairs.
 The rehearsal and offline workflow tests used zero subscription calls.
-[Integration task board](../bench/board-3-codex.md)
+Integration task board (local only)
 
 **Prospective correction, 26 November.** The original rehearsal used
 `integration-state/1`. The hosted comparison now uses the two corrected
@@ -92,6 +98,6 @@ revisers retained the saved draft tree and passed both grades. The
 The source's fresh-session and different-model reviewers both lack
 measured correctness headroom on these drafts. Neither treatment ran.
 Judging missed defects would need independent draft labels.
-[Outcomes and costs](../docs/status/2026-11-26-session-workflows.md#f22-fresh-review)
+Outcomes and costs (local only)
 
 briefbench evidence: none yet for either independent reviewer treatment.

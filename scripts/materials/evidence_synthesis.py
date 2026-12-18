@@ -12,12 +12,10 @@ import csv
 import hashlib
 import io
 import json
-import os
+import runpy
 from pathlib import Path
 import random
 import shlex
-import shutil
-import subprocess
 import sys
 
 SET = "evidence-synthesis/1"
@@ -104,36 +102,15 @@ distinctions in the recommendation. No rollout has been approved.
 
 
 def make(seed, complete, incomplete, out, keys):
-    out, keys = out.resolve(), keys.resolve()
-    if out == keys or out in keys.parents or keys in out.parents:
-        raise SystemExit("--out and --keys must be separate folders")
-    if min(complete, incomplete) < 0 or complete + incomplete == 0:
-        raise SystemExit("request at least one task, with nonnegative counts")
-    for folder in (out, keys):
-        if folder.exists() and any(folder.iterdir()):
-            raise SystemExit(f"{folder} is not empty")
-    out.mkdir(parents=True, exist_ok=True)
-    keys.mkdir(parents=True, exist_ok=True)
-    script = keys / Path(__file__).name
-    shutil.copyfile(__file__, script)
-    digest = hashlib.sha256(script.read_bytes()).hexdigest()
+    bank = runpy.run_path(str(Path(__file__).with_name("bank.py")))
+    out, keys, script, digest = bank["prepare"](__file__, out, keys, complete, incomplete)
     listed = []
     for kind, count in (("complete", complete), ("incomplete", incomplete)):
         for index in range(count):
             name = "t" + hashlib.sha256(f"{SET}:{seed}:{kind}:{index}".encode()).hexdigest()[:12]
             repo, folder = out / name, keys / name
             sources, rubric = packet(seed, kind, index)
-            for path, text in sources.items():
-                target = repo / path
-                target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_text(text)
-            env = os.environ | {"GIT_AUTHOR_NAME": "Fixture", "GIT_AUTHOR_EMAIL": "fixture@example.invalid",
-                                "GIT_COMMITTER_NAME": "Fixture", "GIT_COMMITTER_EMAIL": "fixture@example.invalid",
-                                "GIT_AUTHOR_DATE": "2026-11-23T00:00:00Z", "GIT_COMMITTER_DATE": "2026-11-23T00:00:00Z"}
-            for args in (("init", "-q"), ("add", "-A"), ("commit", "-qm", "Synthetic evidence packet")):
-                subprocess.run(["git", *args], cwd=repo, env=env, check=True, capture_output=True)
-            commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo, check=True,
-                                    capture_output=True, text=True).stdout.strip()
+            commit = bank["starter"](repo, sources, "Synthetic evidence packet")
             folder.mkdir()
             rubric_path = folder / "rubric.json"
             rubric_path.write_text(json.dumps(rubric, indent=2) + "\n")
@@ -144,7 +121,7 @@ def make(seed, complete, incomplete, out, keys):
                               "and distinguish established findings from consequential unknowns. Respect the brief's "
                               "priorities and authority. All available evidence is in the packet.",
                     "goal": "A faithful, factually supported and complete decision note; human judgment required.",
-                    "check": shlex.join([str(Path(sys.executable).resolve()), "-I", str(script), "check"]),
+                    "check": shlex.join([str(Path(sys._base_executable).resolve()), "-I", str(script), "check"]),
                     "protected": list(sources), "facts": [], "generator_sha256": digest,
                     "checker_sha256": digest}
             (folder / "task.json").write_text(json.dumps(task, indent=2) + "\n")

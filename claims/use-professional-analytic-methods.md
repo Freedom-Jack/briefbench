@@ -19,7 +19,7 @@ of observed business changes.
 ## Outside evidence
 
 The essay illustrates actual method use in a business review and reports no
-controlled outcomes. [Local tool rehearsal](../docs/status/2026-11-24-article-next.md#matching-r03-and-r06)
+controlled outcomes. Local tool rehearsal (local only)
 verified database and statistical tool availability and checked signed totals.
 
 ## Fit with the brief skill
@@ -42,7 +42,7 @@ applying methods for a retail investigation belongs to the downstream worker.
 
 ## Status
 
-**26 November development result.** Both tasks passed with and without the methods prompt. [Independent review, measured outcomes and cost](../docs/status/2026-11-26-agent-reviewed-comparisons.md#r06)
+**26 November development result.** Both tasks passed with and without the methods prompt. Independent review, measured outcomes and cost (local only)
 
 **Earlier protocol and preparation**
 
@@ -52,4 +52,4 @@ workers and about 1.2 million processed tokens in total before stops. A retail
 reviewer must approve the rubric and grade the controls, and an auditor must
 inspect private actions after grading. If a treatment runs, a second retail
 reviewer grades the randomized matched reports. See the
-[task board](../bench/board-article-retail-methods-1-codex.md).
+task board (local only).

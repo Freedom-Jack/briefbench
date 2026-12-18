@@ -50,15 +50,15 @@ executions or exclusions. The grader assumed exact labels the prose and example
 did not explicitly require. The refund treatment also omitted a required field.
 The screen met neither development threshold for advancement.
 
-[Scoped outcome, costs and grading audit](../docs/status/2026-11-24-article-results.md).
+Scoped outcome, costs and grading audit (local only).
 
-The [native and inline rule previews](../docs/status/2026-11-24-article-next.md#f24-report-rule-previews)
+The native and inline rule previews (local only)
 checked a separate F24 comparison without worker runs.
-The [Claude Code rehearsal](../docs/status/2026-11-24-article-next.md#f24-claude-code-project-rule-rehearsal)
+The Claude Code rehearsal (local only)
 verified the same rule bytes at native startup and in the inline request.
 All rehearsed requests stopped before inference.
 
-**26 November related screens.** Both the direct rule on Codex and the native guide on Claude Code stopped after 6/6 relevant controls passed the publishing contract. [Results and separate control costs](../docs/status/2026-11-26-report-contracts.md)
+**26 November related screens.** Both the direct rule on Codex and the native guide on Claude Code stopped after 6/6 relevant controls passed the publishing contract. Results and separate control costs (local only)
 
 ## Decision
 

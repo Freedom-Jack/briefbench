@@ -2,8 +2,10 @@
 agent CLIs (tests/fake_agent.py) and a stand-in generator. The fake worker writes "brief" into result.txt when its
 prompt holds BRIEF, and "original" otherwise."""
 import contextlib
+import hashlib
 import importlib.util
 import io
+import itertools
 import json
 import os
 import re
@@ -119,6 +121,30 @@ def test_make_refuses_tasks_that_no_longer_match_the_recipe(setup):
     setup["recipe"].write_text(json.dumps(recipe))
     code, said = main(setup, "make")
     assert code == 1 and "don't match the recipe" in said
+
+
+def test_screen_loads_only_the_verified_tasks_once_per_operation(setup,monkeypatch):
+    recipe = screen_recipe(setup)
+    original, seen = bench.load, []
+    def marked(path, **options):
+        task = original(path, **options)
+        seen.append(task)
+        return task
+    monkeypatch.setattr(bench, "load", marked)
+    for _ in range(2):
+        assert main(setup, "make")[0] == 0
+        assert len(seen) == len({t["file"] for t in seen}) == 9
+        seen.clear()
+        loaded = bench.bench_tasks(recipe, verbatim=True)
+        assert loaded == seen and len(loaded) == 9
+        assert all(a is b for a,b in zip(loaded,seen))
+        assert all(t["prompt"]==json.loads(Path(t["file"]).read_bytes())["prompt"] for t in loaded)
+        seen.clear()
+    listing = bench.home(recipe)/"tasks.txt"
+    rows = listing.read_bytes().splitlines(keepends=True)
+    listing.write_bytes(b"".join(reversed(rows)))
+    with pytest.raises(bench.BriefbenchError,match="shared task list"):
+        bench.bench_tasks(recipe)
 
 
 def test_the_plain_prompt_asks_first_then_runs_twice_on_each_task_and_picks_up_where_it_stopped(setup):
@@ -242,7 +268,7 @@ def test_the_table_compares_each_trick_with_the_plain_prompts_two_runs(setup):
     assert main(setup, "make")[0] == 0 and main(setup, "plain", "--yes")[0] == 0
     assert main(setup, "run", "tip", "--yes")[0] == 0
     code, text = main(setup, "board", "--write")
-    assert code == 0 and setup["board"].read_text() in text
+    assert code == 0 and setup["board"].read_text(encoding="utf-8") in text
     rows = {line.split(" | ")[0].lstrip("| "): line for line in text.splitlines() if line.startswith("| ")}
     header = next(line for line in text.splitlines() if line.startswith("| Trick | Its kinds"))
     assert text.splitlines()[text.splitlines().index(header) + 1] == "|---" * header.count(" | ") + "|---|"
@@ -259,9 +285,10 @@ def test_the_table_compares_each_trick_with_the_plain_prompts_two_runs(setup):
 
 def test_a_trick_that_ran_on_part_of_its_tasks_says_so(setup):
     assert main(setup, "make")[0] == 0 and main(setup, "plain", "--yes")[0] == 0
-    assert main(setup, "run", "tip", "--yes", "--limit", "2")[0] == 0
+    assert main(setup, "run", "tip", "--yes", "--limit", "3")[0] == 0
     text = main(setup, "board")[1]
-    assert "2 of 5 runs so far." in next(line for line in text.splitlines() if line.startswith("| [tip]"))
+    row = next(line for line in text.splitlines() if line.startswith("| [tip]"))
+    assert "3 of 5 runs so far." in row and "Incomplete comparison" in row and "Worth a full test" not in row
 
 
 def screen_recipe(paths):
@@ -321,10 +348,10 @@ def test_article_workflow_through_public_cli(setup, agents, tmp_path, monkeypatc
     board = command("board", "--write")
     assert "1 gains, 1 losses" in board and "No room" in board
     assert "| Total | 6 |" in board and len(agents()) == 6
-    assert (checkout / "bench" / recipe["board"]).read_text() == board.rstrip() + "\n"
+    assert (checkout / "bench" / recipe["board"]).read_text(encoding="utf-8") == board.rstrip() + "\n"
 
 
-def test_completed_screen_creates_only_needed_baselines_and_reruns_nothing(setup, agents):
+def test_completed_screen_creates_only_needed_baselines_and_reruns_nothing(setup, agents, monkeypatch):
     recipe = screen_recipe(setup)
     assert main(setup, "make")[0] == 0
     assert main(setup, "plain", "--yes")[0] == 0 and not entries()
@@ -337,7 +364,23 @@ def test_completed_screen_creates_only_needed_baselines_and_reruns_nothing(setup
     calls = len(agents())
     assert "already complete" in main(setup, "run", "tip", "--yes")[1]
     assert len(agents()) == calls
-    assert "Screen 6/6 completed" in main(setup, "board")[1]
+    board = main(setup, "board")[1]
+    assert "Screen 6/6 completed" in board and "Worth a full test" in board
+    with monkeypatch.context() as patch:
+        patch.setattr(bench, "entries", lambda: controls + runs + [runs[0]])
+        for args in [("board",), ("run", "tip", "--yes")]:
+            code, warning = main(setup, *args)
+            assert code == 3 and "Duplicate result" in warning
+            assert "Worth a full test" not in warning and len(agents()) == calls
+    # A missing or duplicated sentinel pair leaves the three source gains intact, but the screen incomplete.
+    for saved in (controls[:-1], controls + controls[-1:]):
+        with monkeypatch.context() as patch:
+            patch.setattr(bench, "entries", lambda: saved + runs)
+            board = main(setup, "board")[1]
+            assert "Screen 5/6 completed" in board and "Worth a full test" not in board
+            assert "3 gains, 2 losses" in board and "Incomplete comparison" in board
+            assert main(setup, "run", "tip", "--yes")[0] == 4
+            assert len(agents()) == calls
     setup["tip"].write_text("BRIEF: another posted treatment.\n")
     assert main(setup, "run", "tip", "--yes")[0] == 0
     assert len([e for e in entries() if e["kind"] == "aa"]) == 6
@@ -346,12 +389,28 @@ def test_completed_screen_creates_only_needed_baselines_and_reruns_nothing(setup
     assert len([e for e in entries() if e["kind"] == "aa"]) == 8  # explicit wider sweep, still skips private facts
 
 
+def test_quality_screen_stops_as_soon_as_three_gains_become_impossible(setup, agents):
+    screen_recipe(setup)
+    setup["tip"].write_text("Try a second approach.\n")
+    assert main(setup, "make")[0] == 0
+    code, said = main(setup, "run", "tip", "--yes")
+    assert code == 0 and "Comparison incomplete" in said and "at most 2 net wins" in said
+    assert len(agents()) == 13  # six shared pairs, then one unsuccessful source treatment
+    board = main(setup, "board")[1]
+    assert "Screen 1/6 completed" in board and "Incomplete comparison" in board
+    assert "0 gains, 0 losses, 0 all-pass ties, 1 all-fail ties" in board
+    assert "at most 2 net wins" in main(setup, "run", "tip", "--yes")[1]
+    assert len(agents()) == 13
+    assert "Ran 5 tasks" in main(setup, "run", "tip", "--yes", "--anyway")[1]
+    assert len(agents()) == 18 and "Screen 6/6 completed" in main(setup, "board")[1]
+
+
 def settings_screen(paths):
     recipe = screen_recipe(paths)
     recipe["worker"]["effort"] = "medium"
     recipe["screen"]["selection"] = "declared-kinds"
     paths["recipe"].write_text(json.dumps(recipe))
-    tricks = {"format": 1, "tricks": [{"id": "tip-down", "treatment": "original", "kinds": ["demo/1:down"],
+    tricks = {"format": 1, "tricks": [{"id": "tip-down", "treatment": "original", "primary_metric": "cost", "kinds": ["demo/1:down"],
                                       "settings": {"b": {"effort": "high"}}}]}
     paths["tricks"].write_text(json.dumps(tricks))
     return recipe, tricks
@@ -371,6 +430,24 @@ def test_settings_scope_checks_usage_even_with_saturated_quality_controls(setup,
     assert "already complete" in main(setup, "run", "tip-down", "--yes")[1]
     assert len(agents()) == count
     assert "No room" not in main(setup, "board")[1]
+
+
+@pytest.mark.parametrize("metric,settings,runs", [("time", False, 1), ("quality", True, 0)])
+def test_primary_metric_controls_quality_ceiling_independently_of_treatment(setup, metric, settings, runs):
+    recipe, tricks = settings_screen(setup)
+    recipe["sets"] = recipe["sets"][:1]
+    recipe["sets"][0]["kinds"] = [kind("down", 1)]
+    setup["recipe"].write_text(json.dumps(recipe))
+    trick = tricks["tricks"][0]
+    trick["primary_metric"] = metric
+    if not settings:
+        del trick["settings"]
+        trick["treatment"] = f"snippet:{setup['tip']}"
+    setup["tricks"].write_text(json.dumps(tricks))
+    assert main(setup, "make")[0] == 0
+    code, output = main(setup, "run", "tip-down", "--yes")
+    assert code == 0 and "mechanism probe" in output
+    assert sum(e["kind"] == "run" for e in entries()) == runs
 
 
 def test_settings_variant_changes_do_not_reset_the_comparison_ceiling(setup, agents):
@@ -432,6 +509,65 @@ def test_material_and_control_reuse_keeps_exact_task_hashes_and_refuses_drift(se
     code, said = main(setup, "make")
     assert code and "changed" in said and len(agents()) == before
     assert bench.bench_tasks(recipe) == original
+
+
+def test_archive_checks_the_saved_tree_without_enabling_spending(setup, agents):
+    recipe = screen_recipe(setup)
+    spec = recipe["sets"][0]
+    generator = Path(spec["generator"])
+    generator.write_text(GENERATOR.replace('"g" * 64',
+        '__import__("hashlib").sha256(Path(__file__).read_bytes()).hexdigest()') +
+        '\n(a.keys / Path(__file__).name).write_bytes(Path(__file__).read_bytes())\n')
+    assert main(setup, "make")[0] == 0
+    original = bench.bench_tasks(recipe)
+    generator.write_text("# Replacement generator\n")
+    assert bench.bench_tasks(recipe, archive=True) == original
+    with pytest.raises(bench.BriefbenchError, match="changed"):
+        bench.bench_tasks(recipe)
+    assert main(setup, "make")[0] != 0
+    saved = bench.set_home(recipe, spec) / "keys" / generator.name
+    saved.write_text("# Modified copy\n")
+    with pytest.raises(bench.BriefbenchError, match="changed"):
+        bench.bench_tasks(recipe, archive=True)
+    assert not agents()
+
+
+def test_frozen_checker_source_drift_allows_reports_only(tmp_path, repo):
+    source = tmp_path / "source"
+    source.mkdir()
+    generator = source / "combined_journals.py"
+    spec = {"set": "combined-journals/1", "generator": str(generator), "reuse_from": "original"}
+    recipe = {"name": "reuse", "screen": {"selection": "declared-kinds"}, "sets": [spec]}
+    target = bench.set_home(recipe, spec)
+    keys = target / "keys"
+    folder = keys / "task"
+    folder.mkdir(parents=True)
+    names = {"bank.py": "bank.py", "integration_public.py": "integration_public.py",
+             "_integration_base.py": "integration_state.py", "_integration_base.json": "integration_state.json"}
+    for saved, current in {**names, generator.name: generator.name}.items():
+        (source / current).write_bytes(current.encode())
+        shutil.copyfile(source / current, keys / saved)
+    digest = hashlib.sha256(generator.read_bytes()).hexdigest()
+    task = {"format": 1, "id": "task", "set": spec["set"], "type": "code", "repo": str(repo),
+            "prompt": "request", "goal": "goal", "check": "unused", "generator_sha256": digest,
+            "checker_sha256": digest, "checker_dependencies_sha256": {
+                "../" + name: hashlib.sha256((keys / name).read_bytes()).hexdigest() for name in names}}
+    (folder / "task.json").write_text(json.dumps(task))
+    (keys / "tasks.txt").write_text("task/task.json\n")
+    (target / "recipe.json").write_text(json.dumps(bench.material_identity(spec, target, generator)))
+    bench.home(recipe).mkdir()
+    (bench.home(recipe) / "tasks.txt").write_text(str(folder / "task.json") + "\n")
+    original = bench.bench_tasks(recipe)
+    for name in names.values():
+        path = source / name
+        path.write_bytes(b"changed")
+        with pytest.raises(bench.BriefbenchError, match="changed"):
+            bench.bench_tasks(recipe)
+        assert bench.bench_tasks(recipe, archive=True) == original
+        path.write_bytes(name.encode())
+    (keys / "bank.py").write_bytes(b"changed")
+    with pytest.raises(bench.BriefbenchError, match="checker dependency"):
+        bench.bench_tasks(recipe, archive=True)
 
 
 def test_missing_reused_material_is_not_generated(setup):
@@ -500,14 +636,30 @@ def test_board_keeps_flags_and_counts_failed_worker_usage(setup, monkeypatch, tm
     assert bench.usage([{"kind": "failed", "stage": "run"}])["unknown"] == 1
 
 
-def test_unknown_usage_needs_an_explicit_acknowledgement_and_stays_unknown(monkeypatch):
+def test_unknown_usage_needs_an_explicit_acknowledgement_and_stays_unknown():
     rows = [{"experiment": "e", "kind": "failed", "stage": "run", "usage_incomplete": True,
              "task": {"source": {"sha256": "t"}}, "arms": {"b": {"tokens": 10}}}]
-    monkeypatch.setattr(bench, "entries", lambda: rows)
-    assert not bench.guardrail({}, ["e"], [{"sha256": "t"}], 100)
-    assert bench.guardrail({}, ["e"], [{"sha256": "t"}], 100, allow_unknown=True)
-    assert not bench.guardrail({}, ["e"], [{"sha256": "t"}], 5, allow_unknown=True)
+    assert not bench.guardrail(rows, ["e"], [{"sha256": "t"}], 100)
+    assert bench.guardrail(rows, ["e"], [{"sha256": "t"}], 100, allow_unknown=True)
+    assert not bench.guardrail(rows, ["e"], [{"sha256": "t"}], 5, allow_unknown=True)
     assert bench.usage(rows)["unknown"] == 1
+
+
+@pytest.mark.parametrize("grade", [None, {}, "pass", {"passed":"false"}, {"passed":1}, {"passed":None}])
+def test_unusable_grades_are_neither_a_win_nor_a_reason_to_spend(grade):
+    tasks = [{"sha256":"t"}]
+    valid = {"tokens":5, "check":{"passed":True}}
+    invalid = {"tokens":5, "check":grade}
+    run = {"experiment":"e", "kind":"run", "task":{"source":tasks[0]}, "arms":{"b":invalid}}
+    control = run | {"kind":"aa", "arms":{"a":valid, "b":invalid}}
+    for record in (run, control):
+        with pytest.raises(bench.BriefbenchError, match="invalid check result"):
+            bench.guardrail([record], ["e"], tasks, 100, allow_unknown=True)
+        assert bench.guardrail([record], ["another"], tasks, 100)
+    with pytest.raises(bench.BriefbenchError, match="invalid check result"):
+        bench.compare(tasks, {"t":[valid,invalid]}, {"t":{"arms":{"b":valid}}})
+    with pytest.raises(bench.BriefbenchError, match="invalid check result"):
+        bench.compare(tasks, {"t":[valid,valid]}, {"t":run})
 
 
 def test_board_includes_only_matching_shared_controls_and_blocks_unmetered_retry(monkeypatch):
@@ -518,14 +670,14 @@ def test_board_includes_only_matching_shared_controls_and_blocks_unmetered_retry
               "controls_experiment": "shared.plain", "screen": {"selection": "declared-kinds"}}
     trick = {"id": "tip", "treatment": "original", "kinds": [kind["id"]], "settings": {"b": {"review": True}}}
     control = {"experiment": "shared.plain", "kind": "aa", "task": {"source": {"sha256": "t"}},
-               "arms": {"a": {"tokens": 5}, "b": {"tokens": 7}}}
+               "arms": {"a": {"tokens": 5, "check": {"passed": False}}, "b": {"tokens": 7, "check": {"passed": True}}}}
     failed = {"experiment": "report.tip-none", "kind": "failed", "stage": "native-review", "arms": {},
               "task": {"source": {"sha256": "t"}, "headless": [{"step": "review-b", "tokens": None}]}}
     unrelated = {"experiment": "shared.plain", "kind": "aa", "task": {"source": {"sha256": "outside"}},
                  "arms": {"a": {"tokens": 999999, "looked_outside": True}, "b": {"tokens": 999999}}}
     monkeypatch.setattr(bench, "entries", lambda: [control, failed, unrelated,
                                                  unrelated | {"experiment": "report.other"}])
-    monkeypatch.setattr(bench, "bench_tasks", lambda _: [task])
+    monkeypatch.setattr(bench, "bench_tasks", lambda _, **options: [task])
     monkeypatch.setattr(bench, "kinds", lambda _: [kind])
     monkeypatch.setattr(bench, "frozen", lambda name: {"name": name})
     monkeypatch.setattr(bench, "trick_name", lambda *_: "report.tip-none")
@@ -535,6 +687,9 @@ def test_board_includes_only_matching_shared_controls_and_blocks_unmetered_retry
     assert "Unknown usage stops execution" in text and "waits for a retry" not in text
     assert "known subtotals" in text and "999,999" not in text
     assert "named a folder it must not read" not in text
+    del control["arms"]["a"]["check"]
+    with pytest.raises(bench.BriefbenchError, match="invalid check result"):
+        bench.board(recipe, {"tricks": [trick]})
 
 
 # ----------------------------------------------------------------------------- the repository's own bench
@@ -569,7 +724,7 @@ def test_the_recipe_names_four_tasks_of_each_kind_from_generators_with_the_same_
         for k in s["kinds"]:
             assert k["tasks"] == 4 and k["flag"].startswith("--") and k["label"] and k["about"]
             if generator.exists():                              # a generator not merged yet waits
-                assert f'"{k["flag"]}"' in generator.read_text() or f"'{k['flag']}'" in generator.read_text()
+                assert f'"{k["flag"]}"' in generator.read_text(encoding="utf-8") or f"'{k['flag']}'" in generator.read_text(encoding="utf-8")
 
 
 def test_default_recipe_completes_ten_tasks_without_automatic_promotion():
@@ -634,74 +789,111 @@ def test_packet_screen_and_claim_specific_headroom(setup, agents, replace_prompt
     assert code == 0 and "2/2 plain runs and 1/1 treatment runs" in board
 
 
+def test_adviser_lookup_measures_overhead_and_only_proxies_human_preference():
+    sources = bench.campaign().splitlines()
+    for source, label, outcome in (("H01", "Limited probe", "limited probe"),
+                                   ("I01", "Negative / Costlier (small-N)", "observed loss")):
+        row = next(line for line in sources if f"**{source}**" in line)
+        assert row.split(" | ")[1] == f"{label} (development_observation × {outcome})"
+    comparisons = bench.campaign(view="comparisons").splitlines()
+    [shared] = [row for row in comparisons if row.startswith("| adviser-lookup |")]
+    assert shared.split(" | ")[1:3] == ["H01, I01", "Negative / Costlier (small-N) (development_observation × observed loss)"]
+
+
 def test_campaign_covers_the_current_queue_without_calls(agents):
+    data = bench.read(ROOT / "bench/public-evidence.json")
+    rows = [r for a in data["articles"] for r in a["entries"]]
+    assert len(rows) == len({r["id"] for r in rows}) == 60
+    assert {r["id"] for r in rows} == bench.maintenance.registry(ROOT)[2].keys()
+    assert {r["comparison_id"] for r in rows} == data["comparisons"].keys()
+    for c in data["comparisons"].values():
+        assert type(c["treatment_ran"]) is bool
+        assert c["control_pool_id"] is None or c["control_pool_id"] in data["control_pools"]
+        assert c["usage_id"] is None or c["usage_id"] in data["usage"]
     report = bench.campaign()
-    lifecycle, _, queue = bench.maintenance.registry(ROOT)
-    sources = re.findall(r'^\| \[([A-Z]\d+)\]', report, re.M)
-    assert len(sources) == len(queue) and set(sources) == set(queue)
-    published = (ROOT / "bench/campaign.md").read_text()
-    assert bench.campaign(include_estimates=False) == published
-    assert report.startswith(published)
-    assert "### Local estimates" not in published
-    public_rows = re.findall(r'^\| <a id="[a-z0-9]+"></a>\*\*([A-Z]\d+)\*\* .*? \| (.*?) \| .*? \| (.*?) \|$', published, re.M)
-    assert len(public_rows) == len(queue) and {r[0] for r in public_rows} == set(queue)
-    results = {source: result for source, result, _ in public_rows}
-    assert results["B01"] == results["R03"] == "Mixed"
-    assert results["R01"] == results["X01"] == "Observed gain"
-    assert results["F05"] == "No gain observed"
-    assert results["F01"] == results["F08"] == results["H02"] == "Baseline handled these cases"
-    assert results["B03"] == results["H03"] == "Setting or workflow tested"
-    assert results["I01"] == "Component evidence only"
-    assert results["F11"] == "Participant outcome untested"
-    assert results["F10"] == "Setting or workflow tested"
-    assert results["B02"] == results["I02"] == "Partial comparison"
-    assert results["R09"] == results["F09"] == "Gain on a measured component"
-    assert results["R02"] == results["F14"] == "Observed gain"
-    statuses = {source: status for source, _, status in public_rows}
-    if not any(item["state"] == "active" for item in lifecycle["instructions"]):
-        assert statuses["F02"] == "Already present" and statuses["B01"].startswith("Partly present")
-        assert statuses["R03"] == "Not added"
-        assert not {"Added", "Partly added"}.intersection(statuses.values())
-    assert "Local campaign records" not in published and "incumbent" not in published
-    local_rows = [line.split(" | ") for line in report.splitlines() if re.match(r"^\| \[[A-Z]\d+\]", line)]
-    for row in local_rows:
-        assert row[2] in {"Benched", "Out of scope", "Open"}
-        assert (row[3] != "—") == (row[2] == "Benched")
-        assert row[4].startswith("**") and "[Record](" in row[4]
-    methods = {row[0].split("]")[0][3:]: row[3] for row in local_rows}
-    assert methods["B01"] == methods["R01"] == "Rewriter chose whether to ask"
-    assert methods["R03"] == "Assigned prompt or rewrite"
-    assert methods["O01"] == "Controls only" and methods["I02"] == "Interrupted attempt"
-    assert "[article leaderboard](bench/campaign.md)" in (ROOT / "README.md").read_text()
-    assert "Five all-pass ties" in report and "Stopped at missing usage" in report
-    assert "Next batch estimate and open prerequisites" in report and "265,197 treatment tokens" in report
-    groups = json.loads((ROOT / "bench/campaign-records.json").read_text())["prepared_batches"]
-    for group in groups:
-        assert f"| {group['label']} | — | — | — |" in report
-    assert "Make the local article bank" in report and not agents()
+    assert report == (ROOT / "bench/campaign.md").read_text(encoding="utf-8")
+    by_id = {m[1]: line for line in report.splitlines() if (m := re.search(r'\*\*([A-Z]\d+)\*\*', line))}
+    for id_, excerpts in {
+        "R07": ("Baseline ceiling (untested) (development_observation × baseline ceiling)", "six controls", "never ran"),
+        "F03": ("source_claim × effect unknown", "No worker deleted instructions", "| unknown |"),
+        "F08": ("incomplete", "1/6 full-grade", "Both Claude suites failed"),
+        "F14": ("limited probe", "4/4", "3/8", "added information", "delivery was untested"),
+        "F22": ("component measured", "3/3", "0/3", "still open"),
+        "I01": ("observed loss", "archived runs", "raised total tokens", "4/4", "raised time"),
+        "I02": ("incomplete", "| unknown |"),
+        "I03": ("source_claim × effect unknown", "Queued maintainer proposal", "| unknown |"),
+    }.items():
+        assert all(text in by_id[id_] for text in excerpts)
+    comparisons = bench.campaign(view="comparisons")
+    assert comparisons.count("| project-convention | F14 |") == 1
+    subsets = comparisons.split("## Shared controls")[1]
+    assert subsets.count("| opus-two-mechanical | 4 | workers |") == 1
+    assert subsets.count("| smaller-mechanical-lookup | 2 | workers |") == 1
+    assert len(re.findall(r"^\| [\w-]+ \| \d+ \|", subsets, re.M)) == len(data["run_groups"])
+    assert "smaller-worker" in subsets and "held-out-model-choice" in subsets
+    c = data["comparisons"]["smaller-worker"]
+    assert bench.public_labels(c)[1] == "observed gain" and bench.public_labels(c, "control")[1] == "observed loss"
+    assert not agents()
 
 
-def test_campaign_keeps_source_adoption_scoped_and_shows_local_progress(monkeypatch):
-    registry = bench.maintenance.registry(ROOT)
-    decisions = [dict(claim=slug, state="active", decision=f"claims/{slug}.md")
-                 for slug in ["delegation-brief", "inline-project-example"]]
-    monkeypatch.setattr(bench.maintenance, "registry", lambda root: (registry[0] | {"instructions": decisions}, *registry[1:]))
+def test_campaign_keeps_source_adoption_scoped_and_shows_local_progress(monkeypatch, tmp_path):
+    folder = tmp_path / "bench"
+    folder.mkdir()
+    shutil.copy(ROOT / "bench/public-evidence.json", folder)
+    monkeypatch.setattr(bench, "ROOT", tmp_path)
+    public = bench.campaign()
+    assert "Overlap with hand-written brief 0.2.1" in public and "Already present" in public
+    assert "0 posted tricks have been adopted via Tier 2" in public
+    (folder / "campaign-records.json").write_text(json.dumps({"article_bank": "bench/local.json"}))
+    (folder / "local.json").write_text(json.dumps({"name": "demo"}))
+    monkeypatch.setattr(bench, "entries", lambda: [])
+    monkeypatch.setattr(bench, "campaign_batch", lambda recipes, found: ({("demo", "study"): "2/4 complete"}, 2, 2, 100, []))
+    assert "2/4 complete" in bench.campaign(include_estimates=True).removeprefix(public)
+    assert bench.campaign() == public
 
-    def snapshot(recipes, found):
-        if recipes[0]["name"] == "article-3-codex":
-            return {("article-3-codex", "a"): "2/4 treatment runs completed.",
-                    ("article-3-codex", "b"): "4/4 treatment runs completed."}, 0, 2, 300_000, []
-        return {}, 0, 0, 0, []
 
-    monkeypatch.setattr(bench, "campaign_batch", snapshot)
-    reviewed, local = bench.campaign().split("## Remaining work")
-    by_source = {line.split("]")[0][3:]: line for line in reviewed.splitlines() if line.startswith("| [")}
-    public = reviewed.split("## Local campaign records", 1)[0]
-    assert re.search(r'\*\*F05\*\*.* \| Added \|$', public, re.M)
-    assert re.search(r'\*\*F24\*\*.* \| Partly added \|$', public, re.M)
-    assert "[Adopted instruction]" in by_source["F05"]
-    assert "[Related instruction only]" in by_source["F24"] and "[Adopted instruction]" not in by_source["F24"]
-    assert "2/4 treatment runs completed" in local and "4/4 treatment runs completed" in local
+def test_source_scopes_select_known_harm_sentinels():
+    for name in ["bench-2", "bench-2-codex", "bench-3-codex"]:
+        recipe = bench.read(ROOT / "bench" / f"{name}.json")
+        tasks = [{"id": k["id"], "set": k["set"], "stratum": k["name"]} for k in bench.kinds(recipe)]
+        for k in bench.kinds(recipe):
+            selected = bench.selected(recipe, {"kinds": [k["id"]]}, {"kind": "skill"}, tasks)
+            assert {"feature-request/1:no-gap", "planted-cause/6:belief-wrong"} <= {t["id"] for t in selected}
+
+
+def test_preflight_bounds_reachable_wins_and_labels_small_recipes(setup, agents):
+    recipe = screen_recipe(setup)
+    recipe["sets"] = recipe["sets"][:1]
+    recipe["sets"][0]["kinds"] = [kind("up", 2)]
+    setup["recipe"].write_text(json.dumps(recipe))
+    assert main(setup, "make")[0] == 0
+    assert "mechanism probe" in main(setup, "run", "tip", "--plan")[1] and not agents()
+    assert "mechanism probe" in main(setup, "board")[1]
+    assert all(text not in main(setup, "board")[1] for text in ["Worth a full test", "No clear difference"])
+    tasks = [{"sha256": str(i)} for i in range(4)]
+    good, bad = {"check": {"passed": True}}, {"check": {"passed": False}}
+    assert bench.max_net_wins({}, tasks, {"0": [good, good], "1": [good, bad]}, {}) == 2
+    assert bench.max_net_wins({}, tasks, {"0": [good, good]}, {"0": {"arms": {"b": bad}}}) == 2
+
+
+def test_quality_stopping_bound_matches_every_completion_of_four_partial_tasks():
+    # Each task has either no controls or a complete recorded pair, and one or no treatment.
+    states = list(itertools.product([None, *itertools.product((False, True), repeat=2)], [None, False, True]))
+    possibilities = {}
+    for pair, treatment in states:
+        possibilities[pair, treatment] = [
+            1 if (a,b,c) == (False,False,True) else -1 if (a,b,c) == (True,True,False) else 0
+            for a,b,c in itertools.product((False,True), repeat=3)
+            if pair in (None,(a,b)) and treatment in (None,c)
+        ]
+    tasks = [{"sha256":str(i)} for i in range(4)]
+    def arm(value):
+        return {"check":{"passed":value}}
+    for partial in itertools.product(states, repeat=len(tasks)):
+        plain = {str(i):list(map(arm,p)) for i,(p,_) in enumerate(partial) if p is not None}
+        runs = {str(i):{"arms":{"b":arm(v)}} for i,(_,v) in enumerate(partial) if v is not None}
+        best = max(map(sum, itertools.product(*(possibilities[k] for k in partial))))
+        assert bench.max_net_wins({}, tasks, plain, runs) == best, partial
 
 
 def test_worker_environment_is_part_of_shared_control_compatibility(setup, agents):
@@ -828,9 +1020,9 @@ def test_campaign_counts_shared_controls_once_and_retains_prior_usage_stops(monk
     banks = [recipe, recipe | {"name": "b", "tricks": str(b_tricks)}]
     source = {"source": {"sha256": "warm"}}
     entries = [{"experiment": "shared.plain", "kind": "aa", "task": source,
-                "arms": {"a": {"tokens": 40}, "b": {"tokens": 60}}},
+                "arms": {"a": {"tokens": 40, "check": {"passed": False}}, "b": {"tokens": 60, "check": {"passed": False}}}},
                {"experiment": "a.capped-86753090", "kind": "run", "task": source,
-                "arms": {"b": {"tokens": 100}}},
+                "arms": {"b": {"tokens": 100, "check": {"passed": True}}}},
                {"experiment": "b.unknown-11223344", "kind": "failed", "task": source, "stage": "run"}]
     monkeypatch.setattr(bench, "bench_tasks", lambda _: tasks)
     monkeypatch.setattr(bench, "kinds", lambda _: [kind])
@@ -842,6 +1034,8 @@ def test_campaign_counts_shared_controls_once_and_retains_prior_usage_stops(monk
     assert (controls, treatments, tokens, unavailable) == (2, 4, 300, [])
     assert states["a", "capped"] == "Stopped at the usage ceiling."
     assert states["b", "unknown"] == "Stopped for unknown usage."
+    del entries[0]["arms"]["b"]["check"]
+    assert bench.campaign_batch(banks, entries)[1:] == (0, 0, 0, ["a", "b"])
 
 
 def test_shared_pool_excludes_concurrent_runs(setup, agents):
@@ -868,3 +1062,32 @@ def test_packet_binds_literal_text_to_exact_task_bytes(tmp_path):
     path.write_text(encoded.replace("b" * 64, "a" * 64))
     with pytest.raises(bench.BriefbenchError, match="Invalid prompt packet"):
         bench.treatments.parse(f"packet:{path}", {}, tmp_path)
+
+def test_futility_keeps_missing_controls_in_plan_and_run(setup, agents):
+    recipe = screen_recipe(setup)
+    recipe["sets"] = [recipe["sets"][0] | {"kinds": [kind("down", 3)]}]
+    recipe["tricks"] = str(setup["tricks"])
+    setup["recipe"].write_text(json.dumps(recipe))
+    setup["tricks"].write_text(json.dumps({"tricks": [json.loads(setup["tricks"].read_text())["tricks"][1]]}))
+    assert main(setup, "make")[0] == 0
+    assert main(setup, "run", "tip-down", "--yes", "--limit", "1")[0] == 0
+    states, missing, remaining = bench.campaign_bank(recipe, entries())
+    assert len(missing) == 2 and not remaining and "mechanism probe" in states["tip-down"]
+    code, preview = main(setup, "run", "tip-down", "--plan")
+    assert code == 0 and "Missing shared baselines: 4 runs" in preview and "Treatment: 0 runs" in preview
+    assert len(agents()) == 2
+    assert main(setup, "run", "tip-down", "--yes")[0] == 0
+    assert len(agents()) == 6 and len([r for r in entries() if r["kind"] == "aa"]) == 3
+
+
+def test_invalid_bank_does_not_hide_healthy_estimates(monkeypatch):
+    def load(recipe):
+        if recipe["name"] == "stale":
+            raise bench.BriefbenchError("old keys")
+        return ["good"]
+    monkeypatch.setattr(bench, "bench_tasks", load)
+    monkeypatch.setattr(bench, "campaign_bank", lambda r, f, t: ({"ok": t[0]}, {"task": 200}, {}))
+    banks = [dict(name=n, worker={}, timeout_minutes=5) for n in ("stale", "current")]
+    states, controls, treated, tokens, unavailable = bench.campaign_batch(banks, [])
+    assert (controls, treated, tokens, unavailable) == (2, 0, 200, ["stale"])
+    assert states["current", "ok"] == "good" and "verify" in states["stale", "materials"]

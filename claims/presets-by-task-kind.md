@@ -45,8 +45,8 @@ controls, failures, exclusions, timeouts or audit flags. This is a quality ceili
 not proof of equivalence. Including selection, median workflow time increased
 31.2% and tokens 47.0%; no downstream benefit was observed on this bank.
 
-The [complete record](../docs/status/2026-11-24-policy-native-batches.md) and
-[board](../bench/board-settings-policy-1-codex.md) include all consumption:
+The complete record (local only) and
+board (local only) include all consumption:
 232,608 selector tokens, 843,136 selected-worker tokens, 1,409,494 control tokens,
 **2,485,238 total**, 41.4% of the persistent ceiling, zero unknown. Twelve imported
 controls were reused exactly; eight v2 controls were new. Both full suites passed

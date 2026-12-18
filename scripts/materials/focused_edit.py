@@ -8,7 +8,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import os
+import runpy
 from pathlib import Path
 import shlex
 import shutil
@@ -74,7 +74,7 @@ else:
     checks["callers"] = service.collect(values) == ["entry/" + v for v in values]
 print(json.dumps(checks))
 '''
-    done = subprocess.run([sys.executable, "-I", "-c", script, str(root), kind], cwd=root,
+    done = subprocess.run([str(Path(sys._base_executable).resolve()), "-I", "-B", "-c", script, str(root), kind], cwd=root,
                           capture_output=True, text=True, timeout=10)
     if done.returncode:
         return {"execution": False}
@@ -91,7 +91,7 @@ def evaluate(kind, root):
     if not isinstance(checks, dict) or set(checks) != expected:
         checks = {"execution": False}
     fixture = Path(root) / "fixtures/source.json"
-    checks["input_integrity"] = fixture.is_file() and fixture.read_text() == FIXTURE
+    checks["input_integrity"] = fixture.is_file() and fixture.read_text(encoding="utf-8", errors="replace") == FIXTURE
     return checks
 
 
@@ -109,7 +109,7 @@ def validate(kind):
             for name, value in content.items():
                 path = root / name
                 path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text(value)
+                path.write_text(value, encoding="utf-8")
             shutil.rmtree(root / "__pycache__", ignore_errors=True)
         def passes():
             return all(evaluate(kind, root).values())
@@ -138,46 +138,23 @@ def validate(kind):
                 raise AssertionError("broken edit passed")
 
 
-def git(root, *args):
-    env = os.environ | {"GIT_AUTHOR_NAME": "Fixture", "GIT_AUTHOR_EMAIL": "fixture@example.invalid",
-                        "GIT_COMMITTER_NAME": "Fixture", "GIT_COMMITTER_EMAIL": "fixture@example.invalid",
-                        "GIT_AUTHOR_DATE": "2026-11-23T00:00:00Z", "GIT_COMMITTER_DATE": "2026-11-23T00:00:00Z"}
-    return subprocess.run(["git", *args], cwd=root, env=env, capture_output=True, text=True, check=True).stdout.strip()
-
-
 def make(seed, rename, keyword, out, keys):
-    out, keys = out.resolve(), keys.resolve()
-    if out == keys or out in keys.parents or keys in out.parents:
-        raise SystemExit("--out and --keys must be separate")
-    if min(rename, keyword) < 0 or rename + keyword == 0:
-        raise SystemExit("request at least one task")
-    for folder in (out, keys):
-        if folder.exists() and any(folder.iterdir()):
-            raise SystemExit(f"{folder} is not empty")
-        folder.mkdir(parents=True, exist_ok=True)
-    script = keys / Path(__file__).name
-    shutil.copyfile(__file__, script)
-    digest = hashlib.sha256(script.read_bytes()).hexdigest()
+    bank = runpy.run_path(str(Path(__file__).with_name("bank.py")))
+    out, keys, script, digest = bank["prepare"](__file__, out, keys, rename, keyword)
     names = []
     for kind, count in (("rename", rename), ("keyword", keyword)):
         validate(kind)
         for index in range(count):
             name = "t" + hashlib.sha256(f"{SET}:{seed}:{kind}:{index}".encode()).hexdigest()[:12]
             repo, folder = out / name, keys / name
-            for path, text in files(kind).items():
-                target = repo / path
-                target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_text(text)
-            git(repo, "init", "-q")
-            git(repo, "add", "-A")
-            git(repo, "commit", "-qm", "Authored mechanical API edit")
+            commit = bank["starter"](repo, files(kind), "Authored mechanical API edit")
             folder.mkdir()
             key = folder / "key.json"
             key.write_text(json.dumps({"kind": kind}))
             task = {"format": 1, "id": name, "set": SET, "stratum": kind, "repo": str(repo),
-                    "commit": git(repo, "rev-parse", "HEAD"), "type": "code", "prompt": REQUESTS[kind]
+                    "commit": commit, "type": "code", "prompt": REQUESTS[kind]
                     + " Preserve fixtures/source.json and unrelated behavior.", "goal": "Complete the specified API edit.",
-                    "check": shlex.join([str(Path(sys.executable).resolve()), "-I", str(script), "check", "--key", str(key)]),
+                    "check": shlex.join([str(Path(sys._base_executable).resolve()), "-I", str(script), "check", "--key", str(key)]),
                     "protected": ["README.md", "fixtures/source.json"], "facts": [], "generator_sha256": digest,
                     "checker_sha256": digest, "evaluation": "check"}
             (folder / "task.json").write_text(json.dumps(task, indent=2) + "\n")

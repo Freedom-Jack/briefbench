@@ -77,6 +77,29 @@ def test_an_incomplete_strict_grade_retains_usage_but_counts_as_a_failed_attempt
     assert attempt["arms"]["b"]["check"]["metrics"] == {"correct": True}
 
 
+def test_conflicting_strict_grades_fail_without_losing_worker_usage(agents, tmp_path, repo, tip):
+    assert init(repo, f"snippet:{tip}", *CHECK)[0] == 0
+    path = task_file(tmp_path, repo, "printf '%s\\n' '{\"correct\": false,\"correct\": true}'",
+                     check_metrics=["correct"], strict_check_metrics=True)
+    code, message = bench(["ab", "--task", str(path), "--only", "b"], cwd=repo)
+    assert code and "independent final check" in message
+    row, = entries()
+    assert row["kind"] == "failed" and row["arms"]["b"]["tokens"] > 0
+    assert row["arms"]["b"]["check"]["metrics"] == {}
+
+
+@pytest.mark.parametrize("document", ["task","experiment"])
+def test_ambiguous_task_or_frozen_plan_never_launches_a_worker(agents, tmp_path, repo, tip,document):
+    assert init(repo, f"snippet:{tip}", *CHECK)[0] == 0
+    task = task_file(tmp_path, repo)
+    path = task if document=="task" else Path(os.environ["BRIEFBENCH_HOME"])/"experiments/exp.json"
+    path.write_text('{"format":7,'+path.read_text()[1:])
+    before = agents()
+    code, message = bench(["ab", "--task", str(task), "--only", "b"], cwd=repo)
+    assert code and "read" in message and "Traceback" not in message
+    assert agents() == before and not entries()
+
+
 def test_a_threshold_belongs_to_a_fixed_rule(agents, repo, tip):
     assert init(repo, f"snippet:{tip}", "--net-min", "0.05")[0] == 2
     assert init(repo, f"snippet:{tip}", "--rule", "fixed:30", "--alpha", "0")[0] == 2
@@ -121,6 +144,31 @@ def test_session_turn_guardrail_is_an_incomplete_comparison(agents, repo, tmp_pa
     [row] = entries()
     assert row["kind"] == "failed" and row["task"]["interview"][f"skill:{SKILL}"]["capped"]
     assert not any(c["role"] in ("worker", "rewriter") for c in agents())
+
+
+def test_frozen_roles_share_one_host_check_but_keep_individual_commands(monkeypatch):
+    from briefbench.errors import ConfigError
+    calls = []
+    def ready(name, env):
+        calls.append(("login", name))
+        return cli.AGENTS[name], name
+    def version(name, env):
+        calls.append(("version", name))
+        return "1"
+    monkeypatch.setattr(cli, "_ready", ready)
+    monkeypatch.setattr(cli, "_version", version)
+    name = "claude-code"
+    roles = ("worker", "rewriter", "asker", "answerer")
+    study = dict(name="test", scoring="check", pin_versions=True)
+    for role in roles:
+        study[role] = dict(agent=name, version="1", model="m",
+                           argv=cli._template(cli.AGENTS[name], name, cli._role(role, "check"), "m"))
+    _, versions = cli._frozen_agents(study, {})
+    assert calls == [("login", name), ("version", name)] and versions == dict.fromkeys(roles, "1")
+    study["answerer"]["argv"].append("changed")
+    with pytest.raises(ConfigError, match="answerer command differs"):
+        cli._frozen_agents(study, {})
+    assert len(calls) == 4
 
 
 def test_pinned_versions_refuse_drift_before_model_calls(agents, repo, tmp_path, tip, monkeypatch):
@@ -331,6 +379,93 @@ def stand_in(repo, a="original", b=None, *extra):
                   *CHECK, *extra], cwd=repo)
 
 
+def test_formal_skill_case_ignores_task_name_and_path(agents, repo, tmp_path):
+    from briefbench import maintenance, runner
+    task_list = listed(tmp_path, repo, facts=FACTS)
+    status, err = stand_in(repo, "original", None, *TEST, "--tasks", str(task_list))
+    assert status == 0, err
+    path = task_list.parent / "t0.json"
+    status, err = bench(["ab", "--task", str(path)], "", cwd=tmp_path)
+    assert status == 0, err
+    saved = entries()[0]["task"]["source"]
+    tree = runner.git(repo,"rev-parse","HEAD^{tree}").strip()
+    assert saved["case_sha256"] == maintenance.digest([tree, json.loads(path.read_bytes())["prompt"],sorted(FACTS)])
+    assert saved["case_sha256"] != saved["sha256"]
+
+
+def test_linked_order_blocks_skipped_tasks_before_discovery_and_resumes_the_matching_reserve(repo, tmp_path, monkeypatch):
+    from briefbench import experiment, log, tasks, treatments
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]))
+    from scripts import run_tasks
+
+    task_list = listed(tmp_path, repo, count=12, facts=FACTS)
+    for i in range(12):
+        path = task_list.parent/f"t{i}.json"
+        path.write_text(json.dumps(json.loads(path.read_bytes()) | {
+            "prompt":f"Case {i}", "stratum":"gap" if i < 6 or i == 11 else "full"}))
+    inventory = []
+    m = tasks.freeze(task_list, ("gap","full"), inventory=inventory)
+    m.update(seed_source="fixture", cases=[cli._case(t) for t in inventory], case_strata=[t["stratum"] for t in inventory])
+    exp = dict(name="exp",format=experiment.FORMAT,stage="test",growth={"pool":"local"},scoring="check",
+               a=treatments.parse("original",{},tmp_path), b=treatments.parse(f"skill:{SKILL}",{},tmp_path),
+               rule=experiment.fixed_rule(10),render=experiment.RENDER_STAND_IN,materials=m,
+               strata=dict(help="gap",harm="full",margin=0.1))
+    experiment.save(exp, os.environ)
+    monkeypatch.setattr(cli, "_ready", lambda *a: pytest.fail("an unplanned task reached agent discovery"))
+    for i in (1,10,11):
+        status, err = bench(["ab","--experiment","exp","--task",str(inventory[i]["file"])])
+        assert status == 2 and "next frozen task" in err
+    status, err = bench(["ab","--experiment","exp","--task",str(inventory[0]["file"])])
+    assert status == 2 and "unchanged, completed local article pool" in err
+    assert entries() == []
+    rows = []
+    for i in [0, *range(10)]:
+        source = dict(sha256=m["tasks"][i],case_sha256=m["cases"][i],stratum=m["case_strata"][i])
+        row = dict(id=str(len(rows)), experiment="exp", kind="failed" if not i else "trial", task=dict(source=source))
+        if i:
+            row.update(arms={s: {"check": {"passed": s == "b"}} for s in "ab"}, decision=dict(by="check", winner="b"))
+        rows.append(row)
+    for row in rows:
+        log.append(log.data_dir(os.environ)/"log.jsonl", row, [])
+    seen = []
+    def capture(args, **_):
+        if args[0] == "ab":
+            seen.append(Path(args[2]).name)
+            return 4
+    monkeypatch.setattr(cli,"run",capture)
+    assert run_tasks.main([str(task_list), "--experiment", "exp"]) == 4
+    assert seen == ["t11.json"]
+
+
+def test_brief_preview_checks_the_scheduled_cases_before_discovery_or_writes(repo, tmp_path, monkeypatch):
+    from briefbench import log
+    monkeypatch.setattr(cli, "_ready", lambda *a: pytest.fail("preview discovered an agent"))
+    task_list = listed(tmp_path, repo, count=11, facts=FACTS)
+    home, files = log.data_dir(os.environ), task_list.parent
+    def preview():
+        out, err = io.StringIO(), io.StringIO()
+        args = ["init", "new", "--b", f"skill:{SKILL}", "--scoring", "check", "--rule", "fixed:10",
+                "--net-min", "0", "--tasks", str(task_list), "--strata", "gap,full", "--preview"]
+        assert cli.run(args, stdout=out, stderr=err, cwd=tmp_path) == 0, err.getvalue()
+        assert str(tmp_path) not in out.getvalue() and FACTS[0] not in out.getvalue()
+        assert not (home/"experiments").exists() and not (home/"log.jsonl").exists()
+        return json.loads(out.getvalue())
+    def write(n, gap, key=None):
+        p = files/f"t{n}.json"
+        p.write_text(json.dumps(json.loads(p.read_bytes()) | {
+            "stratum":"gap" if gap else "full", "prompt":f"Task {n if key is None else key}"}))
+    for index in range(11):
+        write(index, index < 6 or index == 10)
+    plan = preview()
+    assert plan["format"] == "brief-plan/1" and not plan["blocked_by"] and plan["warnings"]
+    assert (plan["applicable"], plan["outside"], plan["reserves"]) == (6,4,1)
+    assert plan["minimum_wins_without_losses"] == 6 and plan["lower_if_all_ties"] < -.1
+    write(5, False)
+    assert preview()["minimum_wins_without_losses"] is None
+    write(10, False, 4)
+    assert any("Repeated case" in reason for reason in preview()["blocked_by"])
+
+
 def test_a_skill_scored_by_the_check_freezes_the_stand_in_and_confined_headless_calls(agents, repo):
     from briefbench import experiment, treatments
     code, err = stand_in(repo)
@@ -372,6 +507,10 @@ def test_the_stand_in_answers_from_the_facts_and_the_brief_gets_them_word_for_wo
     assert "answers.2" not in steps                  # the second turn asked nothing, so the stand-in had nothing to answer
     assert t["fidelity"] == {"b": {"added": None, "dropped": None, "changed": None}}   # waits for your review
     assert "waits for your fidelity review" in err
+    assert "Result:" not in err and "Keep the winner" not in err and "Side 1 was" not in err
+    output, message = io.StringIO(), io.StringIO()
+    assert cli.run(["score","exp","--brief-report"], stdout=output, stderr=message) == 2
+    assert not output.getvalue() and "review --experiment exp" in message.getvalue()
     meta, calls = json.loads((out / "meta.json").read_text()), agents()
     rules = lambda c: set(json.loads(c["argv"][c["argv"].index("--settings") + 1])["permissions"]["deny"])
     arm_a = next(c for c in calls if c["role"] == "worker" and c["cwd"] == meta["clones"]["a"])
@@ -780,7 +919,8 @@ def test_a_data_folder_that_clashes_with_the_runs_folder_is_refused(agents, repo
     shutil.copytree(os.environ["BRIEFBENCH_HOME"], clash)
     monkeypatch.setenv("BRIEFBENCH_HOME", clash)
     code, err = bench(["ab", "--task", str(task_file(tmp_path, repo))], "", cwd=tmp_path)
-    assert code == 3 and "start alike" in err
+    assert code == 3 and "BRIEFBENCH_HOME" in err and "briefbench-runs" in err
+    assert not any(row["kind"] == "trial" for row in entries())
 
 
 def test_a_run_cut_off_before_its_result_fails_the_trial(agents, repo, tip, tmp_path, monkeypatch):

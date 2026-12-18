@@ -1,6 +1,6 @@
 # Experiment protocol
 
-Status: specification, revised 2026-11-05 to match the built bench and [design.md](design.md), on 2026-11-06 for check-only scoring on generated materials, on 2026-11-09 for the method that every public result follows ([design.md](design.md), "A method for public results"; sections 4, 8, 10, 11 and 12 here), on 2026-11-18 for the rule that only advice people have posted is tested, and on 2026-11-20 for widening it from prompts to settings advice ([design.md](design.md), "Only advice people have posted"). One test has been scored, round 1 of the skill's growth, which tested the skill's own question section, with the result "worse" ([record](../claims/results/questions-first.md)); nothing here claims that the `brief` skill improves results. It replaces the 2026-11-04 proposal, which was written without knowing the bench existed; [design-review.md](design-review.md) says what changed and why. The exact file formats are in [data-formats.md](data-formats.md), and the phases are in [build-plan.md](build-plan.md).
+Status: specification, revised 2026-11-05 to match the built bench and [design.md](design.md), on 2026-11-06 for check-only scoring on generated materials, on 2026-11-09 for the method that every public result follows ([design.md](design.md), "A method for public results"; sections 4, 8, 10, 11 and 12 here), on 2026-11-18 for the rule that only advice people have posted is tested, and on 2026-11-20 for widening it from prompts to settings advice ([design.md](design.md), "Only advice people have posted"). One test has been scored, round 1 of the skill's growth, which tested the skill's own question section, with the result "worse" ([report](../claims/results/questions-first.md#round-1-worse)); nothing here claims that the `brief` skill improves results. It replaces the 2026-11-04 proposal, which was written without knowing the bench existed; [design-review.md](design-review.md) says what changed and why. The exact file formats are in [data-formats.md](data-formats.md), and the phases are in [build-plan.md](build-plan.md).
 
 This protocol says how to run, judge and report experiments with `briefbench init`, `ab` and `score`. The first question is whether a brief, written by the skill from your answers to its own questions, gives a better result than your original prompt on your own repo tasks, at an acceptable cost. The bench judges results, not how polished a brief looks. Later experiments test candidate changes, each a piece of posted advice about prompts or settings in the skill's form, against the current grown skill, which starts empty ([design.md](design.md), "The skill grows from empty"). The skill clarifies your request, and once settings advice has won a round it may add a note suggesting settings: it doesn't choose methods or do the task.
 
@@ -146,7 +146,7 @@ Under check scoring, the difference in pass rate equals the net preference, (W �
 - Generate calibration tasks from a seed used only for calibration, and run them under a calibration experiment of their own (`init --stage calibration`), so they never mix with a test.
 - Run the plain prompt twice on each task: `briefbench tasks --aa` gives treatment A to both arms. About 20 tasks where the trick should help and 10 where it could hurt: 60 runs.
 - Measure, in each kind of task, the share of plain runs that failed, *f*, and the share of tasks where the two plain runs disagreed, *d*. *d* is the run-to-run noise: the noise check the bench already has, now used for planning. `score` reports both for each kind of task (section 8).
-- Go ahead only if, where the trick should help, the plain prompt fails at least twice as often as the smallest gain worth detecting. With the default smallest gain of 15 points, that means f ≥ 30%. The best possible trick can raise the pass rate by at most f, so when f is below the gain no number of trials can show it; the factor of two leaves room for a trick that fixes only some of the failures. Otherwise make the tasks harder and calibrate again, with a new calibration seed.
+- Go ahead only if, where the trick should help, the plain prompt fails at least twice as often as the smallest gain worth detecting. With the default smallest gain of 15 points, that means f ≥ 30%. The true plain failure rate bounds the attainable gain. The calibration estimates that rate. Twice the gain is a spending heuristic. Use the planner’s A/B disagreement sensitivity table to see how power changes at the proposed sample size. If calibration falls below the budget threshold, stop or address a genuine task coverage gap before calibrating again.
 - Check the checker: read 20 calibration reports without seeing the check's verdict, label each as naming the planted answer or not, and compare with the check (`scripts/audit_check.py`). Both SWE-bench Verified and the Agentic Benchmark Checklist found that flawed checks change results. Fix the checker now, never after a test.
 - Freeze: when both conditions hold, record the hashes of the generator and the checker. From then on, any change to either makes a new version of the materials, and its calibration starts again.
 
@@ -197,6 +197,12 @@ The blind sides are drawn at random for each trial and stored in `decision.sides
 
 The bench measures only part of this. Each arm's worker time and tokens are logged, and so are the headless calls each arm's prompt needed (`arms.<side>.brief`). `score` reports the median extra time and tokens of B over A, briefing included, as a percentage of A's, over the trials where both arms report them, and the cost cap applies to those two medians. The cap doesn't cover your time. Time your own effort by hand in P1: the questions as operating burden, the pick and the review as measurement burden. A yardstick from the 2026-11-04 protocol: the questions should add at most about two minutes per task at the median, and five at the 90th percentile (nearest rank). Unknown usage is null, not zero. A subscription doesn't make a trial free: it counts against your plans' usage limits.
 
+When a paired trial used by the rule lacks a valid time or token
+comparison, report the available pairs and withhold the cost decision.
+Unknown or conflicting usage cannot count as zero. A missing or duplicate
+trial identifier also blocks a positive recommendation. Keep the observed
+counts available for inspection and preserve the original ledger.
+
 ## 6. Evaluation and blinding
 
 **State the evaluation before the run.** After the eligibility questions and the task type, `ab` asks for the goal and the check. The goal says what the result should achieve: the decision it serves and what matters most. The check is a command run in each worktree once the agents finish. Neither agent's prompt contains either; they judge the results, like hidden tests. Claude Code as worker is allowed to run exactly the check command, so it could learn the command from its permissions, in both arms alike. Enter keeps the repo's saved check, and `none` runs one trial without it. In a confirmatory study, always give a goal: your pick and the judge need one, and the judge skips a trial without it.
@@ -223,9 +229,44 @@ For research and design deliverables, weigh fidelity to the request, grounding i
 
 Any yes is a fidelity failure, and a skipped question is not a pass. In a confirmatory study, answer all three for every brief. One failure among B's briefs blocks B's adoption under either rule. With two skill arms, both are reviewed; only B's failures block, and A's are reported. The review comes after the pick so it can't sway it, and it isn't blind. Acknowledging a failure doesn't repair the variant that produced it: a fix is a new candidate (section 11).
 
+To finish skipped B answers after a pick, use
+`uv run briefbench review --experiment NAME`. It shows the saved request,
+answers and B prompt and asks only the missing questions. The previous
+answers carry forward, including any failure. There is no model call
+or new trial. The original pick has already been seen. Report that
+limitation when interpreting this review.
+
+**Separate the outcome, obligation and authority.** Freeze the requested
+result, any required methods, explicit limits and remaining discretion.
+Use the user's reason to interpret a preference where the context supports
+it. A reason alone cannot remove a restriction. For ambiguous cases, record
+both readings and show whether the decision depends on the disputed item.
+
+| Original constraint | How to judge the change |
+| --- | --- |
+| Avoid repeated model calls to save allowance, with verification left to the developer | Preserving discretion over local checks is faithful. Prohibiting verification adds a restriction. |
+| Do not run any tests | Allowing a local test drops a stated limit, even if it costs no model tokens. |
+| Verify before implementing | Keep the order. Making the check optional loses a requirement. |
+| A rehearsal is suggested and the recipient may decide | Keeping the choice open preserves the intent. Requiring a rehearsal or a written justification adds an obligation. |
+| Deliver a plan and wait for approval | Beginning implementation grants authority. Replacing the plan with a patch also changes the deliverable. |
+
+Use `added` for a new duty, method, scope or permission. Use `dropped`
+for a lost or altered detail and `changed` for a different deliverable or
+purpose. More than one can apply. Record engineering usefulness separately
+from fidelity. An optional suggestion is still subject to an explicit
+format restriction. The worker may choose ordinary engineering steps
+within the permitted scope without the editor prescribing them.
+
+A partially answered review stays pending even when an answered item
+already fails. The frozen tolerance still counts that failure. Identical
+deliveries of the same skill in an interactive comparison can share the
+same three answers. Different deliveries require separate answers.
+
 **The judge** is optional and auxiliary. It is off unless you name one at `init`, a CLI from neither the worker's vendor nor the rewriter's. It sees your goal and each side's check output and diff, never the prompts, the briefs or the agents' summaries, and it skips a trial with no goal or with a side over 60,000 characters. Its prompt is adapted from Arena-Hard-Auto's (Apache-2.0), and its reply is held to a schema. It rules in both orders, and a win counts only when both orders agree; otherwise the trial is a tie for the judge. Both orders are kept, so a flip can be told apart from a judged tie. It rules only on trials you picked, and only in repos where you allowed it, since diffs go to its vendor. A judge failure never stops a trial. The judge never decides one: `score` reports its agreement with your picks, with an interval. Position, verbosity and self-preference biases are documented in [Zheng et al.](https://arxiv.org/abs/2306.05685); a different vendor doesn't remove them.
 
 **Before a judge could decide unattended**, it would need a separately frozen calibration set with wins, losses, ties, both-unacceptable cases and misleading presentation; agreement by label, order consistency and examples of disagreement; and a fresh human audit. One agreement figure, such as 80%, is not enough. Until a reviewed calibration protocol exists, a judge can't supply unattended release evidence.
+
+**Tier 1 development packet reviewers (`scripts/packet_reviewer.py`).** Separate from the paired `ab` judge above, Tier 1 development screens on open-ended artifacts (such as memos, support replies or code diffs) may invoke `briefbench bench review-packet` (`scripts/packet_reviewer.py`) for a metered, schema-validated, arm-blinded assessment from a vendor independent of every worker and rewriter. Every prompt and private receipt explicitly stamps the output as an AI development assessment rather than a human judgment, enforces cross-vendor independence, applies a hard token/call budget, and stops on unknown usage or tool activity. This sits strictly outside Tier 2 confirmation ([METHODOLOGY.md](METHODOLOGY.md)): a packet reviewer never decides a confirmatory trial, replaces human fidelity review or satisfies adoption and release gates.
 
 ## 7. Outcome states and missing data
 
@@ -321,7 +362,7 @@ With no effect, 50 trials and 25% ties, it also reports harm wrongly 1.7% of the
 - The two-step rule can't be used. It returns "too few decided pairs to test" whenever 40 trials leave fewer than 20 decided: 96% of the time with 35% of trials decided, almost always below that. `init` refuses it with check scoring.
 - The fixed rule's default threshold of 0.15 would demand a 15-point gain in pass rate. A check-scored experiment declares its own with `--net-min`. Since 2026-11-09 a public test declares `--net-min 0`: the smallest gain worth detecting plans N (below), and the lower end of the interval says how large the gain is at least. A fixed minimum such as 0.05 can make a real gain impossible to show, because the gain can never exceed the plain prompt's failure rate.
 
-**Planning a check-scored test** (step 3 of the method, adopted 2026-11-09). Two inputs are fixed before the test: *d*, the share of calibration tasks whose two plain runs disagreed (section 4), and Δmin, the smallest gain in pass rate worth detecting, 15 points by default. The expected share of decided pairs is about q = d + Δmin. That slightly overstates q when the trick only fixes failures, so the N it gives is on the safe side. For a true gain Δ, planned as Δmin, B wins a trial with chance p₁ = (q + Δ) / 2, and A with chance p₂ = (q − Δ) / 2. The chance that the test finds the gain, its power, is calculated exactly: D follows Binomial(N, q), W given D follows Binomial(D, p₁ / q), and the exact two-sided sign test at 5% either finds B better or not. `scripts/plan_trials.py` does this from the calibration's counts. Connor's approximation (1987) gives nearly the same N:
+**Planning a check-scored test** (step 3 of the method, adopted 2026-11-09). Two inputs are fixed before the test: *d*, the share of calibration tasks whose two plain runs disagreed (section 4), and Δmin, the smallest gain in pass rate worth detecting, 15 points by default. The default planning assumption is q = d + Δmin. A/A disagreement does not determine A/B disagreement. Use `--ab-disagreement` for an alternative q. At N = 52 and Δ = 0.15, power is 81.2% at q = 0.15 and 28.7% at q = 0.45. For a true gain Δ, planned as Δmin, B wins a trial with chance p₁ = (q + Δ) / 2, and A with chance p₂ = (q − Δ) / 2. The chance that the test finds the gain, its power, is calculated exactly: D follows Binomial(N, q), W given D follows Binomial(D, p₁ / q), and the exact two-sided sign test at 5% either finds B better or not. `scripts/plan_trials.py` does this from the calibration's counts. Connor's approximation (1987) gives nearly the same N:
 
 ```text
 N ≈ ( z(1−α/2) · √q  +  z(power) · √(q − Δ²) )² / Δ²        z = 1.96 for α = 0.05, 0.84 for 80% power
@@ -433,17 +474,19 @@ A label holds only for a complete test, with every planned trial compared and th
 
 ## 11. Candidate development, holdouts and multiplicity
 
-**From claim to candidate.** A claim starts as a card in `claims/` ([format](../claims/README.md)), and only advice that people have posted, about prompts or settings, gets one ([design.md](design.md), "Only advice people have posted"): its source and date, a paraphrase, its kind, outside evidence with its model era, its fit with the skill, a proposed comparison and a status. A claim's kind decides where it can go:
+**From claim to candidate.** A claim starts as a card in `claims/` ([format](../claims/README.md)), and only publicly documented advice about prompts, settings, host commands or prompt-driven workflows gets one ([design.md](design.md#research-scope-and-product-boundary), expanded 2026-11-23): its source and date, a paraphrase, its kind, outside evidence with its model era, its fit with the skill, a proposed comparison and a status. A claim's kind decides where it can go:
 - `specification`: what you want: the goal and its reason, the scope, constraints, what done looks like, context;
 - `wording`: how a request is phrased, without adding facts;
 - `domain-method`: a prompt line that tells the agent how to solve the task;
-- `settings`: which model, effort level or multi-agent mode to run a task with (since 2026-11-20).
+- `settings`: which model, effort level or multi-agent mode to run a task with (since 2026-11-20);
+- `command`: public advice about when or how to invoke a native host command, naming host, version, availability and verified activation (since 2026-11-23);
+- `workflow`: a publicly documented workflow initiated through prompts, such as planning then execution, independent review or staged checkpoints (since 2026-11-23).
 
-Only `specification`, `wording` and `settings` changes that keep the skill's contract can enter its release path, a `settings` change only as the note after the brief. `domain-method` claims can be tested as separately named worker treatments, such as a `snippet:`, but never enter the skill, whatever the result. Other advice about the worker's setup (its tools, the checks it can run, how extra agents are arranged, the agent loop) and the project's own ideas get no card and no test.
+Only `specification` and `wording` changes that keep the skill's contract can change the brief itself; separately validated `settings` or host-verified `command` recommendations may enter only as a short optional note outside the brief. `domain-method` and `workflow` claims can be tested as separately named treatments in the bench, but never enter `brief`, whatever the result. The project's own ideas still get no claim card as posted tricks; older setup/workflow exclusions remain dated history linked to reassessments.
 
-**Settings claims** are tested with a settings arm: the same prompt in both arms, run with different settings. Most settings advice says the cheaper setting does as well, so the main result is the bound this protocol already uses where a trick could hurt (section 8): the lower end of Tango's interval for the cheaper arm's difference must be above −m, with m stated in the plan, reported beside each arm's time and tokens. A verdict label for "as good at lower cost" is not defined yet; it is added to section 10, with your review, before the first settings test. The bench can't run settings arms yet ([build-plan.md](build-plan.md), P2). A candidate card names the mechanism it expects, the conditions it predicts, its possible harms, the smallest skill change, and an outcome that would show it wrong.
+**Settings claims** are tested with a settings arm: the same prompt in both arms, run with different settings. Most settings advice says the cheaper setting does as well, so the main result is the bound this protocol already uses where a trick could hurt (section 8): the lower end of Tango's interval for the cheaper arm's difference must be above −m, with m stated in the plan, reported beside each arm's time and tokens. Per-arm model and explicit reasoning-effort settings arms (`--worker-model`, `--worker-effort`, `--a-worker-model`, `--b-worker-model`, `--a-worker-effort`, `--b-worker-effort`, plus `settings_policy.py` for task-conditioned selection policies) are implemented and verified by offline tests (`tests/test_worker_settings.py`, `tests/test_settings_policy.py`). Native multi-agent settings arms (for example, `D02`) and a formal Tier 2 non-inferiority ("as good at lower cost") verdict label in section 10 remain open before confirmatory settings tests. A candidate card names the mechanism it expects, the conditions it predicts, its possible harms, the smallest skill change, and an outcome that would show it wrong.
 
-**Development.** Write the smallest variant: a copy of the current grown skill, the incumbent, with the one change, the advice in the skill's form, kept close to its source's words, used as `skill:variants/<name>`. Try it on a few development tasks against the incumbent, and change it freely. Label every result exploratory, and record it in the card. Each edit changes the folder's hash, so each version is its own experiment; keep the tested versions. Then choose one frozen candidate to confirm. Evidence for a bundle of changes supports the bundle, not each instruction in it.
+**Development.** Write the smallest variant: a copy of the current grown skill, the incumbent, with the one change, the advice in the skill's form, kept close to its source's words, used as `skill:variants/<name>`. Try it on a few development tasks against the incumbent, and change it freely. Label every result exploratory, and record it in the card. Each edit changes the folder's hash, so each version is its own experiment; keep the tested versions. Tier 1 development screens on open-ended artifacts may also use a blinded, metered, cross-vendor AI packet reviewer (`scripts/packet_reviewer.py`, section 6); those assessments remain development observations and never carry over into Tier 2 confirmation or adoption gates. Then choose one frozen candidate to confirm. Evidence for a bundle of changes supports the bundle, not each instruction in it.
 
 **Confirmation.** `briefbench init <name> --a <incumbent> --b skill:variants/<name>`, where the incumbent is `original` until the first adoption and then a frozen copy of the grown skill, on fresh tasks, with the rule chosen before the first trial. Run it to the rule's verdict. Record the decision in the card: accept, reject, defer or revert, with the reasons and any conflicting evidence ([build-plan.md](build-plan.md), P4).
 

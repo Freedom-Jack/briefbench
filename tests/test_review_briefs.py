@@ -27,6 +27,52 @@ def entries():
     return read_entries(path) if path.exists() else []
 
 
+def test_interactive_review_resumes_only_skipped_b_answers_without_another_trial():
+    from briefbench import log
+    path = log.prepare(os.environ)
+    exp = dict(name="exp", format=1, created="new", rule=experiment.fixed_rule(10),
+               render=experiment.RENDER, scoring="pick", b=dict(kind="skill", spec="brief"))
+    experiment.save(exp, os.environ)
+    trial = dict(kind="trial", id="one", experiment="exp", experiment_created="new",
+                 task=dict(prompt="Use the draft", questions=[dict(skill="brief", q="Which?", a="Blue")]),
+                 prompts={"b":"Blue draft"}, fidelity={"b":dict(added=True, dropped=False, changed=None)},
+                 decision={"winner":"b"})
+    log.append(path, trial, [])
+    log.append(path, dict(kind="fidelity", experiment="exp", experiment_created="old", trial="one", side="b",
+                          added=False, dropped=False, changed=False), [])
+    assert not score.review_queue(exp, entries())[0]  # unattended check cannot answer for a person
+    assert reviewed("")[0] == 130 and len(entries()) == 2
+    code, shown = reviewed("n\n")
+    assert code == 0 and "Blue draft" in shown and "A: Blue" in shown and "winner" not in shown
+    assert all((q in shown) == (key == "changed") for key,q in cli.FIDELITY)
+    saved = entries()[-1]
+    assert saved["kind"] == "fidelity" and saved["added"] is True and saved["dropped"] is saved["changed"] is False
+    assert not score.review_queue(exp, entries(), interactive=True)[0]
+    assert reviewed("")[0] == 0 and len(entries()) == 3
+
+
+def test_review_limit_resumes_without_recording_skipped_decisions(tmp_path):
+    from briefbench import log
+    path = log.prepare(os.environ)
+    exp = dict(name="batch", format=1, rule=experiment.fixed_rule(10), render=experiment.RENDER_STAND_IN,
+               b=dict(kind="skill",spec="brief"), fidelity_policy=dict(sample=None,max_unfaithful=0))
+    experiment.save(exp, os.environ)
+    for i in range(3):
+        log.append(path, dict(kind="trial",id=str(i),experiment="batch",task=dict(prompt=f"Request {i}"),
+                              prompts={"b":f"Brief text {i}"}, decision={"winner":"b"}), [])
+    def batch(typed):
+        out = io.StringIO()
+        status = review.main(["--experiment","batch","--limit","1"], stdin=io.StringIO(typed),stdout=out)
+        assert "winner" not in out.getvalue()
+        return status, out.getvalue()
+    assert batch("y\n")[0] == 130
+    assert len(entries()) == 3
+    for remaining in (2,1,0):
+        code, shown = batch("n\nn\nn\n"*3)
+        assert not code and f"Saved 1. {remaining} pending" in shown
+    assert len({r["trial"] for r in entries() if r["kind"]=="fidelity"}) == 3
+
+
 def stand_in(repo, *extra, b=None):
     return bench(["init", "exp", "--a", "original", "--b", b or f"skill:{SKILL}", "--worker", "claude-code",
                   "--worker-model", "", "--rewriter", "claude-code", "--rewriter-model", "", "--judge", "none",
@@ -53,14 +99,23 @@ def verdict():
     return score.summary(experiment.load("exp", os.environ), entries())
 
 
+def blocked_export(reason):
+    out, err = io.StringIO(), io.StringIO()
+    assert cli.run(["score", "exp", "--brief-report"], stdout=out, stderr=err) == 2
+    assert not out.getvalue() and reason in err.getvalue()
+    assert not any(token in err.getvalue() for token in ("wins_b", "BRIEF:", "winner"))
+
+
 def test_reviews_made_apart_from_the_outcomes_clear_the_wait(agents, repo, tmp_path):
     assert stand_in(repo)[0] == 0
     trials(tmp_path, repo, 3)
+    blocked_export("Complete briefbench review --experiment exp")
     assert "3 of the 3 briefs chosen for review have no fidelity review yet" in verdict()["verdict"]["blocked_by"]
     code, shown = reviewed("n\nn\nn\n" * 3)
     assert code == 0
     assert "Make result.txt say what it is" in shown and f"A: {FACTS[0]}" in shown and "BRIEF:" in shown
     assert "stand-in requester" in shown
+    assert cli.FIDELITY_GUIDE in shown
     assert not any(word in shown for word in ("passed", "wins", " tie", "check", "diff"))     # no outcome at all
     lines = [e for e in entries() if e["kind"] == "fidelity"]
     assert len(lines) == 3 and {e["side"] for e in lines} == {"b"}
@@ -77,6 +132,7 @@ def test_unfaithful_briefs_block_only_beyond_the_frozen_tolerance(agents, repo, 
     assert reviewed("y\nn\nn\n" + "n\nn\nn\n")[0] == 0                       # one brief adds something
     s = verdict()
     assert s["fidelity_review"]["unfaithful"] == 1 and not any("fidelity" in b for b in s["verdict"]["blocked_by"])
+    assert s["fidelity"]["b"]["added"] == 1 and s["fidelity"]["b"]["changed"] == 0
 
 
 def test_by_default_one_unfaithful_brief_blocks(agents, repo, tmp_path):
@@ -90,6 +146,7 @@ def test_by_default_one_unfaithful_brief_blocks(agents, repo, tmp_path):
 def test_a_sample_is_drawn_from_the_experiment_once_all_trials_are_in(agents, repo, tmp_path):
     assert stand_in(repo, "--review-sample", "3")[0] == 0
     trials(tmp_path, repo, 2)
+    blocked_export("2 so far")
     code, _ = reviewed("")
     assert code == 2                                                       # not before all 10 trials are in
     trials(tmp_path, repo, 8)
@@ -144,4 +201,5 @@ def test_single_arm_reviews_do_not_reinterpret_a_paired_sampling_policy(agents, 
     trials(tmp_path, repo, 1, "--only", "b")
     queue, why = score.review_queue(experiment.load("exp", os.environ), entries())
     assert queue == [] and "paired-trial sampling policy" in why
+    blocked_export("paired-trial sampling policy")
     assert reviewed("")[0] == 2

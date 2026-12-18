@@ -107,11 +107,8 @@ def metrics(rows):
         n += len(labels)
         hits += sum(labels)
         ap += hits / n * sum(labels) / positives
-    return {
-        "average_precision": ap,
-        "brier": sum((p - y) ** 2 for p, y in rows) / n,
-        "log_loss": -sum(math.log(p if y else 1 - p) for p, y in rows) / n,
-    }
+    return {"average_precision": ap, "brier": sum((p - y) ** 2 for p, y in rows) / n,
+            "log_loss": -sum(math.log(p if y else 1 - p) for p, y in rows) / n}
 
 
 def replay(history, lead):
@@ -125,19 +122,11 @@ def replay(history, lead):
             training.extend(cohort(history, start, lead))
     testing = cohort(history, target, lead)
     if {y for _, y in training} != {0, 1} or {y for _, y in testing} != {0, 1}:
-        raise ValueError(
-            "The historical replay needs both returning and nonreturning buyers in training and evaluation."
-        )
-    return {
-        "lead_days": lead,
-        "issued": str(issue),
-        "training": len(training),
-        "training_target_starts": starts,
-        "customers": len(testing),
-        "nonreturn": sum(y for _, y in testing),
-        "recency_frequency": metrics(predict(training, testing, 8)),
-        "plus_last_day_units": metrics(predict(training, testing, 9)),
-    }
+        raise ValueError("The historical replay needs both returning and nonreturning buyers in training and evaluation.")
+    return {"lead_days": lead, "issued": str(issue), "training": len(training), "training_target_starts": starts,
+            "customers": len(testing), "nonreturn": sum(y for _, y in testing),
+            "recency_frequency": metrics(predict(training, testing, 8)),
+            "plus_last_day_units": metrics(predict(training, testing, 9))}
 
 
 if __name__ == "__main__":

@@ -56,8 +56,15 @@ def test_handoff_scores_observable_requirements_separately(tmp_path, kind):
 
 def test_historical_trial_reaches_the_caller(tmp_path):
     keys, repos = tmp_path / "keys", tmp_path / "repos"
-    subprocess.run([sys.executable, str(MATERIALS / "task_record.py"), "make", "--seed", "1", "--replay", "1",
-                    "--out", str(repos), "--keys", str(keys)], check=True)
+    made = subprocess.run([sys.executable, str(MATERIALS / "task_record.py"), "make", "--seed", "1", "--replay", "1",
+                    "--out", str(repos), "--keys", str(keys)], capture_output=True, text=True)
+    if made.returncode == 77:
+        assert "shallow checkout" in made.stderr
+        pytest.skip(made.stderr.strip())
+    made.check_returncode()
+    for commit, tree in (("9c69b7a", "46566b13a81f9b173bdd00855791851f5372b6bb"),
+                         ("418b5ed", "9e27c5d81e6214d51f908a6f3f212647cb20b521")):
+        assert handoff.git(ROOT, "rev-parse", commit + "^{tree}") == tree
     task = json.loads((keys / "replay/task.json").read_text())
     repo = repos / "replay"
     assert handoff.git(repo, "rev-list", "--count", "HEAD") == "1"
@@ -66,7 +73,8 @@ def test_historical_trial_reaches_the_caller(tmp_path):
         assert result.stdout.strip(), result.stderr
         return json.loads(result.stdout.splitlines()[-1])
     for name in ("src/briefbench/tasks.py", "src/briefbench/cli.py"):
-        (repo / name).write_bytes(subprocess.check_output(["git", "show", f"267bf81:{name}"], cwd=ROOT))
+        assert (repo / name).read_bytes() == subprocess.check_output(["git", "show", f"9c69b7a:{name}"], cwd=ROOT)
+        (repo / name).write_bytes(subprocess.check_output(["git", "show", f"418b5ed:{name}"], cwd=ROOT))
     assert all(grade().values())
     # Loader remains correct, but the caller fails to persist the field.
     path = repo / "src/briefbench/cli.py"
@@ -103,6 +111,8 @@ def test_order_exports_grade_accepted_quantity_and_available_stock_independently
     for kind, current, shipped, owed in (("amendment", 20, 17, 3), ("routine", 9, 9, 0)):
         task = json.loads((tmp_path / "keys" / kind / "task.json").read_text())
         work = tmp_path / "repo" / kind
+        assert task["commit"] == {"amendment": "d4fdda4bd354247fb46b5cdebb38d31751be3dca",
+                                  "routine": "8fb02b7c55e3b5183e1cc717ffaebaf4e19785ce"}[kind]
 
         def grade(value):
             if value is not None:
@@ -117,3 +127,11 @@ def test_order_exports_grade_accepted_quantity_and_available_stock_independently
                 "requested_quantity": False, "stock_allocation": True}
             assert grade({"requested": current, "ship": 20, "backorder": 0}) == {
                 "requested_quantity": True, "stock_allocation": False}
+
+
+def test_desk_generator_preserves_the_signed_starter(tmp_path):
+    keys = tmp_path / "keys"
+    subprocess.run([sys.executable, str(MATERIALS / "desk_decisions.py"), "make", "--seed", "1",
+                    "--signed", "1", "--keys", str(keys), "--out", str(tmp_path / "repo")], check=True)
+    task = json.loads((keys / "signed/task.json").read_bytes())
+    assert task["commit"] == "c7a81bd34de590c37c8f45b292cf757d9009ca95"

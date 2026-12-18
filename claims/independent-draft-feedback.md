@@ -19,8 +19,8 @@ revise the result. This screen measures that executable form on a report.
 ## Outside evidence
 
 The essay describes a workflow without paired outcomes. The
-[historical outside-check card](https://github.com/Freedom-Jack/briefbench/blob/c893ab2/claims/outside-check.md)
-preserves an earlier proposal. The [retail rehearsal](../docs/status/2026-11-24-article-next.md#r10-independent-validation)
+[historical outside-check card](https://github.com/Freedom-Jack/briefbench/blob/2cc1541/claims/outside-check.md)
+preserves an earlier proposal. The retail rehearsal (local only)
 demonstrated partial feedback, isolation and independent grading with
 scripted drafts. [F22's model reviewer](fresh-code-review.md) is a related
 comparison with a different feedback source and a separate revision turn.
@@ -50,11 +50,11 @@ requirements that the requester already supplied.
 
 ### Prospective shared cohort comparison
 
-Both arms inherit the same provisional cohort report and raw records. It can contain stale counts or a premature conclusion. Use the existing in-turn independent checker once in the treatment, with feedback limited to two count fields. Independently grade the remaining counts and final conclusion. The two projects cover incomplete and fully observed follow-up, and also support R08. This adds a realistic existing draft to the earlier from-scratch screen. [Frozen comparison and task selection](../docs/status/2026-11-26-coverage-followup.md#cohort-reports)
+Both arms inherit the same provisional cohort report and raw records. It can contain stale counts or a premature conclusion. Use the existing in-turn independent checker once in the treatment, with feedback limited to two count fields. Independently grade the remaining counts and final conclusion. The two projects cover incomplete and fully observed follow-up, and also support R08. This adds a realistic existing draft to the earlier from-scratch screen. Frozen comparison and task selection (local only)
 
 ## Status
 
-Four new controls corrected an inherited stale appendix and reached the supported conclusion in complete and incomplete cohorts. They passed all targeted and independent grades. No feedback treatment ran. [26 November coverage follow-up](../docs/status/2026-11-26-coverage-followup.md#cohort-results)
+Four new controls corrected an inherited stale appendix and reached the supported conclusion in complete and incomplete cohorts. They passed all targeted and independent grades. No feedback treatment ran. 26 November coverage follow-up (local only)
 
 **26 November control stop after a grading failure.** The two quarterly
 control workers finished, but their checker launched outside the installed
@@ -66,12 +66,12 @@ remaining metrics and all three reruns of the command. That source-case
 ceiling stops treatment. No routine controls, feedback treatments or
 paired outcomes exist. The value of the feedback instruction, including
 revision in response to an incorrect draft, remains open.
-[Recovery, evidence fingerprint and costs](../docs/status/2026-11-26-rieseberg-results.md#r10-draft-feedback)
+Recovery, evidence fingerprint and costs (local only)
 
 ```sh
 uv run briefbench bench --bench bench/article-retail-1-codex.json run independent-draft-feedback --plan
 ```
 
-[Retail task board](../bench/board-article-retail-1-codex.md)
+Retail task board (local only)
 
 briefbench evidence: none yet.

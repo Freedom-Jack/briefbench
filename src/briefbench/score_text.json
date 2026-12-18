@@ -1,0 +1,48 @@
+{
+  "two-step": {
+    "collecting": "none yet. {rule_pairs} of the {rule[first]} decided pairs needed for the first look.",
+    "continue": "continue. B won {rule_wins} of {rule_pairs} decided pairs so far. The rule waits for {rule[second]} decided pairs.",
+    "no-difference": "too few decided pairs to test: {rule_pairs} of {rule[max_trials]} trials were decided, and the rule needs {rule[first]}. The sign test above only describes them.",
+    "stop": "not adopted. B won {rule_wins} of {rule_pairs} decided pairs, short of the rule. That means no large effect was found, not that there is none.",
+    "adopt": "adopt B. It won {rule_wins} of {rule_pairs} decided pairs, which the rule fixed in advance accepts{cost}"
+  },
+  "fixed": {
+    "collecting": "none yet. {trials} of the {planned} trials the rule tests at once are in. By design it looks only when all are in{look}.",
+    "futility": "no difference shown: the test stopped at the halfway look fixed in advance. Of the first {looked_at} trials{where}, B won {wins_b} and A won {wins_a}, and B needed more wins than A to go on. That means no large effect was found, not that there is none. {note}",
+    "no-difference": "no difference shown. Over {trials} trials B won {wins_b} and A won {wins_a} (p = {sign_test_p:.4f}). That means no large effect was found, not that there is none.",
+    "harm": "B is worse. A won {wins_a} to B's {wins_b} over {trials} trials (p = {sign_test_p:.4f}).",
+    "below-threshold": "not adopted. B won {wins_b} to {wins_a} (p = {sign_test_p:.4f}), but its net preference, {net_preference:+.2f}, is under the frozen {rule[net_min]:g}.",
+    "benefit": "adopt B. It won {wins_b} to {wins_a} over {trials} trials (p = {sign_test_p:.4f}, net preference {net_preference:+.2f}), which the rule fixed in advance accepts{cost}"
+  },
+  "strata": {
+    "no-difference": "no difference shown where B should help ({name}), over {trials} trials B won {wins_b} and A won {wins_a} (p = {sign_test_p:.4f}). That means no large effect was found, not that there is none.",
+    "harm": "B is worse on {name}: A won {wins_a} to B's {wins_b} over {trials} trials (p = {sign_test_p:.4f}).",
+    "below-threshold": "not adopted. Where B should help ({name}), over {trials} trials B won {wins_b} and A won {wins_a} (p = {sign_test_p:.4f}), but the difference there, {points} points, is under the frozen {minimum:g}.",
+    "benefit": "adopt B. Where B should help ({name}), over {trials} trials B won {wins_b} and A won {wins_a} (p = {sign_test_p:.4f}){shown}, which the rule fixed in advance accepts{cost}",
+    "shown": ", and where it could hurt ({name}) no loss over {margin:g} points is shown"
+  },
+  "interval": " The 95% interval for the difference in pass rate runs from {lo} to {hi} points.",
+  "pass-rate": "Difference in pass rate (B minus A): {difference} points, 95% interval {lo} to {hi} points (Tango); conservative interval {low} to {high} points.",
+  "net": "Net preference for B (wins minus losses, over all trials): {difference:+.2f}, 95% interval {lo:+.2f} to {hi:+.2f} (Tango); conservative 95% interval {low:+.2f} to {high:+.2f}.",
+  "sign": "Sign test on {decided} decided pairs: p = {p:.4f}; B's win rate {rate}.",
+  "rate": "{win_rate:.0%}, 95% interval {win_rate_interval[0]:.0%} to {win_rate_interval[1]:.0%}",
+  "harm-shown": "  No loss over {margin:g} points shown: the 95% interval's lower end is {lower:+.0f} points.",
+  "harm-open": "  A loss of up to {loss:.0f} points is not ruled out; at most {margin:g} are accepted.",
+  "outside": "In {looked_outside} trial(s) an agent names a folder it must not read. Review the log. If it confirms the look, that arm counts as failing its check (protocol §7).",
+  "trials": "Trials: {trials}. B won {wins_b}, A won {wins_a}, {ties} ties{detail}.",
+  "beyond": "{n} more trial{plural} came after {after}; they are not part of the test.",
+  "interim": "The test waits for all {trials} trials; until then the report shows no p-value, win rate or interval, so it can't tempt an early stop.",
+  "kinds": "Kinds of task, tested apart: {help}, where B should help, is tested; {harm}, where it could hurt, must show no loss over {points:g} points.",
+  "fidelity": "{failed} of {reviewed} failed (added {added}, dropped {dropped}, changed {changed}).",
+  "interview": "{side}'s skill interviewed, asking at least one question, in {started} of {trials} trials{detail}, with {questions} question{plural} in all; the safety stop on turns ended {capped}.",
+  "cost": "B {key} · {lower} lower, {equal} equal, {higher} higher, {unavailable} unavailable. Subscription share unknown.",
+  "judge": "Judge, which never decides a trial: agreed with your pick in {agreement}{interval}.",
+  "longer": "The longer diff won {share} decided pairs with diffs of different sizes.",
+  "guesses": "Your guesses of which side got B: {share} right; about half means the blinding holds.",
+  "noise": "Noise checks (A against A): {count}, with a winner in {with_winner}; often a winner there means high noise.",
+  "calibration": "As a calibration: A's runs passed the check in {runs_passed} of {runs}, and its two runs disagreed on {with_winner} of {count} tasks.",
+  "calibration-kind": " {kind}: {runs_passed} of {runs} runs passed, {with_winner} of {count} tasks disagreed.",
+  "failed": "Excluded tasks: {excluded} of {considered} considered. Failed trials, where a step such as the headless rewrite failed before a comparison: {trials}",
+  "worker_models": "The worker's model changed during the experiment ({versions}): results from before a change are stale.",
+  "worker_versions": "The worker CLI's version changed during the experiment ({versions}): its built-in instructions may have changed too."
+}

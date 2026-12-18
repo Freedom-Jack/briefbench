@@ -17,10 +17,8 @@ REVIEW = ("Review the saved diff as code under review and use the original reque
 REVISE = ("Use the original request and independently verify the review findings. Fix supported issues within "
           "the allowed paths, preserve existing behavior and run the visible check.")
 
-
 def file_digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
-
 
 class Study(paired_session.Study):
     record_kinds = paired_session.Study.record_kinds + ("workflow-draft",)
@@ -44,14 +42,9 @@ class Study(paired_session.Study):
         return state | {"turns": 3 * state["controls"] + 2 * state["fresh"]}
 
     def arm(self, pair, task, side, factory, grade):
-        rows = [row for row in self.records() if (row["pair"], row["side"]) == (pair, side)]
-        if completed := next((row for row in rows if row["kind"] == "workflow-arm"), None):
-            return completed["grade"]
-        self.available()
-        if rows:
-            raise AgentError(f"review workflow has an incomplete arm {pair}/{side}; review its saved work")
-        scope = {"pair": pair, "side": side, "task": {"source": {
-            "id": task["id"], "sha256": task["sha256"], "stratum": task["stratum"]}}}
+        completed, scope = self.begin_arm(pair,task,side)
+        if side in completed:
+            return completed[side]["grade"]
         folder = self.home / pair / side
         folder.mkdir(mode=0o700, parents=True, exist_ok=True)
         plan = self.plans[task["id"]]
@@ -71,8 +64,7 @@ class Study(paired_session.Study):
                 raise ConfigError("the fresh reviewer received a different request")
             with factory(self.draft_task(task, snapshot), pair, side, purpose="reviewer") as agent:
                 findings, reviewer = self.review(agent, scope, snapshot, review_prompt, retained=False)
-        if scrub(json.dumps(findings), self.secrets) != json.dumps(findings):
-            raise AgentError("review findings contained a protected value")
+        AgentError.reject_if(scrub(json.dumps(findings), self.secrets) != json.dumps(findings), "review findings contained a protected value")
         experiment.write_private(folder / "findings.json", findings)
         with factory(self.draft_task(task, snapshot), pair, side, purpose="revision") as reviser:
             verify_tree(reviser.workspace, snapshot)
@@ -83,8 +75,7 @@ class Study(paired_session.Study):
                 control = next(row for row in self.records() if row["pair"] == pair and row["side"] == "a"
                                and row["kind"] == "workflow-arm")
                 prior.add(control["revision_session"])
-            if revision_id in prior:
-                raise AgentError("the revision did not use an independent session")
+            AgentError.reject_if(revision_id in prior, "the revision did not use an independent session")
             tree, safe = staged_workflow.submission(reviser.workspace, snapshot["commit"], plan,
                                                    folder / "final.diff", base=task["commit"])
             (folder / "revision.diff").write_bytes(runner.git(reviser.workspace, "diff", "--binary",
@@ -124,32 +115,25 @@ class Study(paired_session.Study):
         return drafts[0] | {"bundle": bundle, "diff": diff, "review_sha256": controls[0]["review_sha256"]}
 
     def draft_task(self, task, snapshot):
-        if file_digest(snapshot["bundle"]) != snapshot["bundle_sha256"]:
-            raise ConfigError("the saved draft bundle changed")
+        ConfigError.reject_if(file_digest(snapshot["bundle"]) != snapshot["bundle_sha256"], "the saved draft bundle changed")
         return task | {"repo": str(snapshot["bundle"]), "commit": snapshot["commit"]}
 
     def review(self, agent, scope, snapshot, prompt, *, retained):
         verify_tree(agent.workspace, snapshot)
         raw = self.turn(agent, scope, "review", prompt)
         reviewer = session(agent)
-        if (reviewer == snapshot["writer_session"]) != retained:
-            raise AgentError("the review used the wrong session context")
+        AgentError.reject_if((reviewer == snapshot["writer_session"]) != retained, "the review used the wrong session context")
         verify_tree(agent.workspace, snapshot)
         return paired_session.response(raw, "findings"), reviewer
 
-
 def session(agent):
-    if not agent.session_id:
-        raise AgentError("the worker session did not report its identity")
+    AgentError.reject_if(not agent.session_id, "the worker session did not report its identity")
     return paired_session.digest(agent.session_id)
-
 
 def review_request(base, snapshot):
     diff = snapshot["diff"].read_bytes()
-    if hashlib.sha256(diff).hexdigest() != snapshot["diff_sha256"]:
-        raise ConfigError("the saved review diff changed")
+    ConfigError.reject_if(hashlib.sha256(diff).hexdigest() != snapshot["diff_sha256"], "the saved review diff changed")
     return paired_session.request(REVIEW, base | {"diff": diff.decode("utf-8", errors="replace")})
-
 
 def verify_tree(workspace, snapshot):
     if (runner.head(workspace) != snapshot["commit"] or runner.changed(workspace)

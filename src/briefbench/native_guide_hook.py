@@ -6,10 +6,8 @@ from pathlib import Path
 import sys
 import time
 
-
 def digest(data):
     return hashlib.sha256(data).hexdigest()
-
 
 def rows(path):
     try:
@@ -17,17 +15,15 @@ def rows(path):
     except (FileNotFoundError, ValueError):
         return []
 
-
 def append(path, item):
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW, 0o600)
+    from briefbench.log import private_fd
+    fd = private_fd(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND)
     with os.fdopen(fd, "ab", buffering=0) as handle:
         handle.write(json.dumps(item).encode() + b"\n")
-
 
 def sources(events, session):
     return sorted([row["source"], row["sha256"]] for row in events
                   if row["event"] == "load" and row["session"] == session)
-
 
 def handle(config, item):
     events = Path(config["receipt"])

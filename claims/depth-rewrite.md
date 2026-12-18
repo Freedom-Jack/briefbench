@@ -12,7 +12,7 @@ experiments: [article-retail-methods-1-codex.shared-analysis]
 
 ## Claim
 
-Rieseberg's essay asks for depth: work the way a field's best professionals do. Its rewrite technique has the model write a deeper version of the prompt after stating what a top professional would do that wasn't asked, the rawest material, their methods and tools, and what outside check would show the result is right. This list follows the project's earlier design, at commit b5e2867 ([design history](../docs/design-history.md)); the value report names only the last question.
+Rieseberg's essay asks for depth: work the way a field's best professionals do. Its rewrite technique has the model write a deeper version of the prompt after stating what a top professional would do that wasn't asked, the rawest material, their methods and tools, and what outside check would show the result is right. This list follows the project's earlier design, at commit 772e145 ([design history](../docs/design-history.md)); the value report names only the last question.
 
 ## Outside evidence
 
@@ -33,7 +33,7 @@ Grade the rewritten prompt for fidelity before treating any outcome improvement 
 
 ## Status
 
-**26 November development result.** The stronger controls already showed the requested depth. [Independent review, measured outcomes and cost](../docs/status/2026-11-26-agent-reviewed-comparisons.md#r11)
+**26 November development result.** The stronger controls already showed the requested depth. Independent review, measured outcomes and cost (local only)
 
 **Earlier protocol and preparation**
 
@@ -44,4 +44,4 @@ and two possible fresh executions, about 1.2 million processed tokens. Once the
 four controls exist, the R11 estimate drops to at most four new calls and about
 600,000 processed tokens. The local rehearsal used scripted workers. Subscription capture needs
 rubric approval and real fidelity and blinded outcome reviews.
-[Task board](../bench/board-article-retail-methods-1-codex.md#r11)
+Task board (local only)
