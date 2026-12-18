@@ -19,6 +19,13 @@ current plan and its own authorization before any live work. The
 [early stopping study](docs/research/anytime-valid-stopping/report.md)
 is a research proposal. All frozen scoring and stopping rules stand.
 
+**18 December 2026 · One user entry.** The maintainer accepted
+[`/brief --bench` as the only user entry](docs/design.md#2026-12-18-one-user-entry).
+Not started. It leaves the first product work above unchanged. The
+four steps and their order are under
+[project design proposals](#project-design-proposals); the routing
+rule joins the next Brief version bump.
+
 **17 December 2026 · Current development status.** The
 [0.2.2 daily candidate](docs/skill-acceptance.md#daily-candidate-022-17-december-2026)
 is packaged separately. Keep 0.2.1 as the daily reference. Both hosts loaded the skill. The single-host comparison
@@ -804,6 +811,8 @@ Broader vendor-guide bibliographies, supporting papers and optimizer/routing-too
 On 24 Nov 2026 the maintainer approved [designing the comparison before selecting tasks](claims/README.md#planning-a-new-screen) and [prospective task retirement](docs/bench.md#retiring-a-task). The [F02 direct comparison](claims/goal-brief-over-steps.md#direct-comparison-results) used this procedure and ran five distinct scenarios from existing materials.
 
 The maintainer requested [lifecycle research](docs/research/trick-lifecycle/report.md), then authorized implementation on 23 Nov 2026 with reviews triggered by the next backend use, explicitly without recurrent/scheduled jobs. [The implemented procedure](docs/maintenance.md) covers canonical links, advisory overlap search, scoped adoption/retirement records and private review timestamps. The initial registry preserves existing source mappings and seven historical records; the F01–F24 campaign (local only) adds reviewed relationships while other unclassified sources remain pending. No trick is marked adopted, no skill is changed, and no model comparison is authorized by maintenance completion. The campaign completed the initial use-triggered source checklist, retained unresolved classification and prerequisites, and kept the completion notes private. This is project maintenance work, outside the 59 source entries; it creates no claim card.
+
+On 18 Dec 2026 the maintainer accepted [one user entry through `/brief --bench`](docs/design.md#2026-12-18-one-user-entry); plain `/brief` stays unchanged. Not started. The steps, in order: (1) the bench side without touching the skill: `briefbench test` with input detection, the test card, the fixed result card and `briefbench guide`; (2) the three-place routing rule in `SKILL.md`, joined to the next Brief version bump and its regression check; (3) keep and undo in the private Brief, leaving one installed Brief; (4) a read-only history page only when needed. Codex implements and Claude Code tests, under the existing division of work. Step 1 waits for the maintainer to schedule it after the current Brief work. Accepting the plan authorizes no model calls. This is project design work outside the source entries; it creates no claim card.
 
 ## Maintaining this list
 

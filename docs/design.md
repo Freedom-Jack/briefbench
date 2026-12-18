@@ -743,9 +743,60 @@ Old script invocations remain compatible. No new skill, service or third product
 is added. Variants and A/B arms are inputs required for controlled comparisons,
 not public entry points. Packaging/material generators remain developer tools.
 
+### 2026-12-18: one user entry
+
+The maintainer asked that users learn one entry point. `/brief --bench` followed
+by what to test (`$brief --bench` in Codex) becomes the only user-facing way to
+reach the bench; plain `/brief` is unchanged. The spelling `--bench` avoids
+ordinary prompts that begin with "bench". This refines the 2026-11-23 decision:
+`brief` stays the only frontend skill and `briefbench` the only executable. The
+`bench preview` modes and the other bench subcommands remain maintainer and
+research tools, outside the user path.
+
+- **Skill.** At the next Brief version bump, with that version's regression
+  check, `SKILL.md` changes in three places only: the description; an opening
+  rule that a request starting with `--bench` is not a prompt to improve; and
+  the existing out-of-scope sentence, which then hands the request to BriefBench
+  through `briefbench guide`, or says how to install it and stops. Nothing else
+  enters the folder: the bench hashes every file in it, the rewriter receives
+  all of `SKILL.md`, and the private Brief layout accepts only `SKILL.md`,
+  optionally with the fixed `agents/openai.yaml`. The skill still logs nothing,
+  keeps no records and runs no comparison itself. Bench task prompts never start
+  with `--bench`, so the rule stays inert in the bench's own rewrites. Until that
+  version is accepted, the skill's current boundary text, the
+  [component table](#component-boundaries) and the rules in
+  [AGENTS.md](../AGENTS.md) stay in force.
+- **Bench.** One agent-facing command, `briefbench test`, detects its input: a
+  known ID, whose existing result is reused first; a link; a skill folder; a
+  file, or text saved privately outside Git; or nothing, for history and the
+  Brief's status. A test card shows the detected type, the change, the source's
+  condition, the comparator, the tasks, the success check and the expected
+  usage, and the user corrects it before anything runs. A user's own tasks need
+  the user's success check; without one, only the shared bank's tasks apply.
+  Nothing runs without the user's yes, enforced by briefbench. A fixed result
+  card opens with one of five verdicts computed from the numbers: helped on the
+  tested tasks; worse; no difference because the plain prompt already passed;
+  no difference; or not finished or not testable, with the reason. It then gives
+  the counts with tie kinds, failed and excluded trials, actual usage, model,
+  version, date, evidence level and limits. Agents show it unchanged.
+  `briefbench guide` prints the agent's steps and changes with the bench, not
+  the skill.
+- **Keep.** The user may keep a result whatever its verdict, only in the private
+  Brief (`brief/` under `BRIEFBENCH_HOME`). Each kept rule carries its verdict,
+  evidence level and its source's condition, and can be undone. It cannot change
+  the skill's responsibilities or basic rules, never enters the public skill and
+  never changes shared or public conclusions. Keeping must leave one installed
+  Brief, not a plugin copy beside the private one.
+- **History.** Records stay in `BRIEFBENCH_HOME`; there is no separate app,
+  service or database. A read-only local page reusing the offline screening
+  page comes only when needed, as the narrowed form of the deferred viewer.
+- **Order.** The bench side first, without touching the skill; the routing rule
+  at the next version bump; keep and undo; the page when needed. New code stays
+  within `CODE_LINE_BUDGET` by retiring one-off study code.
+
 ## Deferred
 
-Until a named workflow or experiment needs them: automatic article discovery, AI-assisted claim drafting, replaying logged tasks, task routing by type, a placebo built into the bench, model judges that decide, importers, an Inspect adapter, an optimizer, an interactive viewer for private runs, an MCP server, a combined analysis of several people's studies (only with a reviewed method, never a naive pooled win rate), a cross-study technique ranking and chat-only tasks. Also a Claude Code mod that applies an adopted settings note when you send the brief: Claude Code's mods can send a request to a different model, and community mods also set the effort that way, but Codex has nothing like it, so it waits until a settings trick has won a round.
+Until a named workflow or experiment needs them: automatic article discovery, AI-assisted claim drafting, replaying logged tasks, task routing by type, a placebo built into the bench, model judges that decide, importers, an Inspect adapter, an optimizer, an interactive viewer for private runs (the [2026-12-18 decision](#2026-12-18-one-user-entry) plans only a read-only page), an MCP server, a combined analysis of several people's studies (only with a reviewed method, never a naive pooled win rate), a cross-study technique ranking and chat-only tasks. Also a Claude Code mod that applies an adopted settings note when you send the brief: Claude Code's mods can send a request to a different model, and community mods also set the effort that way, but Codex has nothing like it, so it waits until a settings trick has won a round.
 
 **Set aside on 2026-11-06: a bank of public GitHub bug fixes as the main material.** Public task sets checked that day had nothing newer than 2025 and assumed Linux Docker. Running many repos' install and test code on this machine needs your consent. And bug fixes leave little room for most of Rieseberg's tricks. Hidden-test coding tasks stay in the table for the tricks they fit: build them small, or with your consent, when those tricks come up.
 
