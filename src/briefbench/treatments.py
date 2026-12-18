@@ -204,8 +204,8 @@ def daily_base(root, environ):
                 raw = record.read()
             proof = log.json_object(raw)
             if (files and name == f"brief-evidence-{_sha256(raw)}.json" and proof["candidate"] == key
-                    and proof["growth"]["daily"] is True and proof["next"] == "maintainer review"
-                    and [s["stage"] for s in proof["studies"]] == ["test","replication"]):
+                    and proof["growth"]["daily"] is True and (proof["next"], [s["stage"] for s in proof["studies"]])
+                    in (("maintainer review", ["test", "replication"]), ("user kept", []))):
                 return files
     except (OSError, ValueError, KeyError, TypeError):
         pass
@@ -232,6 +232,23 @@ def adopt_daily(root, environ, files, receipt, evidence):
         elif brief_files(target) != base:
             raise ConfigError("Daily Brief changed during approval.")
         elif files != base:
+            os.replace(pending/"SKILL.md", target/"SKILL.md")
+
+def keep_daily(environ, files, kept):
+    """Rules the user kept whatever their verdict. Replace only the private SKILL.md, under a proof naming them."""
+    home, key = log.data_dir(environ), files_sha256(files)
+    raw = json.dumps(dict(candidate=key, growth=dict(daily=True), next="user kept", studies=[], kept=kept), sort_keys=True).encode()
+    name, marker = f"brief-evidence-{_sha256(raw)}.json", home/f"brief-approved-{key}"
+    with log.exclusive(home/"brief.lock"), tempfile.TemporaryDirectory(dir=home) as tmp:
+        pending, target = Path(tmp)/"brief", home/"brief"
+        if not (log.keep(home/name, raw, True) and (log.keep(marker, name.encode(), True) or marker.is_file())
+                and keep_skill(pending, files, True)):
+            raise ConfigError("Private Brief conflict. Preserve the original files and evidence.")
+        if not os.path.lexists(target):
+            pending.rename(target)
+        elif brief_files(target).keys() != files.keys():
+            raise ConfigError("Private Brief layout changed. Preserve the original files.")
+        else:
             os.replace(pending/"SKILL.md", target/"SKILL.md")
 
 def _sha256(data: bytes) -> str:

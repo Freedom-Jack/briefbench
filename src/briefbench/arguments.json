@@ -227,5 +227,19 @@
     "--week-cap": {"type": "float", "help": "lower weekly limit in percentage points"},
     "--tokens": {"type": "int", "help": "lower pool ceiling, retained across resumes"},
     "--limit": {"type": "int", "help": "pause after this many new assignments"}
+  },
+  "test": {
+    "subject": {"nargs": "?", "help": "an ID such as R07, search words, a link, a skill folder, a file, - for text on stdin, or a local experiment"},
+    "--json": {"action": "store_true", "help": "machine-readable card"},
+    "--guide": {"action": "store_true", "help": "print the steps an agent follows for /brief --bench"},
+    "--source-url": {"help": "the public original of an article file"},
+    "--against": {"type": "strip", "help": "the comparator for a private prompt or skill"},
+    "--measure": {"type": "strip", "help": "the success check for a private prompt or skill"},
+    "--keep": {"metavar": "ID", "help": "keep this result's rule in your private Brief, whatever its verdict"},
+    "--rule": {"type": "Path", "help": "a file with the agreed rule, starting 'Only when this condition holds ('"},
+    "--undo": {"metavar": "ID", "help": "remove a kept rule from your private Brief"},
+    "--rebase": {"action": "store_true", "help": "reapply kept rules to this checkout's Brief"},
+    "--yes": {"action": "store_true", "help": "the user's explicit yes for --keep, --undo or --rebase"},
+    "--page": {"type": "Path", "help": "write a read-only history page to this new file"}
   }
 }

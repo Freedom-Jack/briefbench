@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>BriefBench history (private, read-only)</title>
+<style>
+  body { font: 15px/1.5 system-ui, sans-serif; max-width: 52rem; margin: 2rem auto; padding: 0 1rem; color: #1d1d1f; background: #fafafa; }
+  h1 { font-size: 1.3rem; } h2 { font-size: 1.05rem; margin: 0 0 .5rem; }
+  section { background: #fff; border: 1px solid #ddd; border-radius: 8px; padding: 1rem 1.2rem; margin: 1rem 0; }
+  dl { display: grid; grid-template-columns: 11rem 1fr; gap: .25rem 1rem; margin: 0; }
+  dt { color: #555; } dd { margin: 0; }
+  p.note { color: #555; }
+  @media (prefers-color-scheme: dark) { body { background: #151515; color: #eee; } section { background: #1f1f1f; border-color: #333; } dt, p.note { color: #aaa; } }
+</style>
+</head>
+<body>
+<h1>BriefBench history</h1>
+<p class="note">A read-only copy of your local records. It holds private results, so keep it private. To change anything, use <code>briefbench test</code> in your agent.</p>
+<main id="cards"></main>
+<script id="data" type="application/json">__DATA__</script>
+<script>
+  const data = JSON.parse(document.getElementById("data").textContent);
+  const main = document.getElementById("cards");
+  for (const item of [data.status, ...data.results]) {
+    const section = main.appendChild(document.createElement("section"));
+    section.appendChild(document.createElement("h2")).textContent = item.subject || "Your Brief";
+    const list = section.appendChild(document.createElement("dl"));
+    for (const [label, value] of item.lines) {
+      list.appendChild(document.createElement("dt")).textContent = label;
+      list.appendChild(document.createElement("dd")).textContent = value;
+    }
+  }
+</script>
+</body>
+</html>

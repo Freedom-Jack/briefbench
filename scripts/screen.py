@@ -490,7 +490,7 @@ def exchange(root):
 
 RETURN_HEADING = re.compile(r"(?m)^#{1,6} (?:Return the brief|Deliver and stop)[ \t]*\r?$")
 
-def increment(package, rule, source):
+def increment(package, rule, source, tag="study"):
     base = package["SKILL.md"]
     version = paired_session.digest([hashlib.sha256(base).hexdigest(), rule, source])[:16]
     text = base.decode()
@@ -504,7 +504,7 @@ def increment(package, rule, source):
             or len(text.splitlines()) + len((rule+"\n\n").splitlines()) > 150):
         return {}
     start, at = match.start(1), sections[0].start()
-    head = head[:start] + f'{before.split("-")[0]}-study.{version}' + head[start+len(before):]
+    head = head[:start] + f'{before.split("-")[0]}-{tag}.{version}' + head[start+len(before):]
     draft = head + end + body[:at] + rule + "\n\n" + body[at:]
     return package | {"SKILL.md":draft.encode()}
 

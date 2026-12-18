@@ -168,6 +168,15 @@ and point to the draft. The host should ask once for any missing comparison and 
 The skill alone does not install the backend. See
 [workspace setup and the full path](docs/paired-screen.md).
 
+**One entry for users.** `uv run briefbench test R07` shows a result as one
+fixed card with a plain verdict, and `uv run briefbench test` alone shows
+your Brief, kept rules and local results. It also takes search words, a link,
+a skill folder, a file or pasted text (`-`) and says what it detected, with
+no model calls. With your yes, `--keep ID --rule FILE --yes` adds a rule to
+your private Brief whatever its verdict, and `--undo ID --yes` removes it.
+`/brief --bench` will lead here once the
+[0.2.3 candidate](variants/bench-entry/brief/SKILL.md) passes its check.
+
 By default it compares your prompt with the brief; the same trial can instead test a trick (`snippet:`) or a candidate version of the skill (`skill:`). Give it a task's prompt, in the repo where you work. It asks how the result will be judged (a goal and a check command, which neither agent's prompt contains), then the questions the skill itself would ask. It writes the brief headless, runs the task twice from the same commit, each arm in its own git worktree, once with your original prompt and once with the brief, and runs your check. The check decides when exactly one arm passes; otherwise you pick the better result blind. Then you check the brief against what you asked. After enough trials, a test with its rule fixed in advance says whether the brief helps. You keep the better result either way.
 
 To see [how Bench chooses tasks](docs/bench.md#article-coverage-before-running-controls),
