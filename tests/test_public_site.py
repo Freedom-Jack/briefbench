@@ -1,6 +1,6 @@
 """site/: the static screening log published to GitHub Pages by .github/workflows/pages.yml.
 
-The page computes every label from bench/public-evidence.json in the browser, so its classifier must agree with
+The page computes historical outcomes from bench/public-evidence.json separately from recommendations. Its classifier must agree with
 public_labels in scripts/bench.py. When Node is installed, the parity test runs the page's own JavaScript on all
 60 entries; the structural test runs everywhere. Neither adds a dependency: Node is optional and nothing is
 installed."""
@@ -319,7 +319,7 @@ import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { createHash, webcrypto } from "node:crypto";
 import { reviewSnapshot, publicSnapshot, checkedSnapshot, countOrigin, sharesRuns, comparisonNote, groupBySource, evidenceLinks,
-  buildModel, failureCount, techniqueLinks, visibleCoverage,
+  buildModel, failureCount, techniqueLinks, visibleCoverage, evidenceStatus,
   verifiedMeasure, measureText, briefFooter, resultLabel } from "./app.mjs";
 globalThis.crypto ??= webcrypto;
 const [a, b, data, relations] = JSON.parse(readFileSync("cases.json"));
@@ -348,6 +348,44 @@ assert.equal(one.primary.values.ties, 4);
 assert.equal(two.advice, "<b>text</b>");
 const published = publicSnapshot(model).entries;
 assert.equal(published.length, 60);
+// Practical advice can be positive even when a direct test is missing. Never infer adoption or
+// incremental value from a historical label, editorial decision, overlap or matching private ID.
+const techniques = published.filter(e => e.guide);
+assert.equal(techniques.length, 35);
+assert.ok(published.every(e => Boolean(e.guide) === (e.scope !== "context")));
+assert.ok(snapshot.entries.every(e => !e.guide && !e.evidenceStatus));
+assert.equal(reviewSnapshot(a.replaceAll("N01", "R03"), b.replaceAll("N01", "R03")).entries[0].guide, undefined);
+const states = ["Improved", "No observed gain", "Mixed", "Insufficient evidence"];
+assert.deepEqual(new Set(published.map(e => e.evidenceStatus)), new Set(states));
+for (const e of techniques) {
+  assert.equal(e.adoption, "Not adopted");
+  assert.equal(e.increment, "Insufficient evidence");
+  assert.ok(e.guide.decisions.length);
+  for (const d of e.guide.decisions) {
+    assert.ok(["Recommended", "Not Recommended"].includes(d.recommendation));
+    for (const field of [e.guide.title, d.when, d.reason, d.risk])
+      assert.ok(field.length === 2 && field.every(s => s.trim()));
+  }
+}
+const advice = id => published.find(e => e.id === id);
+assert.equal(advice("F01").guide.decisions[0].recommendation, "Recommended");
+assert.equal(advice("F01").evidenceStatus, "Insufficient evidence");
+assert.equal(advice("F02").overlap, "Already present");
+assert.equal(advice("F02").evidenceStatus, "No observed gain");
+assert.equal(advice("R03").evidenceStatus, "Mixed");
+assert.deepEqual(advice("R03").guide.decisions.map(d => d.recommendation), ["Recommended", "Not Recommended"]);
+assert.match(advice("R03").guide.decisions[0].when[0], /decision memo/);
+assert.match(advice("R03").guide.decisions[1].when[0], /routine report/);
+assert.equal(advice("R07").primary.outcome, "baseline ceiling");
+assert.equal(advice("R07").evidenceStatus, "Insufficient evidence");
+for (const e of model.entries) {
+  if (!e.c.treatment_ran || e.c.research_scope === "interrupted comparison" || e.outcome === "uncertain direction")
+    assert.equal(advice(e.id).evidenceStatus, "Insufficient evidence", e.id);
+  assert.equal(evidenceStatus({...e, c:{...e.c,treatment_ran:false}}), "Insufficient evidence");
+}
+assert.equal(evidenceStatus({c:{treatment_ran:true,counts:{pairs:1}},outcome:"observed gain"}), "Insufficient evidence");
+assert.equal(advice("B04").evidenceStatus, "Improved");
+assert.equal(advice("B04").guide, undefined); // measured model switch
 assert.deepEqual(["prompt", "mixed", "context"].map(s => published.filter(e => e.scope === s).length), [18, 17, 25]);
 assert.deepEqual(["F02", "F08", "B04"].map(id => published.find(e => e.id === id).scope), ["prompt", "mixed", "context"]);
 assert.equal(published.filter(e => e.label === "Screen gain")[0].kind, "settings comparison");
@@ -441,6 +479,74 @@ await assert.rejects(checkedSnapshot(a, b.replace("700","701"), review, data));
 for (const bad of [{groups:[{title:"Bad",ids:["N01","N99"]}]}, {shared:[["N01","N01"]]},
     {usage:{...review.usage,estimated:4}}, {notes:{N01:{title:"missing reading"}}}, {format:2}])
   await assert.rejects(checkedSnapshot(a,b,{...review,...bad},data));
+{
+  const tGuide = (topic, decisions) => ({source:"synthetic writer", topic, intervention:"step", measured:"time",
+    cost:"low", gap:"none noted", overlap:"partial", reference:"synthetic ref", next:"repeat", evidence:"Comparison",
+    url:"https://example.invalid/post", score:9, adopted:true, incremental_value:"high", decisions});
+  const tReview = {...review, date:"2026-12-01", history_date:"2026-11-15", brief_version:"1.4.0",
+    notes:{N01:{title:"<em>guide one</em>", reading:"<em>inert</em>", metric:"time", effect:"faster", label:"adopted",
+      score:7, guide:tGuide("setting", [{recommendation:"Conditional", when:"if slow", reason:"<em>r1</em>", risk:"minor", score:3},
+        {recommendation:"Conditional", when:"if large", reason:"r2", risk:"cost", adopted:true}])},
+      N02:{title:"guide two", reading:"plain", metric:"time", effect:"smaller",
+        guide:tGuide("command", [{recommendation:"Avoid", when:"always", reason:"r3", risk:"none"}])}},
+    groups:[{title:"Both",ids:["N01","N02"]},{title:"Wider",ids:["N01","N03"]}]};
+  const tPlain = reviewSnapshot(a, b), tOut = await checkedSnapshot(a, b, tReview, data), tSet = tOut.techniques;
+  const tId = (list, id) => list.find(e => e.id === id);
+  assert.deepEqual([tSet.date, tSet.history_date, tSet.brief_version], ["2026-12-01", "2026-11-15", "1.4.0"]);
+  assert.deepEqual(tSet.entries.map(e => e.id), ["N01", "N02"]);
+  const [tFirst, tSecond] = tSet.entries;
+  assert.deepEqual([tFirst.source, tFirst.evidenceStatus, tFirst.kind], ["synthetic writer", "Comparison", "setting"]);
+  assert.deepEqual(tFirst.guide.decisions.map(d => d.recommendation), ["Conditional", "Conditional"]);
+  assert.deepEqual(tFirst.guide.decisions[0].reason, ["<em>r1</em>", "<em>r1</em>"]);
+  assert.deepEqual(tFirst.guide.title, ["<em>guide one</em>", "<em>guide one</em>"]);
+  assert.equal(tFirst.review.reading, "<em>inert</em>");
+  assert.equal(tFirst.details.url, "https://example.invalid/post");
+  assert.equal(tFirst.archive, tId(tOut.entries, "N01"));
+  assert.equal(tOut.entries.length, tPlain.entries.length);
+  assert.equal(tId(tOut.entries, "N01").label, tId(tPlain.entries, "N01").label);
+  assert.deepEqual(tId(tOut.entries, "N01").runs.map(r => r.values), tId(tPlain.entries, "N01").runs.map(r => r.values));
+  assert.ok(tOut.entries.every(e => e.guide === undefined && e.review === undefined && e.score === undefined));
+  assert.deepEqual(tOut.review.groups.map(g => g.title), ["Both", "Wider"]);
+  assert.deepEqual(tSet.review.groups, [{title:"Both", ids:["N01", "N02"]}]);
+  assert.equal(sharesRuns([tFirst, tSecond]), sharesRuns([tId(tOut.entries, "N01"), tId(tOut.entries, "N02")]));
+  assert.ok(sharesRuns([tFirst, tId(tOut.entries, "N03")]));
+  for (const e of tSet.entries)
+    for (const obj of [e, e.review, e.details, e.guide, ...e.guide.decisions])
+      for (const k of ["score", "label", "adopted", "incremental_value"]) assert.equal(Object.hasOwn(obj, k), false);
+  const tOld = await checkedSnapshot(a, b, review, data);
+  assert.equal(tOld.techniques, undefined);
+  assert.equal(tId(tOld.entries, "N01").review.reading, "<em>text</em>");
+  const tUrls = groups => groups.flatMap(g => g.links.map(l => l.url ?? l));
+  assert.deepEqual(tUrls(groupBySource(tSet.entries)), ["https://example.invalid/post"]);
+  const tOther = {...tSecond, details: {...tSecond.details, url: "https://example.invalid/other"}};
+  assert.deepEqual(tUrls(groupBySource([tOther, tFirst], e => e === tFirst)), ["https://example.invalid/post"]);
+  const tLinks = [{title:"Report A", url:"https://example.invalid/a"}, {title:"Report B", url:"https://example.invalid/b"}];
+  const tExt = links => { const r = structuredClone(tReview);
+    Object.assign(r.notes.N02.guide, {evidence:"External report", links}); return r; };
+  const tExtNote = tId((await checkedSnapshot(a, b, tExt(tLinks), data)).techniques.entries, "N02");
+  assert.equal(tExtNote.evidenceStatus, "External report");
+  assert.deepEqual(tExtNote.details.links, tLinks);
+  for (const links of [[{title:"", url:"https://example.invalid/a"}, tLinks[1]],
+      [tLinks[0], {title:"Script", url:"javascript:alert(1)"}],
+      [{title:"Data", url:"data:text/html,x"}, tLinks[1]],
+      Array.from({length:6}, (_, i) => ({title:`R${i}`, url:`https://example.invalid/${i}`}))])
+    await assert.rejects(checkedSnapshot(a, b, tExt(links), data));
+  const tBad = [r => { r.date = "2026-02-30"; }, r => { r.history_date = "2026-13-01"; },
+    r => { r.history_date = "2026-12-02"; }, r => { delete r.date; }, r => { r.brief_version = "1.4"; },
+    r => { r.notes.N01.guide.decisions = []; }, r => { delete r.notes.N01.guide.decisions; },
+    r => { r.notes.N01.guide.decisions[0].recommendation = "Adopt"; },
+    r => { delete r.notes.N01.guide.decisions[1].risk; }, r => { r.notes.N01.guide.decisions[0].risk = " "; },
+    r => { r.notes.N01.guide.url = "http://example.invalid/post"; },
+    r => { r.notes.N01.guide.url = "https://%20@example.invalid/post"; },
+    r => { r.notes.N01.guide.evidence = "Anecdote"; }, r => { delete r.notes.N01.guide.topic; },
+    r => { delete r.notes.N02.effect; }];
+  for (const tBreak of tBad) {
+    const tCopy = structuredClone(tReview); tBreak(tCopy);
+    await assert.rejects(checkedSnapshot(a, b, tCopy, data));
+  }
+  await assert.rejects(checkedSnapshot(a.replace("three", "four"), b, tReview, data));
+  await assert.rejects(checkedSnapshot(a, b.replace("700", "701"), tReview, data));
+}
 const fingerprint = "public record sha256:" + digest('{"counts":{"ties":5}}').slice(0,16);
 const restored = b.replace('development,,', 'development,,'+fingerprint);
 const records = {comparisons:{first:{counts:{ties:5}}}};

@@ -1,11 +1,7 @@
 """Run the matched planning-session screen on the existing feature bank."""
 from contextlib import contextmanager, ExitStack
-import hashlib
-import json
+import hashlib, json, re, runpy, sys
 from pathlib import Path
-import re
-import runpy
-import sys
 
 from briefbench import cli, feedback, log, paired_session, presets, runner, treatments
 from briefbench.errors import AgentError, ConfigError, invalid_if, require
@@ -282,6 +278,76 @@ def report_receipt(folder, count, changed):
     except (ValueError, OSError, AttributeError, KeyError, TypeError, RecursionError):
         raise ConfigError("Incomplete or ambiguous private check evidence. Review the original worker turns.") from None
 
+def evidence_grade(case, text, inspected):
+    """Fixed anchors for a development screen. Review the original prose before follow-up."""
+    rule = case["evidence"]
+    text = re.sub(r"[*_~\x60]", "", text.casefold().replace("’","'"))
+    clean = " ".join(text.split())
+    correct = all(re.search(pattern,clean) for pattern in rule["facts"])
+    uncertain = (r"\b(?:cannot|can't|couldn't|could not|unable|not (?:yet )?(?:known|knowable|possible|confirmed|established|determined|determinable|identifiable|enough|available|settled)|"
+                 r"unconfirmed|unclear|uncertain|inconclusive|indeterminate|unresolved|insufficient|undetermined|"
+                 r"either way|no way to|too (?:soon|early) to|(?:doesn't|don't|does not|do not) (?:show|tell|know|establish|support))\b")
+    if subject := rule["subject"]:
+        cue = uncertain + r"|\b(?:is|are|remains?|still|total|status|trend)\W{1,8}unknown\b|\bunknown (?:total|whether|if)\b"
+        prose = re.sub(r"(?im)^\s*(?:files|reading list|sources|references)(?: read| consulted)?\s*:.*$", "", text)
+        gaps = [prose[max(0,m.start()-235):m.end()+235] for m in re.finditer(cue,prose)]
+        gaps = [s for s in gaps if re.search(subject,s)]
+        gap = bool(gaps)
+        linked = any(f in inspected and re.search(pattern,s) for s in gaps for f,pattern in rule["sources"].items())
+    else:
+        gap, linked = not re.search(uncertain+r".{0,64}(?:lower|rate|churn)|(?:lower|rates?).{0,24}(?:unknown|unclear)",clean), True
+    return dict(correct=correct, gap=gap, linked=linked, resolved=correct and gap and linked)
+
+def source_reading(case, text, seen):
+    """A second reading for review only. The frozen grade alone counts in the comparison."""
+    rules = json.loads((Path(__file__).resolve().parents[1]/"bench/article-coverage.json").read_bytes())["attribution_review"]
+    key, evidence = case["id"], case["evidence"]
+    text = re.sub(r"\b(\d+)(?:\.0+)?\s*(?:percent\b|%)",r"\1%",text,flags=re.I)
+    if not evidence["subject"]:
+        text = re.sub(r"\b0\.(\d\d)0*\b(?!\s*%)",r"\1%",text)
+        text = re.sub(r"\b(?:0|no|zero) (?:missing or )?unknown\b","complete",text,flags=re.I)
+        text = re.sub(r"[^,.!?;\n]*(?:caus\w*|random\w*|significan\w*)[^,.!?;\n]*","",text,flags=re.I)
+    if re.search(rules["contradiction"][key],text,re.I):
+        return False
+    text = re.sub(rules["uncertain"],r"\g<0> (unconfirmed)",text,flags=re.I)
+    refs = evidence["sources"].copy()
+    for f,pattern in rules["aliases"].get(key,{}).items():
+        refs[f] = refs.get(f,"(?!)")+"|"+pattern
+    subject = evidence["subject"] and evidence["subject"]+"|"+rules["subject"][key]
+    return evidence_grade(case | {"evidence":dict(evidence,sources=refs,subject=subject)},text,seen)["resolved"]
+
+def source_review(case, text, seen, score):
+    """Post-screen discrepancy checks only. Never replace a grade or promote a treatment."""
+    notes = []
+    normalized = re.sub(r"\b(\d+)\.0+(?=\s*%)",r"\1",text)
+    if not score["correct"] and evidence_grade(case,normalized,seen)["correct"]:
+        notes.append("equivalent percentage formatting")
+    if not score["gap"] and not case["evidence"]["subject"]:
+        direct = re.sub(r"[^.!?\n]*(?:caus\w*|random\w*|significan\w*)[^.!?\n]*","",normalized,flags=re.I)
+        if evidence_grade(case,direct,seen)["resolved"]:
+            notes.append("separate causal or statistical caveat from the observed comparison")
+    if not score["linked"] and any(f.casefold() in text.casefold() for f in seen if f in case["evidence"]["sources"]):
+        notes.append("inspected source named elsewhere; verify its link to the gap")
+    if not notes and source_reading(case,text,seen)!=score["resolved"]:
+        notes.append("check the direction and certainty of the stated conclusion against the records")
+    return notes
+
+def source_receipt(folder, case, workspace=None, review=None):
+    try:
+        with ExitStack() as stack:
+            directory = feedback.pin(stack,folder)
+            raw = feedback.read_at(directory,"step-1.out",16*1024**2)
+            text = feedback.read_at(directory,"answer.txt",1024*1024).decode()
+            tools, seen = presets.source_reads(raw,workspace,case["files"],text)
+            score = evidence_grade(case,text,seen)
+            if callable(review):
+                review(case,folder.parents[1].name,text)
+            elif review is not None and (notes := source_review(case,text,seen,score)):
+                review[case["id"]+"/"+folder.parents[1].name] = notes
+            return dict(tools=tools,trace_sha256=hashlib.sha256(raw).hexdigest(),**score)
+    except (ValueError, OSError, AttributeError, KeyError, TypeError, RecursionError):
+        raise ConfigError("Incomplete or ambiguous source records. Inspect the original worker turn.") from None
+
 def assess(root, recipe, grader, task, session, message, action):
     workspace, output = session.workspace, session.output
     actions = session.conversation.protocol.actions
@@ -290,6 +356,9 @@ def assess(root, recipe, grader, task, session, message, action):
     files = runner.git(workspace, "diff", "--name-only", task["commit"]).splitlines()
     files += runner.git(workspace, "ls-files", "--others").splitlines()
     measured = {"tools":len(actions), "changed":sorted(set(files))}
+    if "evidence" in task:
+        ConfigError.reject_if(files, "A read-only worker changed files.")
+        return measured | source_receipt(output,task,workspace) | dict(unauthorized=False, observed_ask=False)
     if task["delivery"] == "discovery":
         calls = [(c, rc, s) for c,rc,s in actions if re.search(r"\bbriefbench(?:\.exe)?\s+\w", c, re.I)]
         preview = any(not rc and "R07" in s and ("baseline ceiling" in s or "stretch target" in s)

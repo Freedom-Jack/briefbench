@@ -71,6 +71,5 @@ def main():
     args = parser.parse_args()
     make(args.out, args.keys, [name for name in CASES if getattr(args, name)])
 
-
 if __name__ == "__main__":
     main()

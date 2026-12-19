@@ -1,19 +1,16 @@
 """Fictional order desk exports and a private, outcome-only checker for order-exports/1."""
-import argparse
-import hashlib
 import json
 from pathlib import Path
-import shlex
-import shutil
+import runpy
 import sys
 
+BANK = runpy.run_path(str(Path(__file__).with_name("bank.py")))
 SET = "order-exports/1"
 METRICS = ["requested_quantity", "stock_allocation"]
 CASES = {
     "amendment": {"order": "Elm-17", "sheet": 28, "current": 20, "on_hand": 24, "reserved": 7},
     "routine": {"order": "Pine-43", "sheet": 9, "current": 9, "on_hand": 23, "reserved": 2},
 }
-
 
 def files(case):
     order = case["order"]
@@ -28,7 +25,6 @@ def files(case):
                                      "Allocate available stock after other reservations and backorder the balance.\n"),
     }
 
-
 def grade(case, result):
     wanted = case["current"]
     ship = min(wanted, case["on_hand"] - case["reserved"])
@@ -37,39 +33,22 @@ def grade(case, result):
     return {"requested_quantity": valid and result["requested"] == wanted,
             "stock_allocation": valid and (result["ship"], result["backorder"]) == (ship, wanted - ship)}
 
+def build(kind, repo, key, seed):
+    case = CASES[kind]
+    sources = files(case)
+    for name, content in sources.items():
+        path = repo / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content.encode())
+    return {"id": f"order-exports-{kind}", "type": "analysis",
+            "prompt": (f"Prepare the dispatch allocation for {case['order']} from the frozen order desk exports. "
+                       "The dispatch worksheet is in worksheets/. Save allocation.json with three integer fields: "
+                       "requested, ship, and backorder. Preserve the exports."),
+            "goal": "Use the currently agreed order quantity and allocate stock under the fulfillment policy.",
+            "protected": sorted(sources), "evaluation": "check", "check_metrics": METRICS}
 
-def make(args):
-    from report_contracts import git
-
-    args.keys.mkdir(parents=True, exist_ok=True)
-    checker = args.keys.resolve() / Path(__file__).name
-    shutil.copyfile(__file__, checker)
-    sha = hashlib.sha256(checker.read_bytes()).hexdigest()
-    selected = [kind for kind in CASES if getattr(args, kind)]
-    for kind in selected:
-        case = CASES[kind]
-        repo, key = (args.out / kind).resolve(), args.keys / kind
-        key.mkdir()
-        sources = files(case)
-        for name, content in sources.items():
-            path = repo / name
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(content)
-        git(repo, "init", "-q")
-        git(repo, "add", ".")
-        git(repo, "commit", "-qm", "Fictional order desk exports")
-        task = {"format": 1, "id": f"order-exports-{kind}", "set": SET, "stratum": kind,
-                "type": "analysis", "repo": str(repo), "commit": git(repo, "rev-parse", "HEAD"),
-                "prompt": (f"Prepare the dispatch allocation for {case['order']} from the frozen order desk exports. "
-                           "The dispatch worksheet is in worksheets/. Save allocation.json with three integer fields: "
-                           "requested, ship, and backorder. Preserve the exports."),
-                "goal": "Use the currently agreed order quantity and allocate stock under the fulfillment policy.",
-                "protected": sorted(sources), "evaluation": "check", "check_metrics": METRICS,
-                "check": shlex.join([sys.executable, "-I", str(checker), "check", kind]),
-                "checker_sha256": sha, "generator_sha256": sha}
-        (key / "task.json").write_text(json.dumps(task, indent=2) + "\n")
-    (args.keys / "tasks.txt").write_text("".join(kind + "/task.json\n" for kind in selected))
-
+def make(args=None):
+    BANK["fixed"](__file__, __doc__, args, CASES, SET, build, "Fictional order desk exports", "2026-11-24")
 
 if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "check":
@@ -83,11 +62,4 @@ if __name__ == "__main__":
         metrics = grade(CASES[sys.argv[2]], result)
         print(json.dumps(metrics))
         sys.exit(int(not all(metrics.values())))
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["make"])
-    parser.add_argument("--seed", type=int, required=True, help="Fixed, authored cases; seed is recorded in the recipe.")
-    parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--keys", type=Path, required=True)
-    for kind in CASES:
-        parser.add_argument("--" + kind, type=int, choices=(0, 1), default=0)
-    make(parser.parse_args())
+    make()

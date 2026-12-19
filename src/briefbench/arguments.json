@@ -1,4 +1,47 @@
 {
+  "development_studies": {
+    "feature-spec": ["feature_spec_screen.py", "feature-spec-review", "28 worker calls"],
+    "interactive-effort": ["interactive_effort_screen.py", "interactive-effort", "24 session turns"],
+    "code-handoff": ["code_handoff_review.py", "code-handoff-review", "8 workers and 6 blind reviews"],
+    "retail-detail": ["retail_detail_screen.py", null, "12 worker calls"],
+    "settings-advice": ["advice_followed_replay.py", "advice-followed", "8 adviser calls with archived workers"]
+  },
+  "run_tasks": {
+    "tasks": {"type": "Path", "help": "a file listing task files, one per line"},
+    "--experiment": {"required": true, "help": "the experiment, frozen with briefbench init"},
+    "--limit": {"type": "int", "default": 0, "help": "stop after this many trials (default: no limit)"},
+    "--aa": {"action": "store_true", "help": "noise checks: treatment A in both arms"}
+  },
+  "review_briefs": {
+    "--experiment": {"required": true, "help": "the experiment whose briefs you review"},
+    "--limit": {"type": "int", "help": "review at most this many now, preserving the frozen sample"}
+  },
+  "audit_check": {
+    "--experiment": {"required": true, "help": "the experiment whose reports you label"},
+    "--answers": {"type": "Path", "required": true, "help": "each task's planted answer, as JSON"},
+    "--count": {"type": "int", "default": 20, "help": "how many reports to label (default 20)"},
+    "--file": {"default": "report.md", "help": "the file each arm writes (default report.md)"},
+    "--seed": {"type": "int", "help": "the seed for the random choice (default: a fresh one)"}
+  },
+  "plan_trials": {
+    "--failed": {"type": "count", "required": true, "help": "applicable control failures / runs"},
+    "--disagreed": {"type": "count", "required": true, "help": "discordant applicable controls / pairs"},
+    "--harm-disagreed": {"type": "count", "help": "discordant out-of-condition controls / pairs"},
+    "--ab-disagreement": {"type": "float", "metavar": "Q", "help": "assumed fraction of discordant pairs"},
+    "--gain": {"type": "float", "default": 0.15, "help": "target pass rate gain (default 0.15)"},
+    "--margin": {"type": "float", "default": 0.1, "help": "acceptable loss (default 0.10)"},
+    "--power": {"type": "float", "default": 0.8, "help": "target power per stratum (default 0.80)"},
+    "--alpha": {"type": "float", "default": 0.05, "help": "two-sided sign test level (default 0.05)"}
+  },
+  "workflows": {
+    "bench": ["bench.py", "prepare, run or report the shared development bench"],
+    "test": ["user_entry.py", "preview a technique, inspect results or manage private Brief rules"],
+    "tasks": ["run_tasks.py", "run a frozen task list"],
+    "review": ["review_briefs.py", "review brief fidelity with outcomes hidden"],
+    "plan": ["plan_trials.py", "plan a confirmatory comparison without model calls"],
+    "audit": ["audit_check.py", "compare a checker with human labels"],
+    "check-briefs": ["check_briefs.py", "check recorded briefs for structural problems"]
+  },
   "commands": {
     "init": "freeze a new experiment",
     "ab": "run one trial in the current repo",
@@ -70,12 +113,27 @@
     "--complete": {},
     "--flag": {"help": "record an environment change or harm report requiring review"},
     "--search": {"help": "find related public claims and backlog entries; advisory only"},
-    "--intake": {"action": "store_true", "help": "recheck private article imports against current coverage"}
+    "--intake": {"action": "store_true", "help": "recheck private article imports against current coverage"},
+    "--diagnose": {"type": "Path", "metavar": "FILE", "help": "map local technique IDs to open questions or inspect descriptive metric pairs offline"}
   },
   "maintenance": {
     "--token": {"help": "the current review token printed by maintenance"},
     "--note-file": {"type": "Path", "help": "private review note with decisions, blockers and next actions"},
     "--json": {"action": "store_true", "help": "machine-readable results"}
+  },
+  "bench_options": {
+    "replay": ["replay"],
+    "interactive": ["interactive", "interactive-mode"],
+    "run": ["run", "task-mode", "task-limits"],
+    "board": ["board"],
+    "review-packet": ["review-packet", "packet-mode"],
+    "review": ["review", "review-file"],
+    "retail-signal": ["retail-signal", "retail-mode"],
+    "worktree-review": ["worktree-review", "review-file", "capture-mode"],
+    "chat": ["chat", "review-file", "capture-mode"],
+    "campaign": ["campaign"],
+    "plain": ["task-mode", "task-limits"],
+    "development-study": ["study-mode"]
   },
   "bench": {
     "preview": "look up a claim or plan a private comparison without any model calls",
@@ -118,7 +176,12 @@
     "--write": {"action": "store_true", "help": "also write it to bench/board.md"}
   },
   "review-packet": {
-    "--file": {"type": "Path", "required": true, "help": "private masked packet, rubric, schema and reviewer settings"}
+    "--file": {"type": "Path", "required": true, "help": "private masked packet or answer-pairs/1 file"},
+    "--account": {"action":"store_true","help":"read-only billing check with --plan"},
+    "--approve": {"metavar":"SHA256","help":"exact approved answer comparison from --plan"},
+    "--existing-credits": {"type":"int","help":"explicit existing credit allowance with auto reload confirmed off"},
+    "--subscription-only": {"action":"store_true","help":"attest included use only"},
+    "--first-measurement": {"action":"store_true","help":"accept unknown initial window movement"}
   },
   "review": {
     "action": {"choices": ["rubric", "approve-rubric", "packet", "record", "tools", "record-tools", "rewrites", "record-fidelity", "depth-packet"]}
@@ -167,7 +230,8 @@
   },
   "packet-mode": {
     "--plan": {"action": "store_true", "help": "estimate with no calls"},
-    "--yes": {"action": "store_true", "help": "run the approved reviewer"}
+    "--yes": {"action": "store_true", "help": "run the approved reviewer"},
+    "--report": {"action":"store_true","help":"replay answer comparison receipts without a call"}
   },
   "retail-mode": {
     "--plan": {"action": "store_true", "help": "show the missing forecast captures without model calls"},

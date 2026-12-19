@@ -1,6 +1,14 @@
 # BriefBench 开发交接
 
-**本轮已整合 · 2026-12-18 UTC**　下一轮从 `main` 的最新提交开始。先读[本轮开发记录与后续任务](https://github.com/Freedom-Jack/briefbench/blob/round-2026-12-handoff/ROUND_HANDOFF.md)和[当前队列](BACKLOG.md#resume-here)。`round-2026-12-handoff` 保存本轮历史和交接快照，`work-orders` 单独保留工单与回执。新工作从 `main` 建分支，原有固定版本的工单仍用各自的提交。日常开发只需在锁定的 Python 上跑一次离线套件。
+**当前基线**　日常开发统一从 `main` 开始。日用 Brief 保持 0.2.1，只优化用户提供或明确指定的提示词，必要时澄清。先查[已有记录](docs/paired-screen.md#private-history)和[待测文章](BACKLOG.md#resume-here)。不用单独做版本改写或试跑。新实测及结果公开须按批次确认。下文按日期保留历史。
+
+**2026-12-18 · Q10 长文审阅已结束**　[声明卡](claims/document-consistency.md)记录从 Claude 应用到只读命令行的迁移。本机独立交接保留原始盲评、争议项、来源定位和分项成本。用原账本和 [review-packet 的 --report](docs/paired-screen.md#review-existing-answers) 离线查看。按预设规则已足以保持日用版不变，争议仍未获人工裁定。Q09 单独存放。其余 14 条待选，不自动续跑。
+
+**2026-12-18 · Q09 首轮记录**　Q09 已配对收回，保留原始评分和[独立换序盲评](docs/paired-screen.md#review-existing-answers)两份记录。旧回执用同一私有账本加 `--report` 离线读取。第二阶段已取消，未测相对 Brief 的增益。另 15 条待选，公开库仍为 60 条，日用 0.2.1 不变。先运行 `uv run briefbench test Q09` 查本机记录，再看[复核说明](docs/paired-screen.md#review-source-attribution)和[当前队列](BACKLOG.md#resume-here)。新实测需单独授权。
+
+**提示技巧基准 · 本地开发版**　基于 `prompting-techniques` 分支 `2618672` 的 `diagnostics/1`。私人记录和离线页面仅在本地。按[当前队列](BACKLOG.md#resume-here)和[本次限量交接](docs/CLAUDE-HANDOFF.md#prompting-diagnostics-1)继续。本地 28 项按文章展示，每项给出按情境区分的建议。实验证据、相对当前 Brief 的增益与正式采纳分别列出，不能据本地清单更新公开结果。保留日用 0.2.1、默认十题、原始成绩和所有停止决定。
+
+**上一轮主线整合 · 2026-12-18 UTC**　下一轮从 `main` 的最新提交开始。先读[本轮开发记录与后续任务](https://github.com/Freedom-Jack/briefbench/blob/round-2026-12-handoff/ROUND_HANDOFF.md)和[当前队列](BACKLOG.md#resume-here)。`round-2026-12-handoff` 保存本轮历史和交接快照，`work-orders` 单独保留工单与回执。新工作从 `main` 建分支，原有固定版本的工单仍用各自的提交。日常开发只需在锁定的 Python 上跑一次离线套件。
 
 ## 新电脑只需各说一句
 
@@ -52,19 +60,19 @@
 
 ## 接手后先做什么
 
-**下一轮优先修 Brief。** 先把用户最后一次更正写进可独立复制的正文，再判断是否可以逐字返回。必要材料缺失时，区分可在项目里找到、必须询问用户、已获准缺省这三种情况。保留免费检查与用量限制的区别。旧题用于检查退步，另选未见过的输入评估收益。保持 0.2.1 日用，改稿另行编号。
+- **12 月 18 日入口决定**　用户只学一个入口：`/brief --bench` 加要测的东西（Codex 里是 `$brief --bench`），普通 `/brief` 不变，仍只有 `brief` 和 `briefbench` 两个入口。分四步：先做不改 Brief 的测试命令、测试卡和固定结果卡；下次 Brief 升版本时在 SKILL.md 加分流规则；再做私有 Brief 的保留与撤回；只读历史页需要时再做。12 月 18 日已按用户要求完成第 1、3、4 步（`uv run briefbench test`，不调用模型）；第 2 步做成 0.2.3 候选 `variants/bench-entry`，等两端实测和用户同意后才替换 0.2.1。[设计决定](docs/design.md#2026-12-18-one-user-entry)
 
 **日用验收 · 12 月 17 日。** 日用版保留 0.2.1。独立候选 [0.2.2](variants/faithful-daily/brief/SKILL.md) 已补上两处边界。避免重复消耗额度的偏好允许免费检查，明确禁止的检查仍然禁止。工程建议不会自动增加执行、说明选择或解释跳过的义务。两端均已检查加载，按后续要求仅用 Claude Code 比较效果。两份盲评都判定新版有遗漏必要输入的退步，未达换版条件。原排除用量和另一端的部分结果单列，详见[验收决定](docs/skill-acceptance.md#daily-candidate-022-17-december-2026)。旧四例不计入本轮。不要在 Codex 再跑技巧或版本实验，未替换用户安装。
 
-**本地研究。** 已按文章复核 28 条提示技巧。实测效果、加入现用版的增量、是否适合日用分开判读。运行记录、中文清单、用户原文、用量和逐题结果都只留本机。先看已有证据，补评分之前核对参考答案。N15 和 N16 共用的第一版普通组缺失终态用量，账本保持锁定。新协议必须单独核准。若获准，检查汇报证据与修复结果是否分别有改善空间。此前的普通交付题无法验证命令汇报。当前已为 R07 分开显示实际性能增量、真实目标和挑战目标，旧结论不变。
+**本地研究。** 已按文章复核 28 条提示技巧。实测效果、加入现用版的增量、是否适合日用分开判读。运行记录、中文清单、用户原文、用量和逐题结果都只留本机。先看已有证据，补评分之前核对参考答案。N15 和 N16 共用的第一版普通组缺失终态用量，账本保持锁定。第二版先查原账本，避免重复测量。此前的普通交付题无法验证命令汇报。当前已为 R07 分开显示实际性能增量、真实目标和挑战目标，旧结论不变。
 
-**新增文章。** 见[自动整合和固定预算选题](docs/technique-selection.md)。已实现导入及维护时离线分析、按条件区分主张、历史检索、缺口聚合、分层锁题、留出隔离和预算核算。中英文线索按每段最多两个候选提示相近记录，`signals` 解释命中原因。`review_groups` 汇集动作相同或线索相同的未决条目供一起复核。对照原文确认方向、条件和干预，再按同一份草稿批量标注。仅有相似线索时不合并主张、不转移成绩。四题探测只做诊断，原十题默认规则不变。当前新增材料的自动核验限于固定记录查询，核准后只入本机私有题库。通用评分器生成、跨域语义等价认定和小组题自动实跑均未启用。N15 和 N16 共用的新评分器为 `reports/2`，旧回执须用原启动器。
+**新增文章。** 见[自动整合和固定预算选题](docs/technique-selection.md)。已实现导入及维护时离线分析、按条件区分主张、历史检索、缺口聚合、分层锁题、留出隔离和预算核算。中英文线索按每段最多两个候选提示相近记录，`signals` 解释命中原因。`review_groups` 汇集动作相同或线索相同的未决条目供一起复核。对照原文确认方向、条件和干预，再按同一份草稿批量标注。仅有相似线索时不合并主张、不转移成绩。四题探测只做诊断，原十题默认规则不变。导入、维护和回执校验触发缺口诊断。固定记录查询与合成发货决策支持自动核验。验收条件、资料中夹带指令和矛盾证据可共用一套四题生成器。核准后只入本机私有题库，条件或评分不同需重新复核。通用评分器生成、跨域语义等价认定和小组题自动实跑均未启用。N15 和 N16 共用的新评分器为 `reports/2`，旧回执须用原启动器。
 
 先读 [AGENTS.md](AGENTS.md)、[设计与文档优先级](docs/design.md#read-this-design-in-layers)、[阶段门槛](docs/build-plan.md#1-phase-map)、[最新队列](BACKLOG.md#resume-here)和[标准续办流程](BACKLOG.md#standard-continuation-procedure)。最新队列覆盖下方快照中过时的待办。按需查[代码和测试导航](docs/design.md#agent-walkthrough)。产品维护按 `uv run --locked briefbench maintenance` 的实际提示进行，新环境可能创建本地待审票据。没有做完检查不得登记完成。没有旧账本不影响开发。
 
 1. 先查远端工单。换克隆后已读状态可能丢失，按下表的工单、提交和附件比对，别把历史回传当成新任务。增量、提问成本和订阅保护单已归档。保留原始凭证和未决项，不重复执行旧单或应用旧补丁。
 2. [N10 的离线路径](claims/ask-questions-first.md#missing-project-context-16-december-2026) 已覆盖选题、信息来源、文档已有约定时免打扰、私有候选和日用对照。优先复用 [现有合成用例](tests/test_article_exchange.py)。可用 `uv run --locked briefbench bench screen ordinary --worker claude-code --panel context-1 --plan --json` 预览两道 A1 对照题，预计处理 36 万 Token，最多 11 次角色调用。预览不调用模型。尚未跑这组真实对照，没有效果结论。保留已满分对照的停止原因，禁止为了得出收益改题。
-3. 继续核实 Brief 是否多改、多问、漏问，是否减少返工和总成本。[N16 和 N15](docs/bench.md#article-coverage-before-running-controls) 已有共享四题离线路径。保留 `reports-1` 停止记录，`reports-2` 给两组相同的工具约束。先复核下方首轮分歧和四个早期真实请求的人工判断，保留原判和未决项。零调用预览用 `uv run --locked briefbench bench screen ordinary --worker claude-code --panel reports-2 --plan`。普通对照预计 72 万处理 Token，最多 16 次角色调用。实际调用前按当前授权核对订阅保护、预计用量及原始凭证。不要扩展无关功能。
+3. 对照最新回传筛选文章和技巧，先复用已有记录。[N16 和 N15](docs/bench.md#article-coverage-before-running-controls) 先核对本机冻结账本和停止决定，不重跑。`reports-1` 保持锁定。旧的私人成绩继续保密。
 4. 每轮开工简报，连续工作最多 30 分钟，完成可验证的阶段就收尾。更新 [BACKLOG](BACKLOG.md#resume-here) 顶部的版本、证据、未验证项、阻塞及下一步。目标或约束变化时同步本页。用中文简短汇报，避免让用户重复解释项目。
 
 ## 三个产品与两条演进流程
@@ -75,7 +83,7 @@
 | Bench | 用低成本的匹配对照判断一条提示技巧何时有用。只纳入与提示相关的 Skill。单独记录设置、命令和工作流带来的影响 | 共享题库、冻结对照、独立判分、成本和复用检查已有。优先发现真实缺口，尽量少跑。记录质量、耗时、Token、订阅窗口及失败和未知量。 |
 | Leaderboard | 先看文章和技巧，再跨文章比较适用条件、效果和成本。分清技巧关联、共用运行与共用用量 | [公开数据](bench/public-evidence.json)驱动[筛选记录](bench/campaign.md)和[本地比较页](docs/paired-screen.md#browse-the-public-evidence)。本地扩展回传与公开记录分开。共享对照只算一次，未测、持平、受阻分开显示。 |
 
-**新增文章与固定预算。** 先用 `uv run --locked briefbench bench article "$SOURCE_FILE" --source-url "$PUBLIC_URL" --json` 预览。确认可以本地保留时再加 `--save`。维护时用 `uv run --locked briefbench maintenance --intake --json`。已实现原文定位、条件和干预的初步拆分、历史与费用关联、按机制合并缺口、固定种子选题、留出隔离和私有记录查找题的样例验证。不同文章即使引用同一句，也要核对是否提出了不同建议。相同原文与条件可以共用比较，近义、相反和子命题只作核对提示。未知输入不会启动模型。
+**新增文章与固定预算。** 先用 `uv run --locked briefbench bench article "$SOURCE_FILE" --source-url "$PUBLIC_URL" --json` 预览。确认可以本地保留时再加 `--save`。维护时用 `uv run --locked briefbench maintenance --intake --json`。保留标题、段落、案例和列表的出处。明确条件、推断与探索假设分开，复合条件待核。用 `maintenance --diagnose FILE` 查本地复核编号或按配对检查连续指标。用 `--save` 存在本机，人工复核后才能用 `--admit` 将固定版本纳入私有诊断。不同文章即使引用同一句，也要核对是否提出了不同建议。相同原文与条件可以共用比较，近义、相反和子命题只作核对提示。未知输入不会启动模型。
 
 [固定预算设计](docs/technique-selection.md)要求选题时隔离成绩和缓存。四题是可选的离线探测，一道日常、两道适用、一道风险。每题两次普通对照时，冷启动有 12 份工作，普通对照全部兼容时只补 4 份。交互还要计追问，按现有模板最多 66 或 22 轮，均超过示例的 12 次调用预算。两道适用题不能满足三次净胜。保留十题默认方案。尚未实现任意文章的语义确认、任意新题自动生成评分器或四题自动开跑。公开题库和新实测仍须单独复核。
 
@@ -92,7 +100,6 @@
 - **12 月 17 日首轮验收**　[0.2.2-rc.1](docs/skill-acceptance.md#faithful-editing-17-december-2026) 四题八次首答全部完成，共处理 44,992 Token。候选四题均通过。旧版有一题把 25 个词扩成 90 个词，另有一题对“额外说明理由是否新增义务”判读分歧。宽松判读为 1 胜、0 负、3 双方通过，严格判读为 2 胜、0 负、2 双方通过。复核分歧前不扩大样本。本轮没有下游执行。与早期 16 行计划、四个真实请求和第二轮 121 对人工验收分开。
 
 - **11 月**　保留 `brief` 和 `briefbench` 两个入口，排行榜共享同一证据。研究范围包括公开发表的设置、命令和工作流。验证原生能力必须真实激活。Brief 不执行任务、不擅改设置、不新增交付物或强加领域方法。设置和命令建议只有另证适用性后才可放到提示外。项目自己的改进与外部技巧分开。[决策历史](docs/design-history.md) · [研究边界](docs/design.md#research-scope-and-product-boundary)
-- **12 月 18 日入口决定**　用户只学一个入口：`/brief --bench` 加要测的东西（Codex 里是 `$brief --bench`），普通 `/brief` 不变，仍只有 `brief` 和 `briefbench` 两个入口。分四步：先做不改 Brief 的测试命令、测试卡和固定结果卡；下次 Brief 升版本时在 SKILL.md 加分流规则；再做私有 Brief 的保留与撤回；只读历史页需要时再做。12 月 18 日已按用户要求完成第 1、3、4 步（`uv run briefbench test`，不调用模型）；第 2 步做成 0.2.3 候选 `variants/bench-entry`，等两端实测和用户同意后才替换 0.2.1。不改变当前先修 Brief 的安排。[设计决定](docs/design.md#2026-12-18-one-user-entry)
 - **证据门槛**　开发筛查只决定是否值得继续。正式阶段先校准、冻结方案和样本，再做独立复验、忠实度、成本、伤害与人工验收。分别报告胜负、平局种类、失败和排除。统计判定、产品采纳、发布分别处理。第一轮提问研究结果更差，第二轮已跑完 121 对。[原方案](claims/plans/questions-first-2.md)要求先找出只有一侧通过的配对，由人逐对比照双方的最终答案与预设比率，再读统计结论。四个真实请求仍待请求者判断。[方法](docs/METHODOLOGY.md) · [实验协议](docs/experiment-protocol.md) · [技能验收](docs/skill-acceptance.md)
 - **12 月 8–12 日**　公开证据与交互框架已建立。无人接手澄清用 A0，能自行追问用 A1，复制 Brief 用 B1，同会话候选用 B2。两种交互条件分开，改写贡献还需相同信息对照。四题试跑 A1 全过，原扩大计划暂停。H、U 缺用量回执保持锁定，I 保持关闭。禁止换池补跑。对照满分只表示当前比较没有增益空间，不能断言技巧无效或选题导致满分。
 - **12 月 14–16 日**　公开 60 条对应 58 份比较记录。扩展研究另有 42 条，共 102 条来源记录。12 个开发信号，10 个在新样本中同方向，正式采纳 0。实跑版含执行端改动，不能归为裸 `f16c566`。依据[原始汇总](https://github.com/Freedom-Jack/briefbench/blob/e6827b3a07c66887a8ca1ff2b98eb4893964fbd6/orders/briefbench-all-advice/RESULT.md)、[适用性判定](https://github.com/Freedom-Jack/briefbench/blob/e6827b3a07c66887a8ca1ff2b98eb4893964fbd6/orders/briefbench-all-advice/artifacts/brief.md)、[比较表](https://github.com/Freedom-Jack/briefbench/blob/e6827b3a07c66887a8ca1ff2b98eb4893964fbd6/orders/briefbench-all-advice/artifacts/comparisons.csv)和[共享对照复核](https://github.com/Freedom-Jack/briefbench/blob/8fd7b4f4d417fdbb65d6c631387958c2c0232d69/orders/20261216-150743-1660/RESULT.md)。

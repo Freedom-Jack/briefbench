@@ -143,6 +143,5 @@ def main():
     (keys / "tasks.txt").write_text("replay/task.json\n")
     return 0
 
-
 if __name__ == "__main__":
     sys.exit(main())

@@ -1,24 +1,14 @@
-"""Trials on disk: two git worktrees of one commit, commands run in them with a timeout, protected paths and diffs.
-Vendor-neutral: agent CLIs arrive as argv lists built from presets."""
+"""Isolated trial worktrees, protected files and process groups driven by CLI presets."""
 from __future__ import annotations
 
-import os
-import re
-import queue
-import shutil
-import signal
-import subprocess
-import sys
-import tempfile
-import threading
-import time
+import os, re, queue, shutil, signal
+import subprocess, sys, tempfile, threading, time
 from contextlib import ExitStack
 from dataclasses import dataclass
 from pathlib import Path
 
 from .errors import AgentError, ConfigError
 from .log import linked, protect
-
 
 WORKER_ENVIRONMENTS = {"isolated-git/1": {"GIT_CONFIG_GLOBAL": os.devnull}}
 
@@ -77,10 +67,7 @@ def add_worktrees(root: Path, commit: str, trial_dir: Path) -> dict[str, Path]:
     return paths
 
 def add_clones(root: Path, commit: str, base: Path, sides=("a", "b")) -> dict[str, Path]:
-    """For materials with an answer key: a clone of the task repo for each arm (both, or one in a run), each in a
-    randomly named folder of its own under `base`, which lies outside the data folder and outside the system's
-    temporary folders (a sandboxed worker may write to those). Unlike worktrees, a clone holds no link back to the
-    task's folder, and the arms share nothing, so neither can find the other or the answer key by looking around."""
+    """Give each arm its own clone outside the task tree, away from the other arm and the answer key."""
     base.mkdir(mode=0o700, parents=True, exist_ok=True)
     paths = {}
     with ExitStack() as cleanup:
@@ -98,12 +85,10 @@ def add_clones(root: Path, commit: str, base: Path, sides=("a", "b")) -> dict[st
         cleanup.pop_all()
     return paths
 
-
 SHORT_TEMP = tempfile.gettempdir() if os.name == "nt" else "/tmp"
 
 def temp_folder() -> Path:
-    """A private temporary folder for one arm of a task-file trial, with a short path: an agent CLI given a long one
-    may fall back to a temporary folder that every session on the machine shares, where the other arm writes too."""
+    """Keep the per-arm path short so the CLI never falls back to shared temporary storage."""
     return protect(Path(tempfile.mkdtemp(prefix="bb-", dir=SHORT_TEMP if os.path.isdir(SHORT_TEMP) else None)))
 
 def discard_clone(work, base):
@@ -139,8 +124,7 @@ class Done:
     seconds: float
 
 def spawn(command, cwd, env, stdout, stderr, *, stream=False):
-    """Start the whole tree together. On Windows the child cannot run the
-    command until the parent has successfully assigned its kill-on-close job."""
+    """Start an entire process group, on Windows suspending the child until assigned to a kill-on-close job."""
     args = dict(cwd=cwd, env=env, stdout=stdout, stderr=stderr)
     if os.name != "nt":
         return subprocess.Popen(command, **args, shell=isinstance(command, str), start_new_session=True,
@@ -183,8 +167,7 @@ def spawn(command, cwd, env, stdout, stderr, *, stream=False):
         raise
 
 def start(command, cwd: Path, env, out: Path, err: Path | None = None) -> subprocess.Popen:
-    """A list runs without a shell; a string, such as your setup or check command, runs in one. Stdin is closed,
-    since some agent CLIs wait for it otherwise. Each process leads its own group, so stopping it stops its children."""
+    """Run argv directly or text through a shell, with closed stdin and a separate process group."""
     with open(out, "wb") as stdout, open(err or os.devnull, "wb") as stderr:
         return spawn(command, cwd, env, stdout, stderr if err else subprocess.STDOUT)
 
@@ -252,8 +235,7 @@ def bounded_lines(stream, limit):
     return reader,messages
 
 class Conversation:
-    """One CLI process for one skill's interview. Each exchange saves only that turn's output. No session survives
-    the trial; timeout, EOF and cancellation all close the process group. The preset owns the wire format."""
+    """One CLI interview with per-turn output and whole-group shutdown on timeout, EOF or cancellation."""
 
     def __init__(self, command, cwd, env, err, finished, protocol=None):
         self.err = err
@@ -319,9 +301,7 @@ def changed(worktree: Path, paths=()) -> bool:
     return bool(git(worktree, "status", "--porcelain", "--", *paths).strip())
 
 def restore_protected(worktree: Path, commit: str, paths: list[str]) -> bool:
-    """Put the protected paths back as they are in the commit. True if the agent had changed them. A path the commit
-    lacks is only cleared of new files: one such path must not stop the others from being put back. Raises
-    AgentError if a path still differs afterwards, so the trial fails instead of judging edited tests."""
+    """Report changes and restore protected paths from the commit, raising if restoration fails."""
     if not paths or not changed(worktree, paths):
         return False
     if known := [p for p in paths if _exists(worktree, commit, p)]:

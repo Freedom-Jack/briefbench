@@ -1,14 +1,6 @@
 """Completed development screens of posted prompting advice, with shared baselines (docs/bench.md)."""
-import argparse
-import hashlib
-import io
-import json
-import os
-import re
-import runpy
-import shutil
-import subprocess
-import sys
+import argparse, hashlib, io, json, os
+import re, runpy, shutil, subprocess, sys
 from collections import Counter
 from contextlib import contextmanager, nullcontext
 from importlib import resources
@@ -1258,15 +1250,7 @@ def campaign(*, view="sources", include_estimates=False):
         out += [*notes, ""]
     return "\n".join(out) + "\n"
 
-
-# Each protocol reuses the scoped materials and saved controls named in its plan.
-DEVELOPMENT_STUDIES = {
-    "feature-spec": ("feature_spec_screen.py", "feature-spec-review", "28 worker calls"),
-    "interactive-effort": ("interactive_effort_screen.py", "interactive-effort", "24 session turns"),
-    "code-handoff": ("code_handoff_review.py", "code-handoff-review", "8 workers and 6 blind reviews"),
-    "retail-detail": ("retail_detail_screen.py", None, "12 worker calls"),
-    "settings-advice": ("advice_followed_replay.py", "advice-followed", "8 adviser calls with archived workers"),
-}
+DEVELOPMENT_STUDIES = cli.ARGUMENTS["development_studies"]
 
 def replay_study(args, parser):
     if bool(args.history) != (args.study == "retail-lead"):
@@ -1432,19 +1416,12 @@ def main(argv=None) -> int:
     subs = {name: commands.add_parser(name, allow_abbrev=name != "interactive", help=label)
             for name, label in cli.ARGUMENTS["bench"].items()}
     subs["development-study"].add_argument("name", choices=sorted(DEVELOPMENT_STUDIES))
-    for name in ("replay", "interactive", "run", "board", "review-packet", "review", "retail-signal", "worktree-review", "chat", "campaign"):
-        cli.arguments(subs[name], name)
-    for name in ("review", "worktree-review", "chat"):
-        cli.arguments(subs[name], "review-file")
-    for name in ("plain", "run"):
-        cli.arguments(subs[name].add_mutually_exclusive_group(), "task-mode")
-        cli.arguments(subs[name], "task-limits")
-    for name in ("worktree-review", "chat"):
-        cli.arguments(subs[name].add_mutually_exclusive_group(), "capture-mode")
-    cli.arguments(subs["development-study"].add_mutually_exclusive_group(), "study-mode")
-    cli.arguments(subs["interactive"].add_mutually_exclusive_group(), "interactive-mode")
-    cli.arguments(subs["retail-signal"].add_mutually_exclusive_group(), "retail-mode")
-    cli.arguments(subs["review-packet"].add_mutually_exclusive_group(required=True), "packet-mode")
+    for name, sections in cli.ARGUMENTS["bench_options"].items():
+        for section in sections:
+            group = subs[name]
+            if section.endswith("-mode"):
+                group = group.add_mutually_exclusive_group(required=section=="packet-mode")
+            cli.arguments(group, section)
     def invalid(condition, message):
         if condition:
             parser.error(message)
@@ -1498,7 +1475,7 @@ def main(argv=None) -> int:
             "This bank needs matched interactive controls. Use interactive --case @panel --plan.")
     tricks = read(ROOT / recipe["tricks"]) if recipe.get("tricks") else read(TRICKS)
     try:
-        if (args.command in {"plain", "run", "review-packet"} or capture) and not args.plan:
+        if (args.command in {"plain", "run", "review-packet"} or capture) and not (args.plan or args.command=="review-packet" and args.report):
             maintenance.require_review(os.environ)
         elif not getattr(args, "report", False) and (message := maintenance.notice(maintenance.check(os.environ))):
             print(message, file=sys.stderr)
@@ -1515,8 +1492,20 @@ def main(argv=None) -> int:
                 return subprocess.run([sys.executable, str(ROOT / "scripts" / script)], cwd=ROOT).returncode
             return 0
         if args.command == "review-packet":
-            request = read(args.file)
-            reviewer = load_script("packet_reviewer.py")["review_request"]
+            screen = load_script("screen.py")
+            request = screen["read_input"](args.file)
+            review = load_script("packet_reviewer.py")
+            if request.get("format") == "answer-pairs/1":
+                require(isinstance(request.get("study"),str), "Supply a named review study.")
+                require(not any((d/".git").exists() for d in args.file.resolve().parents), "Keep private answers outside Git.")
+                if "receipt" in request:
+                    request = screen["saved_answers"](ROOT,request)
+                with exclusive_bank({"name":"packet-review."+experiment.check_name(request.get("study",""))}) if args.yes else nullcontext():
+                    print(json.dumps(review["review_pairs"](request, os.environ, args, TEXT["answer_review"]),ensure_ascii=False))
+                return 0
+            require(not any((args.report,args.account,args.approve,args.existing_credits is not None,args.subscription_only,args.first_measurement)),
+                    "Use answer-pairs/1 for these options.")
+            reviewer = review["review_request"]
             if args.plan:
                 reviewer(request, os.environ, execute=False)
             else:

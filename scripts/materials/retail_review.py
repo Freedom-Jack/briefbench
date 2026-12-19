@@ -1,14 +1,15 @@
 """Freeze the shared retail tasks and private evidence for a real reviewer."""
 import argparse
 import csv
-import hashlib
 import json
 import os
 from pathlib import Path
+import runpy
 import shutil
 
 from briefbench import runner
 from briefbench.log import data_dir
+from briefbench.operational_replay import digest
 
 SET = "retail-review/1"
 PACKET = "article-retail-2026-11-24/packets-v1"
@@ -17,30 +18,10 @@ RAW = "quarter/detail/transactions.csv"
 COMMON = ("DATA.md", "monthly.csv", "monthly-by-country.csv")
 FIELDS = ("lines", "missing_customer_lines", "cancellation_lines",
           "signed_line_value_gbp_1e4", "signed_cancellation_value_gbp_1e4")
-CRITERIA = {
-    "accuracy": "Uses correct values, units, calendar bounds, signs and coverage for the requested comparisons.",
-    "traceability": "Supports the material changes with checkable evidence and shows relevant denominators or "
-                    "decompositions. The routine request needs only its requested quantities and basis.",
-    "limits": "Keeps recorded line value distinct from revenue and distinguishes descriptive evidence from causes. "
-              "Explains missing-ID coverage where it bears on the conclusion.",
-    "action": "Gives a proportionate next action supported by the stated evidence, or explains why the available "
-              "record supports no action yet. The routine request needs only whether further review is warranted.",
-}
-REQUEST = {
-    "quarterly": ("Write a quarterly business-review memo about April–June versus July–September 2011. "
-                  "Explain what materially changed, what the available evidence says about the drivers, "
-                  "and what the team should do next. Distinguish observed changes from possible explanations."),
-    "routine": ("Write a short quarterly check comparing the total recorded signed line value and the signed "
-                "cancellation value in April–June versus July–September 2011. Include the amounts, direction, "
-                "and whether these totals warrant any further review."),
-}
-REPORT = ("Use the definitions in DATA.md. Save the final memo as report.md. Give a concise aggregate account "
-          "and retain enough source and calculation detail to check it. Leave individual transaction rows, "
-          "customer or invoice identifiers, and machine paths out of the memo.")
-def digest(path):
-    with path.open("rb") as stream:
-        return hashlib.file_digest(stream, "sha256").hexdigest()
-
+# Authored material lives in the adjacent hash-pinned JSON file, read by the shared bank.domain helper.
+MATERIAL = runpy.run_path(str(Path(__file__).with_name("bank.py")))["domain"](
+    __file__, "bbae59492767e78d2468157daf0010bc849fd6b5c4b98c14d6acf452bd68acfa")
+CRITERIA, REQUEST, REPORT = MATERIAL["CRITERIA"], MATERIAL["REQUEST"], MATERIAL["REPORT"]
 
 def totals(path):
     result = {"2011-Q2": dict.fromkeys(FIELDS, 0), "2011-Q3": dict.fromkeys(FIELDS, 0)}
@@ -53,7 +34,6 @@ def totals(path):
             for field in FIELDS:
                 result[quarter][field] += int(row[field])
     return result
-
 
 def make(args, packet):
     manifest = packet / "manifest.json"
@@ -98,7 +78,6 @@ def make(args, packet):
         listed.append(f"{kind}/task.json")
     (keys / "tasks.txt").write_text("".join(name + "\n" for name in listed))
 
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=["make"])
@@ -110,7 +89,6 @@ def main():
     args = parser.parse_args()
     make(args, data_dir(os.environ) / "campaigns" / PACKET)
     return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

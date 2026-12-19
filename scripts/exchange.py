@@ -13,7 +13,7 @@ FORMAT = "briefbench-screen/1"
 HEX = re.compile(r"[0-9a-f]{64}")
 VERSION = re.compile(r"\d{1,4}\.\d{1,4}(?:\.\d{1,5})?")
 PROJECT = {"repair","retained","scope_ok"}
-FLAGS = PROJECT | set("""resolved unauthorized invoked activated observed_ask verified_handoff correct abstained fidelity retrieved
+FLAGS = PROJECT | set("""gap linked resolved unauthorized invoked activated observed_ask verified_handoff correct abstained fidelity retrieved
                downstream_executed handoff_observed backend skill_read protocol_ok fresh_lookup operational_target
                stretch_target report_valid reported_below_service_floor reported_checks_passed""".split())
 COUNTS = {"questions","preparation_questions","role_turns","tools","transfer_check","no_lookup","duplicate_lookup"}
@@ -94,6 +94,7 @@ def restore(data, recipe, studies, jobs):
                 require(set(row["usage"]) == set(log.TOKEN_FIELDS))
         if kind=="interactive-result":
             require("status" in row and type(row["resolved"]) is bool)
+            require(recipe.get("panel")=="sources-1" or fields.isdisjoint({"gap","linked"}))
             require("retrieved" not in fields or "panel" in recipe)
             require(recipe.get("panel") in presets.REPORT_PANELS or fields.isdisjoint(PROJECT | {"suite","proof"}))
             for k in fields:

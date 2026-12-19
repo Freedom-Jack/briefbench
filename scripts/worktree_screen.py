@@ -27,10 +27,8 @@ from report import summarize
 print(json.dumps([summarize(rows) for rows in json.loads(sys.argv[2])]))
 """
 
-
 def digest(content):
     return sha256(content).hexdigest()
-
 
 def git(root, *args, allow_conflict=False, binary=False):
     command = ["git", "-c", "core.hooksPath=/dev/null", "-c", "user.name=Briefbench",
@@ -40,7 +38,6 @@ def git(root, *args, allow_conflict=False, binary=False):
     if result.returncode and not (allow_conflict and result.returncode == 1):
         raise ConfigError("Git could not prepare or retain the disposable worktree comparison.")
     return result.stdout if binary else result.stdout.decode("utf-8", "replace").strip()
-
 
 class Study:
     def __init__(self, data):
@@ -279,24 +276,20 @@ class Study:
                 receipt["reviewed_patch_sha256"] = digest(content)
         self.add(env, "workflow-worktree-review", receipt | {"final_grade": outcome})
 
-
 def save_patch(root, base, output, hashes):
     git(root, "add", "-A")
     patch = git(root, "diff", "--cached", "--binary", base, binary=True)
     output.write_bytes(patch)
     hashes[output.name] = digest(patch)
 
-
 def worker_settings(env):
     helper = runpy.run_path(str(Path(__file__).with_name("retail_review_screen.py")))
     return helper["worker_settings"](RECIPE, env)
-
 
 def identity(worker):
     files = (Path(__file__), Path(__file__).with_name("paired_feature.py"))
     return {"worker": worker, "materials": MATERIAL_SHA,
             "launchers": {path.name: digest(path.read_bytes()) for path in files}}
-
 
 def capture(study, args, env, agreed, fallback):
     state = study.state()
@@ -325,7 +318,6 @@ def capture(study, args, env, agreed, fallback):
     stage = study.state()["stage"]
     print(stage + ".")
     return 3 if stage.startswith("Stopped") else 0
-
 
 def board(study):
     state = study.state()
@@ -359,7 +351,6 @@ def board(study):
     if results:
         out.extend(["", *results])
     return "\n".join(out) + "\n"
-
 
 def run(args, env, agreed, fallback, board_path):
     try:

@@ -9,7 +9,6 @@ from briefbench import cli, experiment, log, paired_session, presets
 from briefbench.errors import AgentError, invalid_if
 from packet_reviewer import conforms
 
-
 def capture(agent, executable, prompt, name, home, ledger, *, study, model, schema, field, limit, max_calls):
     rows = [row for row in log.read_entries(ledger) if row.get("experiment") == study] if ledger.exists() else []
     calls = log.workflow_calls(rows)

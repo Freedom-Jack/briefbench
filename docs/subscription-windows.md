@@ -4,6 +4,23 @@ Checked 13 December 2026. This guide concerns the [paired development
 screen](paired-screen.md). Prices, general allowance ratios and token
 counts cannot tell us what percentage a particular run will consume.
 
+[Saved answer reviews](paired-screen.md#review-existing-answers) use GPT-6.3 Astra at
+medium effort and standard speed. `review-packet --plan --account` checks
+the applicable allowance without starting a turn. Subscription use needs a separate
+approval with `--subscription-only --first-measurement`. Business credits
+are never implied. They need separate consent, disabled auto-reload, an
+exact integer `"credits": N` in the input and the matching
+`--existing-credits N` in place of those two flags. Check the
+[standard rates](https://help.openai.com/en/articles/12642688-chatgpt-rate-card-for-plus-pro-and-business)
+before approval. The token and estimated credit thresholds are checked
+between calls, so the last call may exceed them. An account-wide change
+also reflects concurrent work and billing delays. A changed
+account, plan, limit or reset stops the run. Keep all known usage on failure and never retry.
+On the Business credit path the CLI sometimes reported the same reset at
+UTC midnight and one second later. Receipts keep the raw timestamp. For
+period comparison and expiry both readings use the earlier boundary.
+All other timestamps remain exact.
+
 ## What the hosts expose
 
 - **Codex.** The [App Server](https://learn.chatgpt.com/docs/app-server)
@@ -36,17 +53,25 @@ counts cannot tell us what percentage a particular run will consume.
   permission and blocks percentage caps. An overage or rate warning stops
   the panel. Auxiliary usage is included when the receipt reconciles.
   USD estimates are diagnostic. They cannot establish a charge or entitlement.
-  An additional local check supports a narrow contracted Enterprise seat
-  profile with included usage. An Enterprise label alone is inadequate.
-  Verify the same signed-in organization, email and account, contracted
-  billing, supported seat and user tier, and a local usage snapshot no
-  older than 120 seconds. Check both included windows and any applicable
-  model window. A disabled extra-usage reading or an exhausted credit
-  allowance with an explicit organization spending-cap stop is required.
-  A full credit bar alone cannot establish that stop. The cache is a
-  safety check. It cannot promise future billing behavior. The user must
-  still confirm subscription-only use. Do not infer eligibility on
-  usage-based contracts. See the [provider's plan distinction](https://support.claude.com/en/articles/12005970-manage-usage-credits-for-team-and-seat-based-enterprise-plans).
+  An additional local check supports only a contracted Enterprise seat
+  profile with included usage. Verify the same signed-in account and
+  organization, a supported seat and user tier, and either disabled
+  credits or an exhausted monthly allowance with an explicit organization
+  spending cap in the same UTC month. An organization owner can change
+  these limits at any time. Check login and local eligibility on every
+  turn. The `checked_at` time must be within 120 seconds and stays
+  separate from the original sample time in the `at` field. A usage bar
+  older than 120 seconds, or an expired percentage, stays unknown and
+  supports no attribution. This freshness rule sets no two-minute limit
+  on a turn. A missing percentage follows the separate first-measurement
+  rule. While percentages are unknown, continue only with explicit
+  `--first-measurement` and `--subscription-only` and no percentage cap.
+  Still check known headroom, payment, reserves and the metered terminal
+  receipt. Stop on any identity, credit or stream warning. Do not repeat
+  a turn when its terminal token usage is unknown. This check never
+  guarantees live credit behavior. Token totals cannot predict the window
+  percentage.
+  See the [provider's plan distinction](https://support.claude.com/en/articles/12005970-manage-usage-credits-for-team-and-seat-based-enterprise-plans).
   For plan and API distinctions see [subscription credits](https://support.claude.com/en/articles/17154008-monthly-api-credits-for-max-ultra-and-team-plans).
 - **Choice of comparison.** Use the strongest included model actually
   available for each plan, or hold the model fixed across tiers. Report

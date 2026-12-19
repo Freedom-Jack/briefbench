@@ -48,7 +48,7 @@ def _draw(pool, p):
 def select(index, profile):
     """Input index contains one reviewed population with common access and protocol."""
     p = {k:profile.get(k) for k in ("version","index","protocol","comparator","stop")}
-    p.update({k:profile[k] for k in ("bank","metric") if k in profile})
+    p.update({k:profile[k] for k in ("bank","metric","preparation") if k in profile})
     require(_names(list(p.values())) and (type(profile.get("seed")) is int or _names([profile.get("seed")])), "Invalid profile identity.")
     p.update(seed=profile["seed"], threshold=profile.get("threshold"), controls=profile.get("controls",2))
     for k in ("targets","guards"):
@@ -105,8 +105,9 @@ def price(locked, compatible=(), *, complete=False, extra=(0,0,0), headroom=None
         return dict(lock=key,gaps=gaps,decision_ready=False,cases=None,controls=None,treatments=None,calls=None,tokens=None,seconds=None)
     cases = 0 if complete else len(rows)
     controls = p["controls"] * (cases-len(compatible))
-    workers = controls + cases
-    calls = sum(r["turns"]*(1+(0 if r["id"] in compatible else p["controls"])) for r in rows) if cases else 0
+    rewrites = cases if "preparation" in p else 0
+    workers = controls + cases + rewrites
+    calls = rewrites + sum(r["turns"]*(1+(0 if r["id"] in compatible else p["controls"])) for r in rows) if cases else 0
     cost = dict(cases=cases,calls=calls+extra[0],tokens=workers*p["unit"]["tokens"]+extra[1],seconds=calls*p["unit"]["seconds"]+extra[2])
     gaps.extend(f"Over budget for {k}" for k,v in cost.items() if v>p["limits"][k])
     return dict(cost,lock=key,controls=controls,treatments=cases,gaps=gaps,decision_ready=not gaps)

@@ -10,7 +10,6 @@ import math
 from pathlib import Path
 import sys
 
-
 def load(history):
     invoices = defaultdict(Counter)
     last_label = date(2011, 9, 29)
@@ -32,7 +31,6 @@ def load(history):
         for customer, basket in invoices.items()
     }
 
-
 def cohort(history, start, lead):
     issue = start - timedelta(days=lead)
     end = start + timedelta(days=60)
@@ -49,7 +47,6 @@ def cohort(history, start, lead):
         rows.append((x, int(not any(start <= d < end for d, _, _ in purchases))))
     return rows
 
-
 def solve(matrix, vector):
     rows = [r + [v] for r, v in zip(matrix, vector, strict=True)]
     size = len(rows)
@@ -62,7 +59,6 @@ def solve(matrix, vector):
                 factor = rows[j][i]
                 rows[j] = [a - factor * b for a, b in zip(rows[j], rows[i], strict=True)]
     return [r[-1] for r in rows]
-
 
 def predict(training, testing, width):
     columns = list(zip(*(x[:width] for x, _ in training), strict=True))
@@ -97,7 +93,6 @@ def predict(training, testing, width):
             break
     return [(probability(vector(x)), y) for x, y in testing]
 
-
 def metrics(rows):
     positives = sum(y for _, y in rows)
     n = hits = 0
@@ -109,7 +104,6 @@ def metrics(rows):
         ap += hits / n * sum(labels) / positives
     return {"average_precision": ap, "brier": sum((p - y) ** 2 for p, y in rows) / n,
             "log_loss": -sum(math.log(p if y else 1 - p) for p, y in rows) / n}
-
 
 def replay(history, lead):
     target = date(2011, 8, 1)
@@ -127,7 +121,6 @@ def replay(history, lead):
             "customers": len(testing), "nonreturn": sum(y for _, y in testing),
             "recency_frequency": metrics(predict(training, testing, 8)),
             "plus_last_day_units": metrics(predict(training, testing, 9))}
-
 
 if __name__ == "__main__":
     path = Path(sys.argv[1])

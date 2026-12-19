@@ -1,9 +1,7 @@
 """Resume ordered trials or noise checks. Retry failed tasks at most once (experiment protocol §7)."""
-import argparse
 import io
 import os
 import sys
-from pathlib import Path
 
 from briefbench import cli, experiment, maintenance, score
 from briefbench.errors import ConfigError
@@ -22,12 +20,7 @@ def finished(entries, sha, aa):
             or sum(e.get("kind") == "failed" and bool(e.get("aa")) == aa and not e.get("only") for e in same) >= 2)
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("tasks", type=Path, help="a file listing task files, one per line")
-    parser.add_argument("--experiment", required=True, help="the experiment, frozen with briefbench init")
-    parser.add_argument("--limit", type=int, default=0, help="stop after this many trials (default: no limit)")
-    parser.add_argument("--aa", action="store_true", help="noise checks: treatment A in both arms")
-    args = parser.parse_args(argv)
+    parser, args = cli.workflow_args("run_tasks", __doc__, argv)
     if args.limit < 0:
         parser.error("--limit must be nonnegative")
     try:

@@ -800,11 +800,14 @@ def test_adviser_lookup_measures_overhead_and_only_proxies_human_preference():
     assert shared.split(" | ")[1:3] == ["H01, I01", "Negative / Costlier (small-N) (development_observation × observed loss)"]
 
 
-def test_campaign_covers_the_current_queue_without_calls(agents):
+def test_campaign_covers_the_frozen_queue_and_only_registered_development_entries_are_extra(agents):
     data = bench.read(ROOT / "bench/public-evidence.json")
     rows = [r for a in data["articles"] for r in a["entries"]]
     assert len(rows) == len({r["id"] for r in rows}) == 60
-    assert {r["id"] for r in rows} == bench.maintenance.registry(ROOT)[2].keys()
+    snapshot = {r["id"] for r in rows}
+    development = {row[0] for row in bench.read(ROOT / "bench/article-coverage.json")["sources"] if row[0].startswith("Q")}
+    assert "Q09" in development and snapshot.isdisjoint(development)
+    assert snapshot | development == bench.maintenance.registry(ROOT)[2].keys()
     assert {r["comparison_id"] for r in rows} == data["comparisons"].keys()
     for c in data["comparisons"].values():
         assert type(c["treatment_ran"]) is bool

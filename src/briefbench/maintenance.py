@@ -1,9 +1,7 @@
 """Local claim relationships and use-triggered maintenance. No model calls or skill edits."""
 from __future__ import annotations
 
-import hashlib
-import json
-import re
+import hashlib, json, re
 from collections import Counter
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
@@ -167,16 +165,16 @@ def due(snap, events, now):
                           "steps": CHECKLIST[cycle]})
     return found
 
-def catalog(environ, incoming=None, *, save=False, root=None, admit=None):
+def catalog(environ, incoming=None, *, save=False, root=None, admit=None, runs=None):
     if incoming and save:
         body = json.dumps(incoming,ensure_ascii=False)
         require(scrub(body,secret_values(environ))==body, "Remove credentials before saving advice.")
     try:
         directory = data_dir(environ)/"maintenance"
         if not save and not admit and not directory.exists():
-            return intake.collect(root or ROOT,directory,digest,search,incoming)
+            return intake.collect(root or ROOT,directory,digest,search,incoming,runs=runs)
         with journal(environ) as (path,_):
-            return intake.collect(root or ROOT,path.parent,digest,search,incoming,save,admit)
+            return intake.collect(root or ROOT,path.parent,digest,search,incoming,save,admit,runs)
     except (OSError,ValueError,TypeError,KeyError,AttributeError,RecursionError):
         raise ConfigError("Check the private source revisions and the current bank.") from None
 

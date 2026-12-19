@@ -17,6 +17,11 @@ cross-source claims, review flags, related history, shared gaps, panel
 locks and price scenarios. The ordinary maintenance check also recalculates
 coverage when saved sources exist. This changes the source review ticket
 only when its inputs change. It never submits work or accepts a claim.
+Inspect the [diagnosis on each claim](technique-selection.md#diagnose-an-import)
+even when the public recommendation is positive. A verified `bench receive`
+preview uses the incoming receipt immediately. Only saved receipts inform
+subsequent checks. Local inventory review via `maintenance --diagnose FILE`
+is read-only and cannot close a ticket.
 
 Exact known statements can retain multiple sources. A proposed alias or
 opposite direction still needs a decision under the
@@ -139,8 +144,8 @@ have separate private clocks; reviewed public decisions are shared through Git.
 ## Deduplicate before creating a claim or treatment
 
 `claims/lifecycle.json` adds relationships to the existing cards and queue. It
-contains no private prompts or outputs. Search includes all current cards, all 60
-source entries and seven historical records; it uses lexical matches and suggests
+contains no private prompts or outputs. Search includes all current cards, 60 public
+entries, the separate Q09 and Q10 records and seven historical records; it uses lexical matches and suggests
 at most eight candidates. Try alternate wording and inspect the inventory too:
 no match is not proof of novelty. No embeddings, service or automatic merging is
 needed at this size.

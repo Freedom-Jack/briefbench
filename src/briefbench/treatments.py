@@ -1,11 +1,7 @@
 """Treatments: what the worker receives in each arm, and how the skill is run headless. Vendor-neutral."""
 from __future__ import annotations
 
-import hashlib
-import json
-import os
-import re
-import tempfile
+import hashlib, json, os, re, tempfile
 from contextlib import ExitStack
 from pathlib import Path
 from typing import Callable, Mapping
@@ -194,7 +190,9 @@ def daily_base(root, environ):
     home = log.data_dir(environ)
     if root and not os.path.lexists(home/"brief"):
         return manual_files(_installed(environ) or root/"skills/brief")
-    files = brief_files(home/"brief")
+    return _approved(home, brief_files(home/"brief"))
+
+def _approved(home, files):
     key = files_sha256(files)
     try:
         with log.file_in(home/f"brief-approved-{key}", "rb") as marker:
@@ -217,39 +215,47 @@ def require_daily(root, environ, *allowed):
     return base
 
 def adopt_daily(root, environ, files, receipt, evidence):
-    """Publish only the exact reviewed bytes to a private, stable folder. Never touch installed or shipped copies."""
-    home, key = log.data_dir(environ), receipt["candidate"]
-    target = home/"brief"
-    with log.exclusive(home/"brief.lock"), tempfile.TemporaryDirectory(dir=home) as tmp:
-        base = require_daily(root, environ, receipt["baseline"], key)
-        if files_sha256(files) != key or files.get(BRIEF_INTERFACE) != base.get(BRIEF_INTERFACE):
-            raise ConfigError("The candidate or its manual interface changed.")
-        pending = Path(tmp)/"brief"
-        if not keep_skill(pending, files, True) or not log.keep(home/f"brief-approved-{key}", evidence.encode(), True):
-            raise ConfigError("Daily approval conflict. Preserve the original evidence.")
-        if not os.path.lexists(target):
-            pending.rename(target)
-        elif brief_files(target) != base:
-            raise ConfigError("Daily Brief changed during approval.")
-        elif files != base:
-            os.replace(pending/"SKILL.md", target/"SKILL.md")
+    """Publish the reviewed candidate, retaining the exact approval already on file."""
+    key = receipt["candidate"]
+    _publish_daily(root, environ, files, (receipt["baseline"], key), key, evidence)
 
-def keep_daily(environ, files, kept):
-    """Rules the user kept whatever their verdict. Replace only the private SKILL.md, under a proof naming them."""
-    home, key = log.data_dir(environ), files_sha256(files)
-    raw = json.dumps(dict(candidate=key, growth=dict(daily=True), next="user kept", studies=[], kept=kept), sort_keys=True).encode()
-    name, marker = f"brief-evidence-{_sha256(raw)}.json", home/f"brief-approved-{key}"
+def keep_daily(root, environ, previous, files, record):
+    """Personal rules never carry an experiment's evidence forward."""
+    key = files_sha256(files)
+    raw = json.dumps(dict(candidate=key, growth=dict(daily=True), next="user kept", studies=[],
+                          kept=[r["id"] for r in record["rules"]]), sort_keys=True).encode()
+    name = f"brief-evidence-{_sha256(raw)}.json"
+    ConfigError.reject_if(not log.keep(log.data_dir(environ)/name,raw,True), "Private Brief evidence conflict.")
+    _publish_daily(root, environ, files, (files_sha256(previous),), key, name, record)
+
+def _publish_daily(root, environ, files, allowed, key, evidence, record=None):
+    """Stage private files under one lock. Never change the installed or shipped package."""
+    home = log.data_dir(environ)
     with log.exclusive(home/"brief.lock"), tempfile.TemporaryDirectory(dir=home) as tmp:
-        pending, target = Path(tmp)/"brief", home/"brief"
-        if not (log.keep(home/name, raw, True) and (log.keep(marker, name.encode(), True) or marker.is_file())
-                and keep_skill(pending, files, True)):
+        base = require_daily(root, environ, *allowed)
+        if files_sha256(files)!=key or files.get(BRIEF_INTERFACE)!=base.get(BRIEF_INTERFACE):
+            raise ConfigError("The candidate or its manual interface changed.")
+        pending, target, staged = Path(tmp)/"brief", home/"brief", Path(tmp)/"brief-kept.json"
+        if not keep_skill(pending, files, True) or record and not log.keep(staged,json.dumps(record).encode(),True):
             raise ConfigError("Private Brief conflict. Preserve the original files and evidence.")
-        if not os.path.lexists(target):
-            pending.rename(target)
-        elif brief_files(target).keys() != files.keys():
-            raise ConfigError("Private Brief layout changed. Preserve the original files.")
+        if not log.keep(home/f"brief-approved-{key}", evidence.encode(), True):
+            ConfigError.reject_if(record is None, "Daily approval conflict. Preserve the original evidence.")
+            _approved(home, files)
+        exists = os.path.lexists(target)
+        backup = Path(tmp)/"previous"
+        if exists:
+            ConfigError.reject_if(brief_files(target)!=base, "Daily Brief changed during approval.")
+            ConfigError.reject_if(record and not log.keep(backup,base["SKILL.md"],True), "Cannot preserve previous Brief.")
+            if files!=base:
+                os.replace(pending/"SKILL.md", target/"SKILL.md")
         else:
-            os.replace(pending/"SKILL.md", target/"SKILL.md")
+            pending.rename(target)
+        if record:
+            try:
+                os.replace(staged, home/staged.name)
+            except OSError:
+                os.replace(backup if exists else target, target/"SKILL.md" if exists else pending)
+                raise ConfigError("Could not save the kept rules. Restored the previous Brief.") from None
 
 def _sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()

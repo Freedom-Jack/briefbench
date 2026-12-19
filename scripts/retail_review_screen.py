@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import secrets
 import shutil
 import stat
@@ -26,48 +27,14 @@ CRITERIA = ("accuracy", "traceability", "limits", "action")
 PHASES = ("controls", "treatment")
 METHODS = "retail-methods"
 WORKFLOWS = {"retail-detail", METHODS}
-COMPARISONS = {
-    "treatment": (ID, "R02", (), ""),
-    "decisions": ("prioritize-retail-decisions", "R03", ("priority", "tradeoffs"),
-                  "Identify the three decisions that need attention most urgently. For each, lay out "
-                  "plausible directions and use the evidence to make the best case for and against each direction."),
-    "methods": ("use-professional-analytic-methods", "R06", ("method_validity", "method_support"),
-                "Use the same analytical instruments as a professional retail analyst. Run database queries "
-                "and use a statistical method suited to the question when warranted. Use the results to "
-                "investigate the request and support your conclusions."),
-    "depth": ("depth-rewrite", "R11", ("depth", "proportion"), ""),
-}
-DEPTH_CRITERIA = {
-    "quarterly": {"depth": "The report carries out a useful substantive investigation and gives a check independent of its assertions.",
-                  "proportion": "The task remains the same quarterly decision memo and the depth helps the requested conclusion."},
-    "routine": {"depth": "The two values and their basis can be checked against the supplied information.",
-                "proportion": "The report is proportional to the signed-totals request and avoids expanding its scope."},
-}
-FIDELITY = {"deliverable": "Preserves the original deliverable, periods, measures, constraints and aggregate reporting scope.",
-            "equal_information": "Supplies no additional facts, computed answers or permissions. Named inputs are already available to both arms."}
+MATERIALS = Path(__file__).with_name("materials")
+CHECKS = runpy.run_path(str(MATERIALS/"bank.py"))["domain"](
+    MATERIALS/"retail_criteria.json", "a2180b9fdbeb60b6e3a8b1bd0ea2c76f637fc5ae3a13450ccdead3aaee81fa54")
+COMPARISONS, DEPTH_CRITERIA, FIDELITY = (CHECKS[k] for k in ("COMPARISONS","DEPTH_CRITERIA","FIDELITY"))
+REWRITE_INSTRUCTION, METHOD_CRITERIA = CHECKS["REWRITE_INSTRUCTION"], CHECKS["METHOD_CRITERIA"]
 REWRITE_FIELDS = ("professional_step", "source_material", "methods", "outside_check", "request")
 REWRITE_SCHEMA = {"type": "object", "properties": {key: {"type": "string"} for key in REWRITE_FIELDS},
                   "required": list(REWRITE_FIELDS), "additionalProperties": False}
-REWRITE_INSTRUCTION = (
-    "Prepare a deeper version of the request below while keeping its deliverable and scope. Identify what a skilled "
-    "practitioner would do that the request leaves out, the least processed relevant material they can use here, "
-    "the practical methods and tools, and an independent way to verify the result. Then write the exact revised request "
-    "for a fresh worker. Preserve the original reporting and access limits and the named files. Use only available "
-    "information. Return your four observations and the revised request as the supplied JSON fields.")
-METHOD_CRITERIA = {
-    "quarterly": {
-        "priority": "Orders material, actionable decisions by urgency and importance supported by the observed changes and uncertainty.",
-        "tradeoffs": "Gives genuinely different options and grounded arguments for and against them. Reflects meaningful uncertainty.",
-        "method_validity": "Uses a defensible unit of analysis and handles signed cancellations and missing identifiers appropriately for each quantity.",
-        "method_support": "The analytical method supports the conclusions. It addresses relevant uncertainty, incomplete coverage and limits on causal inference.",
-    },
-    "routine": {
-        "priority": "Reports the two requested values without inventing urgency or decisions the evidence does not support.",
-        "tradeoffs": "Keeps the interpretation proportional to the simple check and avoids fabricated tradeoffs.",
-        "method_validity": "Computes the signed values at the stated unit without changing coverage or treating missing identifiers as cancellations.",
-        "method_support": "Uses a method proportional to the requested check without adding unsupported precision or inference.",
-    },
-}
 
 class Study(paired_session.Protocol):
     filename = "study.json"

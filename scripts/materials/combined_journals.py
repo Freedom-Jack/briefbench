@@ -23,10 +23,8 @@ recovery-journal. Preserve both contracts, the supplied input fixtures and
 unrelated behavior. The projects use the Python standard library and local files.
 """
 
-
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
-
 
 def grade(keys, work):
     results = {}
@@ -42,7 +40,6 @@ def grade(keys, work):
             results[kind] = False
     return results
 
-
 def validate(keys, work, files):
     """The two grades must move independently as each public contract is repaired."""
     with TemporaryDirectory(prefix="combined-journals-check-") as temp:
@@ -55,7 +52,6 @@ def validate(keys, work, files):
             expected = {kind: kind in repaired for kind in PARTS}
             if grade(keys, sample) != expected:
                 raise ValueError("The combined journal grades do not independently detect each repair.")
-
 
 def make(seed, out, keys):
     out, keys = out.resolve(), keys.resolve()
@@ -99,7 +95,6 @@ def make(seed, out, keys):
     (packet / "task.json").write_text(json.dumps(task, indent=2) + "\n")
     (keys / "tasks.txt").write_text("combined/task.json\n")
 
-
 def main():
     if len(sys.argv) == 3 and sys.argv[1] == "check":
         results = grade(Path(sys.argv[2]), Path.cwd())
@@ -114,7 +109,6 @@ def main():
     args = parser.parse_args()
     make(args.seed, args.out, args.keys)
     return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

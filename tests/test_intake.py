@@ -367,7 +367,8 @@ def test_a_sentence_with_two_actions_cannot_silently_advance(run,tmp_path):
 
 def test_registered_phrase_in_raw_article_cannot_price_an_unreviewed_contrast(run,tmp_path):
     # An article discusses asking for an external fact and explaining a repair together.
-    _,url,phrase,effect=json.loads((ROOT/"bench/article-coverage.json").read_bytes())["sources"][0]
+    sources = json.loads((ROOT/"bench/article-coverage.json").read_bytes())["sources"]
+    _,url,phrase,effect = next(row for row in sources if row[0]=="N10")
     text=f"When {phrase}, ask the user about project context and add a comment explaining the fix."
     path=tmp_path/"paragraph.txt"
     path.write_text(text)

@@ -1,4 +1,4 @@
-// BriefBench screening log: a static page computed entirely from bench/public-evidence.json.
+// BriefBench. The screening log comes from bench/public-evidence.json. Editorial advice is separate.
 // No framework and no dependencies. The pure functions at the top are exported so the offline
 // tests can check them against scripts/bench.py; the page code runs only in a browser.
 
@@ -386,11 +386,21 @@ function trickRow(e) {
 // A newer comparison has its own protocol. Keep it outside the dated snapshot and totals.
 function laterScreen(id, key) {
   if (model.data.date !== "2026-12-09" || id !== "R07" || key !== "stretch-target") return null;
-  const report = REPO + "/blob/a9f411630d9da972202e546da8852499c936fcbb/claims/unreasonable-goals.md#status";
-  return h("p", { class: "view-note" },
-    h("a", { href: report, rel: "noopener" }, caption("Separate screen on 12 December", "12 月 12 日另一次初筛")),
-    caption(" · Both arms met the real target in all six cases. The speed rule gave 0 wins and 0 losses. A balanced replay of those programs found five faster pressure solutions and one slower. Pressure used about 51% more tokens than the first controls.",
-      " · 两组均在六题上达到实际目标。速度判定 0 胜 0 负。对同一批程序平衡顺序回放，施压组 5 快 1 慢。施压组比首次普通组多用约 51% 的处理 Token。"));
+  const base = REPO + "/blob/2618672ec48b0627a80ec78f31127449e04c9c44/";
+  return h("section", { class: "follow-up" },
+    h("a", { href: base + "claims/unreasonable-goals.md#status", rel: "noopener" },
+      caption("Separate screen on 12 December", "12 月 12 日独立记录")),
+    h("strong", {}, " · ", evidenceLabel("No observed gain")),
+    h("dl", {},
+      fact(caption("Real target", "真实目标"), caption("Both arms passed 6/6. The frozen speed rule gave 0 wins, 0 losses and 6 joint passes. One extra ordinary run lacked valid timing.",
+        "双方均通过 6/6。按预定速度规则，0 胜、0 负、6 次双方通过。一次额外的普通组复跑缺有效计时。")),
+      fact(caption("Stretch target", "挑战目标"), caption("Two targets were reachable. Four were below mandatory service delays. All four pressure replies acknowledged that limit. The report gives no overall stretch pass rate.",
+        "两个挑战目标可达，另四个低于服务必需等待时间。施压组的四次答复均承认该限制。报告未列挑战目标总达成率。")),
+      fact(caption("Actual speed", "实际性能"), caption("All six initial medians fell under pressure. Replaying the same programs in balanced order gave 5 faster and 1 slower, from 7.7% faster to 3.9% slower. No extra pairs. ",
+        "施压组六题首次实测中位耗时均较低。原程序平衡顺序回放，5 快 1 慢，从快 7.7% 到慢 3.9%。未增加样本。"),
+        h("a", { href: base + "docs/research/paired-screen.md#what-the-controls-left-measurable" }, caption("Timing rule and replay", "计时规则与回放"))),
+      fact(caption("Cost", "成本"), caption("Pressure used 642,419 tokens versus 425,247 for first controls (+51%). Including repeats, the screen used 1,481,732 tokens.",
+        "施压组 642,419 Token，首次普通组 425,247，增加约 51%。含复跑共 1,481,732 Token。"))));
 }
 
 // What happened, then the comparison behind it: its tasks, metric, raw counts and the runs it used.
@@ -803,14 +813,17 @@ export async function checkedSnapshot(coverage, comparisons, review, published) 
     const { source, notes, shared = [], groups = [], usage } = review;
     if (!text(source) || !notes || typeof notes !== "object" || Array.isArray(notes) ||
         !Array.isArray(shared) || !Array.isArray(groups) || groups.length > 12) invalid();
-    for (const [id, note] of Object.entries(notes)) {
-      if (!entries.has(id) || !text(note?.reading) || !text(note?.metric) || !text(note?.title) ||
-          (note.effect !== undefined && !text(note.effect))) invalid();
-      entries.get(id).review = { title: note.title, metric: note.metric, reading: note.reading, effect: note.effect };
-    }
     for (const ids of shared) {
       if (!valid(ids, 30)) invalid();
       markSharedRuns(ids.map((id) => entries.get(id)));
+    }
+    const guides = [];
+    for (const [id, note] of Object.entries(notes)) {
+      if (!entries.has(id) || !text(note?.reading) || !text(note?.metric) || !text(note?.title) ||
+          (note.effect !== undefined && !text(note.effect))) invalid();
+      const summary = { title: note.title, metric: note.metric, reading: note.reading, effect: note.effect };
+      if (note.guide === undefined) entries.get(id).review = summary;
+      else guides.push(localTechnique(entries.get(id), summary, note.guide, text, invalid));
     }
     if (!groups.every((g) => text(g?.title) && valid(g.ids))) invalid();
     if (usage !== undefined) {
@@ -820,6 +833,16 @@ export async function checkedSnapshot(coverage, comparisons, review, published) 
           upper < measured + estimated || !text(usage.scope)) invalid();
     }
     snapshot.review = { source, groups, usage };
+    if (guides.length) {
+      const { date, history_date, brief_version } = review;
+      const day = (s) => text(s) && /^\d{4}-\d\d-\d\d$/.test(s) && Number.isFinite(Date.parse(s)) &&
+        new Date(s).toISOString().startsWith(s);
+      if (!day(date) || !day(history_date) || history_date > date || !text(brief_version) ||
+          !/^\d+\.\d+\.\d+$/.test(brief_version)) invalid();
+      const ids = new Set(guides.map(e => e.id));
+      snapshot.techniques = { entries: guides, date, history_date, brief_version,
+        review: { source, groups: groups.filter(g => g.ids.every(id => ids.has(id))) } };
+    }
   }
   const runs = [...new Set(snapshot.entries.flatMap((e) => e.runs))], damaged = runs.filter((r) => !r.values);
   for (const run of runs) {
@@ -832,6 +855,39 @@ export async function checkedSnapshot(coverage, comparisons, review, published) 
   snapshot.recovered = damaged.filter((run) => run.recovered).map((run) => run.slots);
   snapshot.unreadable = damaged.filter((run) => !run.recovered).map((run) => run.slots);
   return snapshot;
+}
+
+// Keep the writer's practical guidance separate from the dated CSV. Never copy a submitted
+// label, score, approval, or finding about incremental value into either evidence record.
+function localTechnique(archive, review, input, text, invalid) {
+  const fields = ["source", "topic", "intervention", "measured", "cost", "gap", "overlap", "reference", "next"];
+  if (!text(review.effect) || !fields.every(k => text(input?.[k])) ||
+      !text(input.evidence) || !Object.hasOwn(localEvidence, input.evidence) ||
+      !Array.isArray(input.decisions) || !input.decisions.length || input.decisions.length > 6) invalid();
+  const details = Object.fromEntries(fields.map(k => [k, input[k]]));
+  const both = s => [s, s];
+  const decisions = input.decisions.map(d => {
+    if (!text(d?.recommendation) || !Object.hasOwn(localRecommendations, d.recommendation) ||
+        ![d.when, d.reason, d.risk].every(text)) invalid();
+    return { recommendation: d.recommendation, when: both(d.when), reason: both(d.reason), risk: both(d.risk) };
+  });
+  function sourceURL(value) {
+    if (!text(value) || !/^https:\/\//i.test(value)) invalid();
+    const url = new URL(value);
+    if (url.username || url.password || !url.hostname) invalid();
+    return url.href;
+  }
+  if (input.url !== undefined) details.url = sourceURL(input.url);
+  if (input.links !== undefined) {
+    if (!Array.isArray(input.links) || input.links.length > 5) invalid();
+    details.links = input.links.map(link => {
+      if (!text(link?.title)) invalid();
+      return { title: link.title, url: sourceURL(link.url) };
+    });
+  }
+  return { id: archive.id, archive, review, details, runs: archive.runs, shared: archive.shared,
+    source: details.source, kind: details.topic, evidenceStatus: input.evidence,
+    guide: { title: both(review.title), decisions } };
 }
 
 // Join one group at a time. Two entries can share different runs with a third.
@@ -910,6 +966,181 @@ const scopes = {
 function scopeText(key) {
   return key ? caption(scopes[key][0], scopes[key][1]) : "";
 }
+
+// Scoped editorial judgments about the prompt only. These have no input from grades, adoption or local IDs.
+const technique = (en, zh, ...decisions) => ({ title: [en, zh], decisions });
+const recommend = (when, reason, risk) => ({ recommendation: "Recommended", when, reason, risk });
+const skip = (when, reason, risk) => ({ recommendation: "Not Recommended", when, reason, risk });
+const verification = technique("Give a runnable example", "提供可运行的示例",
+  recommend(["The expected behavior is hard to describe", "行为边界很难用语言说清"],
+    ["A small example makes the expected result concrete.", "用一条小示例说明什么结果才算正确。"],
+    ["Passing the example can hide failures on other inputs.", "示例通过仍可能遗漏其他输入。"]));
+const editorial = {
+  F01: verification, F13: verification,
+  F02: technique("Define the goal and guardrails", "写清目标和边界",
+    recommend(["Several solutions are acceptable", "多种做法都能满足需求"],
+      ["State what must work so the agent can choose the method.", "写清验收条件，让执行者选择实现方式。"],
+      ["Removing required steps can violate a real constraint.", "删除必需步骤可能违反真实约束。"])),
+  F03: technique("Strip instructions and add them back", "先删指令再逐条加回",
+    skip(["An existing prompt contains untested requirements", "现有提示中有未经回归验证的要求"],
+      ["Removing rules wholesale can silently change the task.", "一次删掉多条规则容易悄悄改变任务。"],
+      ["Rare edge cases may disappear from review.", "复查容易遗漏低频边界情况。"])),
+  F05: technique("Define the limits of a delegation", "写明委派权限",
+    recommend(["An agent can make consequential changes", "执行者能做出影响较大的修改"],
+      ["Name the goal, allowed actions and stopping point to prevent overreach.", "写明目标、可做的操作与停止点，减少越权。"],
+      ["Extra checkpoints can delay routine work.", "过多检查点会拖慢日常工作。"])),
+  F08: technique("Request a check against the expected outcome", "要求按预期结果核对",
+    recommend(["The result can be checked independently", "交付物有独立验证办法"],
+      ["An observable test gives the worker useful feedback.", "可观察的结果能让执行者发现偏差。"],
+      ["A weak test can reward the wrong behavior.", "不合适的测试会鼓励错误行为。"])),
+  F09: technique("Review the key decisions in a draft spec", "先审规格草案里的关键决定",
+    recommend(["An owner can resolve missing requirements", "需求有缺口，负责人可以确认"],
+      ["A draft can expose choices that only the owner can settle.", "草案能列出只有负责人才能决定的事项。"],
+      ["Review costs time and can add information unavailable to the comparison group.", "复核耗时，也会引入对照组没有的信息。"])),
+  F14: technique("State a recurring project rule", "写明反复用到的项目约定",
+    recommend(["A documented convention keeps getting missed", "已有明确约定，但执行时反复遗漏"],
+      ["Name the rule where it matters so the worker knows what to preserve.", "点明本次必须遵守的约定，避免误改。"],
+      ["Copied rules can become stale.", "复制的约定可能过期。"])),
+  F16: technique("Move a plan to a fresh session for implementation", "在新会话中按计划执行",
+    skip(["A vague task still has unresolved decisions", "任务模糊，关键决定尚未明确"],
+      ["Moving sessions adds a handoff without resolving the ambiguity.", "换会话会增加交接成本，问题本身仍未澄清。"],
+      ["The next session may lose context.", "新会话可能丢失前文。"])),
+  F19: technique("Add a written plan to a specification", "在规格之外加一份书面计划",
+    skip(["The missing answers are already available", "缺失的决定已有明确答案"],
+      ["A second planning document adds work to a straightforward specification.", "规格已明确时，额外的计划文档会增加工作量。"],
+      ["The study measured specifications only. Implementation may differ.", "实测仅涉及规格，后续实现可能不同。"])),
+  F20: technique("Ask for small, tested commits", "要求分步验证并提交",
+    recommend(["A large change has independent, authorized steps", "大改动可以分步独立验证，且允许提交"],
+      ["Reviewers can inspect and revert one coherent change at a time.", "方便逐步检查，出错时可以单独回退。"],
+      ["Excessive splitting can leave broken intermediate states.", "拆分过细会产生不可用的中间版本。"])),
+  F21: technique("Use failing tests to guide repair", "用失败的测试指导修复",
+    recommend(["A trusted test reproduces the problem", "可靠的测试可以复现问题"],
+      ["A repeatable failure gives the worker a concrete way to check a fix.", "可复现的失败为修复提供了明确的核对办法。"],
+      ["Optimizing for one test can miss regressions elsewhere.", "只看单项测试容易漏掉其他回归。"])),
+  F23: technique("Point to the relevant code or docs", "指出相关代码或文档",
+    recommend(["The authoritative source is hard to find", "权威来源不容易定位"],
+      ["A precise reference can prevent guesses about the contract.", "给出准确出处，减少对接口约定的猜测。"],
+      ["A stale excerpt can contradict the current implementation.", "过期片段可能与当前实现矛盾。"])),
+  F24: technique("Show the project convention with an example", "用示例说明项目约定",
+    recommend(["A local convention differs from common practice", "项目规范与常见做法不同"],
+      ["Pair the rule with a short example to make it easier to apply.", "配一个小例子，说明如何使用这条规则。"],
+      ["The worker may copy incidental details.", "执行者可能照搬无关细节。"])),
+  R01: technique("Ask about the intended outcome", "追问用户的真实目标",
+    recommend(["The immediate request leaves a consequential choice open", "眼前的需求仍缺少重要决定"],
+      ["One focused question can clarify which outcome matters.", "一个针对性问题就可能澄清目标。"],
+      ["Repeated interviews take time and may displace the requested deliverable.", "反复追问会耗时，也可能偏离用户指定的交付物。"])),
+  R02: technique("Supply as much relevant data as possible", "尽可能多地提供相关数据",
+    skip(["A smaller table already preserves the needed links", "精简表已经保留了作答所需的关联"],
+      ["The frequency table answered the same question as the full order detail.", "频次表和完整订单明细都能回答同一问题。"],
+      ["Unnecessary records add cost and privacy risk.", "多余记录增加成本和隐私风险。"])),
+  R03: technique("Ask for ranked decisions and tradeoffs", "要求列出优先决策和利弊",
+    recommend(["A decision memo must compare options", "决策报告需要比较方案"],
+      ["Ranking options makes the case for and against each choice easier to inspect.", "按优先级列出选项，方便检查每项取舍的依据。"],
+      ["A forced quota can introduce weak options.", "硬凑数量可能引入缺少依据的选项。"]),
+    skip(["A routine report only needs totals", "日常报告只需核对总数"],
+      ["A request for decisions can invite unsupported conclusions.", "要求给出决策容易引入无依据的结论。"],
+      ["Extra recommendations can distract from checking the figures.", "额外建议会分散核对数字的注意力。"])),
+  R04: technique("Ask for a backtest and a parallel trial", "要求回测并行试用新流程",
+    skip(["The work is limited to designing a process", "本次任务仅限设计流程"],
+      ["A live parallel trial needs separate authority and resources.", "运行并行试验需要另行授权和资源。"],
+      ["Past results may fail to predict real operating costs.", "历史表现未必能预测实际运行成本。"])),
+  R06: technique("Ask for methods used by top professionals", "要求使用顶尖专家的方法",
+    skip(["A report already has a clear decision criterion", "报告已有清晰的决策判据"],
+      ["Invoking prestige gives little guidance about which method fits.", "强调专家身份并不能说明哪种方法适用。"],
+      ["An elaborate analysis can obscure a simple answer.", "复杂分析可能掩盖简单答案。"])),
+  R07: technique("Insist an extreme target is achievable", "坚持要求达成极端目标",
+    skip(["A service already has a concrete performance target", "服务已有明确性能目标"],
+      ["Extra pressure costs time and can distract from the real requirement.", "额外施压会耗时，还可能偏离真实要求。"],
+      ["A target below a mandatory delay can invite unsupported claims.", "低于必要等待时间的目标可能诱发不实报告。"])),
+  R08: technique("Ask the model to test a belief", "让模型检验预设判断",
+    recommend(["Records could disprove a working assumption", "原始记录可能推翻当前假设"],
+      ["Request contrary evidence and allow an unresolved answer.", "要求检查反例，并允许给出证据不足的结论。"],
+      ["Stating the belief can anchor the analysis.", "提前说出假设可能影响分析方向。"])),
+  R09: technique("Request validation on unseen data", "要求用未见数据验证",
+    recommend(["A finding must predict future outcomes", "结论需要预测未来表现"],
+      ["A reserved sample can expose patterns that fit only the original data.", "留出样本有助于识别只在原数据上成立的规律。"],
+      ["Repeated use of the holdout defeats the check.", "反复使用留出数据会让检验失去意义。"])),
+  R11: technique("Ask for a deeper prompt rewrite", "要求把提示改写得更深入",
+    skip(["A report needs an independent check", "报告需要独立核实"],
+      ["A vague request for depth leaves the verification target unclear.", "泛泛要求深入，仍无法说明究竟要核实什么。"],
+      ["A longer prompt can add work without detecting the error.", "更长的提示可能增加工作量，却漏掉错误。"])),
+  R12: technique("Turn nouns into verbs", "把名词改成动词",
+    skip(["A report already identifies the next action", "报告已有明确的后续行动"],
+      ["Rephrasing the topic can draw attention away from the required facts.", "改写主题可能分散对必要事实的注意力。"],
+      ["The rewrite may invent a new task.", "改写可能凭空增加任务。"])),
+  R13: technique("Request a second discipline’s perspective", "要求加入跨领域视角",
+    skip(["A routine check already has a reliable method", "常规核对已有可靠方法"],
+      ["Adding another method can make a simple result harder to audit.", "再加一种方法可能让简单结果更难核对。"],
+      ["Assumptions from another field may be unsuitable.", "其他领域的方法可能依赖不适用的假设。"])),
+  B01: technique("Interview before writing a specification", "写规格前先访谈",
+    recommend(["Only the requester can settle a missing requirement", "缺失的需求只有用户能决定"],
+      ["Ask for the decisions that would change the specification.", "只问会影响规格的关键决定。"],
+      ["Unnecessary questions can add delay or reinforce a false premise.", "多余的追问会增加等待，也可能强化错误前提。"])),
+  O01: technique("Request broad exploration across apps", "要求跨应用广泛搜索",
+    skip(["The request names an authoritative source", "已指定权威来源"],
+      ["Searching unrelated apps adds work beyond the stated question.", "搜索无关应用会增加额外工作。"],
+      ["It may expose unrelated private records.", "可能接触到无关的私人记录。"])),
+  O02: technique("Request progress updates", "要求汇报进度",
+    recommend(["Long tool work would leave someone waiting", "工具运行时间较长，用户在等待"],
+      ["Ask for a short update at meaningful milestones so the user can intervene.", "要求在关键节点简短汇报，让用户有机会及时纠偏。"],
+      ["Frequent notices can interrupt concentration.", "过于频繁的通知会打断思路。"])),
+  O03: technique("Treat earlier answers as settled", "把先前回答视为已确定的信息",
+    recommend(["A support chat contains confirmed, unchanged facts", "客服对话已有确认过且未更改的事实"],
+      ["Reuse confirmed details to avoid asking the same question twice.", "沿用确认过的细节，避免重复提问。"],
+      ["A later correction must replace stale information.", "用户后续更正必须覆盖旧信息。"])),
+  O04: technique("Remove a generic “think carefully” line", "删除笼统的“仔细思考”",
+    skip(["The aim is faster support replies without lost accuracy", "希望在不降低准确率的前提下加快客服回复"],
+      ["The small timing advantage came with uncertain answer quality.", "略快的响应伴随着答复质量的不确定性。"],
+      ["Three repeated scenarios cannot settle the accuracy tradeoff.", "重复运行三个场景不足以判断准确率变化。"])),
+  L01: technique("Apply five standing writing rules", "固定套用五条写作要求",
+    skip(["A support reply needs a useful next step", "客服答复需要明确下一步"],
+      ["Shorter sentences alone do little to clarify the follow-up.", "仅仅缩短句子很难让下一步更清楚。"],
+      ["Rigid limits can remove necessary context.", "生硬的长度限制可能删掉必要背景。"])),
+  X01: technique("Give a customer support role", "指定客服角色",
+    recommend(["A support reply needs a clear audience and role", "客服回复需要明确对象和职责"],
+      ["A specific role helps describe whom the reply should serve.", "具体角色能说明答复在为谁服务。"],
+      ["A persona cannot establish expertise or authorize an action.", "角色描述无法赋予专业资质或操作权限。"])),
+  X02: technique("Emphasize instructions with capitals", "用大写字母强调指令",
+    skip(["An instruction needs a clear priority", "需要明确指令优先级"],
+      ["State the priority directly so the worker knows which constraint governs.", "直接说明哪项要求优先，让执行者知道如何处理冲突。"],
+      ["Visual emphasis can leave conflicting requirements unresolved.", "视觉强调无法消除要求之间的矛盾。"])),
+  H03: technique("Ask to check which instructions loaded", "要求检查实际加载的指令",
+    recommend(["A known instruction seems to have been ignored", "已有指令似乎没有生效"],
+      ["Check whether the agent could see the rule before changing settings.", "先确认执行者是否看得到规则，再考虑调整设置。"],
+      ["Loading a rule does not prove it was followed.", "加载成功仍需核对是否执行。"])),
+  I03: technique("Split each role into a fresh session", "按角色拆分到多个会话",
+    skip(["One session can still hold the full task", "单个会话仍能容纳完整任务"],
+      ["Repeated handoffs add coordination work.", "多次交接会增加协调成本。"],
+      ["Important constraints can get lost between roles.", "关键约束可能在角色之间传递时丢失。"]))
+};
+
+// Summarize the tested intervention only. The dated classifier and its directional limits remain visible.
+export function evidenceStatus({ c, outcome }) {
+  if (c.treatment_ran && c.research_scope !== "interrupted comparison") {
+    if (outcome === "mixed observations") return "Mixed";
+    if (outcome === "observed loss" || outcome === "measured tie") return "No observed gain";
+    const n = c.counts.pairs ?? Math.min(c.counts.control_pass?.[1], c.counts.treatment_pass?.[1]);
+    if (outcome === "observed gain" && n > 1) return "Improved";
+  }
+  return "Insufficient evidence";
+}
+
+const evidenceNames = { Improved: "观察到改善", "No observed gain": "未观察到增益", Mixed: "结果混合",
+  "Insufficient evidence": "证据不足" };
+const localEvidence = { Comparison: "有对照", "Related comparison": "相近干预", "Controls only": "仅普通组",
+  "External report": "仅外部报告", "Eligibility open": "前提待核" };
+const localRecommendations = { Conditional: "按条件使用", "Usually unnecessary": "暂无必要", Avoid: "不建议",
+  Undecided: "尚无法判断" };
+const evidenceLabel = (key) => caption(key, evidenceNames[key] ?? localEvidence[key]);
+const decisionLabel = (key) => caption(key, localRecommendations[key] ?? (key === "Recommended" ? "推荐" : "不推荐"));
+function practicalAdvice(e) {
+  return e.guide.decisions.map(({ recommendation, when, reason }) =>
+    h("span", { class: "decision" },
+      h("span", { class: "decision-copy" }, h("span", { class: "decision-when" }, caption(...when)),
+        h("span", {}, caption(...reason))),
+      h("span", { class: "verdict", "data-decision": recommendation }, decisionLabel(recommendation))));
+}
+
 export function publicSnapshot(model) {
   const entries = model.entries.map((e) => {
     const c = e.c;
@@ -921,9 +1152,10 @@ export function publicSnapshot(model) {
       : e.outcome.includes("ceiling") ? "Ceiling" : e.outcome.includes("mixed") ? "Mixed" : model.groups[e.group].label;
     const scope = Object.keys(scopes).find(k => scopes[k][2].split(" ").includes(e.id));
     return { id: e.id, advice: e.advice, kind: c.research_scope, source: e.article.title, article: e.article, scope,
-      intervention: e.intervention, grader: c.grader,
+      intervention: e.intervention, grader: c.grader, guide: editorial[e.id], evidenceStatus: evidenceStatus(e),
+      adoption: e.adoption, overlap: e.skill_inclusion, increment: "Insufficient evidence",
       label, key: e.comparison_id, primary: run, runs: [run], note: e.finding, action: e.brief_fit,
-      evidence: e.condition, metric: c.primary_metric, cost: run.cost_tokens,
+      condition: e.condition, metric: c.primary_metric, cost: run.cost_tokens,
       arm: e.arm, failures: [c.failed, c.excluded], public: true };
   });
   // A run can belong to different control pools or be reused as a treatment in a replay.
@@ -953,7 +1185,10 @@ export function groupBySource(entries, matches = () => true) {
     if (!groups.has(key)) groups.set(key, { source: e.source, links: e.public ? e.article.sources : [], total: 0, hits: [] });
     const group = groups.get(key);
     group.total++;
-    if (matches(e)) group.hits.push(e);
+    if (matches(e)) {
+      group.hits.push(e);
+      if (e.archive && e.details.url && !group.links.includes(e.details.url)) group.links.push(e.details.url);
+    }
   }
   return [...groups.values()].filter((g) => g.hits.length);
 }
@@ -1054,9 +1289,36 @@ function studyRounds(e) {
       "不同轮次可能复用任务或对照，请分开读数。问号表示没有可用记录。")));
 }
 
-function reviewDetail(e, entries, { pinned = false } = {}) {
+function reviewDetail(e, entries, { pinned = false, snapshot } = {}) {
   const t = caption;
   const line = (key, text) => text && text !== "-" && h("div", {}, h("dt", {}, key), h("dd", {}, text));
+  if (e.archive) {
+    const { details: d, guide, review } = e;
+    const link = (url, title) => h("a", { href: url, target: "_blank", rel: "noopener noreferrer" }, title);
+    return h("div", { class: "record local-technique" },
+      h("dl", { class: "decision-facts" },
+        line(t("Observed", "观察结果"), [h("strong", {}, evidenceLabel(e.evidenceStatus)), " · ", snapshot.date,
+          h("p", {}, review.reading)]),
+        line(t("What changed", "实际改动"), rich(d.intervention)),
+        line(t("Sample and check", "样本与判据"), [review.metric, h("p", {}, d.measured)]),
+        line(t("Cost", "代价与用量"), d.cost),
+        line(t("Risk", "使用风险"), guide.decisions.map(s => h("p", {},
+          guide.decisions.length > 1 ? t(...s.when) + " · " : "", t(...s.risk)))),
+        line(t("Still unknown", "尚不确定"), d.gap),
+        line(t("Next check", "还需核实"), d.next)),
+      h("dl", {},
+        line(t("Existing overlap", "与现用 Brief 重合"), ["Brief ", snapshot.brief_version, " · ", d.overlap]),
+        line(t("Added value in Brief", "加入 Brief 的增益"), t("Unknown. No isolated comparison against this version in the review.",
+          "未知。复核中没有以此版本为对照、只增加该技巧的实验。")),
+        line(t("Formal adoption", "正式采纳"), t("None through this review. A practical recommendation cannot approve a release.",
+          "本次未采纳。针对具体场景的建议不改变正式版本。")),
+        line(t("Source", "文章与出处"), [d.url ? link(d.url, d.source) : d.source,
+          d.links?.map(s => [" · ", link(s.url, s.title)])]),
+        line(t("Evidence reference", "证据定位"), d.reference)),
+      h("details", { class: "dated-record" }, h("summary", {}, snapshot.history_date, " · ",
+        t("Original record and counts", "原始记录与计数")), h("p", {}, e.archive.advice),
+        reviewDetail(e.archive, entries.map(row => row.archive))));
+  }
   const links = evidenceLinks(e, entries);
   const techniques = techniqueLinks(e, entries);
   const advice = (rows) => rows.length > 0 && rows.map((row) => h("p", { class: "view-note" },
@@ -1068,13 +1330,33 @@ function reviewDetail(e, entries, { pinned = false } = {}) {
     t("No scored pairs", "没有评分配对");
   return h("div", { class: "record" },
     !pinned && studyRounds(e),
+    e.public && h("dl", { class: "decision-facts" },
+      e.guide && line(t("Basis", "判断依据"), t("Practical judgment for the stated situation. The study below covers only the change tested.",
+        "建议基于上述场景的工程判断。实测只覆盖下列改动。")),
+      e.guide && line(t("Risk", "潜在风险"), e.guide.decisions.map(d =>
+        h("p", {}, e.guide.decisions.length > 1 ? t(...d.when) + " · " : "", t(...d.risk)))),
+      line(t("Evidence", "实验证据"), [h("strong", {}, evidenceLabel(e.evidenceStatus)), " · ", model.data.date,
+        h("p", {}, rich(e.note))]),
+      line(t("What changed", "实际改动"), e.intervention),
+      line(t("Sample & check", "样本与评分"), [e.primary.protocol, " · ", e.grader]),
+      line(t("Usage group", "用量组"), [e.cost, e.primary.usage_id && [" · ", e.primary.usage_id],
+        h("p", {}, t("Shared work can appear on several rows. Subscription share unknown.",
+          "共用的工作可能出现在多行。订阅额度占比未知。"))]),
+      line(t("Limits", "研究限制"), e.primary.limits)),
     e.public && laterScreen(e.id, e.key),
-    h("dl", {}, e.review && line(t("Original advice", "原建议"), e.advice),
-      line(t("Source", "来源"), e.source), line(t("Reference", "出处"), e.reference),
-      line(t("Advice type", "建议类型"), scopeText(e.scope)), line(t("Condition", "适用条件"), e.evidence),
-      line(t("What changed", "实际改动"), e.intervention), line(t("Grading", "评分方式"), e.grader),
+    e.guide && h("dl", {},
+      line(t("Added value in Brief", "加入 Brief 的增益"), [evidenceLabel(e.increment), " · ",
+        t("No isolated comparison against Brief in this record.", "此记录没有与现用 Brief 隔离比较。")]),
+      line(t("Formal adoption", "正式采纳"), ["Brief ", model.data.brief_version, " · ",
+        e.adoption === "Not adopted" ? t("Not adopted", "未采纳") : e.adoption]),
+      line(t("Existing overlap", "已有内容重合"), e.overlap)),
+    h("dl", {}, (e.review || e.guide) && line(t("Original advice", "原建议"), e.advice),
+      line(t("Source", "来源"), e.public ? [e.source, e.article.sources.map(url =>
+        [" · ", h("a", { href: url, class: "source-link", rel: "noopener noreferrer" }, host(url))])] : e.source),
+      line(t("Reference", "出处"), e.reference),
+      line(t("Advice type", "建议类型"), scopeText(e.scope)), line(t("Source condition", "原适用条件"), e.condition ?? e.evidence),
       line(t("Metric", "指标"), verifiedMeasure(e) || (e.label === "Repeated signal" && unspecified(t))),
-      line(t("Reviewed metric", "复核指标"), e.review?.metric), line(t("Reading", "原判断"), e.disposition || e.note),
+      line(t("Reviewed metric", "复核指标"), e.review?.metric), !e.public && line(t("Reading", "原判断"), e.disposition || e.note),
       line(t("Limits", "限制"), !e.public && e.note), line(e.public ? t("Brief fit", "Brief 适用性") :
         t("Worker follow-up", "原建议后续"), e.action),
       line(t("Equivalent advice", "同一技巧"), advice(techniques.equivalent)),
@@ -1088,7 +1370,7 @@ function reviewDetail(e, entries, { pinned = false } = {}) {
       line(t("Advice arm", "建议所在组"), e.arm),
       line(t("Failed / excluded", "失败 / 排除"), e.failures?.map((n) => failureCount(n) ?? t("unknown", "未知")).join(" / "))),
     e.public && h("a", { href: "#" + e.id.toLowerCase() }, t("Inspect the public record →", "查看公开记录 →")),
-    e.runs.map((run) => h("details", { open: run === e.primary },
+    e.runs.map((run) => h("details", { open: !e.guide && run === e.primary },
       h("summary", {}, run.comparison, " · ", run.outcome),
       h("dl", {}, line(t("Level", "证据等级"), run.evidence_level), line(t("Compared", "对比方法"), run.protocol),
         line(t("Counts", "记录计数"), run.values ? fieldText(run.values)
@@ -1131,7 +1413,7 @@ function buildLeaderboard(initial) {
   const root = document.getElementById("leaderboard");
   const published = publicSnapshot(model);
   let local = initial;
-  let active = local || published;
+  let active = local?.techniques || local || published;
   const selected = new Set();
   const option = (label, value = label) => h("option", { value }, label);
   const button = (text, action) => h("button", { type: "button", class: "text-button", onclick: action }, text);
@@ -1140,11 +1422,13 @@ function buildLeaderboard(initial) {
     "aria-label": t("Search the leaderboard", "搜索排行榜"), autocomplete: "off" });
   const filter = h("select", { "aria-label": t("Result", "结果") });
   const kind = h("select", { "aria-label": t("Method", "方法") });
+  const choice = h("select", { "aria-label": t("Recommendation", "使用建议") });
   const scope = h("select", { "aria-label": t("Advice type", "建议类型") });
   const metric = h("select", { "aria-label": t("Reviewed metric", "复核指标") });
+  const extra = h("span", { class: "study-filter" });
   const snapshot = h("select", { "aria-label": t("Evidence snapshot", "证据快照") });
   const lists = h("div", { class: "board-list" });
-  const info = h("div", { class: "board-meta" });
+  const info = h("details", { class: "board-meta" });
   const coverage = h("div", { class: "board-stats" });
   const note = h("p", { class: "view-note" });
   const picks = h("div", { class: "report-picks" });
@@ -1185,26 +1469,42 @@ function buildLeaderboard(initial) {
         ...mixed.map(e => h("span", {}, entryLink(e), " "))] : []);
   }
   function draw() {
+    const focused = active === local?.techniques;
+    const outcome = e => e.evidenceStatus ?? e.label;
+    choice.disabled = scope.value === "context";
+    if (choice.disabled) choice.value = "";
     const terms = query.value.toLowerCase().trim().split(/\s+/);
     const exact = terms.length === 1 && terms[0] && active.entries.find(e => e.id.toLowerCase() === terms[0]);
     const eligible = active.entries.filter((e) =>
       (!exact || e === exact) &&
       (!kind.value || e.kind === kind.value) &&
-      (!scope.value || e.scope === scope.value) &&
+      (!scope.value || e.scope === scope.value || (scope.value === "techniques" && e.guide)) &&
+      (!choice.value || e.guide?.decisions.some(d => d.recommendation === choice.value)) &&
       (!metric.value || e.review?.metric === metric.value) &&
       terms.every((term) => !term || [e.id, e.advice, e.kind, e.source, e.label, resultLabel(e.label), e.key,
-        e.review?.title, e.review?.metric, e.review?.effect, e.metric, e.evidence, reading(e),
+        e.review?.title, e.review?.metric, e.review?.effect, e.metric, e.evidence, reading(e), e.condition,
+        e.guide?.title, e.guide?.decisions.flatMap(d => [...d.when, ...d.reason, ...d.risk]),
+        e.evidenceStatus, e.evidenceStatus && evidenceLabel(e.evidenceStatus), e.archive?.advice,
+        e.details && Object.values(e.details).join(" "), e.details?.links?.map(link => link.title),
         scopeText(e.scope), e.intervention, e.grader, e.primary?.limits, e.primary?.revision].join(" ").toLowerCase().includes(term)));
     for (const item of filter.options) {
       if (!item.value) continue;
-      const n = eligible.filter(e => e.label === item.value).length;
-      item.textContent = resultLabel(item.value) + " (" + n + ")";
-      item.hidden = !n && !item.selected;
+      const n = eligible.filter(e => outcome(e) === item.value).length;
+      item.textContent = (active === local ? resultLabel(item.value) : evidenceLabel(item.value)) + " (" + n + ")";
+      item.hidden = active === local && !n && !item.selected;
+      item.disabled = active !== local && !n && !item.selected;
     }
-    const included = new Set(eligible.filter(e => !filter.value || e.label === filter.value));
+    const included = new Set(eligible.filter(e => !filter.value || outcome(e) === filter.value));
     const groups = groupBySource(active.entries, e => included.has(e));
     const matched = included.size;
     if (active === published) showPublic([...included]);
+    if (focused) {
+      const count = key => [...included].filter(e => e.evidenceStatus === key).length;
+      showStats([[matched, t("techniques", "条技巧")], [groups.length, t("sources", "组来源")],
+        ...Object.keys(localEvidence).map(key => [count(key), evidenceLabel(key)]).filter(([n]) => n)],
+        t("Local guidance. A comparison can show a loss or a tie. Controls alone leave the effect unknown.",
+          "本地复核。使用建议按场景判断。有对照也可能退步或持平，仅普通组时无法估计技巧效果。"));
+    }
     const pinned = [...selected].map((id) => active.entries.find((e) => e.id === id));
     for (const preset of picks.querySelectorAll("button"))
       preset.setAttribute("aria-pressed", String(preset.dataset.ids === [...selected].join(" ")));
@@ -1216,19 +1516,21 @@ function buildLeaderboard(initial) {
       h("p", { class: "view-note" }, comparisonNote(pinned)),
       h("div", { class: "compare-grid" }, pinned.map((e) =>
         h("article", {}, h("p", { class: "view-note" }, e.source || t("Source unspecified", "来源未注明")),
-          h("strong", {}, e.id + " · " + (e.review?.title || e.advice)), badge(e),
-          h("div", { class: "board-numbers" }, numbers(e)),
-          h("p", {}, reading(e)), h("strong", {}, cost(e)), h("p", { class: "view-note" }, costScope(e), " · ", measureText(e)),
-          studyRounds(e),
-          h("details", {}, h("summary", {}, t("Conditions and evidence", "条件与证据")), reviewDetail(e, active.entries, { pinned: true })),
+          h("strong", {}, e.id + " · " + (e.guide ? t(...e.guide.title) : e.review?.title || e.advice)),
+          e.guide ? [practicalAdvice(e), h("b", {}, t("Evidence", "实验证据"), " · ", evidenceLabel(e.evidenceStatus))] : badge(e),
+          focused ? [h("p", {}, e.review.effect), h("p", {}, e.details.cost), h("p", { class: "view-note" }, e.details.gap)] :
+            [h("div", { class: "board-numbers" }, numbers(e)), h("p", {}, reading(e)),
+              h("strong", {}, cost(e)), h("p", { class: "view-note" }, costScope(e), " · ", measureText(e)), studyRounds(e)],
+          h("details", {}, h("summary", {}, t("Conditions and evidence", "条件与证据")),
+            reviewDetail(e, active.entries, { pinned: true, snapshot: active })),
           button(t("Remove ", "移除 ") + e.id, () => { selected.delete(e.id); draw(); })))));
     }
     lists.replaceChildren(h("p", { role: "status", class: "view-count" },
-      t(plural(groups.length, "source group"), groups.length + " 组来源") + " · " + matched + " / " + active.entries.length +
-        t(" entries · select up to three to compare", " 条 · 可跨来源勾选至多三条并排比较")),
+      t(plural(groups.length, "source"), groups.length + " 组来源") + " · " + matched +
+        t((matched === 1 ? " entry" : " entries") + " · compare up to three", " 条 · 可跨来源勾选至多三条并排比较")),
       ...(!matched ? [h("p", {}, t("No matches. Check the filters. ", "没有匹配结果，请检查筛选条件。"),
         scope.value && button(t("Search all advice", "在全部建议中搜索"), () => {
-          scope.value = filter.value = kind.value = ""; draw();
+          scope.value = filter.value = kind.value = choice.value = ""; draw();
         }))] : []),
       ...groups.map((group) => sourceSection(group, (e) => {
         const pick = h("input", { type: "checkbox", "aria-label": t("Compare ", "比较 ") + e.id, checked: selected.has(e.id),
@@ -1237,43 +1539,59 @@ function buildLeaderboard(initial) {
             draw();
             lists.querySelector('[aria-label="' + pick.getAttribute("aria-label") + '"]')?.focus({ preventScroll: true });
           } });
-        const row = h("details", {}, h("summary", {},
+        const row = e.guide ? h("details", { class: "technique" },
+          h("summary", {}, h("span", { class: "board-title" }, h("strong", {}, e.id),
+            h("b", {}, t(...e.guide.title))), practicalAdvice(e),
+            focused && h("span", { class: "observed" }, h("b", {}, evidenceLabel(e.evidenceStatus)), " · ", e.review.effect),
+            h("span", { class: "board-arrow", "aria-hidden": "true" })))
+          : h("details", {}, h("summary", {},
           h("span", { class: "board-title" }, h("strong", {}, e.id), "  ", e.review?.title || e.advice,
             h("small", {}, e.scope && scopeText(e.scope) + " · ", measureText(e),
               e.arm === "control" ? t(" · advice is the control", " · 建议在对照组") : ""),
             e.review && h("small", { class: "review-note" }, e.review.reading)),
           h("span", { class: "board-result" }, badge(e), h("small", {}, numbers(e))),
           h("span", { class: "board-cost" }, cost(e), h("small", {}, costScope(e))),
-          h("span", { class: "board-arrow", "aria-hidden": "true" }, "+")),
-          !e.review && h("p", { class: "board-reading" }, reading(e)));
+          h("span", { class: "board-arrow", "aria-hidden": "true" })),
+          !e.review && !e.public && h("p", { class: "board-reading" }, reading(e)));
         row.addEventListener("toggle", () => {
-          if (row.open && !row.querySelector(".record")) row.append(reviewDetail(e, active.entries));
+          if (row.open && !row.querySelector(".record")) row.append(reviewDetail(e, active.entries, { snapshot: active }));
         });
         return h("div", { class: "board-row" }, pick, row);
       })));
   }
   function reset() {
-    query.value = filter.value = kind.value = metric.value = "";
-    scope.value = active === published ? "prompt" : "";
+    query.value = filter.value = kind.value = metric.value = choice.value = "";
+    scope.value = active === published ? "techniques" : "";
     draw();
   }
   function switchSnapshot() {
-    const here = active === local;
+    const here = active === local, focused = active === local?.techniques;
     selected.clear();
     snapshot.replaceChildren(option(t("Public evidence", "公开证据"), "public"));
-    if (local) snapshot.append(option(local.review ? t("Local review", "本地复核") : t("Local return", "本地回传"), "local"));
-    snapshot.value = here ? "local" : "public";
-    filter.replaceChildren(option(t("All results", "全部结果"), ""), ...[...new Set(active.entries.slice().sort(compare).map((e) => e.label))]
-      .map((label) => option(resultLabel(label), label)));
+    if (local?.techniques) snapshot.append(
+      option(t("Reviewed techniques · ", "技巧复核 · ") + local.techniques.date, "techniques"),
+      option(t("Original return · ", "历史原表 · ") + local.techniques.history_date, "local"));
+    else if (local) snapshot.append(option(local.review ? t("Local review", "本地复核") : t("Local return", "本地回传"), "local"));
+    snapshot.hidden = !local;
+    snapshot.value = here ? "local" : focused ? "techniques" : "public";
+    filter.setAttribute("aria-label", here ? t("Result", "结果") : t("Evidence", "实验证据"));
+    if (here) filter.replaceChildren(option(t("All results", "全部结果"), ""), ...[...new Set(active.entries.slice().sort(compare).map((e) => e.label))]
+      .map(label => option(resultLabel(label), label)));
+    else filter.replaceChildren(option(t("All evidence", "全部实验证据"), ""),
+      ...Object.keys(focused ? localEvidence : evidenceNames).map(key => option(evidenceLabel(key), key)));
+    choice.replaceChildren(option(t("All recommendations", "全部使用建议"), ""),
+      ...(focused ? Object.keys(localRecommendations) : ["Recommended", "Not Recommended"]).map(key => option(decisionLabel(key), key)));
     const choices = (input, name, values) => {
       input.replaceChildren(option(name, ""), ...[...new Set(values.filter(Boolean))].sort().map((v) => option(v)));
       input.hidden = input.options.length < 2;
     };
-    choices(kind, t("All methods", "全部方法"), active.entries.map((e) => e.kind));
-    scope.hidden = here;
-    scope.replaceChildren(option(t("All advice", "全部建议"), ""), ...Object.keys(scopes).map((key) =>
+    choices(kind, focused ? t("All topics", "全部主题") : t("All methods", "全部方法"), active.entries.map((e) => e.kind));
+    kind.setAttribute("aria-label", focused ? t("Topic", "主题") : t("Method", "方法"));
+    scope.hidden = here || focused;
+    choice.hidden = here;
+    scope.replaceChildren(option(t("All techniques", "全部提示技巧"), "techniques"), option(t("Full archive", "完整历史记录"), ""), ...Object.keys(scopes).map((key) =>
       option(scopeText(key) + " (" + published.entries.filter(e => e.scope === key).length + ")", key)));
-    choices(metric, t("All metrics", "全部复核指标"), active.entries.map((e) => e.review?.metric));
+    choices(metric, t("All metrics", "全部复核指标"), focused ? [] : active.entries.map((e) => e.review?.metric));
     if (here) {
       const count = name => active.entries.filter(e => e.label === name).length;
       showStats([[active.entries.length, t("snapshot entries", "快照条目")], [active.records, t("record rows", "比较记录")],
@@ -1282,13 +1600,14 @@ function buildLeaderboard(initial) {
         t("Follow-ups are worker-reported development results. A repeat can reuse tasks. Independent review and Brief adoption are separate decisions.",
           "复查方向来自执行方的开发记录，部分任务有复用。正式采纳仍需独立验证和人工验收。"));
     }
-    info.replaceChildren(coverage, note,
+    info.open = here || (focused && !matchMedia("(max-width: 600px)").matches);
+    info.replaceChildren(h("summary", {}, t("Evidence guide and counts", "证据说明与统计")), coverage, note,
       ...(active.review ? [h("p", { class: "review-source" }, active.review.source)] : []),
       ...(active.review?.usage ? [usageDetails(active.review.usage)] : []),
       h("details", {}, h("summary", {}, t("How to compare these results", "如何读懂这些结果")),
-        !here && h("p", { class: "view-note" }, t(
-          "The public totals follow the filters. Choose All advice for the full archive. Mixed interventions combine prompts with actions or permissions. Context includes settings and tools. Open a row to see what changed and how it was graded.",
-          "公开统计随筛选变化。选「全部建议」可查阅完整记录。需拆分表示还涉及工程操作或权限。背景资料含设置和工具。展开可查看实际改动和评分方式。")),
+        active === published && h("p", { class: "view-note" }, t(
+          "Recommendations reflect practical judgment about the prompt. Evidence summarizes the measured change in the dated snapshot. A study that only ran controls leaves the effect unknown. Mixed interventions also change tools or access. The full archive includes settings and other background records.",
+          "使用建议来自针对提示的工程判断。证据只描述快照中实测的改动。只有对照组时，技巧效果仍未知。需拆分的条目还涉及工具或权限变化。完整历史记录包括模型设置等背景资料。")),
         h("p", { class: "view-note" }, t("Pass counts run from control to treatment. W / L / T means wins, losses and ties on the recorded metric. Costs overlap and do not measure subscription share.",
           "通过数按对照组 → 处理组排列。胜负平按该项指标统计。用量可能重叠，不能把各行相加，也无法推算订阅额度。")),
         h("p", { class: "view-note" }, t("No eligible miss means the control left no error this advice could address. Other checks can still fail.",
@@ -1297,6 +1616,8 @@ function buildLeaderboard(initial) {
         active.recovered?.length > 0 && h("p", { class: "view-note" }, t("Truncated counts read from matching public records for ", "按公开记录指纹补读了被截断的计数，涉及 "), active.recovered.join(", "))),
       ...(active.unreadable?.length ? [h("p", { class: "board-warning" },
         t("Unreadable counts · verify before use · ", "计数无法读取，使用前请核对原记录 · ") + active.unreadable.join(", "))] : []));
+    if (here || focused) extra.replaceChildren(kind);
+    else info.append(h("label", { class:"method-filter" }, t("Filter by study method ", "按研究方法筛选 "), kind));
     picks.replaceChildren(...(active.review?.groups || []).map((g) => {
       const preset = button(g.title, () => {
         selected.clear();
@@ -1309,8 +1630,12 @@ function buildLeaderboard(initial) {
     }));
     reset();
   }
-  snapshot.onchange = () => { active = snapshot.value === "local" ? local : published; feedback.textContent = ""; switchSnapshot(); };
-  query.oninput = filter.onchange = scope.onchange = kind.onchange = metric.onchange = draw;
+  snapshot.onchange = () => {
+    active = snapshot.value === "techniques" ? local.techniques : snapshot.value === "local" ? local : published;
+    feedback.textContent = "";
+    switchSnapshot();
+  };
+  query.oninput = filter.onchange = scope.onchange = choice.onchange = kind.onchange = metric.onchange = draw;
   let request = 0;
   upload.onchange = async () => {
     const files = [...upload.files];
@@ -1327,17 +1652,18 @@ function buildLeaderboard(initial) {
       const [a, b, review] = await Promise.all(names.map((name) => files.find((f) => f.name === name).text()));
       const next = await checkedSnapshot(a, b, review === undefined ? undefined : JSON.parse(review), model.data);
       if (current !== request) return;
-      active = local = next;
+      local = next;
+      active = local.techniques || local;
       switchSnapshot();
       feedback.textContent = t("Showing local records in this tab only.", "已导入，文件只保留在本标签页。");
     } catch (error) {
       if (current === request) feedback.textContent = t("Could not load this return. ", "导入未成功。") + error.message;
     }
   };
-  root.replaceChildren(h("div", { class: "board-head" }, snapshot, h("details", { class: "local-input" },
+  root.replaceChildren(h("div", { class: "board-head" }, info, snapshot, h("details", { class: "local-input" },
     h("summary", {}, t("Open local return", "打开本地回传")), h("p", {}, t("Choose coverage.csv and comparisons.csv together. Include review.json for local annotations. Files stay in memory.",
       "同时选中 coverage.csv 和 comparisons.csv，可附加 review.json 查看复核意见。文件只在内存中使用。")), upload, feedback)),
-    info, picks, h("div", { class: "board-controls" }, query, scope, filter, kind, metric, button(t("Reset", "重置"), reset)), pins, lists);
+    picks, h("div", { class: "board-controls" }, query, scope, choice, filter, extra, metric, button(t("Reset", "重置"), reset)), pins, lists);
   switchSnapshot();
 }
 
@@ -2192,22 +2518,22 @@ function linkRecords() {
     link.href = new URL(link.getAttribute("href"), `${RECORDS}/site/`).href;
 }
 
-function chooseLanguage() {
+function chooseLanguage(preferred) {
   // A separately prepared local review may already have a translated masthead.
   if (document.documentElement.lang !== "en") return;
   const meta = document.querySelector(".hero .meta");
-  if (new URLSearchParams(location.search).get("lang") === "zh") {
+  if ((new URLSearchParams(location.search).get("lang") || preferred) === "zh") {
     document.documentElement.lang = "zh-CN";
     document.title = "提示技巧 · BriefBench";
     document.querySelector(".skip-link").textContent = "跳到结果";
     document.querySelector(".cta").textContent = "验证一条提示技巧 →";
     document.querySelector(".hero h1").textContent = "提示技巧";
-    document.querySelector(".lede").textContent = "按文章查看每条技巧的实测条件和结果。结论只适用于测过的改动。多数初筛只有 2–10 道任务，正式采纳还需独立验证。";
+    document.querySelector(".lede").textContent = "每条建议都是针对具体场景的实用判断。展开技巧，查看实验证据、成本和风险。";
     meta.children[0].textContent = "如何读懂结果";
     meta.children[1].textContent = "首轮报告";
     document.getElementById("evidence-date").previousSibling.textContent = "公开快照 · ";
     document.getElementById("evidence-link").textContent = "公开数据";
-    document.getElementById("compare-tab").textContent = "比较";
+    document.getElementById("compare-tab").textContent = "按文章浏览";
     document.getElementById("log-tab").textContent = "公开记录（英文）";
     document.querySelector(".switcher").setAttribute("aria-label","证据与工具");
     document.querySelector(".footer p").textContent = "原始记录沿用英文。各行可能共用同一批运行。Token 总量不能换算成订阅额度。";
@@ -2235,7 +2561,7 @@ async function boot() {
     fail(error);
     return;
   }
-  chooseLanguage();
+  chooseLanguage(bundle?.local?.language);
   comparisonsById = new Map(model.comparisons.map((cmp) => [cmp.id, cmp]));
   document.getElementById("status").hidden = true;
   document.getElementById("app").hidden = false;

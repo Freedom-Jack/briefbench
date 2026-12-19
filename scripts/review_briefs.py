@@ -1,9 +1,8 @@
 """Review B against the request and answers without seeing trial outcomes (build plan P3)."""
-import argparse
 import os
 import sys
 
-from briefbench import experiment, score
+from briefbench import cli, experiment, score
 from briefbench.cli import Console, FIDELITY, FIDELITY_GUIDE
 from briefbench.errors import UsageError
 from briefbench.log import append, data_dir, header, read_entries
@@ -21,10 +20,7 @@ def shown(trial: dict, spec: str) -> str:
     return "\n".join(lines)
 
 def main(argv=None, stdin=None, stdout=None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--experiment", required=True, help="the experiment whose briefs you review")
-    parser.add_argument("--limit", type=int, help="review at most this many now, preserving the frozen sample")
-    args = parser.parse_args(argv)
+    parser, args = cli.workflow_args("review_briefs", __doc__, argv)
     if args.limit is not None and args.limit < 1:
         parser.error("--limit must be positive")
     stdout = stdout or sys.stdout

@@ -324,7 +324,7 @@ def test_contract_seat_requires_the_right_fresh_account_and_unavailable_overage(
     assert snap["at"]==999 and list(snap["windows"])==["general/300","general/10080"]
     assert status["email"] not in json.dumps(snap) and "fake-team" not in json.dumps(snap)
     for obj,field,value in ((seat,"billingType","usage_based"),(seat,"accountUuid","b"),(seat,"organizationUuid","other"),
-                            (seat,"userRateLimitTier","unknown"),(usage,"fetchedAtMs",750000),(usage,"fetchedAtMs",1001000),
+                            (seat,"userRateLimitTier","unknown"),(usage,"fetchedAtMs",1001000),
                             (extra,"utilization",99),(extra,"used_credits",99),(extra,"is_enabled",None),
                             (extra,"monthly_limit",True),(extra,"used_credits","100"),(meter,"resets_at","1970-01-01T04:00:00"),
                             (data,"cachedExtraUsageDisabledReason",None),(meter,"utilization",100),(meter,"utilization",-1),
@@ -335,7 +335,52 @@ def test_contract_seat_requires_the_right_fresh_account_and_unavailable_overage(
         obj[field]=before
     with pytest.raises(ValueError):
         read(CLAUDE_CONFIG_DIR=str(tmp_path))
+    # A 250 s old in-cycle receipt for the same seat is no longer rejected for age alone. Its utilization is
+    # unavailable for planning, and the sample epoch stays separate from the current login and payment check.
+    usage["fetchedAtMs"]=750000
+    stale=read()
+    assert stale["at"]==750 and stale["checked_at"]==1000
+    assert budget.forecast(stale,"first")["weekly"]=="unknown" and budget.forecast(stale,"first")["five_hour"]=="unknown"
+    usage["fetchedAtMs"]=999000
+    assert read()["checked_at"]==1000
     extra["is_enabled"]=False
     data["cachedExtraUsageDisabledReason"]=None
     rates["seven_day_opus"]=meter.copy()
     assert read()["windows"]["opus/10080"]["used"]==10
+
+def test_workspace_review_is_explicit_and_does_not_relax_personal_guards(monkeypatch):
+    data = fake_service("business")
+    rates = data["account/rateLimits/read"]
+    base = rates["rateLimitsByLimitId"]["codex"]
+    base.update(individualLimit=dict(unit="credit", limit="500", used="20.25", remainingPercent=96, resetsAt=4_000_000_000),
+                credits=dict(hasCredits=True, unlimited=False), spendControlReached=False)
+    rates.update(ordinaryUsageAllowed=None,rateLimits=base)
+    monkeypatch.setattr(presets,"_codex_info",lambda *a: data)
+    get = presets.AGENTS["codex"].allowance
+    args = ("fake",{},"fixture","medium","temporary")
+    with pytest.raises(ValueError):
+        get(*args)
+    status = get(*args,credits=True)
+    assert status["paid"] and status["used"]==20.25 and status["limit"]==500
+    assert status["period_end"]==status["reset"]==4_000_000_000
+    midnight = 1_798_761_600
+    monkeypatch.setattr(presets, "time", lambda: midnight - 30)
+    for offset in (-1, 0, 1, 2, 86400):
+        base["individualLimit"]["resetsAt"] = midnight + offset
+        reading = get(*args, credits=True)
+        assert reading["reset"] == midnight + offset
+        assert reading["period_end"] == midnight + (0 if offset == 1 else offset)
+    base["individualLimit"]["resetsAt"] = midnight + 1
+    monkeypatch.setattr(presets, "time", lambda: midnight)
+    with pytest.raises(ValueError, match="allowance"):
+        get(*args, credits=True)
+    base["individualLimit"]["resetsAt"] = 4_000_000_000
+    for target,field,new in [(base,"spendControlReached",True),(base["credits"],"hasCredits",False),
+                             (base["individualLimit"],"unit","other"),(base["individualLimit"],"remainingPercent",0),
+                             (base["individualLimit"],"resetsAt",0),(base["individualLimit"],"used","nan"),
+                             (rates,"ordinaryUsageAllowed",False)]:
+        old = target[field]
+        target[field] = new
+        with pytest.raises(ValueError):
+            get(*args, credits=True)
+        target[field] = old

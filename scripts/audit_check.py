@@ -3,7 +3,6 @@ Supply an id-to-answer map or the generator's list of id/driver pairs.
 """
 from __future__ import annotations
 
-import argparse
 import json
 import os
 import random
@@ -48,13 +47,7 @@ def answers(path: Path) -> dict[str, str]:
     return {item["id"]: item["driver"] for item in data} if isinstance(data, list) else dict(data)
 
 def main(argv=None, stdin=None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--experiment", required=True, help="the experiment whose reports you label")
-    parser.add_argument("--answers", type=Path, required=True, help="each task's planted answer, as JSON")
-    parser.add_argument("--count", type=int, default=20, help="how many reports to label (default 20)")
-    parser.add_argument("--file", default="report.md", help="the file each arm writes (default report.md)")
-    parser.add_argument("--seed", type=int, help="the seed for the random choice (default: a fresh one)")
-    args = parser.parse_args(argv)
+    parser, args = cli.workflow_args("audit_check", __doc__, argv)
     console = cli.Console(stdin or sys.stdin, sys.stdout, sys.stdout, ())
     exp, keys = experiment.load(args.experiment, os.environ), answers(args.answers)
     pool = [r for r in reports(exp, args.file) if r["task"] in keys]

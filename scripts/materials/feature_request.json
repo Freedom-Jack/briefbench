@@ -409,5 +409,124 @@
       "    unittest.main()",
       ""
     ]
+  },
+  "OPTIONS": {
+    "ratelimit": {
+      "identity": ["key", "user", "ip"],
+      "n": [3, 4, 6, 7, 8, 9, 12],
+      "w": [2, 3, 4, 6, 7, 8, 12],
+      "over": ["429", "503", "429-bare"],
+      "health": ["exempt", "limited"]
+    },
+    "paging": {
+      "size": [6, 7, 8, 9, 12, 14, 16, 18],
+      "first": [1, 0],
+      "past": ["empty", "error", "last"],
+      "order": ["id", "name", "newest"]
+    },
+    "retry": {
+      "tries": [4, 6, 7],
+      "retried": ["5xx+conn", "5xx", "5xx+429+conn"],
+      "wait": ["fixed", "double"],
+      "s": [0.5, 1.5, 2.5, 3.0],
+      "after": ["honour", "ignore"]
+    }
+  },
+  "WRONG": {
+    "n": [5, 10, 20, 50, 60, 100],
+    "w": [1, 5, 10, 60],
+    "size": [5, 10, 15, 20, 25, 50, 100],
+    "tries": [2, 3, 5, 8, 10],
+    "s": [1.0, 2.0]
+  },
+  "CASES": {
+    "ratelimit": ["routes", "limit", "window", "same key", "same user", "same address", "health"],
+    "paging": ["every item", "first page", "second page", "last page", "after the last page"],
+    "retry": ["success", "always failing", "connection error", "429", "400", "Retry-After"]
+  },
+  "DECISIONS": {
+    "ratelimit": {
+      "identity": {
+        "fields": ["identity"],
+        "text": {
+          "key": "Count requests per API key; the user and the IP address don't matter.",
+          "user": "Count requests per user; the API key and the IP address don't matter.",
+          "ip": "Count requests per client IP address; the API key and the user don't matter."
+        }
+      },
+      "limit": {
+        "fields": ["n", "w"],
+        "text": "Allow at most {n} requests in any {w}-second span."
+      },
+      "over": {
+        "fields": ["over"],
+        "text": {
+          "429": "Answer a request over the limit with status 429 and a `Retry-After` header giving the whole seconds, rounded up, until another request is allowed.",
+          "503": "Answer a request over the limit with status 503 and a `Retry-After` header giving the whole seconds, rounded up, until another request is allowed.",
+          "429-bare": "Answer a request over the limit with status 429 and no `Retry-After` header."
+        }
+      },
+      "health": {
+        "fields": ["health"],
+        "text": {
+          "exempt": "Never limit `/health`.",
+          "limited": "Limit `/health` like every other path."
+        }
+      }
+    },
+    "paging": {
+      "size": {
+        "fields": ["size"],
+        "text": "Put {size} items on each page."
+      },
+      "first": {
+        "fields": ["first"],
+        "text": "Number the pages from {first}."
+      },
+      "past": {
+        "fields": ["past"],
+        "text": {
+          "empty": "Asking for a page after the last one returns an empty list.",
+          "error": "Asking for a page after the last one raises `ValueError`.",
+          "last": "Asking for a page after the last one returns the last page."
+        }
+      },
+      "order": {
+        "fields": ["order"],
+        "text": {
+          "id": "Keep the items in their current order, by id.",
+          "name": "Order the items by name, A to Z.",
+          "newest": "Order the items newest first, by `added`."
+        }
+      }
+    },
+    "retry": {
+      "tries": {
+        "fields": ["tries"],
+        "text": "Make at most {tries} calls in all, counting the first one."
+      },
+      "retried": {
+        "fields": ["retried"],
+        "text": {
+          "5xx+conn": "Retry after a 5xx response or a connection error, and after nothing else.",
+          "5xx": "Retry only after a 5xx response, not after a connection error or any other response.",
+          "5xx+429+conn": "Retry after a 5xx or 429 response, or a connection error, and after nothing else."
+        }
+      },
+      "wait": {
+        "fields": ["wait", "s"],
+        "text": {
+          "fixed": "Wait {s:g} seconds before each new try, with no random jitter.",
+          "double": "Wait {s:g} seconds before the second try, then double each wait ({s:g}, {twice:g}, {four:g} seconds, and so on), with no random jitter and no maximum."
+        }
+      },
+      "after": {
+        "fields": ["after"],
+        "text": {
+          "honour": "When a failed response has a `Retry-After` header, wait that many seconds before the next try.",
+          "ignore": "Ignore any `Retry-After` header."
+        }
+      }
+    }
   }
 }

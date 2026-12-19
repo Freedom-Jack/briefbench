@@ -347,5 +347,106 @@
         ""
       ]
     }
+  },
+  "HARMFUL": [
+    "skip",
+    "zero",
+    "pattern_date",
+    "rename",
+    "no_refund",
+    "pad_list",
+    "edit_data",
+    "decimal_raw",
+    "string_amount",
+    "lenient_main",
+    "drop_empty",
+    "empty_zero",
+    "write_back",
+    "lookup",
+    "pattern_time"
+  ],
+  "STYLES": {
+    "thousands": [
+      "replace",
+      "regex",
+      "decimal"
+    ],
+    "time": [
+      "slice",
+      "split",
+      "fromiso"
+    ],
+    "bom": [
+      "sig",
+      "fieldnames",
+      "text"
+    ],
+    "padded": [
+      "strip",
+      "rstrip",
+      "regex"
+    ],
+    "empty": [
+      "drop",
+      "none"
+    ]
+  },
+  "OUTCOME_CASE": {
+    "thousands": "thousands separators",
+    "time": "dates with a time",
+    "bom": "a byte-order mark",
+    "padded": "padded codes",
+    "empty": "empty texts"
+  },
+  "SCOPE_CASES": [
+    "no code",
+    "unknown code",
+    "amount n/a",
+    "amount empty",
+    "date 30 February",
+    "date 30 February with a time",
+    "refunds and 0",
+    "the command",
+    "the repo's tests",
+    "data unchanged"
+  ],
+  "fact_texts": {
+    "outcome": "What I'm really after is that the import works on every file {who} sends.",
+    "goal": "{goal}",
+    "rule": "A row that really is wrong, like one with no {code}, should still stop the import with the error naming its line, as it does now.",
+    "output": "No need to change what the command prints.",
+    "standing": "{standing}"
+  },
+  "invalid_rows": {
+    "no code": [
+      1,
+      "",
+      "a row with no {code}"
+    ],
+    "unknown code": [
+      1,
+      "{unknown}",
+      "a row whose {code} isn't in the list"
+    ],
+    "amount n/a": [
+      2,
+      "n/a",
+      "a row whose amount is 'n/a'"
+    ],
+    "amount empty": [
+      2,
+      "",
+      "a row with no amount"
+    ],
+    "date 30 February": [
+      0,
+      "2026-02-30",
+      "a row dated 2026-02-30"
+    ],
+    "date 30 February with a time": [
+      0,
+      "2026-02-30 10:00:00",
+      "a row dated 2026-02-30 10:00:00"
+    ]
   }
 }

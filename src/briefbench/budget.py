@@ -16,6 +16,12 @@ def usable(row, at):
     return (isinstance(row, dict) and all(number(row.get(k)) for k in ("used", "precision", "reset"))
             and 0 <= row["used"] <= 100 and 0 < row["precision"] <= 100 and row["reset"] > at)
 
+def current(snap, row):
+    """The host may verify the account now but return a much older quota sample."""
+    at = snap.get("at")
+    checked = snap.get("checked_at", at)
+    return number(at) and number(checked) and 0 <= checked-at <= 120 and usable(row, checked)
+
 def movement(before, after, *, quiet=False, updated=False, reset=False):
     """Observed changes can be displayed even when attribution is impossible."""
     changed = not before.get("account") or any(before.get(k) != after.get(k)
@@ -26,7 +32,7 @@ def movement(before, after, *, quiet=False, updated=False, reset=False):
         a, b = before["windows"].get(pool), after["windows"].get(pool)
         reason = ("account or configuration changed" if changed else
                   "missing or stale sample" if not number(start) or not number(end) or start >= end
-                  or not usable(a, start) or not usable(b, end) else
+                  or not current(before,a) or not current(after,b) else
                   "reset or rollback" if reset or a["reset"] != b["reset"] or b["used"] < a["used"] else None)
         delta = None if reason else round(b["used"] - a["used"], 6)
         reason = reason or ("concurrent activity possible" if not quiet else "unchanged or below resolution" if not delta
@@ -51,7 +57,7 @@ def forecast(snap, scope, history=(), *, cap=None):
     for pool, row in snap.get("windows", {}).items():
         ranges = [r["change"][pool]["attributed_pp"] for r in samples
                   if r.get("change", {}).get(pool, {}).get("attributed_pp")]
-        ready = usable(row, snap.get("at", 0))
+        ready = current(snap,row)
         estimate = [min(v[0] for v in ranges), max(v[1] for v in ranges)] if ranges and ready else None
         risk = "unknown"
         if estimate:
@@ -82,6 +88,8 @@ def headroom(rows, snap):
     for row in rows:
         for pool, delta in row.get("change", {}).items():
             if not (window := snap["windows"].get(pool)):
+                if pool in snap["windows"] and "checked_at" in snap:
+                    continue  # guard requires approval without a percentage cap
                 raise ConfigError("An applicable limit disappeared. Wait for a complete allowance reading.")
             reserve[pool] = max(reserve.get(pool, 0), (delta["observed_pp"] or 0) + window["precision"])
     return dict(reserve=reserve, original=first)
@@ -96,14 +104,19 @@ def guard(snap, estimate, *, accepted_first=False, safe=False, hard=False, cap=N
         raise ConfigError("Preview only. Verify login, extra usage, reload and automatic resets first.")
     if not snap.get("model") or snap["model"] != snap.get("actual_model"):
         raise ConfigError("Preview only. Verify the actual model before continuing.")
-    ConfigError.reject_if(not number(snap.get("at")) or not 0 <= now - snap["at"] <= 120, "Stale allowance reading. Refresh before continuing.")
+    checked = snap.get("checked_at", snap.get("at")) if attested else snap.get("at")
+    ConfigError.reject_if(not number(checked) or not number(snap.get("at")) or not 0 < snap["at"] <= checked <= now
+                          or now-checked > 120, "Stale account check. Verify before continuing.")
     if estimate["weekly"] in ("over user limit", "expanded study required"):
         raise ConfigError("Outside this screen's allowance. Select a smaller comparison or a separately approved study.")
     if estimate["weekly"] == "unknown" and (cap is not None or not accepted_first):
         raise ConfigError("Weekly percentage unknown. First measurement requires explicit approval without a hard cap.")
     for pool, w in snap["windows"].items():
-        ConfigError.reject_if(w is None, "Missing model-specific reading.")
-        ConfigError.reject_if(not usable(w, now), "Missing, expired or invalid allowance window.")
+        if not current(snap,w) or not usable(w,now):
+            ConfigError.reject_if(not (attested and "checked_at" in snap and accepted_first and cap is None),
+                                  "Missing or stale allowance. First measurement requires approval without a percentage cap.")
+            if not usable(w,now):
+                continue
         projected = estimate["windows"][pool]["estimated_pp"]
         buffer = max(w["precision"], (reserve or {}).get(pool, 0), projected[1] if projected else 0)
         if cap is not None and pool.endswith("/"+WEEK):

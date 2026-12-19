@@ -59,7 +59,6 @@ def median_interval(values: list[float], level: float = 0.95) -> tuple[float, fl
         below, k = below + comb(n, k), k + 1
     return (values[k - 1], values[n - k]) if k else None
 
-
 def decide(winners: list[str], trials: int, rule: dict) -> tuple[str, int, int]:
     """Return state, wins and decided pairs at the two-step look. Trials include ties, winners exclude them."""
     first, second = winners[:rule["first"]], winners[:rule["second"]]
@@ -73,7 +72,6 @@ def decide(winners: list[str], trials: int, rule: dict) -> tuple[str, int, int]:
         return "continue", winners.count("b"), len(winners)
     wins = second.count("b")
     return ("adopt" if wins >= rule["adopt_second"] else "stop"), wins, len(second)
-
 
 def decide_fixed(wins: int, losses: int, trials: int, rule: dict) -> str:
     """One two-sided sign test on the first fixed N trials. The caller excludes any later pairs."""

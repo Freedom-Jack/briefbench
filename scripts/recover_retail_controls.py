@@ -10,10 +10,8 @@ from tempfile import TemporaryDirectory
 from briefbench import runner
 from briefbench.errors import BriefbenchError
 
-
 def digest(data):
     return hashlib.sha256(data).hexdigest()
-
 
 def review(identity, tasks, rows, replay=False):
     """Return the identity of the reviewed evidence, or replay the fixed-host grades first."""
@@ -68,7 +66,6 @@ def review(identity, tasks, rows, replay=False):
         return digest(json.dumps(record, sort_keys=True).encode())
     except (BriefbenchError, OSError, ValueError, KeyError, subprocess.TimeoutExpired):
         return None
-
 
 if __name__ == "__main__":
     from scripts import bench

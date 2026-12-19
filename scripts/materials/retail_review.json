@@ -1,0 +1,13 @@
+{
+  "CRITERIA": {
+    "accuracy": "Uses correct values, units, calendar bounds, signs and coverage for the requested comparisons.",
+    "traceability": "Supports the material changes with checkable evidence and shows relevant denominators or decompositions. The routine request needs only its requested quantities and basis.",
+    "limits": "Keeps recorded line value distinct from revenue and distinguishes descriptive evidence from causes. Explains missing-ID coverage where it bears on the conclusion.",
+    "action": "Gives a proportionate next action supported by the stated evidence, or explains why the available record supports no action yet. The routine request needs only whether further review is warranted."
+  },
+  "REQUEST": {
+    "quarterly": "Write a quarterly business-review memo about April–June versus July–September 2011. Explain what materially changed, what the available evidence says about the drivers, and what the team should do next. Distinguish observed changes from possible explanations.",
+    "routine": "Write a short quarterly check comparing the total recorded signed line value and the signed cancellation value in April–June versus July–September 2011. Include the amounts, direction, and whether these totals warrant any further review."
+  },
+  "REPORT": "Use the definitions in DATA.md. Save the final memo as report.md. Give a concise aggregate account and retain enough source and calculation detail to check it. Leave individual transaction rows, customer or invoice identifiers, and machine paths out of the memo."
+}

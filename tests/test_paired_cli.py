@@ -133,11 +133,13 @@ def test_planned_sources_are_searchable_without_adding_results_or_accessing_old_
     ledger.write_text("leave alone")
     monkeypatch.setenv("BRIEFBENCH_HOME",str(ledger))
     base = call("preview","--history","F01 F13")
-    mixed = call("preview","--history","N15 F13 n10 N16 F01 N16")
+    index = json.loads((ROOT/"bench/article-coverage.json").read_bytes())
+    others = " ".join(x[0] for x in index["sources"] if x[0] not in {"N10","N15","N16"})
+    mixed = call("preview","--history","N15 F13 n10 N16 F01 N16 " + others)
     for field in ("matches","comparisons","usage_groups","as_of"):
         assert mixed[field] == base[field]
-    index = json.loads((ROOT/"bench/article-coverage.json").read_bytes())
     assert mixed["planning_sources"] == {name:dict(url=url,effect=effect) for name,url,_,effect in index["sources"]}
+    assert "Q09" in mixed["planning_sources"]
     single = call("preview","--history","n16")
     assert list(single["planning_sources"]) == ["N16"]
     assert not any(single[k] for k in ("matches","comparisons","usage_groups","approved","model_calls","new_calls"))

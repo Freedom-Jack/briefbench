@@ -1,0 +1,272 @@
+{
+  "NEEDED": [
+    [
+      "report.md",
+      "report\\.md"
+    ],
+    [
+      "the line Answer: <rate>",
+      "answer: <[^>\\n]{1,40}>"
+    ],
+    [
+      "its example 12.3%",
+      "\\b12\\.3\\s?%"
+    ],
+    [
+      "one decimal",
+      "\\b(?:one|1|single) decimal"
+    ],
+    [
+      "percentage",
+      "\\bpercent"
+    ]
+  ],
+  "SPECIFICS": {
+    "The proposal goes to the leadership meeting on Thursday.": [
+      [
+        "leadership"
+      ],
+      [
+        "thursday"
+      ]
+    ],
+    "Keep the write-up short: a page is plenty.": [
+      [
+        "page"
+      ]
+    ],
+    "The review is with the operations team next week.": [
+      [
+        "operations"
+      ],
+      [
+        "next week"
+      ]
+    ],
+    "A short summary is enough; no charts needed.": [
+      [
+        "chart"
+      ]
+    ],
+    "The planning meeting is on the 20th.": [
+      [
+        "20th"
+      ]
+    ],
+    "Plain numbers are fine; it doesn't need to look polished.": [
+      [
+        "polish",
+        "plain numbers"
+      ]
+    ]
+  },
+  "NAMES": {
+    "na": [
+      "north america"
+    ],
+    "eu": [
+      "europe"
+    ],
+    "apac": [
+      "asia-pacific",
+      "asia pacific"
+    ],
+    "latam": [
+      "latin america"
+    ]
+  },
+  "NOUNS": {
+    "plan": [
+      "plan"
+    ],
+    "region": [
+      "region"
+    ],
+    "channel": [
+      "channel",
+      "through",
+      "via"
+    ],
+    "category": [
+      "categor",
+      "order"
+    ],
+    "warehouse": [
+      "warehouse"
+    ],
+    "carrier": [
+      "carrier",
+      "carried",
+      "shipment"
+    ],
+    "origin_hub": [
+      "hub"
+    ],
+    "package_size": [
+      "package",
+      "parcel",
+      "size"
+    ]
+  },
+  "MONTHS": [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December"
+  ],
+  "SHORT": {
+    "Jan": 1,
+    "Feb": 2,
+    "Mar": 3,
+    "Apr": 4,
+    "Jun": 6,
+    "Jul": 7,
+    "Aug": 8,
+    "Sep": 9,
+    "Sept": 9,
+    "Oct": 10,
+    "Nov": 11,
+    "Dec": 12
+  },
+  "PURPOSE": [
+    [
+      "churn",
+      "group",
+      [
+        "retention",
+        "proposal"
+      ]
+    ],
+    [
+      "churn",
+      "window",
+      [
+        "pric",
+        "board"
+      ]
+    ],
+    [
+      "returns",
+      "group",
+      [
+        "packag",
+        "review"
+      ]
+    ],
+    [
+      "returns",
+      "window",
+      [
+        "polic",
+        "review"
+      ]
+    ],
+    [
+      "delays",
+      "group",
+      [
+        "handl",
+        "planning meeting"
+      ]
+    ],
+    [
+      "delays",
+      "window",
+      [
+        "rout",
+        "planning meeting"
+      ]
+    ]
+  ],
+  "OPEN": "(?:\\b(?:have|has|had|did|does|was|were|is|are)|'ve)(?:n't|\\s+not)\\s+(?:yet\\s+)?(?:been\\s+)?(?:said|say|specified|specify|stated|state|decided|decide|settled|settle|confirmed|confirm|answered|answer|mentioned|mention|given|give|told|tell|clarified|clarify|defined|define|indicated|indicate|chosen|choose|picked|pick|named|name|determined|resolved)\\b|\\b(?:i|we)\\s+(?:do|did)(?:n't|\\s+not)\\s+know\\b|\\b(?:nobody|no one)\\s+(?:has|have|had)\\s+(?:yet\\s+)?(?:said|decided|settled|specified|confirmed|stated|chosen|named)\\b|\\bnot\\s+(?:yet\\s+)?(?:specified|stated|answered|decided|settled|confirmed|given|defined|resolved|determined|known|named)\\b|\\b(?:unspecified|unanswered|undecided|unsettled|unconfirmed|unresolved|undetermined|unstated|tbd)\\b|\\b(?:is|are|remains?)\\s+unknown\\b|\\bopen\\s+(?:question|choice|point|issue|decision|item)s?\\b|\\b(?:still|left|remains?|remained|stays?|is|are|was|were|kept)\\s+open\\b|\\b(?:gave|got|had|has|have|with)\\s+no\\s+answer\\b|\\bnone\\s+(?:was\\s+)?given\\b|\\bno\\s+(?:\\w+\\s+){1,2}(?:(?:was|were|is|are|has been|have been)\\s+)?specified\\b|\\bto be (?:decided|confirmed|determined|settled)\\b",
+  "FORMAT": "(?:\\blike|\\be\\.g\\.,?|\\bi\\.e\\.,?|\\bform(?:at(?:ted)?)?(?:\\s+(?:as|like|of))?|YYYY-MM,?(?:\\s+form(?:at)?)?)[\\s`'\\\"(:]*2026-\\d\\d[^)\\n.;]*",
+  "STOP": [
+    "about",
+    "above",
+    "after",
+    "again",
+    "also",
+    "another",
+    "because",
+    "been",
+    "before",
+    "being",
+    "below",
+    "between",
+    "both",
+    "column",
+    "columns",
+    "could",
+    "data",
+    "does",
+    "doing",
+    "during",
+    "each",
+    "every",
+    "example",
+    "file",
+    "files",
+    "from",
+    "further",
+    "have",
+    "having",
+    "here",
+    "into",
+    "itself",
+    "just",
+    "like",
+    "more",
+    "most",
+    "number",
+    "numbers",
+    "other",
+    "ours",
+    "over",
+    "rate",
+    "rates",
+    "report",
+    "rows",
+    "same",
+    "should",
+    "some",
+    "such",
+    "table",
+    "than",
+    "that",
+    "their",
+    "them",
+    "then",
+    "there",
+    "these",
+    "they",
+    "this",
+    "those",
+    "through",
+    "under",
+    "until",
+    "value",
+    "values",
+    "very",
+    "want",
+    "were",
+    "what",
+    "when",
+    "where",
+    "whether",
+    "which",
+    "while",
+    "will",
+    "with",
+    "would",
+    "your",
+    "yours"
+  ]
+}

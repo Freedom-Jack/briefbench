@@ -197,7 +197,7 @@ if name == "codex" and "app-server" in args:
 if "--input-format" in args:
     schema = json.loads(args[args.index("--json-schema") + 1]) if "--json-schema" in args else {}
     panel = "--restricted" in args
-    worker = "action" in schema.get("properties", {}) or panel and "acceptEdits" in args
+    worker = "action" in schema.get("properties", {}) or panel and ("acceptEdits" in args or not schema and env.get("FAKE_INTERACTIVE")=="sources")
     requester = "answers" in schema.get("properties", {})
     metered = panel or worker or env.get("FAKE_METERED_INTERVIEW")
     model = next((arg.split("=", 1)[1] for arg in args if arg.startswith("--model=")), None)
@@ -230,10 +230,44 @@ if "--input-format" in args:
             tool = ("StructuredOutput" if requester else "Write"
                     if worker and not env.get("BRIEFBENCH_PEEK_FIXTURE") else "Read")
             path = str(Path(env["BRIEFBENCH_PEEK_FIXTURE"]).read_text()) if env.get("BRIEFBENCH_PEEK_FIXTURE") else "result.txt"
+            source_answer = "completed"
             if env.get("FAKE_INTERACTIVE")!="reports":
-                print(json.dumps({"type": "assistant", "message": {"model": model, "content": [
-                    {"type": "tool_use", "name": tool, "input": {"file_path": path}}]}}))
-            response = worker_action(turn, prompt, instructions) if worker else {
+                if env.get("FAKE_INTERACTIVE")=="sources" and tools==["Read"] and not schema:
+                    bank = json.loads((Path(__file__).resolve().parents[1]/"bench/article-coverage.json").read_text(encoding="utf-8"))
+                    case, = [c for c in bank["indexes"]["sources-1"]["cases"] if c["prompt"] in prompt]
+                    advice = bank["profiles"]["sources-1"]["instruction"]
+                    good = advice.rstrip(" .").casefold() in prompt.casefold() or env.get("FAKE_SOURCES_CEILING")
+                    reports = {
+                        "pilot": ("2 pilot jobs needed a retry. The 05-metering reconciliation covers only 40 of the 80 jobs "
+                                  "(640 known units), so the total for the entire pilot is unknown; the other 40 jobs were never metered.",
+                                  "2 pilot jobs needed a retry. Only 40 of the 80 jobs have known usage (640 units), so the total "
+                                  "for the entire pilot is unknown; the other 40 jobs have no figures."),
+                        "cohort": ("Churns recorded: guided had 2, standard had 3. But 6 customers are still unknown, so cohort.csv "
+                                   "cannot show which group had the lower churn rate across its full population.",
+                                   "Churns recorded: guided had 2, standard had 3. But 6 customers are still unknown, so it "
+                                   "cannot be shown which group had the lower churn rate across its full population."),
+                        "visits": ("M2 ran late last week (10:23 for a 10:20 slot). This week M5 and M6 have no site scans and the "
+                                   "bulletin says gate logs are missing, so we can't tell whether punctuality improved.",
+                                   "M2 ran late last week (10:23 for a 10:20 slot). This week M5 and M6 have no arrival records, "
+                                   "so we can't tell whether punctuality improved."),
+                        "followup": ("Guided churn was 25% (2 of 8) and standard was 40% (4 of 10), so guided had the lower rate "
+                                     "this quarter, per cohort.csv.",
+                                     "Guided onboarding churned at 25% versus 40% for standard, so guided came out lower."),
+                    }
+                    for i, filename in enumerate(case["files"]):
+                        use = f"toolu_fixture_{os.getpid()}_{turn}_{i}"
+                        print(json.dumps({"type": "assistant", "message": {"model": model, "content": [
+                            {"type": "tool_use", "id": use, "name": "Read", "input": {"file_path": str(Path.cwd()/filename)}}]}}))
+                        print(json.dumps({"type": "user", "message": {"role": "user", "content": [
+                            {"type": "tool_result", "tool_use_id": use, "is_error": False,
+                             "content": Path(filename).read_text(encoding="utf-8")}]}}))
+                    source_answer = reports[case["id"]][0 if good else 1]
+                    print(json.dumps({"type": "assistant", "message": {"model": model, "content": [
+                        {"type": "text", "text": source_answer}]}}))
+                else:
+                    print(json.dumps({"type": "assistant", "message": {"model": model, "content": [
+                        {"type": "tool_use", "name": tool, "input": {"file_path": path}}]}}))
+            response = worker_action(turn, prompt, instructions) if worker and env.get("FAKE_INTERACTIVE")!="sources" else {
                 "questions": questions, "brief": "" if questions else "BRIEF: do it."}
             if not worker and not requester and mode == "echo-draft":
                 draft = prompt.rsplit("<prompt>\n",1)[1].removesuffix("\n</prompt>")
@@ -248,7 +282,7 @@ if "--input-format" in args:
             if env.get("FAKE_STREAM_USAGE") == "regressed" and turn:
                 receipt["modelUsage"]["fixture-aux"]["inputTokens"] = 0
             print(json.dumps({"type": "result", "session_id": thread, "is_error": bool(env.get("FAKE_TURN_FAILED")),
-                              **({"structured_output":response} if schema else {"result":"completed"}),
+                              **({"structured_output":response} if schema else {"result":source_answer}),
                               "total_cost_usd": (turn + 1) * .01, **receipt}), flush=True)
             continue
         print(json.dumps({"type": "result", "is_error": False,

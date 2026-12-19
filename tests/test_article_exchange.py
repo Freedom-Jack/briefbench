@@ -1365,3 +1365,100 @@ def test_coverage_rejects_ambiguous_or_shifted_columns(panel, tmp_path, header, 
                     "N24,setting,example,study,gain"+extra+"\n")
     assert "valid local coverage" in call("preview","N24","--history","--coverage",path,fail=True)
     assert not agents()
+
+
+SOURCE_CONDITION = "For research and analysis"
+SOURCES = (*BASE, "--panel", "sources-1")
+SIDE = ("--limit", 4)
+
+
+def _sources_draft(tmp_path):
+    data = json.loads((ROOT/"bench/article-coverage.json").read_bytes())
+    instruction = quote = data["profiles"]["sources-1"]["instruction"]
+    url, = [source for ref,source,_,_ in data["sources"] if ref=="Q09"]
+    path = tmp_path/"sources-draft.json"
+    path.write_text(json.dumps(dict(url=url, text=SECRET+" "+SOURCE_CONDITION+" "+quote, candidates=[dict(
+        kind="wording", quote=quote, instruction=instruction, condition=SOURCE_CONDITION,
+        condition_origin="Explicit")])), encoding="utf-8")
+    return path, instruction
+
+
+def _sources_controls(call, agents):
+    plan = call(*SOURCES, "--account", *SIDE)
+    assert plan["approval_scope"]["max_new_calls"] == 4 and plan["approval_scope"]["new_tokens"] == 240000
+    assert not agents()
+    control = call(*SOURCES, "--approve", plan["approval"], *SIDE, *ALLOW)
+    assert control["state"] == "complete" and control["own"]["calls"] == 4 and len(agents()) == 4
+    return plan, control
+
+
+def test_sources_arm_wins_only_on_attribution(panel, tmp_path, monkeypatch):
+    call, agents = panel
+    monkeypatch.setenv("FAKE_INTERACTIVE", "sources")
+    path, instruction = _sources_draft(tmp_path)
+    article = ("article", path, "--pick", 1)
+    closed = call(*article, "--plan")
+    assert "sources-1" in closed["decision"] and closed["state"] == "closed"
+    used, control = _sources_controls(call, agents)
+    assert {r["case"]: r["resolved"] for r in control["results"]} == \
+        {"pilot": False, "cohort": False, "visits": False, "followup": True}
+    assert "Approval" in call(*article, "--approve", used["approval"], *SIDE, "--reviewed", *ALLOW, fail=True)
+    assert len(agents()) == 4
+
+    plan = call(*article, "--account", *SIDE)
+    assert plan["approval_scope"]["max_new_calls"] == 4 and plan["approval_scope"]["new_tokens"] == 240000
+    assert plan["historical_shared"] == control["own"]
+    assert "reviewed" in call(*article, "--approve", plan["approval"], *SIDE, *ALLOW, fail=True)
+    result = call(*article, "--approve", plan["approval"], *SIDE, "--reviewed", *ALLOW)
+    assert result["state"] == "complete" and not result["brief"]["adopted"]
+    contrast = result["comparisons"]["advice vs A1"]
+    assert contrast["counts"] == {"win": 3, "both passed": 1}
+    assert contrast["applicable_wins"] == contrast["required"] == 3 and contrast["signal"]
+    assert not contrast["integrity_flags"]
+    assert {k for k, v in result["roles"].items() if v["calls"]} == {"worker"}
+    assert result["roles"]["worker"]["calls"] == 4
+
+    calls = agents()
+    assert len(calls) == 8
+    for c in calls:
+        args = c["argv"]
+        assert args[args.index("--tools")+1] == "Read" and "--json-schema" not in args
+        for word in (SECRET, "rubric", "evidence_grade", "condition_origin"):
+            assert word not in c["prompt"]
+    before, after = [c["prompt"] for c in calls[:4]], [c["prompt"] for c in calls[4:]]
+    assert all(instruction not in p for p in before)
+    for prompt in after:
+        base, = [p for p in before if prompt.startswith(p) and prompt != p]
+        assert prompt == base+"\n\n"+instruction
+
+    assert call(*article, "--report")["comparisons"] == result["comparisons"]
+    packet = tmp_path/"sources.json"
+    call(*article, "--export", packet)
+    for word in (SECRET, instruction, "tool_result"):
+        assert word not in packet.read_text(encoding="utf-8")
+    loaded = call("receive", packet, "--save")
+    assert any(r["comparisons"] == result["comparisons"] for r in loaded["runs"])
+    from test_user_entry import card
+    assert card("Q09")["card"] == "search"  # A simulation never supplies a real result.
+    def unresolved(data):
+        next(e for e in data["events"] if e.get("resolved"))["correct"] = False
+    assert call("receive", altered(packet, tmp_path/"invalid.json", unresolved), fail=True)
+
+    pool = next((log.data_dir(os.environ)/"bench/interactive").glob("*.sources-1"))
+    trace = next(p for p in pool.rglob("*.out") if b'"tool_result"' in p.read_bytes())
+    trace.write_bytes(trace.read_bytes().replace(b'"is_error": false', b'"is_error": true', 1))
+    assert call(*SOURCES, "--report", fail=True)
+    assert call(*article, "--plan", fail=True)
+    assert len(agents()) == 8
+
+
+def test_sources_control_ceiling_never_starts_the_arm(panel, tmp_path, monkeypatch):
+    call, agents = panel
+    monkeypatch.setenv("FAKE_INTERACTIVE", "sources")
+    monkeypatch.setenv("FAKE_SOURCES_CEILING", "1")
+    path, _ = _sources_draft(tmp_path)
+    _, control = _sources_controls(call, agents)
+    assert all(r["resolved"] for r in control["results"])
+    held = call("article", path, "--pick", 1, "--account", *SIDE)
+    assert held["state"] == "control ceiling" and "approval" not in held and not held["new_tokens"]
+    assert len(agents()) == 4

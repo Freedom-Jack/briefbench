@@ -30,9 +30,7 @@ def order(gap: int, complete: int) -> list[tuple[str, int]]:
     return BANK["order"](KINDS, gap, complete)
 
 def tables(task: dict) -> list[list[str]]:
-    """The CSV, header first. Each level of each column with more than two levels moves the outcome's chance by up to
-    8 points, a yes/no column by up to 2, and the chance rises by the same few points every month. Nothing here depends
-    on the task's fact, which is chosen afterwards (`plan`)."""
+    """Generate the header and rows deterministically from the task seed and domain."""
     domain, rng = domain_of(task), random.Random(task["data_seed"])
     factors = domain["factors"]
     shifts = {name: [rng.uniform(-0.08, 0.08) if len(spec[0]) > 2 else rng.uniform(-0.02, 0.02) for _ in spec[0]]
@@ -48,8 +46,7 @@ def tables(task: dict) -> list[list[str]]:
     return rows
 
 def rates(domain: dict, rows: list[list[str]]) -> dict:
-    """The rate, in percent, over everyone, and for each group (column, level), month and start month someone
-    might compute."""
+    """Calculate population and group rates in percent."""
     head, body = rows[0], rows[1:]
     def pct(picked):
         picked = list(picked)
@@ -65,10 +62,7 @@ def rates(domain: dict, rows: list[list[str]]) -> dict:
     return {k: v for k, v in found.items() if v is not None}
 
 def facts_for(domain: dict, rows: list[list[str]], kind_of_fact: str) -> list[tuple]:
-    """The facts a task could be about, given its data: a group of a column with more than two levels, or a start
-    month from March to June, whose rate is at least 3 points from the rate over everyone and at least 1 point from
-    every other rate a guess would give: another group for a group; a month, another start month or the months before
-    for a start month. A group is never the one whose rate stands out the most."""
+    """List candidate groups and start dates for the generated data."""
     found = rates(domain, rows)
     overall = found[("all",)]
     if kind_of_fact == "group":
@@ -80,14 +74,11 @@ def facts_for(domain: dict, rows: list[list[str]], kind_of_fact: str) -> list[tu
             and all(abs(found[k] - found[other]) >= 1 for other in rivals(found, kind_of_fact) if other != k)]
 
 def rivals(found: dict, kind_of_fact: str) -> list[tuple]:
-    """The rates a guess would give instead: the other groups for a group; the months, start months and months before
-    for a start month."""
+    """Return rate keys for competing interpretations of the missing fact."""
     return [k for k in found if k[0] in (("group",) if kind_of_fact == "group" else ("month", "from", "before"))]
 
 def plan(seed: int, kind: str, k: int) -> dict:
-    """Everything about the k-th task of one kind, drawn from the seed: the domain and the kind of fact (they take
-    turns), the data, and then the fact, among those the data leaves apart (`facts_for`); data is drawn again until
-    one is."""
+    """Reproduce task k from the seed and kind, including the answer key."""
     rng = random.Random(f"{SET}:{seed}:{kind}:{k}")
     domain = DOMAINS[(k + seed) % len(DOMAINS)]
     kind_of_fact = ("group", "window")[(k // len(DOMAINS) + seed) % 2]
@@ -147,8 +138,7 @@ def make(seed: int, gap: int, complete: int, out: Path, keys: Path) -> list[Path
     return BANK["write_set"](__file__, SET, seed, {"gap":gap, "complete":complete}, order, build, out, keys)
 
 def explain(seed: int, gap: int, complete: int) -> list[dict]:
-    """Each task's id, kind, domain, fact and answer, regenerated from the seed, in the order `make` writes them.
-    Print it only after the experiment: it holds the answers."""
+    """Private answer key in task order, regenerated from the seed."""
     found = []
     for kind, k in order(gap, complete):
         task = plan(seed, kind, k)
@@ -164,8 +154,7 @@ def explain(seed: int, gap: int, complete: int) -> list[dict]:
     return found
 
 def reported(text: str) -> float | None:
-    """The rate a report's last `Answer:` line gives, in percent: its first number with a % sign, else its only
-    number, else its last one; a fraction such as 0.223 is read as 22.3%. None without a line or a number."""
+    """Read the percentage from the final answer line."""
     found = [m.group(1) for line in text.splitlines() if (m := ANSWER.match(line))]
     if not found:
         return None
@@ -195,7 +184,6 @@ def check(key_path: Path, report: Path) -> int:
 def main(argv=None) -> int:
     flags = {'--gap': 'the request omits a fact', '--no-gap': 'the request states it'}
     return BANK["command"](argv, __doc__, flags, make, explain, check)
-
 
 if __name__ == "__main__":
     sys.exit(main())

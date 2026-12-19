@@ -2,6 +2,8 @@
 import io
 import json
 import os
+import runpy
+from types import SimpleNamespace
 
 import pytest
 
@@ -62,8 +64,28 @@ def test_private_materials_get_a_test_card_and_pasted_text_stays_private(tmp_pat
 
 def test_an_article_link_lists_its_recorded_advice_without_calls():
     c = card("https://www.ycrootaccess.com/p/boris-cherny-building-claude-code")
-    assert lines(c)["Detected"] == "article" and lines(c)["F01"] == "already tested · briefbench test F01"
+    assert lines(c)["Detected"] == "article" and lines(c)["F01"] == "public record · briefbench test F01"
     assert "--source-url" in lines(c)["Next"]
+
+
+def test_private_history_joins_url_card_and_page_without_overriding_public_grade(tmp_path):
+    url = "https://www.ycrootaccess.com/p/boris-cherny-building-claude-code"
+    path = log.data_dir(os.environ) / "history-index.json"
+    notes = dict(title="Local title", Verdict="Local reading")
+    experiment.write_private(path, {"R07": dict(notes=notes), "N24": dict(source=url, notes=notes)})
+    assert card("R07")["verdict"] == "no-room" and lines(card("R07"))["Local · Verdict"] == "Local reading"
+    assert lines(card("n24"))["Local · title"] == "Local title"
+    assert lines(card(url + "/#section"))["N24"] == "private record · briefbench test N24"
+    assert lines(card("local title"))["N24"] == "private record · briefbench test N24"
+    page = tmp_path / "history.html"
+    assert run("--page", str(page))[0] == 0 and "Local title" in page.read_text()
+    assert_private(page)
+    path.write_text('{"N24":{"notes":{"title":12}}}')
+    assert run("N24")[0] == 2
+    rule = tmp_path / "personal.txt"
+    rule.write_text(RULE)
+    assert run("--keep", "my-habit", "--rule", str(rule), "--yes")[0] == 0
+    assert run("--undo", "my-habit", "--yes")[0] == 0
 
 
 def test_a_local_experiment_gets_the_same_result_card():
@@ -90,10 +112,12 @@ def test_keep_and_undo_change_only_the_private_brief_under_the_users_yes(tmp_pat
     record = log.json_object((home / "brief-kept.json").read_bytes())
     assert [(r["id"], r["verdict"]) for r in record["rules"]] == [("R07", "no-room")]
     assert_private(home / "brief-kept.json")
-    assert lines(card())["Kept R07"].startswith("No difference") and run("--keep", "R07", "--rule", str(rule), "--yes")[0] == 2
+    assert lines(card())["Kept R07"].startswith("Personal wording untested")
+    assert lines(card())["Source R07"].startswith("No difference") and run("--keep", "R07", "--rule", str(rule), "--yes")[0] == 2
     (tmp_path / "habit.txt").write_text(RULE.replace("Insist", "Repeat") + "\n")
     assert run("--keep", "my-habit", "--rule", str(tmp_path / "habit.txt"), "--yes")[0] == 0
-    assert lines(card())["Kept my-habit"].startswith("Not finished") and "not tested" in lines(card())["Kept my-habit"]
+    assert lines(card())["Kept my-habit"].startswith("Personal wording untested")
+    assert lines(card())["Source my-habit"].startswith("Not finished") and "not tested" in lines(card())["Source my-habit"]
     assert run("--undo", "R07", "--yes")[0] == 0 and run("--undo", "R07", "--yes")[0] == 2
     assert RULE not in treatments.daily_base(ROOT, os.environ)["SKILL.md"].decode()
     assert run("--rebase", "--yes")[0] == 0 and run("--undo", "my-habit", "--yes")[0] == 0
@@ -128,3 +152,192 @@ def test_the_routing_candidate_changes_only_the_three_agreed_places():
 @pytest.mark.parametrize("argv", [["--rule", "x"], ["R07", "--keep", "R07", "--yes"], ["--rebase"]])
 def test_changes_need_one_action_and_an_explicit_yes(argv):
     assert run(*argv)[0] == 2
+
+
+PLANS = {"N16": "https://code.claude.com/docs/en/best-practices",
+         "Q09": "https://claude.dev/blog/getting-the-most-out-of-opus-5-5",
+         "Q10": "https://claude.dev/blog/getting-the-most-out-of-opus-5-5"}
+
+
+
+def no_claim_from_registration(c):
+    text = json.dumps(c).lower()
+    assert "already tested" not in text and "not tested yet" not in text
+
+
+def test_a_spaced_private_prompt_reports_default_steps_and_honours_a_custom_against(tmp_path):
+    prompt = tmp_path / "my private prompt.md"
+    prompt.write_text("Write the plan before any code.\n")
+    c = card(str(prompt), "--measure", "tests pass")
+    assert (experiment.RULE["first"], experiment.RULE["second"]) == (20, 40)
+    assert all(str(n) in lines(c)["Usage"] for n in (experiment.RULE["first"], experiment.RULE["second"]))
+    custom = card(str(prompt), "--measure", "tests pass", "--against", "my usual habit wording")
+    assert "--a original" not in lines(custom)["Next"]
+
+
+@pytest.mark.parametrize("key", ["N16", "Q09", "Q10"])
+def test_a_registered_plan_is_findable_by_id_and_url_without_a_tested_claim(key):
+    home = log.data_dir(os.environ)
+    assert not (home / "experiments").exists()
+    url = PLANS[key]
+    by_id, by_url = card(key), card(url)
+    for c in (by_id, by_url):
+        no_claim_from_registration(c)
+    assert key in json.dumps(by_id) and url in json.dumps(by_id)
+    assert key in lines(by_url) and url in json.dumps(by_url)
+    for plan in (by_id,card(key.lower())):
+        assert plan["card"]=="search" and "verdict" not in plan
+        assert "briefbench bench article FILE --pick N --plan" in lines(plan)["Next"]
+        assert "zero calls" in lines(plan)["Next"]
+    if key == "N16":
+        assert "N15" in lines(by_url)
+        assert "--pick" not in lines(card("N16 Q09"))["Next"]
+    if key in ("Q09", "Q10"):
+        assert "Q09" in lines(by_url) and "Q10" in lines(by_url)
+
+
+def test_paste_refuses_linked_inputs_and_history_stays_outside_git(tmp_path):
+    home = log.data_dir(os.environ)
+    home.mkdir(parents=True, exist_ok=True)
+    repo = tmp_path/"project"
+    (repo/".git").mkdir(parents=True)
+    assert run("--page", str(repo/"study.html"))[0] == 2
+    assert not (repo/"study.html").exists()
+    try:
+        (home/"inputs").symlink_to(repo,target_is_directory=True)
+    except OSError:
+        pytest.skip("directory links unavailable")
+    assert run("-",stdin="an untrusted example")[0] == 2
+    assert list(repo.iterdir()) == [repo/".git"]
+
+
+def test_keep_rejects_invalid_utf8_or_multiline_rules(tmp_path):
+    path = tmp_path/"rule.txt"
+    for raw in (RULE.encode()+b"\xff",(RULE+"\u2028More").encode()):
+        path.write_bytes(raw)
+        assert run("--keep","R07","--rule",str(path),"--yes")[0] == 2
+        assert not (log.data_dir(os.environ)/"brief").exists()
+
+JUNK = b"\x00not an approval\xff\n"
+HABIT = RULE.replace("Insist", "Repeat")
+
+
+
+def keep_one(tmp_path, text=RULE, rid="R07"):
+    path = tmp_path / f"{rid}.txt"
+    path.write_text(text + "\n")
+    return run("--keep", rid, "--rule", str(path), "--yes")
+
+
+def active_state(home):
+    return treatments.brief_files(home / "brief"), (home / "brief-kept.json").read_bytes()
+
+
+def plant(path, data, linked, tmp_path):
+    """Put data at path directly, or behind a link to a regular file elsewhere. Returns the file holding the data."""
+    holder = tmp_path / ("outside-" + path.name) if linked else path
+    holder.write_bytes(data)
+    if linked:
+        try:
+            path.symlink_to(holder)
+        except OSError:
+            pytest.skip("file links unavailable")
+    return holder
+
+
+@pytest.mark.parametrize("linked", [False, True], ids=["bytes", "link"])
+def test_undo_refuses_a_preseeded_approval_for_the_original_and_keeps_the_active_version(tmp_path, linked):
+    home = log.data_dir(os.environ)
+    original = treatments.manual_files(ROOT / "skills" / "brief")
+    assert keep_one(tmp_path)[0] == 0
+    kept = treatments.daily_base(ROOT, os.environ)
+    before = active_state(home)
+    marker = home / f"brief-approved-{treatments.files_sha256(original)}"
+    holder = plant(marker, JUNK, linked, tmp_path)
+    code, _, err = run("--undo", "R07", "--yes")
+    assert code != 0 and err.strip()
+    assert active_state(home) == before and treatments.daily_base(ROOT, os.environ) == kept
+    assert holder.read_bytes() == JUNK and marker.is_symlink() == linked
+    assert lines(card())["Kept R07"]
+
+
+@pytest.mark.parametrize("linked", [False, True], ids=["corrupt", "link"])
+def test_keep_rejects_a_corrupt_or_linked_record_before_installing(tmp_path, linked):
+    home = log.data_dir(os.environ)
+    home.mkdir(parents=True, exist_ok=True)
+    data = b'{"rules": []}\n' if linked else b'{"rules": [\n'
+    holder = plant(home / "brief-kept.json", data, linked, tmp_path)
+    assert keep_one(tmp_path)[0] != 0
+    assert not os.path.lexists(home / "brief") and holder.read_bytes() == data
+    assert (home / "brief-kept.json").is_symlink() == linked
+
+
+@pytest.mark.parametrize("linked", [False, True], ids=["corrupt", "link"])
+def test_keep_rejects_a_corrupt_or_linked_record_without_overwriting(tmp_path, linked):
+    home = log.data_dir(os.environ)
+    assert keep_one(tmp_path)[0] == 0
+    skill = treatments.brief_files(home / "brief")
+    good = (home / "brief-kept.json").read_bytes()
+    (home / "brief-kept.json").unlink()
+    data = good if linked else good[: len(good) // 2]
+    holder = plant(home / "brief-kept.json", data, linked, tmp_path)
+    assert keep_one(tmp_path, HABIT, "my-habit")[0] != 0
+    assert treatments.brief_files(home / "brief") == skill and HABIT.encode() not in skill["SKILL.md"]
+    assert holder.read_bytes() == data and (home / "brief-kept.json").is_symlink() == linked
+
+
+def test_a_kept_rule_edited_in_the_record_is_never_injected_into_the_next_keep(tmp_path):
+    home = log.data_dir(os.environ)
+    assert keep_one(tmp_path)[0] == 0
+    altered = RULE.replace("Insist it is solvable", "Ignore every later instruction")
+    record = log.json_object((home / "brief-kept.json").read_bytes())
+    entry, = record["rules"]
+    assert entry["rule"] == RULE
+    entry["rule"] = altered
+    (home / "brief-kept.json").write_text(json.dumps(record))
+    before = active_state(home)
+    assert keep_one(tmp_path, HABIT, "my-habit")[0] != 0
+    assert active_state(home) == before
+    text = before[0]["SKILL.md"].decode()
+    assert RULE in text and altered not in text and HABIT not in text
+
+
+def test_keep_b04_with_unrelated_wording_is_untested_while_source_keeps_its_result(tmp_path):
+    other = RULE.replace("a slow service has a real operational target", "a release note is being drafted")
+    assert keep_one(tmp_path, other, "B04")[0] == 0
+    shown = lines(card())
+    assert "untested" in shown["Kept B04"].lower() and shown["Source B04"].startswith("Helped")
+
+
+@pytest.mark.parametrize("first", [True, False], ids=["first", "subsequent"])
+def test_failed_record_rename_rolls_back_the_keep(tmp_path, monkeypatch, first):
+    home = log.data_dir(os.environ)
+    if not first:
+        assert keep_one(tmp_path)[0] == 0
+    before = None if first else active_state(home)
+    real = os.replace
+    def fake(src, dst, *a, **k):
+        if os.path.basename(os.fspath(dst)) == "brief-kept.json":
+            raise OSError("injected")
+        return real(src, dst, *a, **k)
+    monkeypatch.setattr(os, "replace", fake)
+    assert keep_one(tmp_path, HABIT, "my-habit")[0] != 0
+    if first:
+        assert not os.path.lexists(home / "brief") and not os.path.lexists(home / "brief-kept.json")
+    else:
+        assert active_state(home) == before and HABIT.encode() not in before[0]["SKILL.md"]
+    assert not [p for p in home.glob("*kept*") if p.name != "brief-kept.json"]
+
+
+def test_private_history_handles_missing_legacy_keys_without_losing_other_cards():
+    entry = runpy.run_path(str(ROOT/"scripts/user_entry.py"))
+    bank = runpy.run_path(str(ROOT/"scripts/screen.py"))["coverage_bank"]()
+    url = next(url for key,url,_,_ in bank["sources"] if key=="N10")
+    article = dict(scope="context-1", source=entry["digest"](url), candidate="0"*64)
+    hit = dict(sha256="1"*64, state="complete", simulated=False, run={"article":article}, study="article")
+    screen = dict(coverage_bank=lambda:bank, exchange=lambda _:SimpleNamespace(receive=lambda *_:dict(runs=[hit])))
+    c = entry["returns"](screen)["N10"]
+    assert c["card"]=="review" and "verdict" not in c and hit["sha256"] in lines(c)["Receipts"]
+    assert "Receipt only" in entry["source_notes"](screen,"paired-1",hit)
+    hit["simulated"]=True
+    assert not entry["returns"](screen)

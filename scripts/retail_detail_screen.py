@@ -15,7 +15,6 @@ MODEL = "gpt-6.1-sol"
 SCHEMA = {"type":"object","required":["answer"],"properties":{"answer":{"type":["integer","null"]}},
           "additionalProperties":False}
 
-
 def cases(path):
     orders = defaultdict(dict)
     with path.open() as source:
@@ -30,7 +29,6 @@ def cases(path):
     if len(eligible) < 2:
         raise ValueError("Two eligible desk cases are required.")
     return [(c,orders[c]) for c in eligible[:2]]
-
 
 def run():
     root = log.data_dir(os.environ)
@@ -79,7 +77,6 @@ def run():
             grades[str(i)] = case
             print(case,flush=True)
         experiment.write_private(home/"grades.json",grades)
-
 
 if __name__ == "__main__":
     run()

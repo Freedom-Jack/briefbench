@@ -6,32 +6,97 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
 <title>BriefBench history (private, read-only)</title>
 <style>
-  body { font: 15px/1.5 system-ui, sans-serif; max-width: 52rem; margin: 2rem auto; padding: 0 1rem; color: #1d1d1f; background: #fafafa; }
-  h1 { font-size: 1.3rem; } h2 { font-size: 1.05rem; margin: 0 0 .5rem; }
-  section { background: #fff; border: 1px solid #ddd; border-radius: 8px; padding: 1rem 1.2rem; margin: 1rem 0; }
-  dl { display: grid; grid-template-columns: 11rem 1fr; gap: .25rem 1rem; margin: 0; }
-  dt { color: #555; } dd { margin: 0; }
-  p.note { color: #555; }
-  @media (prefers-color-scheme: dark) { body { background: #151515; color: #eee; } section { background: #1f1f1f; border-color: #333; } dt, p.note { color: #aaa; } }
+  :root { --bg: #f7f7f8; --fg: #1d1d1f; --mute: #5a5a60; --card: #fff; --line: #dedee3; --acc: #2457c5; --key: #f1f4fb; --win: #1f7a3d; --loss: #a33a2a; --same: #6a5a12; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #141416; --fg: #ececf0; --mute: #a4a4ad; --card: #1e1e22; --line: #34343a; --acc: #8fb0ff; --key: #23262f; --win: #6fd391; --loss: #ff9a88; --same: #e3cd6a; } }
+  * { box-sizing: border-box; }
+  body { font: 15px/1.5 system-ui, sans-serif; max-width: 52rem; margin: 1.5rem auto; padding: 0 1rem; color: var(--fg); background: var(--bg); overflow-wrap: anywhere; }
+  h1 { font-size: 1.3rem; margin: 0 0 .25rem; } h2 { font-size: .95rem; margin: 0 0 .5rem; color: var(--mute); text-transform: uppercase; letter-spacing: .04em; }
+  p.note { color: var(--mute); margin: 0 0 1rem; } code { font-size: .9em; }
+  .box, details { background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
+  .box { padding: .8rem 1rem; margin: 0 0 1rem; }
+  dl { display: grid; grid-template-columns: minmax(7rem, 11rem) minmax(0, 1fr); gap: .2rem 1rem; margin: 0; }
+  dt { color: var(--mute); } dd { margin: 0; min-width: 0; font-variant-numeric: tabular-nums; }
+  dt.key, dd.key { background: var(--key); padding: .15rem .4rem; border-radius: 4px; } dd.key { font-weight: 600; }
+  .bar { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: 0 0 .75rem; }
+  .bar input { flex: 1 1 12rem; min-width: 0; font: inherit; padding: .45rem .6rem; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--fg); }
+  .bar button { font: inherit; padding: .45rem .8rem; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--fg); cursor: pointer; }
+  #count { color: var(--mute); font-size: .9rem; flex-basis: 100%; }
+  :focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+  #list { display: grid; gap: .5rem; }
+  summary { display: flex; flex-wrap: wrap; gap: .25rem .75rem; align-items: baseline; padding: .6rem 1rem; cursor: pointer; border-radius: 8px; }
+  summary::before { content: "▸"; color: var(--mute); } details[open] summary::before { content: "▾"; }
+  summary .t { font-weight: 600; min-width: 0; } summary .s { color: var(--mute); font-size: .9rem; min-width: 0; }
+  .badge { font-size: .78rem; font-weight: 600; padding: 0 .45rem; border: 1px solid currentColor; border-radius: 999px; color: var(--mute); }
+  .badge.win { color: var(--win); } .badge.loss { color: var(--loss); } .badge.same { color: var(--same); }
+  .badge { min-width: 0; max-width: 100%; }
+  details dl { padding: .25rem 1rem .9rem; }
+  #empty { color: var(--mute); padding: 1rem; text-align: center; border: 1px dashed var(--line); border-radius: 8px; }
+  @media (max-width: 30rem) { body { margin: 1rem auto; padding: 0 .6rem; } dl { grid-template-columns: minmax(0, 1fr); } dt { margin-top: .35rem; } dt.key { margin-top: .35rem; } }
 </style>
 </head>
 <body>
 <h1>BriefBench history</h1>
 <p class="note">A read-only copy of your local records. It holds private results, so keep it private. To change anything, use <code>briefbench test</code> in your agent.</p>
-<main id="cards"></main>
+<section class="box" id="status" aria-labelledby="status-h"><h2 id="status-h">Status</h2></section>
+<main>
+  <div class="bar" role="search">
+    <label for="q" class="t">Search</label>
+    <input id="q" type="search" placeholder="Words or IDs" autocomplete="off" spellcheck="false">
+    <button id="clear" type="button">Clear</button>
+    <span id="count" aria-live="polite"></span>
+  </div>
+  <div id="list"></div>
+  <p id="empty" hidden>No results match your search. Try fewer words, part of an ID, or press Clear.</p>
+</main>
 <script id="data" type="application/json">__DATA__</script>
 <script>
-  const data = JSON.parse(document.getElementById("data").textContent);
-  const main = document.getElementById("cards");
-  for (const item of [data.status, ...data.results]) {
-    const section = main.appendChild(document.createElement("section"));
-    section.appendChild(document.createElement("h2")).textContent = item.subject || "Your Brief";
-    const list = section.appendChild(document.createElement("dl"));
-    for (const [label, value] of item.lines) {
-      list.appendChild(document.createElement("dt")).textContent = label;
-      list.appendChild(document.createElement("dd")).textContent = value;
-    }
-  }
+"use strict";
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const el = (parent, tag, cls, text) => { const n = parent.appendChild(document.createElement(tag)); if (cls) n.className = cls; if (text != null) n.textContent = String(text); return n; };
+  let data = {};
+  try { data = JSON.parse($("data").textContent) || {}; } catch (e) { data = {}; }
+  const lines = (item) => (item && Array.isArray(item.lines) ? item.lines : []).filter(Array.isArray).map(([k, v]) => [String(k ?? ""), String(v ?? "")]);
+  const KEY = new Set(["verdict", "counts", "limits", "usage", "signal"]);
+  const VERDICT = { helped: "win", win: "win", better: "win", loss: "loss", worse: "loss", same: "same", tie: "same" };
+  const fill = (dl, rows) => { for (const [k, v] of rows) { const c = KEY.has(k.toLowerCase()) ? "key" : ""; el(dl, "dt", c, k); el(dl, "dd", c, v); } };
+
+  const status = data.status && typeof data.status === "object" ? data.status : null;
+  if (status && lines(status).length) fill(el($("status"), "dl"), lines(status).filter(([key]) => key !== "Local results")); else $("status").hidden = true;
+
+  const results = Array.isArray(data.results) ? data.results.filter((r) => r && typeof r === "object") : [];
+  const cards = results.map((item, i) => {
+    const rows = lines(item), get = (name) => (rows.find(([k]) => k.toLowerCase() === name) || [])[1];
+    const d = el($("list"), "details");
+    const s = el(d, "summary");
+    el(s, "span", "t", [item.subject, get("local · title")].filter(Boolean).join(" · ") || "Untitled result");
+    const vKey = typeof item.verdict === "string" ? VERDICT[item.verdict.toLowerCase()] : undefined;
+    const vText = get("verdict") || get("status") || (typeof item.card === "string" ? item.card : "");
+    if (vText) el(s, "span", "badge" + (vKey ? " " + vKey : ""), vText);
+    const counts = get("blind review") || get("counts") || get("local · status");
+    if (counts) el(s, "span", "s", counts);
+    fill(el(d, "dl"), rows);
+    if (i === 0) d.open = true;
+    const hay = [item.subject, item.card, item.verdict].concat(rows.flat()).filter((x) => x != null).join(" \n ").toLowerCase();
+    return { d, hay };
+  });
+
+  const q = $("q"), count = $("count"), empty = $("empty");
+  const apply = () => {
+    const terms = q.value.toLowerCase().split(/\s+/).filter(Boolean);
+    let shown = 0;
+    for (const c of cards) { const ok = terms.every((t) => c.hay.includes(t)); c.d.hidden = !ok; if (ok) shown++; }
+    const total = cards.length, noun = total === 1 ? "result" : "results";
+    count.textContent = terms.length ? shown + " of " + total + " " + noun + " match" : total + " " + noun;
+    empty.hidden = !(total && terms.length && !shown);
+    if (!total) { empty.hidden = false; empty.textContent = "No results recorded yet."; }
+    $("clear").disabled = !q.value;
+  };
+  q.addEventListener("input", apply);
+  q.addEventListener("keydown", (e) => { if (e.key === "Escape" && q.value) { q.value = ""; apply(); } });
+  $("clear").addEventListener("click", () => { q.value = ""; apply(); q.focus(); });
+  apply();
+})();
 </script>
 </body>
 </html>

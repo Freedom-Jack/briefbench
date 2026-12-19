@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <title>Prompting Techniques · BriefBench</title>
-  <meta name="description" content="Quick screens of posted prompting advice. See what ran, what the baseline already handled and which questions remain open.">
+  <meta name="description" content="Browse prompting techniques by article. See when to use each one, what it costs and how much evidence supports it.">
   <link rel="stylesheet" href="styles.css">
   <script type="module" src="app.js"></script>
 </head>
@@ -15,21 +15,21 @@
   <header class="masthead">
     <div class="wrap topbar">
       <p class="wordmark"><span class="wordmark-mark" aria-hidden="true"></span>BriefBench</p>
-      <a class="cta" href="https://github.com/Freedom-Jack/briefbench">Test a prompting technique <span aria-hidden="true">→</span></a>
+      <a class="cta" href="https://github.com/Freedom-Jack/briefbench">Test your prompt <span aria-hidden="true">→</span></a>
     </div>
     <div class="wrap hero">
       <h1>Prompting Techniques</h1>
       <p class="lede">
-        Explore the techniques in each article. Results apply to the change tested. Most screens cover 2–10 tasks. Adoption needs Tier 2 confirmation.
+        Each recommendation is a practical judgment for a specific situation. Open a technique to see the evidence, costs and risks.
       </p>
       <p class="meta">
         <a data-document href="../docs/METHODOLOGY.md">How to read results</a> ·
         <a data-document href="../claims/results/questions-first.md#round-1-worse">Round 1 report</a>
       </p>
       <p class="meta">
-        Public snapshot · <time id="evidence-date">…</time> ·
+        Snapshot · <time id="evidence-date">…</time> ·
         <code>brief</code> <span data-brief-version>…</span> ·
-        <a id="evidence-link" href="../bench/public-evidence.json">Evidence JSON</a>
+        <a id="evidence-link" href="../bench/public-evidence.json">JSON data</a>
       </p>
     </div>
   </header>
@@ -40,7 +40,7 @@
 
   <div id="app" hidden>
     <nav class="wrap switcher" aria-label="Evidence views">
-      <button type="button" id="compare-tab" aria-pressed="true">Compare</button>
+      <button type="button" id="compare-tab" aria-pressed="true">By article</button>
       <button type="button" id="brief-tab" aria-pressed="false">Brief</button>
       <button type="button" id="log-tab" aria-pressed="false">Public screening log</button>
     </nav>

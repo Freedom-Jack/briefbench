@@ -6,18 +6,12 @@ import runpy
 import sys
 
 from .errors import ConfigError
+from .log import json_object
 from .redact import scrub, strip_controls
 
 ROOT = Path(__file__).resolve().parents[2]
-COMMANDS = {
-    "bench": ("bench.py", "prepare, run or report the shared development bench"),
-    "test": ("user_entry.py", "the one entry for /brief --bench: cards, results, keep and undo"),
-    "tasks": ("run_tasks.py", "run a frozen task list"),
-    "review": ("review_briefs.py", "review brief fidelity with outcomes hidden"),
-    "plan": ("plan_trials.py", "plan a confirmatory comparison without model calls"),
-    "audit": ("audit_check.py", "compare a checker with human labels"),
-    "check-briefs": ("check_briefs.py", "check recorded briefs for structural problems"),
-}
+ARGUMENTS = json_object(Path(__file__).with_name("arguments.json").read_bytes())
+COMMANDS = ARGUMENTS["workflows"]
 
 class _Output:
     def __init__(self, stream, secrets):

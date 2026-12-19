@@ -2,6 +2,54 @@
   "format": 1,
   "relations": [
     {
+      "from": "Q10",
+      "to": "document-consistency",
+      "relation": "equivalent",
+      "reason": "The card records the same long-document review cue and original condition."
+    },
+    {
+      "from": "document-consistency",
+      "to": "F22",
+      "relation": "related",
+      "reason": "Reviewing statements inside a report differs from using a second reviewer for code."
+    },
+    {
+      "from": "document-consistency",
+      "to": "R10",
+      "relation": "related",
+      "reason": "This wording requests a check within the supplied text. It adds no outside source or reviewer."
+    },
+    {
+      "from": "document-consistency",
+      "to": "unconfirmed-findings",
+      "relation": "related",
+      "reason": "A conflict between two recorded values differs from a finding with missing evidence."
+    },
+    {
+      "from": "Q09",
+      "to": "unconfirmed-findings",
+      "relation": "equivalent",
+      "reason": "The same reporting cue and research population are registered on this card."
+    },
+    {
+      "from": "unconfirmed-findings",
+      "to": "R08",
+      "relation": "related",
+      "reason": "Testing a prior belief does not ask for the places searched for missing evidence."
+    },
+    {
+      "from": "unconfirmed-findings",
+      "to": "R10",
+      "relation": "related",
+      "reason": "Naming the records checked supplies no independent review of a draft."
+    },
+    {
+      "from": "unconfirmed-findings",
+      "to": "report-check-output",
+      "relation": "related",
+      "reason": "Showing a command and its output is separate from locating gaps in research records."
+    },
+    {
       "from": "report-check-output",
       "to": "worker-verification",
       "relation": "related",

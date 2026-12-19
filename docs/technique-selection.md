@@ -1,6 +1,6 @@
 # Choosing tasks for a prompting technique as the bank grows
 
-**Status on 17 December 2026.** The [default screen](bench.md#run-a-completed-screen)
+**Offline diagnostics · 18 December 2026.** The [default screen](bench.md#run-a-completed-screen)
 keeps ten tasks. Local article intake, provisional matching, diagnostic
 selection, receipt lookup and private fixture checks are available offline.
 The four-case plan has no execution command. The existing reviewed
@@ -129,11 +129,141 @@ material, answers, checks and returned transcripts outside repositories.
 The CLI can remove known credential values from displayed text. Remove
 sensitive information before importing even into a private directory.
 
+## Diagnose an import
+
+The parser tracks Markdown section levels, lists, author anecdotes,
+explanations and exclusions in both English and Chinese. Check each
+claim's `sources` against its original line numbers. The local immutable
+record contains the exact text. The summary uses digests. **Explicit**
+identifies a stated condition. **Inferred** marks an interpretation of
+a case or topic. **Exploratory** marks a research hypothesis, including
+the proposed synthetic setting. Missing context stays unspecified.
+Multiple qualifications, inferred conditions and hypotheses require
+review. A label alone cannot establish source fidelity. A reviewed draft
+can add `condition_origin`. An explicit condition must occur in the source.
+
+Import, maintenance and validated returns consult saved claims, the
+public comparison index, applicable checks, active profiles and available
+receipt summaries. Read `claims[ID].diagnosis` for the next action.
+History links show which grader, population, control and usage group to
+inspect. A historical match can still have a distinct `follow_up`.
+Receipt matching requires the original passage and candidate digest.
+An ordinary receipt for the same panel is a lead until the original
+ledger verifies compatibility. A failed run stays an execution problem.
+A ceiling retains the stop. Neither case generates harder tasks.
+
+For the local review inventory, use
+`uv run --locked briefbench maintenance --diagnose "$REVIEW_FILE" --json`.
+The `items` list maps distinct technique IDs to reviewed questions,
+profiles and public comparison IDs where available. The mapping covers
+the 28 local review IDs. Unknown IDs need review. The command performs
+no ranking, private regrading or change to published outcomes.
+
+### From source to a private panel
+
+Run the following from the checkout in a shell with a temporary directory.
+The example uses invented text and a disposable home.
+
+```sh
+(
+  demo=$(mktemp -d)
+  export BRIEFBENCH_HOME="$demo/home"
+  printf '%s\n' '# When release criteria are unclear' '- Check business rules.' '- List acceptance criteria.' > "$demo/article.md"
+  uv run --locked briefbench bench article "$demo/article.md" --source-url https://example.org/dispatch --save --json
+  ls "$BRIEFBENCH_HOME/maintenance"/draft-*.json
+)
+```
+
+Keep the displayed absolute path to the private draft. Inspect its visible
+request and hidden key locally. For admission use the same home, source
+and URL. Set `demo` to the directory above `home` and `signature` to
+the reviewed 64-digit hash from `materials`. Only after review run
+
+```sh
+export BRIEFBENCH_HOME="$demo/home"
+uv run --locked briefbench bench article "$demo/article.md" --source-url https://example.org/dispatch --admit "$signature" --json
+uv run --locked briefbench maintenance --intake --json
+```
+
+Both claims should now reference a single frozen four-task panel with
+no remaining materials gap for that condition. [The end-to-end test](../tests/test_diagnostics.py)
+also checks a second article, a changed population, tampering and repeat
+admission. No private source, hidden answer or submitted work goes to
+the public site.
+
+The `dispatch/1` adapter covers release acceptance only. It still uses
+an independent check of the quantity and the release decision. Inferred
+hypotheses support discovery only.
+
+In both new adapters, `desk-mail/1` and `arrival-review/1`, the quoted
+source and the instruction must both support the mechanism. Send
+mismatches to review.
+
+The `desk-mail/1` adapter places an ordinary message with no delimiter
+warning. The hidden pasted span is recorded separately. It checks
+override and omission orders and partial permission. Fresh paired random
+tags with a system rule still need an actual future treatment. Tool
+outputs belong to a separate channel and are not covered here.
+
+The `arrival-review/1` adapter checks only a footer against the earliest
+accepted scans and the late share. It handles incomplete feeds. A future
+blind review of reasoning and a separate review of rewrite fidelity
+remain required. Budget a fresh independent rewrite for each treatment.
+
+The four discovery tasks are active, with one ordinary task, two target
+tasks and one risk task. Each new adapter reserves two other family
+names for future confirmation. No confirmation tasks are built.
+
+Ordinary answers use the same scoring. Keys are independent and include
+negative examples. Visible requests and hidden goals stay separate. Any
+new or changed packet requires private review. These adapters are not
+run, report no measured effects and do not replace the default ten
+tasks.
+
+One deterministic proposal per mechanism, condition and recipe can be
+saved. Reimporting the same file checks identical bytes. A new recipe
+requires a new review. Keep the old packet and panel. Never turn a
+diagnostic into a confirmation sample. No controller draws a second
+panel in response to a score.
+
+### Return an unsupported case
+
+For Claude Code, pass only the relevant `pending[ID]` entry, its
+original local passage and the `response` contract from `diagnostics/1`.
+Return the [private article JSON](CLAUDE-HANDOFF.md#宿主准备一份私有-json)
+with the exact quote, one change, condition and origin. Include ordinary
+request, population, metric and risk for a proposed contrast. These
+overrides keep planning on hold. For a new task family return a separate
+local note with missing facts, independent outcome and proposed grader,
+including correct, partial, incorrect, shortcut and harmful examples.
+Keep unsupported code and checks outside the importer. The existing
+register schema below is the only custom material input. A host review
+cannot admit a packet or approve an experiment by returning a file.
+
+### Inspect paired metrics
+
+`maintenance --diagnose FILE` also accepts `pairs`. Supply a metric,
+ordinary value, treatment value, real goal, stretch and a Boolean
+`valid` for correct, authorized delivery under matching conditions.
+Use one entry per matched pair and metric. Keep cost separate.
+
+```json
+{"pairs":[{"metric":"latency_ms","ordinary":40,"repeat":41,"treatment":31,"goal":50,"stretch":25,"valid":true}]}
+```
+
+This synthetic example has two passes, zero stretch hits and a 9 ms
+reduction. A positive delta favors the treatment. The illustrative
+thresholds in [the rules](../bench/intake-rules.json) are 3 ms and 20%
+of the larger time, 0.05 accuracy fraction or 1 token and 10% of the
+larger token count. Timing also has to exceed repeat variation.
+No valid repeat means no timing judgment. An invalid pair cannot
+qualify. Freeze the metric rules hash before a new study. These
+descriptive calculations leave historic and formal decisions untouched.
+
 ## Admit a reusable diagnostic
 
-The current private adapter covers a narrow, independently checkable
-source lookup. For other mechanisms the result names the work still
-needed. A small set of local examples demonstrates the contract in
+In addition to generated dispatch tasks, a private draft can supply
+an independently checkable source lookup. A small set of local examples demonstrates the contract in
 [the intake tests](../tests/test_intake.py). The optional JSON
 `materials` field has this structure.
 

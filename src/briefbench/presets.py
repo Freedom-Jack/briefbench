@@ -1,18 +1,9 @@
 """Vendor-specific CLI, skill and account settings. See docs/design.md, Sources, for dated host checks."""
 from __future__ import annotations
 
-import glob
-import hashlib
-import json
-import os
-import queue
-import re
-import shlex
-import shutil
-import subprocess
-import tempfile
-import threading
-import tomllib
+import glob, hashlib, json, os, queue
+import re, shlex, shutil, subprocess, tempfile
+import threading, tomllib
 from dataclasses import dataclass, replace
 from math import isfinite
 from pathlib import Path
@@ -24,12 +15,10 @@ from .errors import invalid_if
 from .log import json_object
 from .redact import MIN_SECRET
 
-# briefbench never uses these. It removes them from every agent CLI's environment, so the CLI runs on your
-# subscription login instead of billing an API account, and it scrubs their values from what it prints and logs.
+# Remove API keys before launch and scrub their values from logs.
 KEY_ENVS = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CODEX_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY",
             "OPENAI_API_KEY")
-# Also removed: what would send a CLI to another endpoint or billing account, and the marks of a Claude Code
-# session that briefbench may itself be running in. A token from `claude setup-token` is a plan login, so it stays.
+# Strip provider overrides and inherited CLI session markers. Keep subscription login tokens.
 _ROUTING = ("ANTHROPIC_BASE_URL", "OPENAI_BASE_URL", "CLAUDECODE", "OPENAI_API_BASE",
             "OPENAI_ORGANIZATION", "OPENAI_PROJECT", "CODEX_MODEL_PROVIDER", "CODEX_BASE_URL",
             "CODEX_ACCESS_TOKEN", "CHATGPT_BASE_URL", "OPENAI_API_HOST", "OPENAI_ACCESS_TOKEN")
@@ -39,23 +28,13 @@ SKILL_DIRS = ("~/.claude/skills/brief", "~/.agents/skills/brief")    # where `br
 # Only the shipped, manual-invocation interface may travel with a study draft.
 BRIEF_INTERFACE = "agents/openai.yaml"
 BRIEF_INTERFACE_SHA256 = "2ba262c1589fc43b1a068eb3b0e4a88d45f467c0a4e79f8cdef89ca3fe0891a6"
-# Where agent CLIs keep other sessions' transcripts and scratch files on this machine, which can hold a study's seed or
-# answers: an arm of a task-file trial may not read them. {uid} is your user id. /tmp/claude-{uid} is the temporary
-# folder that Claude Code sessions share; a task worker gets a folder of its own instead (Agent.temp_env).
-PRIVATE_PLACES = ("~/.claude/projects", "~/.codex/sessions", "/tmp/claude-{uid}", "/private/tmp/claude-{uid}")
-# Claude Code's sandbox for the task-worker, checked against 2.1.317 on 2026-11-06: every shell command is allowed and
-# runs inside an OS sandbox that confines writes to the working folder and the arm's own temporary folder, and blocks
-# reads of the {deny} folders (the data folder, the keys, the other arm's folders, the bench's own source and
-# PRIVATE_PLACES), for the Read tool as well. It fails closed if the sandbox can't start.
-# Allowing Bash outright matters: without it, commands Claude Code can't analyse, such as `cat > $TMPDIR/x <<EOF`, still
-# asked for approval, which nobody can give in a headless run, and were denied.
+# Block other transcripts and scratch paths. Each task worker has its own temp folder.
+PRIVATE_PLACES = ("~/.claude/projects", "~/.codex/sessions", "~/.briefbench-handoff", "/tmp/claude-{uid}", "/private/tmp/claude-{uid}")
+# Unattended Bash requires OS confinement and deny rules. Fail closed if the sandbox is unavailable.
 _SANDBOX = ('{"sandbox": {"enabled": true, "autoAllowBashIfSandboxed": true, "failIfUnavailable": true, '
             '"allowUnsandboxedCommands": false, "filesystem": {"denyRead": {deny}}}, '
             '"permissions": {"allow": ["Bash"], "deny": {deny_rules}}}')
-# The skill's two headless calls in a task-file trial, added 2026-11-10: their replies, the questions and the brief,
-# reach an arm, so they are kept from reading the same {deny_rules} places as the worker. They have only the file tools,
-# whose reads Claude Code checks against Read rules (for Grep and Glob, as its docs say, as best it can), and their
-# steps come back as stream-json, which the bench scans like the worker's.
+# Headless questions and rewrites use file tools subject to the worker’s read exclusions.
 _READ_DENY = '{"permissions": {"deny": {deny_rules}}}'
 _SLOT = re.compile(r"\{(\w+)\}")
 
@@ -113,17 +92,14 @@ class Agent:
     login: tuple[str, ...]                    # arguments that report the login
     on_plan: Callable[[str], bool]            # that report -> logged in with a subscription
     login_fix: str
-    # worker, rewriter, asker (the skill's questions) and judge; for task files task-worker, task-asker and
-    # task-rewriter, kept out of the {deny} places, and answerer, the stand-in requester, with no tools
+    # Task roles use isolated reads. The stand-in requester has no tools.
     roles: Mapping[str, tuple[str, ...]]
     parse: Callable[[str], Reply]             # stdout -> Reply
     default_model: str = ""                   # "" leaves the model to the CLI
     confines_reads: bool = False              # its task-worker can be kept out of the {deny} folders
-    # The variable that moves the CLI's own temporary folder, set to a folder of each arm's own. It needs a short path:
-    # given a long one, Claude Code 2.1.317 falls back to the shared /tmp/claude-{uid} (checked on 2026-11-09).
+    # Keep paths short to avoid CLI fallback to shared storage (checked with 2.1.317).
     temp_env: str = ""
-    # stdout -> what the agent did and said, for the scan for forbidden folders: what the CLI says of itself goes, such
-    # as its start-up report, which names the arm's own memory folder under ~/.claude/projects.
+    # Scan agent actions and messages, excluding host startup metadata.
     actions: Callable[[str], str] = lambda stdout: stdout
     message: Callable[[str], str] | None = None  # prompt -> one input line for a conversation
     turn_done: Callable[[str], bool] | None = None
@@ -141,6 +117,7 @@ class Agent:
     interactive_session: Callable | None = None  # fixed tool set and schema at process startup
     metered_parse: Callable | None = None        # strict single-call requester accounting
     allowance: Callable | None = None
+    review_rates: dict | None = None
     panel: Callable | None = None
 
     def find(self) -> str | None:
@@ -154,6 +131,7 @@ class Agent:
         return max(copies, key=_natural) if copies else None
 
     def argv(self, executable: str, role: str, **slots: str) -> list[str]:
+        blind = bool(slots.get("blind"))
         if self.panel and slots.get("panel"):
             return self.panel(executable, role, slots)
         if self.slots:
@@ -168,7 +146,7 @@ class Agent:
         if effort := slots.get("effort"):
             invalid_if(not self.configure_effort, "this agent preset has no explicit reasoning-effort support")
             out = self.configure_effort(out, effort)
-        return out
+        return [s if s!="features.code_mode_host=true" else "features.code_mode_host=false" for s in out] if blind else out
 
 def _natural(path: str) -> list:
     return [int(x) if x.isdigit() else x for x in re.split(r"(\d+)", path)]
@@ -364,7 +342,6 @@ def _codex_reply(stdout: str) -> Reply:
         error = "no completed turn on stdout"
     return Reply(text, sum((detail or {}).values()) or None, None, error, detail or None, tool_activity=tool_activity)
 
-
 # Check-scored roles use an explicit allowlist of readable runtime paths and their own workspace/temp.
 # No user configuration, skills, plugins, memories, MCP tools or proactive delegation enter a task.
 _CODEX_CONFIG = ('model_reasoning_effort="medium"', 'forced_login_method="chatgpt"', 'approval_policy="never"',
@@ -468,6 +445,8 @@ class _CodexSession:
         self.thread, self.serial, self.prompt = None, 0, None
         self.cumulative, self.accounted = {}, {}
         self.discovery = bool(slots.get("backend"))
+        self.blind = slots.get("blind")
+        self.global_sha = slots.get("global_sha")
         self.actions = []
 
     def request(self, method, params):
@@ -509,6 +488,11 @@ class _CodexSession:
                 **({"developerInstructions": self.instructions} if self.instructions else {})})]
         if event.get("id") == self.serial == 2 and "result" in event:
             result = event["result"]
+            if self.blind:
+                paths = result.get("instructionSources")
+                global_file = Path(os.environ.get("CODEX_HOME") or Path.home()/".codex")/"AGENTS.md"
+                invalid_if(paths != [] and (paths != [str(global_file)] or not self.global_sha or global_file.is_symlink()
+                           or hashlib.sha256(global_file.read_bytes()).hexdigest() != self.global_sha), "unexpected judge context")
             if result.get("approvalPolicy") != "never" or (result.get("activePermissionProfile") or {}).get("id") != "briefbench":
                 raise ValueError("the requested confined permission profile was not applied")
             invalid_if(self.model and (result.get("model"), result.get("modelProvider"), result.get("reasoningEffort")) != (
@@ -522,6 +506,9 @@ class _CodexSession:
         if event.get("id") == self.serial and "result" in event:
             self.turn_id = event["result"]["turn"]["id"]
         method, params = event.get("method"), event.get("params") or {}
+        if self.blind and method in ("item/started","item/completed") and (params.get("item") or {}).get("type") not in (
+                "userMessage","reasoning","agentMessage"):
+            self.error = "unexpected judge tool or action"
         if self.thread and params.get("threadId") == self.thread:
             if self.model and method == "model/rerouted":
                 self.error = "the session host reported a model reroute"
@@ -599,7 +586,6 @@ def _claude_turn_done(line: str) -> bool:
     except (ValueError, AttributeError):
         return False
 
-
 _CLAUDE_TURN_COUNTS = {"input": "input_tokens", "cache_write": "cache_creation_input_tokens",
                        "cache_read": "cache_read_input_tokens", "output": "output_tokens"}
 _CLAUDE_MODEL_COUNTS = {"input": "inputTokens", "cache_write": "cacheCreationInputTokens",
@@ -626,14 +612,11 @@ def _claude_test_run(commands):
     """Only a positive observed run or an unambiguous absence supplies eligibility evidence."""
     uncertain = False
     for command in commands:
-        if not isinstance(command, str) or re.search(r"[\n\r`$&|;<>]", command):
-            uncertain = True
-            continue
         try:
-            words = shlex.split(command)
+            plain = isinstance(command, str) and not re.search(r"[\n\r`$&|;<>]", command)
+            words = shlex.split(command) if plain else []
         except ValueError:
-            uncertain = True
-            continue
+            words = []
         if not words:
             uncertain = True
             continue
@@ -817,7 +800,6 @@ class _ClaudeChatStream:
         self.model_counts = current
         return changed
 
-
 _WORK_TOOLS = "Bash,Read,Edit,Write"
 _READ_TOOLS = "Read,Grep,Glob"
 _STREAM = ("-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose")
@@ -830,6 +812,37 @@ ARTICLE_WORKER = "claude-code"
 
 REPORT_CHECK = "python3 -B -m unittest"
 REPORT_PANELS = ("reports-1","reports-2")
+
+def source_reads(raw, workspace, files, answer):
+    """Use completed local reads only. Private replays are also bound to the original trace digest."""
+    pending, seen, calls, lines, result = {}, set(), set(), {}, None
+    for line in raw.splitlines():
+        event = json_object(line)
+        invalid_if(result is not None or event.get("parent_tool_use_id") or event.get("subtype")=="permission_denied")
+        if event.get("type")=="result":
+            invalid_if(event.get("is_error") or event.get("permission_denials"))
+            result = event["result"]
+        for b in _message_blocks(event) or ():
+            if b.get("type")=="tool_use":
+                f = Path(b["input"]["file_path"])
+                invalid_if(b["name"]!="Read" or f.name not in files or b["id"] in calls or event.get("type")!="assistant"
+                           or workspace and (workspace/f).resolve()!=(workspace/f.name).resolve())
+                pending[b["id"]] = f.name
+                calls.add(b["id"])
+            if b.get("type")=="tool_result":
+                invalid_if(event.get("type")!="user" or b.get("is_error") or not b.get("content"))
+                name = pending.pop(b["tool_use_id"])
+                content = b["content"]
+                if isinstance(content,list):
+                    content = "\n".join(x["text"] for x in content if x["type"]=="text")
+                # These small fixtures fit in one Read. Join numbered chunks before giving credit.
+                received = lines.setdefault(name,set())
+                received.update(content.splitlines())
+                expected = files[name].splitlines()
+                if content.splitlines()==expected or all(f"{i}\t{s}" in received for i,s in enumerate(expected,1) if s.strip()):
+                    seen.add(name)
+    invalid_if(pending or not result or result.strip()!=answer.strip())
+    return len(calls), seen
 
 def report_trace(turns):
     """Match the last foreground run to a completed edit and final delivery in the same private session."""
@@ -893,7 +906,7 @@ def report_trace(turns):
 def _panel_tools(role, panel):
     if role == "task-requester":
         return ""
-    if role == "task-interviewer":
+    if role == "task-interviewer" or role == "task-session-worker" and panel == "sources":
         return "Read"
     invalid_if(role != "task-session-worker" or panel not in ("delivery","batch","reports"), "unsupported panel role")
     return "Read,Edit,Write" if panel == "delivery" else _WORK_TOOLS
@@ -933,30 +946,45 @@ def _claude_allowance(executable, environ, model, effort, salt):
     report = json_object(status.stdout)
     plan, identity = report.get("subscriptionType"), report.get("email") or report.get("accountUuid")
     invalid_if(plan not in ("pro","max","ultra","enterprise") or not identity or report.get("apiProvider") != "firstParty", "unverified subscription")
-    owner = hashlib.sha256((salt + identity + str(report.get("orgId"))).encode()).hexdigest()
-    at,windows = time(),{}
+    checked, windows = time(), {}
+    at = checked
     if plan=="enterprise":
-        from datetime import datetime
+        from datetime import datetime, timezone
         from .budget import number
         invalid_if(environ.get("CLAUDE_CONFIG_DIR"), "Use the verified local account.")
         data = json_object((Path(environ["HOME"])/".claude.json").read_bytes())
         seat,cache = data["oauthAccount"],data["cachedUsageUtilization"]
+        invalid_if(not number(cache["fetchedAtMs"]) or not 0 < cache["fetchedAtMs"] <= checked*1000)
         at,meter = cache["fetchedAtMs"]/1000,cache["utilization"]
-        invalid_if(not (0<=time()-at<=120 and seat["emailAddress"]==identity and report.get("orgId") and seat["organizationUuid"]==report["orgId"]
+        # A credit stop cannot carry into the next billing month. Quota bars have their own sample clock.
+        month = lambda t: datetime.fromtimestamp(t,timezone.utc).strftime("%Y-%m")
+        invalid_if(not (month(at)==month(checked) and seat["emailAddress"]==identity and report.get("orgId") and seat["organizationUuid"]==report["orgId"]
+                   and report.get("storedLoginOrganizationUuid",report["orgId"])==report["orgId"]
+                   and report.get("accountUuid",seat["accountUuid"])==seat["accountUuid"]
                    and seat["accountUuid"] and seat["accountUuid"]==cache["accountUuid"] and seat["billingType"]=="stripe_subscription_contracted"
-                   and seat["seatTier"]=="enterprise_tier_1" and seat["userRateLimitTier"]=="default_claude_max_5x"), "Unverified seat or stale reading.")
-        extra = meter["extra_usage"]
+                   and seat["seatTier"]=="enterprise_tier_1" and seat["userRateLimitTier"]=="default_claude_max_5x"), "Unverified seat or billing period.")
+        identity += ":" + seat["accountUuid"]
+        extra, spend = meter["extra_usage"], meter.get("spend") or {}
+        invalid_if(extra.get("credits_can_pay") in (True,"yes") or spend.get("auto_reload")
+                   or spend.get("enabled",extra["is_enabled"]) is not extra["is_enabled"], "Verify paid fallback.")
         invalid_if(extra["is_enabled"] is not False and not (extra["is_enabled"] is True and extra["utilization"]==100
-                   and number(extra["used_credits"]) and number(extra["monthly_limit"])
+                   and ("percent" not in spend or spend["percent"]==100) and number(extra["used_credits"]) and number(extra["monthly_limit"])
                    and extra["used_credits"]>=extra["monthly_limit"]>0 and data.get("cachedExtraUsageDisabledReason")=="org_spend_cap_reached"), "Verify extra usage first.")
         for name,key in (("five_hour","general/300"),("seven_day","general/10080"),("seven_day_opus","opus/10080")):
-            if name!="seven_day_opus" or meter[name] is not None:
-                w = meter[name]
-                reset = datetime.fromisoformat(w["resets_at"])
-                invalid_if(not reset.tzinfo or w.get("locked_reason") or not number(w["utilization"]) or not 0<=w["utilization"]<100, "No included allowance.")
-                windows[key] = dict(used=w["utilization"],reset=reset.timestamp(),precision=1)
+            w = meter.get(name)
+            if w is None and name=="seven_day_opus":
+                continue
+            used = w.get("utilization") if w is not None else None
+            invalid_if(w and w.get("locked_reason") or used is not None and not (number(used) and 0<=used<100), "No included allowance.")
+            if used is None or w.get("resets_at") is None:
+                windows[key] = None
+                continue
+            reset = datetime.fromisoformat(w["resets_at"])
+            invalid_if(not reset.tzinfo, "Missing allowance time zone.")
+            windows[key] = dict(used=used,reset=reset.timestamp(),precision=1)
+    owner = hashlib.sha256((salt + identity + str(report.get("orgId"))).encode()).hexdigest()
     return {"source":"subscription login", "account":owner, "plan":plan, "at":at, "windows":windows,
-            "ordinary":True, "paid":None, "attestation_required":True}
+            "ordinary":True, "paid":None, "attestation_required":True, "checked_at":checked}
 
 class _ClaudeTaskSession(_ClaudeChatStream):
     version = "structured-task-stream/2"
@@ -985,7 +1013,11 @@ class _ClaudeTaskSession(_ClaudeChatStream):
                 self.allowance_stop |= row.get("apiKeySource") not in (None,"","none")
             if row.get("type")=="rate_limit_event":
                 limits = row.get("rate_limit_info") or {}
-                self.allowance_stop |= limits.get("status") != "allowed" or bool(limits.get("isUsingOverage") or limits.get("is_using_overage"))
+                self.allowance_stop |= (not isinstance(limits,dict) or limits.get("status") != "allowed"
+                    or bool(limits.get("isUsingOverage") or limits.get("is_using_overage"))
+                    or limits.get("overageStatus",limits.get("overage_status")) not in (None,"rejected")
+                    or not isinstance(pools:=limits.get("unifiedWindows",limits.get("unified_windows",{})),dict)
+                    or any(not isinstance(w,dict) or w.get("status")!="allowed" for w in pools.values()))
             for block in _message_blocks(row) or ():
                 if block.get("type")=="tool_use" and block.get("name")=="Bash":
                     self.commands[block["id"]] = block["input"]["command"]
@@ -1053,7 +1085,7 @@ def _codex_info(executable, environ, model, effort):
             p.stdin.close()
             p.stdout.close()
 
-def _codex_allowance(executable, environ, model, effort, salt):
+def _codex_allowance(executable, environ, model, effort, salt, *, credits=False):
     data = _codex_info(executable, environ, model, effort)
     config, servers = data["config/read"]["config"], data["mcpServerStatus/list"]
     invalid_if((config.get("forced_login_method") != "chatgpt" or config.get("model_provider") != "openai"
@@ -1070,8 +1102,9 @@ def _codex_allowance(executable, environ, model, effort, salt):
     account = data["account/read"]["account"]
     rates = data["account/rateLimits/read"]
     plan = account["planType"]
-    invalid_if((account["type"] != "chatgpt" or not rates.get("accountId") or plan not in ("plus", "pro", "prolite", "promax")
-            or rates.get("ordinaryUsageAllowed") is not True), "ordinary personal subscription access is unverified")
+    invalid_if(account["type"] != "chatgpt" or not rates.get("accountId") or (not credits and (
+            plan not in ("plus", "pro", "prolite", "promax") or rates.get("ordinaryUsageAllowed") is not True)),
+            "ordinary personal subscription access is unverified")
     eligible = [m for m in data["model/list"]["data"] if m["model"] == model and not m.get("hidden")
                 and m.get("defaultServiceTier") in (None, "default")
                 and any(r["reasoningEffort"] == effort for r in m["supportedReasoningEfforts"])]
@@ -1083,6 +1116,18 @@ def _codex_allowance(executable, environ, model, effort, salt):
             or fallback.get("credits") not in (None, base.get("credits"))
             or fallback.get("rateLimitReachedType") or fallback.get("spendControlReached")), "conflicting subscription status")
     invalid_if(base.get("planType") != plan or not base.get("credits"), "plan or credits unverified")
+    if credits:
+        limit = base["individualLimit"]
+        used, total, reset = float(limit["used"]), float(limit["limit"]), limit["resetsAt"]
+        boundary = reset - 1 if reset % 86400 == 1 else reset  # Same UTC midnight reported up to one second late.
+        invalid_if(plan != "business" or rates.get("ordinaryUsageAllowed") is False or not isfinite(total)
+                   or base["credits"].get("hasCredits") is not True or base["credits"].get("unlimited") is not False
+                   or base.get("spendControlReached") is not False or base.get("rateLimitReachedType")
+                   or fallback.get("individualLimit") != limit or limit["unit"] != "credit" or boundary <= time()
+                   or not 0 <= used < total or not 0 < limit["remainingPercent"] <= 100,
+                   "workspace credit allowance unverified")
+        return dict(account=hashlib.sha256((salt+rates["accountId"]).encode()).hexdigest(),plan=plan,paid=True,
+                    used=used,limit=total,reset=reset,period_end=boundary,at=time())
     windows = {}
     for name, pool in {**pools, "codex": base}.items():
         if not pool or name != "codex" and pool.get("normalModelSlug") not in (None, model):
@@ -1120,54 +1165,41 @@ def _claude_on_plan(report: str) -> bool:
     return (status.get("loggedIn") is True and status.get("authMethod") == "claude.ai"
             and not status.get("apiKeySource") and status.get("apiProvider", "firstParty") == "firstParty")
 
+_PROMPT = ("?--model={model}", "--", "{prompt}")
+_JSON = ("-p", "--output-format", "json")
+_STREAM_OUT = ("-p", "--output-format", "stream-json", "--verbose")
+_SCHEMA = ("--json-schema", "{schema_json}")
+_LOCAL = ("--strict-mcp-config", "--setting-sources", "project,local")
+_NO_SESSION = ("--disable-slash-commands", "--no-session-persistence")
+_READ_FLAGS = ("--permission-prompts", "none", "--settings", _READ_DENY, *_LOCAL, *_NO_SESSION)
+_CODEX_READ = ("exec", "--json", "--ephemeral", "-s", "read-only")
+_CODEX_TASK = (*_CODEX_EXEC, *_CODEX_CONFINED)
+_NO_TOOLS = ("-c", "features.shell_tool=false", "-c", "features.unified_exec=false")
 
 AGENTS: dict[str, Agent] = {a.name: a for a in (
     Agent("claude-code", "anthropic", ("claude",),
           ("~/Library/Application Support/Claude/claude-code/*/*/claude.app/Contents/MacOS/claude",),
           ("auth", "status"), _claude_on_plan,
           "Run `claude auth login --claudeai` in a terminal, to log in with your Claude plan.",
-          {"worker": ("-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--permission-prompts",
-                      "none", "?--allowedTools=Bash({check}:*)", "--no-session-persistence", "?--model={model}",
-                      "--", "{prompt}"),
-           # For experiments scored by the check alone: any shell command, inside the sandbox, never the check;
-           # each step in the output (stream-json), so the bench can scan it; no MCP servers, which run outside the
-           # sandbox; and none of your user-level settings, which could loosen it. Checked live against 2.1.317.
-           "task-worker": ("-p", "--output-format", "stream-json", "--verbose", "--permission-mode", "acceptEdits",
-                           "--tools", _WORK_TOOLS, "--disable-slash-commands", "--effort", "medium",
-                           "--permission-prompts", "none", "--settings", _SANDBOX, "--strict-mcp-config",
-                           "--setting-sources", "project,local", "--no-session-persistence", "?--model={model}",
-                           "--", "{prompt}"),
-           "rewriter": ("-p", "--output-format", "json", "--tools", "Read,Grep,Glob", "--permission-prompts", "none",
-                        "--disable-slash-commands", "--no-session-persistence", "?--model={model}", "--", "{prompt}"),
-           "asker": ("-p", "--output-format", "json", "--tools", "Read,Grep,Glob", "--json-schema", "{schema_json}",
-                     "--permission-prompts", "none", "--disable-slash-commands", "--no-session-persistence",
-                     "?--model={model}", "--", "{prompt}"),
-           "judge": ("-p", "--output-format", "json", "--tools", "", "--json-schema", "{schema_json}",
-                     "--disable-slash-commands", "--no-session-persistence", "?--model={model}", "--", "{prompt}"),
-           "task-asker": ("-p", "--output-format", "stream-json", "--verbose", "--tools", "Read,Grep,Glob",
-                          "--json-schema", "{schema_json}", "--permission-prompts", "none", "--settings", _READ_DENY,
-                          "--strict-mcp-config", "--setting-sources", "project,local", "--disable-slash-commands",
-                          "--no-session-persistence", "?--model={model}", "--", "{prompt}"),
-           "task-interviewer": (*_STREAM, "--tools", _READ_TOOLS, "--json-schema", "{schema_json}", "--effort", "medium",
-                                "--permission-prompts", "none", "--settings", _READ_DENY, "--strict-mcp-config",
-                                "--setting-sources", "project,local", "--disable-slash-commands",
-                                "--no-session-persistence", "?--model={model}"),
+          {"worker": (*_JSON, "--permission-mode", "acceptEdits", "--permission-prompts",
+                      "none", "?--allowedTools=Bash({check}:*)", "--no-session-persistence", *_PROMPT),
+           # Unattended shell access requires the OS sandbox, recorded steps and no external servers.
+           "task-worker": (*_STREAM_OUT, "--permission-mode", "acceptEdits", "--tools", _WORK_TOOLS,
+                           "--disable-slash-commands", "--effort", "medium", "--permission-prompts", "none",
+                           "--settings", _SANDBOX, *_LOCAL, "--no-session-persistence", *_PROMPT),
+           "rewriter": (*_JSON, "--tools", _READ_TOOLS, "--permission-prompts", "none", *_NO_SESSION, *_PROMPT),
+           "asker": (*_JSON, "--tools", _READ_TOOLS, *_SCHEMA, "--permission-prompts", "none", *_NO_SESSION, *_PROMPT),
+           "judge": (*_JSON, "--tools", "", *_SCHEMA, *_NO_SESSION, *_PROMPT),
+           "task-asker": (*_STREAM_OUT, "--tools", _READ_TOOLS, *_SCHEMA, *_READ_FLAGS, *_PROMPT),
+           "task-interviewer": (*_STREAM, "--tools", _READ_TOOLS, *_SCHEMA, "--effort", "medium", *_READ_FLAGS, "?--model={model}"),
            "task-session-worker": (*_STREAM, "--tools", _WORK_TOOLS, "--permission-mode", "acceptEdits",
-                                   "--permission-prompts", "none", "--settings", _SANDBOX, "--strict-mcp-config",
-                                   "--setting-sources", "project,local", "--disable-slash-commands", "--no-session-persistence",
-                                   "--json-schema", "{schema_json}", "--append-system-prompt", "{instructions}", "--model", "{model}"),
-           "system-chat": (*_STREAM,
-                           "--include-partial-messages", "--system-prompt", "{system_prompt}", "--system-prompt-snapshot", "on",
-                           "--tools", "", "--safe-mode", "--strict-mcp-config", "--setting-sources", "project,local",
-                           "--disable-slash-commands", "--no-session-persistence", "--no-chrome",
-                           "--permission-prompts", "none", "--model", "{model}"),
-           "task-rewriter": ("-p", "--output-format", "stream-json", "--verbose", "--tools", "Read,Grep,Glob",
-                             "--permission-prompts", "none", "--settings", _READ_DENY, "--strict-mcp-config",
-                             "--setting-sources", "project,local", "--disable-slash-commands",
-                             "--no-session-persistence", "?--model={model}", "--", "{prompt}"),
-           "answerer": ("-p", "--output-format", "json", "--tools", "", "--json-schema", "{schema_json}",
-                        "--strict-mcp-config", "--setting-sources", "project,local", "--disable-slash-commands",
-                        "--no-session-persistence", "?--model={model}", "--", "{prompt}")},
+                                   "--permission-prompts", "none", "--settings", _SANDBOX, *_LOCAL, *_NO_SESSION,
+                                   *_SCHEMA, "--append-system-prompt", "{instructions}", "--model", "{model}"),
+           "system-chat": (*_STREAM, "--include-partial-messages", "--system-prompt", "{system_prompt}",
+                           "--system-prompt-snapshot", "on", "--tools", "", "--safe-mode", *_LOCAL, *_NO_SESSION,
+                           "--no-chrome", "--permission-prompts", "none", "--model", "{model}"),
+           "task-rewriter": (*_STREAM_OUT, "--tools", _READ_TOOLS, *_READ_FLAGS, *_PROMPT),
+           "answerer": (*_JSON, "--tools", "", *_SCHEMA, *_LOCAL, *_NO_SESSION, *_PROMPT)},
           _claude_reply, default_model="claude-opus-5-5", confines_reads=True, temp_env="CLAUDE_CODE_TMPDIR",
           system_append_flag="--append-system-prompt", tool_count=_claude_tool_count,
           actions=_claude_actions, chat_stream=_ClaudeChatStream, chat_version="system-chat/2",
@@ -1180,31 +1212,25 @@ AGENTS: dict[str, Agent] = {a.name: a for a in (
           ("/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex",),
           ("login", "status"), lambda report: report.strip().lower() == "logged in using chatgpt",
           "Open the ChatGPT app, or run `codex login`, and sign in with ChatGPT rather than an API key.",
-          {"worker": ("exec", "--json", "--ephemeral", "-s", "workspace-write", "?--model={model}", "--", "{prompt}"),
-           "task-worker": (*_CODEX_EXEC, *_CODEX_CONFINED, "?--model={model}", "--", "{prompt}"),
-           "task-asker": (*_CODEX_EXEC, *_CODEX_CONFINED, "--output-schema", "{schema}", "?--model={model}",
-                          "--", "{prompt}"),
-           "task-rewriter": (*_CODEX_EXEC, *_CODEX_CONFINED, "?--model={model}", "--", "{prompt}"),
-           "task-reviewer": (*_CODEX_EXEC, *_CODEX_CONFINED, "?--model={model}", "-c", "review_model={review_model}",
+          {"worker": ("exec", "--json", "--ephemeral", "-s", "workspace-write", *_PROMPT),
+           "task-worker": (*_CODEX_TASK, *_PROMPT),
+           "task-asker": (*_CODEX_TASK, "--output-schema", "{schema}", *_PROMPT),
+           "task-rewriter": (*_CODEX_TASK, *_PROMPT),
+           "task-reviewer": (*_CODEX_TASK, "?--model={model}", "-c", "review_model={review_model}",
                              "review", "--commit", "{commit}"),
-           "task-interviewer": (*_SESSION_FLAGS, *_CODEX_CONFINED,
-                                '?--config=model="{model}"'),
-           "task-requester": (*_SESSION_FLAGS, *_CODEX_CONFINED, "-c", "features.shell_tool=false",
-                              "-c", "features.unified_exec=false", '?--config=model="{model}"'),
+           "task-interviewer": (*_SESSION_FLAGS, *_CODEX_CONFINED, '?--config=model="{model}"'),
+           "task-requester": (*_SESSION_FLAGS, *_CODEX_CONFINED, *_NO_TOOLS, '?--config=model="{model}"'),
            "task-session-worker": (*_SESSION_FLAGS, *_CODEX_CONFINED, "-c",
                                    "permissions.briefbench-execute={execution_profile}", '?--config=model="{model}"'),
            "confined-grader": (*_WINDOWS_FLAGS, "-c", 'default_permissions="briefbench-grade"', "-c",
                                "permissions.briefbench-grade={grader_profile}", "sandbox", "-P", "briefbench-grade",
                                "-C", "{work}", "--", "{interpreter}", "-I", "-B", "-c", "{script}", "{work}"),
-           "rewriter": ("exec", "--json", "--ephemeral", "-s", "read-only", "?--model={model}", "--", "{prompt}"),
-           "asker": ("exec", "--json", "--ephemeral", "-s", "read-only", "--output-schema", "{schema}",
-                     "?--model={model}", "--", "{prompt}"),
-           "judge": ("exec", "--json", "--ephemeral", "-s", "read-only", "--skip-git-repo-check", "--output-schema",
-                     "{schema}", "?--model={model}", "--", "{prompt}"),
-           "answerer": (*_CODEX_EXEC, *_CODEX_CONFINED, "-c", "features.shell_tool=false", "-c",
-                        "features.unified_exec=false", "--skip-git-repo-check", "--output-schema", "{schema}",
-                        "?--model={model}", "--", "{prompt}")},
+           "rewriter": (*_CODEX_READ, *_PROMPT),
+           "asker": (*_CODEX_READ, "--output-schema", "{schema}", *_PROMPT),
+           "judge": (*_CODEX_READ, "--skip-git-repo-check", "--output-schema", "{schema}", *_PROMPT),
+           "answerer": (*_CODEX_TASK, *_NO_TOOLS, "--skip-git-repo-check", "--output-schema", "{schema}", *_PROMPT)},
           _codex_reply, confines_reads=True, actions=_codex_actions, message=lambda prompt: prompt,
           session=_CodexSession, slots=_codex_slots, session_version="json-rpc/2",
+          review_rates={"gpt-6.3-astra": {"input":200,"cache_read":10,"cache_write":0,"output":1000}},
           configure_effort=_codex_effort, readonly_worker_inputs=True, allowance=_codex_allowance),
 )}

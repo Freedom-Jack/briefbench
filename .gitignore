@@ -27,3 +27,14 @@ docs/research/LOCAL.md
 /bench/campaign.md
 /claims/results/
 /docs/status/
+
+# Synthetic fixture definitions moved from the corresponding generators.
+!/scripts/materials/cohort_followup.json
+!/scripts/materials/evidence_synthesis.json
+!/scripts/materials/retail_appendix.json
+!/scripts/materials/retail_review.json
+
+# Reviewed source files required in a checkout with local code-only filters.
+!/scripts/history_page.html
+!/scripts/materials/brief_fidelity.json
+!/scripts/materials/retail_criteria.json

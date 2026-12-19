@@ -4,6 +4,7 @@ import sys
 from bisect import bisect_left
 from math import exp, lgamma, log, log1p
 
+from briefbench import cli
 from briefbench.stats import interval, tango_interval
 
 CAP = 1000                 # the most trials a fixed rule allows
@@ -76,16 +77,7 @@ def share(part: int, whole: int, noun: str) -> str:
     return f"{part} of {whole} {noun} ({part / whole:.0%}, 95% interval {lo:.0%} to {hi:.0%})"
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--failed", type=count, required=True, help="applicable control failures / runs")
-    parser.add_argument("--disagreed", type=count, required=True, help="discordant applicable controls / pairs")
-    parser.add_argument("--harm-disagreed", type=count, help="discordant out-of-condition controls / pairs")
-    parser.add_argument("--ab-disagreement", type=float, metavar="Q", help="assumed fraction of discordant pairs")
-    parser.add_argument("--gain", type=float, default=0.15, help="target pass rate gain (default 0.15)")
-    parser.add_argument("--margin", type=float, default=0.10, help="acceptable loss (default 0.10)")
-    parser.add_argument("--power", type=float, default=0.80, help="target power per stratum (default 0.80)")
-    parser.add_argument("--alpha", type=float, default=0.05, help="two-sided sign test level (default 0.05)")
-    args = parser.parse_args(argv)
+    parser, args = cli.workflow_args("plan_trials", __doc__, argv, count=count)
     (failed, runs), (split, tasks) = args.failed, args.disagreed
     f, d = failed / runs, split / tasks
     print(f"Where the trick should help: the plain prompt failed {share(failed, runs, 'runs')}; its two runs "

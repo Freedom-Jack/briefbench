@@ -157,6 +157,5 @@ def main():
     args = parser.parse_args()
     make(args.out.resolve(), args.keys.resolve(), data_dir(os.environ) / "campaigns")
 
-
 if __name__ == "__main__":
     raise SystemExit(main())

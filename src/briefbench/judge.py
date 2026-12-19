@@ -12,16 +12,13 @@ SCHEMA = {"type": "object", "additionalProperties": False, "required": ["goal_me
                          "verdict": {"type": "string", "enum": list(LABELS)}}}
 MAX_CHARS = 60_000      # per side; above it, or with no goal, the trial is yours alone
 
-
 def template() -> str:
     text = resources.files("briefbench").joinpath("judge_prompt.md").read_text(encoding="utf-8")
     return text.split("\n---\n", 1)[1]
 
-
 def prompt_sha256() -> str:
     """The judge's prompt and its reply schema, frozen by `init` like the judge's command."""
     return hashlib.sha256((template() + "\0" + json.dumps(SCHEMA, sort_keys=True)).encode()).hexdigest()
-
 
 def material(diff: str, check: dict | None, check_log: str, protected_changed: bool) -> str:
     """One side as the judge sees it: the check's result and output, then the diff. Never the prompt or the
@@ -36,6 +33,12 @@ def material(diff: str, check: dict | None, check_log: str, protected_changed: b
                  + (check_log.strip() or "(none)")
     return f"{result}\n\nThe diff:\n{diff.strip() or '(no changes)'}"
 
+ORDERS = (("1", "2"), ("2", "1"))
+
+def preferred(first, second, label):
+    if label not in LABELS:
+        raise ValueError("the judge's reply has no verdict among the five labels")
+    return first if label in LABELS[:2] else second if label in LABELS[3:] else "tie"
 
 def rule(goal: str, sides: dict[str, str], call: Callable[[str], str]) -> dict:
     """sides maps "1" and "2" to each side's material. The judge rules in both orders; a win counts only when both
@@ -46,12 +49,12 @@ def rule(goal: str, sides: dict[str, str], call: Callable[[str], str]) -> dict:
     if max(len(m) for m in sides.values()) > MAX_CHARS:
         return {"orders": [], "winner": None, "skipped": f"a side is over {MAX_CHARS:,} characters"}
     orders, winners = [], []
-    for first, second in (("1", "2"), ("2", "1")):
+    for first, second in ORDERS:
         reply = json.loads(call(template().format(goal=goal.strip(), a=sides[first], b=sides[second])))
         if not isinstance(reply, dict) or reply.get("verdict") not in LABELS:
             raise ValueError(f"the judge's reply has no verdict among the five labels: {str(reply)[:200]}")
         label = reply["verdict"]
-        winners.append(first if label in LABELS[:2] else second if label in LABELS[3:] else "tie")
+        winners.append(preferred(first, second, label))
         orders.append({"a": first, "b": second, "verdict": label, "goal_met": reply.get("goal_met"),
                        "check_passed": reply.get("check_passed")})
     return {"orders": orders, "winner": winners[0] if winners[0] == winners[1] else "tie"}

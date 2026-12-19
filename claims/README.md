@@ -32,6 +32,8 @@ The current article queue retains the date and conditions of each source. A pres
 | [Specify the delegation contract in the prompt](delegation-brief.md) | Mollick and Ethen Team | specification | conditional | tested | — | — | — | — |
 | [Supply relevant code and documentation in the prompt](supply-relevant-context.md) | Osmani's workflow | specification | conditional | deferred | — | — | — | — |
 | [Give the coding agent a runnable check of its work](worker-verification.md) | Cherny and Hashimoto | workflow | no | deferred | — | — | — | — |
+| [Check a long document for internal contradictions and locate the evidence](document-consistency.md) | Osmani, 22 Sep 2026 | wording | no | candidate | — | — | — | — |
+| [Identify unconfirmed findings and the records checked](unconfirmed-findings.md) | Osmani, 22 Sep 2026 | wording | no | candidate | — | — | — | — |
 | [Request the command and output behind a completion report](report-check-output.md) | Anthropic | wording | no | candidate | — | — | — | — |
 | [Ask for ambition within a specified scope](ambitious-scope.md) | Anthropic | wording | no | candidate | — | — | — | — |
 | [Supply an inline example of the requested project convention](inline-project-example.md) | Osmani, 4 Jan 2026 | specification | conditional | tested | — | — | — | — |

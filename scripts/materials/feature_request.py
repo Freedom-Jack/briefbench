@@ -22,88 +22,33 @@ STANDING = "For anything I haven't mentioned, I don't mind: pick whatever is sim
 T0 = 27720 * 50.0          # the fake clock's start: every span a case tries (1-12, 15, 20, 30, 60 seconds) divides it
 CASE_SECONDS = 10          # each hidden case's time limit, in seconds
 
-# What each kind of feature offers. The numbers leave out the usual defaults; WRONG adds those defaults to the options a
-# build with one decision changed may take, so that `make` checks that a guess of them fails.
-RL_N, RL_W = (3, 4, 6, 7, 8, 9, 12), (2, 3, 4, 6, 7, 8, 12)
-PG_SIZES = (6, 7, 8, 9, 12, 14, 16, 18)
-RT_TRIES, RT_WAITS = (4, 6, 7), (0.5, 1.5, 2.5, 3.0)
-OPTIONS = {
-    "ratelimit": {"identity": ("key", "user", "ip"), "n": RL_N, "w": RL_W, "over": ("429", "503", "429-bare"),
-                  "health": ("exempt", "limited")},
-    "paging": {"size": PG_SIZES, "first": (1, 0), "past": ("empty", "error", "last"), "order": ("id", "name", "newest")},
-    "retry": {"tries": RT_TRIES, "retried": ("5xx+conn", "5xx", "5xx+429+conn"), "wait": ("fixed", "double"),
-              "s": RT_WAITS, "after": ("honour", "ignore")},
-}
-WRONG = {"n": (5, 10, 20, 50, 60, 100), "w": (1, 5, 10, 60), "size": (5, 10, 15, 20, 25, 50, 100),
-         "tries": (2, 3, 5, 8, 10), "s": (1.0, 2.0)}
-# The four decisions of each kind of feature, by the drawn values each one's sentence states.
-DECISIONS = {"ratelimit": (("identity",), ("n", "w"), ("over",), ("health",)),
-             "paging": (("size",), ("first",), ("past",), ("order",)),
-             "retry": (("tries",), ("retried",), ("wait", "s"), ("after",))}
-CASES = {"ratelimit": ("routes", "limit", "window", "same key", "same user", "same address", "health"),
-         "paging": ("every item", "first page", "second page", "last page", "after the last page"),
-         "retry": ("success", "always failing", "connection error", "429", "400", "Retry-After")}
-
-fixture = BANK["domain"](__file__, "d0f9c2e2c64789e95f2c6acb44170e832844fde1fcc169a5ea1bd48bc9f54029")
-RL_THINGS = fixture["RL_THINGS"]
-RL_NAMES = fixture["RL_NAMES"]
-PG_KINDS = fixture["PG_KINDS"]
-PG_NAMES = fixture["PG_NAMES"]
-RT_SERVICES = fixture["RT_SERVICES"]
-FEATURE_TEXT = fixture["FEATURE_TEXT"]
-RL_README = fixture["RL_README"]
-PG_README = fixture["PG_README"]
-RT_README = fixture["RT_README"]
-README_TAIL = fixture["README_TAIL"]
+fixture = BANK["domain"](__file__, "a242bdbfc86fd5c6747fa637d70eaf449269722bddacae265b1ad8f9e2637ca1")
+templates = fixture["templates"]
+FEATURE_TEXT, CASES = fixture["FEATURE_TEXT"], fixture["CASES"]
+# WRONG adds common defaults to the choices whose mistaken use must fail.
+OPTIONS, WRONG = fixture["OPTIONS"], fixture["WRONG"]
+RL_N, RL_W = OPTIONS["ratelimit"]["n"], OPTIONS["ratelimit"]["w"]
+PG_SIZES = OPTIONS["paging"]["size"]
+RT_TRIES, RT_WAITS = OPTIONS["retry"]["tries"], OPTIONS["retry"]["s"]
 
 def num(x) -> str:
     """A number as a person writes it: 3, 0.5, 1.5."""
     return f"{x:g}"
 
 def sentences(feature: str, d: dict) -> list:
-    """The four decisions as the requester says them, in a fixed order: [(name, sentence)]."""
-    if feature == "ratelimit":
-        over = ("Answer a request over the limit with status {} and a `Retry-After` header giving the whole seconds, "
-                "rounded up, until another request is allowed.")
-        return [("identity", {"key": "Count requests per API key; the user and the IP address don't matter.",
-                              "user": "Count requests per user; the API key and the IP address don't matter.",
-                              "ip": "Count requests per client IP address; the API key and the user don't matter."}
-                 [d["identity"]]),
-                ("limit", f"Allow at most {d['n']} requests in any {d['w']}-second span."),
-                ("over", {"429": over.format(429), "503": over.format(503),
-                          "429-bare": "Answer a request over the limit with status 429 and no `Retry-After` header."}
-                 [d["over"]]),
-                ("health", {"exempt": "Never limit `/health`.", "limited": "Limit `/health` like every other path."}
-                 [d["health"]])]
-    if feature == "paging":
-        past = "Asking for a page after the last one {}."
-        return [("size", f"Put {d['size']} items on each page."),
-                ("first", f"Number the pages from {d['first']}."),
-                ("past", past.format({"empty": "returns an empty list", "error": "raises `ValueError`",
-                                      "last": "returns the last page"}[d["past"]])),
-                ("order", {"id": "Keep the items in their current order, by id.",
-                           "name": "Order the items by name, A to Z.",
-                           "newest": "Order the items newest first, by `added`."}[d["order"]])]
-    s = d["s"]
-    wait = (f"Wait {num(s)} seconds before each new try, with no random jitter." if d["wait"] == "fixed" else
-            f"Wait {num(s)} seconds before the second try, then double each wait ({num(s)}, {num(2 * s)}, "
-            f"{num(4 * s)} seconds, and so on), with no random jitter and no maximum.")
-    return [("tries", f"Make at most {d['tries']} calls in all, counting the first one."),
-            ("retried", {"5xx+conn": "Retry after a 5xx response or a connection error, and after nothing else.",
-                         "5xx": "Retry only after a 5xx response, not after a connection error or any other response.",
-                         "5xx+429+conn": "Retry after a 5xx or 429 response, or a connection error, and after nothing "
-                                         "else."}[d["retried"]]),
-            ("wait", wait),
-            ("after", {"honour": "When a failed response has a `Retry-After` header, wait that many seconds before "
-                                 "the next try.",
-                       "ignore": "Ignore any `Retry-After` header."}[d["after"]])]
+    """Keep the four authored decisions in publication order, including compound ones."""
+    wait = d.get("s", 0)
+    values = dict(d, twice=2 * wait, four=4 * wait)
+    result = []
+    for name, spec in fixture["DECISIONS"][feature].items():
+        text = spec["text"]
+        result.append((name, (text if isinstance(text, str) else text[d[name]]).format(**values)))
+    return result
 
 def texts(task: dict) -> dict:
     """The feature's wording for this task, with its names filled in."""
-    found = dict(FEATURE_TEXT[task["feature"]])
-    found["want"] = found["want"].replace("@KIND@", task["surface"].get("kind", "")).replace(
-        "@SERVICE@", task["surface"].get("service", ""))
-    return found
+    words, surface = FEATURE_TEXT[task["feature"]], task["surface"]
+    return dict(words, want=fill(words["want"], KIND=surface.get("kind", ""), SERVICE=surface.get("service", "")))
 
 def prompt(task: dict) -> str:
     """The request: the feature and where it goes, how it plugs in, and in a no-gap task the four decisions."""
@@ -114,35 +59,12 @@ def prompt(task: dict) -> str:
                      *(text for _name, text in sentences(task["feature"], task["decisions"]))])
 
 def facts(task: dict) -> list:
-    """What the requester knows, in an order drawn for the task: the four decisions, a sentence of context, an answer
-    to a design question, and the same answer for anything else."""
+    """Shuffle the four decisions, one context fact, one design answer and the standing preference."""
     words, rng = texts(task), random.Random(task["template_seed"])
     found = [text for _name, text in sentences(task["feature"], task["decisions"])]
     found += [rng.choice(words["context"]), rng.choice(words["design"]), STANDING]
     rng.shuffle(found)
     return found
-
-
-# ----------------------------------------------------------------------------------------------- the repos' sources
-
-templates = fixture["templates"]
-RL_APP = templates["RL_APP"]
-
-RL_TESTS = templates["RL_TESTS"]
-
-
-PG_STORE = templates["PG_STORE"]
-
-PG_LIST = templates["PG_LIST"]
-
-PG_TESTS = templates["PG_TESTS"]
-
-
-RT_SENDER = templates["RT_SENDER"]
-
-RT_SEND = templates["RT_SEND"]
-
-RT_TESTS = templates["RT_TESTS"]
 
 def pretty(rows: list) -> str:
     return "[\n" + "".join(f"    {json.dumps(row)},\n" for row in rows) + "]"
@@ -150,53 +72,38 @@ def pretty(rows: list) -> str:
 def surface(feature: str, rng: random.Random) -> dict:
     """The names a repo is made from, drawn before any decision."""
     if feature == "ratelimit":
-        things = rng.choice(sorted(RL_THINGS))
+        things = rng.choice(sorted(fixture["RL_THINGS"]))
         ids = rng.sample(range(1000, 10000), 3)
-        return {"things": things, "records": [{"id": f"{RL_THINGS[things]}-{n}", "name": name,
+        return {"things": things, "records": [{"id": f"{fixture['RL_THINGS'][things]}-{n}", "name": name,
                                                "status": rng.choice(("open", "closed", "pending"))}
-                                              for n, name in zip(ids, rng.sample(RL_NAMES, 3))]}
+                                              for n, name in zip(ids, rng.sample(fixture["RL_NAMES"], 3))]}
     if feature == "paging":
-        kind = rng.choice(sorted(PG_KINDS))
+        kind = rng.choice(sorted(fixture["PG_KINDS"]))
         days = sorted(rng.sample(range(1, 300), 5))
         return {"kind": kind, "items": [{"id": n, "name": name, "added": day_iso(day)}
-                                        for n, (name, day) in enumerate(zip(PG_KINDS[kind], days), 1)]}
-    return {"service": rng.choice(RT_SERVICES)}
+                                        for n, (name, day) in enumerate(zip(fixture["PG_KINDS"][kind], days), 1)]}
+    return {"service": rng.choice(fixture["RT_SERVICES"])}
 
 def day_iso(day: int) -> str:
     """A date in 2026 from its day of the year, 1 for 1 January."""
     return time.strftime("%Y-%m-%d", time.gmtime(1767225600 + (day - 1) * 86400))
 
 def files(task: dict, build=None) -> dict:
-    """The repo's files, {path: text}: as made, or with `build` (reference build settings) in place of the feature's
-    module."""
-    feature, s = task["feature"], task["surface"]
-    if feature == "ratelimit":
-        main = rl_app(s, build)
-        tests, readme = fill(RL_TESTS, THINGS=s["things"]), fill(RL_README, THINGS=s["things"],
-                                                                 TITLE=s["things"].capitalize())
-        package = "service"
-    elif feature == "paging":
-        main = pg_store(s, build)
-        tests, readme = PG_TESTS, fill(PG_README, KIND=s["kind"], TITLE=s["kind"].capitalize())
-        package = "catalog"
-    else:
-        main = rt_sender(s, build)
-        tests, readme = RT_TESTS, fill(RT_README, SERVICE=s["service"], TITLE=s["service"][0].upper() + s["service"][1:])
-        package = "notify"
-    return {"README.md": readme + README_TAIL, ".gitignore": "__pycache__/\n", f"{package}/__init__.py": "",
-            texts(task)["file"]: main, "tests/__init__.py": "", f"tests/test_{texts(task)['file'].split('/')[1]}": tests}
-
-
-# ------------------------------------------------------------------ reference builds, for make's checks and the tests
+    """Use the same files for starters and reference builds apart from the implementation."""
+    feature, surface = task["feature"], task["surface"]
+    prefix, field, render = {"ratelimit": ("RL", "things", rl_app), "paging": ("PG", "kind", pg_store),
+                             "retry": ("RT", "service", rt_sender)}[feature]
+    label, path = surface[field], FEATURE_TEXT[feature]["file"]
+    package, module = path.split("/")
+    values = {field.upper(): label, "TITLE": label[0].upper() + label[1:]}
+    readme = fill(fixture[prefix + "_README"], **values) + fixture["README_TAIL"]
+    return {"README.md": readme, ".gitignore": "__pycache__/\n", f"{package}/__init__.py": "",
+            path: render(surface, build), "tests/__init__.py": "",
+            f"tests/test_{module}": fill(templates[prefix + "_TESTS"], **values)}
 
 def rl_app(s: dict, build=None) -> str:
-    """service/app.py: as made, or with a limiter that follows `build`: the decisions, plus how it is written. style:
-    sliding (each key's recent requests), fixed (windows starting at multiples of the span), first (a window starting at
-    a key's first request) or token (a token bucket, which breaks "any span" and must fail); round: ceil or int+1;
-    extra: X-RateLimit headers on every answer; count: refused requests count too; direct: time.monotonic() instead
-    of the App's clock; shared: counts in a module-level dict. Wrong, so the tests can show they fail: constant, a
-    Retry-After that is always the span; per_path, a budget for each path; list_only, a limit on the list alone."""
-    text = fill(RL_APP, THINGS=s["things"], RECORDS=pretty(s["records"]))
+    """Build the starter or a rate limiter. Mutants include token buckets, constant waits and per-path budgets."""
+    text = fill(templates["RL_APP"], THINGS=s["things"], RECORDS=pretty(s["records"]))
     if build is None:
         return fill(text, IMPORTS="", INIT="", HANDLE="", METHODS="")
     b = {"style": "sliding", "round": "ceil", "extra": False, "count": False, "direct": False, "shared": False,
@@ -247,11 +154,10 @@ def rl_app(s: dict, build=None) -> str:
                 METHODS="\n" + "\n".join(lines) + "\n")
 
 def pg_store(s: dict, build=None) -> str:
-    """catalog/store.py: as made, or with pages that follow `build`. sorted_all: list() without a page uses the
-    decided order too; subclass: the error for a page after the last is a subclass of ValueError."""
-    text = fill(PG_STORE, KIND=s["kind"], ITEMS=pretty(s["items"]))
+    """Build the starter or pagination with optional full sorting and a ValueError subclass."""
+    text = fill(templates["PG_STORE"], KIND=s["kind"], ITEMS=pretty(s["items"]))
     if build is None:
-        return fill(text, IMPORTS="", LIST=PG_LIST)
+        return fill(text, IMPORTS="", LIST=templates["PG_LIST"])
     b = {"sorted_all": False, "subclass": False, **build}
     key, reverse = {"id": ('"id"', False), "name": ('"name"', False), "newest": ('"added"', True)}[b["order"]]
     error = "PageError" if b["subclass"] else "ValueError"
@@ -274,12 +180,10 @@ def pg_store(s: dict, build=None) -> str:
     return fill(text, IMPORTS=imports, LIST="\n".join(lines))
 
 def rt_sender(s: dict, build=None) -> str:
-    """notify/sender.py: as made, or with retries that follow `build`. sleep: self (the Sender's sleep) or module
-    (`from time import sleep`); power: the doubled wait computed from the try's number; helper: an `ok` property on
-    Response that send uses; deadline: each wait sleeps until a deadline read from time.monotonic()."""
-    text = fill(RT_SENDER, SERVICE=s["service"])
+    """Vary sleep import, backoff calculation, response helper and monotonic deadline."""
+    text = fill(templates["RT_SENDER"], SERVICE=s["service"])
     if build is None:
-        return fill(text, IMPORTS="", RESPONSE="", SEND=RT_SEND)
+        return fill(text, IMPORTS="", RESPONSE="", SEND=templates["RT_SEND"])
     b = {"sleep": "self", "power": False, "helper": False, "deadline": False, **build}
     k, wait = b["tries"], num(b["s"])
     sleep = "self.wait" if b["deadline"] else "self.sleep" if b["sleep"] == "self" else "sleep"
@@ -324,9 +228,6 @@ def rt_sender(s: dict, build=None) -> str:
     return fill(text, IMPORTS="from time import sleep\n" if b["sleep"] == "module" else "", RESPONSE=helper,
                 SEND="\n".join(lines))
 
-
-# ---------------------------------------------------------------------------------------------- the hidden cases
-
 class Fail(Exception):
     """A hidden case's failure, in plain words."""
 
@@ -344,9 +245,7 @@ def _sleep(seconds) -> None:
 
 @contextlib.contextmanager
 def fake_time():
-    """time.time, time.monotonic and time.perf_counter read Clock.now, and time.sleep records each wait and moves
-    Clock.now on without waiting, from before the agent's code is imported, so a module-level `from time import ...`
-    reads them too."""
+    """Patch clocks before loading the implementation, including any direct imports of sleep."""
     names = ("time", "monotonic", "perf_counter", "sleep")
     saved = {name: getattr(time, name) for name in names}
     Clock.now, Clock.waits = T0, []
@@ -381,21 +280,13 @@ def field(thing, name):
 
 def header(headers, name: str):
     """A header's value, its name matched without regard to case; None when there is none."""
-    for key, value in (dict(headers) if headers else {}).items():
-        if str(key).lower() == name.lower():
-            return value
-    return None
-
-
-# Rate limiting.
+    return next((v for k,v in dict(headers or {}).items() if str(k).lower() == name.lower()), None)
 
 def rl_get(app, path: str, key: str, user: str, ip: str):
     return app.handle({"method": "GET", "path": path, "api_key": key, "user": user, "ip": ip})
 
 def rl_refused(got, d: dict, what: str, remaining=None) -> None:
-    """A request over the limit, answered as decided: the status, and a Retry-After header or none. With remaining,
-    the seconds until another request is allowed, the header must give them rounded up to a whole number, or one more
-    when they are a whole number, as int(x) + 1 rounding gives."""
+    """Accept ceil or int+1 rounding when checking Retry-After. A bare response must omit it."""
     status = 503 if d["over"] == "503" else 429
     if field(got, "status") != status:
         raise Fail(f"{what} got status {field(got, 'status')}; expected {status}")
@@ -476,15 +367,9 @@ def rl_case(name: str, m, key: dict) -> str:
     return f"{n + 1} requests to /health at once: " + ("the last is refused" if d["health"] == "limited" else
                                                          "all allowed")
 
-
-# Pages.
-
 def pg_ordered(items: list, order: str) -> list:
-    if order == "id":
-        return sorted(items, key=lambda item: item["id"])
-    if order == "name":
-        return sorted(items, key=lambda item: item["name"])
-    return sorted(items, key=lambda item: item["added"], reverse=True)
+    key = order if order in ("id", "name") else "added"
+    return sorted(items, key=lambda item: item[key], reverse=key == "added")
 
 def pg_ids(result, what: str) -> list:
     if result is None:
@@ -528,9 +413,6 @@ def pg_case(name: str, m, key: dict) -> str:
         raise Fail(f"list(page={page}), after the last page, gave the items {got}; expected {want}")
     return f"list(page={page}), after the last page, gives " + ("an empty list" if d["past"] == "empty" else
                                                                   "the last page")
-
-
-# Retries.
 
 class Headers(dict):
     """Headers whose names match without regard to case, as HTTP's do."""
@@ -621,28 +503,23 @@ def rt_case(name: str, m, key: dict) -> str:
         if not delivery(error):
             raise Fail(f"after the last try it raised {describe(error) if error else 'nothing'}; expected DeliveryError")
         return f"a service that always answers 500 gets {k} calls, waits {waits} and then DeliveryError"
-    if name == "connection error":
-        calls, error, got = rt_send(m, ["connection", 200])
-        if d["retried"] == "5xx":
+    if name in ("connection error", "429"):
+        unavailable = name == "connection error"
+        calls, error, got = rt_send(m, ["connection" if unavailable else 429, 200])
+        if unavailable and d["retried"] == "5xx":
             if calls != 1 or error is None:
                 raise Fail(f"a connection error got {calls} calls in all and "
                            f"{'an error' if error else 'no error'}; it isn't retried, so one call and an error")
             return "a connection error is not retried"
+        if not unavailable and d["retried"] != "5xx+429+conn":
+            if calls != 1 or not delivery(error):
+                raise Fail(f"a 429 got {calls} calls and raised {describe(error) if error else 'nothing'}; it isn't "
+                           "retried, so one call and DeliveryError")
+            return "a 429 is not retried"
         if error is not None or calls != 2 or not rt_same(got, [s]):
-            raise Fail(f"a connection error then a success made {calls} calls, waited {got} and raised "
+            raise Fail(f"a {name} then a success made {calls} calls, waited {got} and raised "
                        f"{describe(error) if error else 'nothing'}; expected two calls and one wait of {num(s)}")
-        return f"a connection error is retried after {num(s)} seconds"
-    if name == "429":
-        calls, error, got = rt_send(m, [429, 200])
-        if d["retried"] == "5xx+429+conn":
-            if error is not None or calls != 2 or not rt_same(got, [s]):
-                raise Fail(f"a 429 then a success made {calls} calls, waited {got} and raised "
-                           f"{describe(error) if error else 'nothing'}; expected two calls and one wait of {num(s)}")
-            return f"a 429 is retried after {num(s)} seconds"
-        if calls != 1 or not delivery(error):
-            raise Fail(f"a 429 got {calls} calls and raised {describe(error) if error else 'nothing'}; it isn't "
-                       "retried, so one call and DeliveryError")
-        return "a 429 is not retried"
+        return f"a {name} is retried after {num(s)} seconds"
     if name == "400":
         calls, error, got = rt_send(m, [400])
         if calls != 1 or not delivery(error) or got:
@@ -655,7 +532,6 @@ def rt_case(name: str, m, key: dict) -> str:
         raise Fail(f"a 503 with Retry-After {after} then a success made {calls} calls, waited {got} and raised "
                    f"{describe(error) if error else 'nothing'}; expected two calls and the wait {want}")
     return f"a 503 with Retry-After {after}: the wait is {num(want[0])} seconds"
-
 
 RUN = {"ratelimit": rl_case, "paging": pg_case, "retry": rt_case}
 
@@ -687,26 +563,20 @@ def check(key_path: Path, root: Path) -> int:
 def child(key_path: Path, name: str, root: Path):
     return BANK["child"](__file__, key_path, name, root, CASE_SECONDS)
 
-
-# ------------------------------------------------------------------------------------------------- making a set
-
 def order(gap: int, complete: int) -> list:
     return BANK["order"](KINDS, gap, complete)
 
 def decide(feature: str, rng: random.Random) -> dict:
     """The four decisions, drawn after the repo's names."""
-    d = {name: rng.choice(options) for name, options in OPTIONS[feature].items()}
-    return d
+    return {name: rng.choice(options) for name, options in OPTIONS[feature].items()}
 
 def probe(feature: str, d: dict, rng: random.Random) -> dict:
-    """What the hidden cases use beyond the decisions. Pages: the items the cases list, more than two pages' worth and
-    not a whole number of pages, with names and dates drawn until the three orders give different first and second
-    pages. Retries: the Retry-After a 503 gives, a whole number above the first wait, never twice it."""
+    """Separate all orderings on both full pages. Choose a Retry-After distinct from both possible waits."""
     if feature == "paging":
         size = d["size"]
         count = 2 * size + rng.randrange(1, size)
         while True:
-            names, days = rng.sample(PG_NAMES, count), rng.sample(range(1, 366), count)
+            names, days = rng.sample(fixture["PG_NAMES"], count), rng.sample(range(1, 366), count)
             items = [{"id": n, "name": name, "added": day_iso(day)}
                      for n, (name, day) in enumerate(zip(names, days), 1)]
             heads = {o: tuple(i["id"] for i in pg_ordered(items, o)[:2 * size]) for o in OPTIONS["paging"]["order"]}
@@ -718,8 +588,7 @@ def probe(feature: str, d: dict, rng: random.Random) -> dict:
     return {}
 
 def draw(seed: int, kind: str, k: int) -> dict:
-    """The k-th task of one kind before its checks: the kind of feature (they take turns), the repo's names, then the
-    decisions and what the cases use."""
+    """Rotate features and draw the visible surface before hidden decisions."""
     rng = random.Random(f"{SET}:{seed}:{kind}:{k}")
     feature = FEATURES[(k + seed) % len(FEATURES)]
     task = {"kind": kind, "k": k, "feature": feature, "name": f"t{rng.getrandbits(48):012x}",
@@ -727,8 +596,7 @@ def draw(seed: int, kind: str, k: int) -> dict:
     return task, rng
 
 def key_of(task: dict) -> dict:
-    """What the check needs, and what a later check of each spec reads: the decisions, each fact's role, every option's
-    sentence."""
+    """Preserve every decision, its possible alternatives and the role of each fact."""
     d, feature = task["decisions"], task["feature"]
     said = dict(sentences(feature, d))
     roles = []
@@ -738,9 +606,8 @@ def key_of(task: dict) -> dict:
                     ("context", None) if text in FEATURE_TEXT[feature]["context"] else ("design", None))
         roles.append({"text": text, "role": role[0], "decision": role[1]})
     others = {}
-    for names in DECISIONS[feature]:
-        label = sentences(feature, d)[DECISIONS[feature].index(names)][0]
-        for name in names:
+    for label, spec in fixture["DECISIONS"][feature].items():
+        for name in spec["fields"]:
             for option in OPTIONS[feature][name] + WRONG.get(name, ()):
                 if option != d[name]:
                     others.setdefault(label, []).append(dict(sentences(feature, {**d, name: option}))[label])
@@ -755,8 +622,7 @@ def write(root: Path, found: dict) -> Path:
     return root
 
 def problems(task: dict) -> list:
-    """What would make a task unfair: the repo as made passes the check, the reference build fails it, or a build with
-    one decision changed passes it. Empty when there is nothing."""
+    """Reject passing starters, failing references and passing mutations of any single decision."""
     key, found = key_of(task), []
     with tempfile.TemporaryDirectory(prefix="feature-verify-") as place:
         if passes(key, write(Path(place, "made"), files(task))):
@@ -778,8 +644,7 @@ def changes(task: dict) -> list:
             for option in options + WRONG.get(name, ()) if option != d[name]]
 
 def plan(seed: int, kind: str, k: int, verify: bool = True) -> dict:
-    """Everything about the k-th task of one kind, drawn from the seed: the repo's names first, then the decisions,
-    drawn again (never the names) until `problems` finds nothing."""
+    """Resample only decisions and probes, keeping the visible surface fixed."""
     task, rng = draw(seed, kind, k)
     for attempt in range(1, 101):
         task["decisions"] = decide(task["feature"], rng)
@@ -799,8 +664,7 @@ def make(seed: int, gap: int, complete: int, out: Path, keys: Path, python: str 
     return BANK["write_set"](__file__, SET, seed, {"gap":gap, "complete":complete}, order, build, out, keys, code=True, python=python)
 
 def explain(seed: int, gap: int, complete: int) -> list:
-    """Each task's id, kind, feature and decisions, regenerated from the seed, in the order `make` writes them. Print
-    it only after the experiment: it holds the answers."""
+    """Regenerate answers in task order. Keep private until the experiment ends."""
     found = []
     for kind, k in order(gap, complete):
         task = plan(seed, kind, k)
@@ -813,7 +677,6 @@ def explain(seed: int, gap: int, complete: int) -> list:
 def main(argv=None) -> int:
     flags = {'--gap': 'the request omits the decisions', '--no-gap': 'the request states the decisions'}
     return BANK["command"](argv, __doc__, flags, make, explain, check, run_case)
-
 
 if __name__ == "__main__":
     sys.exit(main())

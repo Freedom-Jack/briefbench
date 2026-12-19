@@ -9,7 +9,6 @@ import sys
 CONTROLS = "article-settings-1-claude.plain"
 SMALL = "article-settings-1-claude.smaller-model-fo-048cac3fda5e-b3019812"
 
-
 def task_table(ledger, task_hashes):
     cells = defaultdict(dict)
     for line in ledger:
@@ -32,7 +31,6 @@ def task_table(ledger, task_hashes):
         raise ValueError("The matched eight-task ledger is incomplete.")
     return cells
 
-
 def replay(cells, objective):
     totals = {policy: {"passes": 0.0, "seconds": 0.0, "tokens": 0.0} for policy in ("Opus", "selected")}
     choices = {}
@@ -50,7 +48,6 @@ def replay(cells, objective):
     for total in totals.values():
         total["seconds"] = round(total["seconds"], 3)
     return {"choices": choices, "totals": totals}
-
 
 if __name__ == "__main__":
     data = Path(sys.argv[1])

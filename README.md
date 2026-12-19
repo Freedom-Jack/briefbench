@@ -43,7 +43,7 @@ Use the printed plan to check local progress before budgeting any work.
 For a mix of published records and planned studies, try
 `uv run briefbench bench preview --history "F19 N10 N15 N16"`.
 The three research entries point to two sources and add no historical runs.
-[Browse all results offline](#how-the-two-parts-fit) · [Read a comparison](docs/paired-screen.md#try-it-without-a-model)
+[Browse all results offline](#how-the-two-parts-fit) · [Read a comparison](docs/paired-screen.md#try-it-without-a-model) · [Review two saved answers](docs/paired-screen.md#review-existing-answers)
 
 **What the bench has found so far**
 
@@ -73,8 +73,11 @@ The bench focuses on posted prompting techniques. For advice that also changes a
 Start with `brief` for a usable prompt. To investigate an idea, preview the
 comparison in Bench. Open the [Leaderboard](docs/paired-screen.md#browse-the-public-evidence)
 to compare up to three entries by task, metric, cost and limitations.
-The public view starts with **Prompt design**. Choose **All advice** for
-the complete archive, including settings and tools. Public counts follow
+**By article** opens on **All techniques**. Each technique has a
+recommendation for a particular situation. Open the row to check the
+experiment, its cost and what remains unknown. A practical recommendation
+can have insufficient experimental evidence. Filter advice and evidence
+independently. **Full archive** includes settings and tools. Public counts follow
 your filters and count each comparison once. The
 public log and a locally selected development return stay separate. Open
 the two CSVs with an optional [local review](docs/paired-screen.md#local-review-file)
@@ -100,7 +103,7 @@ Try the sample calculator before planning a study.
 草稿与本地导入文件保留在原标签页。可逐处对照原文、恢复一段、撤销刚才的恢复。
 比较本地复核结果时，初筛和复查分别列出，公开原始记录仍为英文。
 
-**Compare** groups techniques under the original articles. Choose **Prompt design** for changes to the request or clarification. **Mixed interventions** need separate checks for wording and execution. **Context only** keeps settings and other background visible. Open a row for the actual comparison, grader, related advice and any shared runs. Local returns stay separate.
+Choose **Prompt design** for changes to the request or clarification. **Mixed interventions** need separate checks for wording and execution. The details distinguish added value over daily Brief, formal adoption and existing overlap. To investigate a new technique, use the [offline article and coverage check](docs/technique-selection.md#diagnose-an-import).
 The **public screening log** preserves the source history. The file includes
 no private experiments. [How to read a plan or report](docs/paired-screen.md#use-brief-and-check-a-rewrite)
 
@@ -174,8 +177,17 @@ your Brief, kept rules and local results. It also takes search words, a link,
 a skill folder, a file or pasted text (`-`) and says what it detected, with
 no model calls. With your yes, `--keep ID --rule FILE --yes` adds a rule to
 your private Brief whatever its verdict, and `--undo ID --yes` removes it.
+The source result and your untested personal wording appear separately.
 `/brief --bench` will lead here once the
 [0.2.3 candidate](variants/bench-entry/brief/SKILL.md) passes its check.
+
+Look up a registered source with `uv run briefbench test Q09`. A plan
+alone has no measured effect. Save a reviewed private receipt locally
+with `uv run briefbench bench receive FILE --save`. The same ID can now
+show a control or a paired result. Link [private notes and cached blind reviews](docs/paired-screen.md#private-history) to the same ID. Export a searchable, private history
+with `uv run briefbench test --page FILE.html` to a new file outside Git.
+These commands make no model calls and give no permission for a new run.
+[Review source attribution](docs/paired-screen.md#review-source-attribution)
 
 By default it compares your prompt with the brief; the same trial can instead test a trick (`snippet:`) or a candidate version of the skill (`skill:`). Give it a task's prompt, in the repo where you work. It asks how the result will be judged (a goal and a check command, which neither agent's prompt contains), then the questions the skill itself would ask. It writes the brief headless, runs the task twice from the same commit, each arm in its own git worktree, once with your original prompt and once with the brief, and runs your check. The check decides when exactly one arm passes; otherwise you pick the better result blind. Then you check the brief against what you asked. After enough trials, a test with its rule fixed in advance says whether the brief helps. You keep the better result either way.
 

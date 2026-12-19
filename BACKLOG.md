@@ -2,7 +2,7 @@
 
 Updated 18 Dec 2026. **This is the standing work queue for upcoming bench candidates.** It holds the five practitioner articles the repository names, three maintainer proposals and the other suggestions recorded elsewhere. Bench work resumes from this list. The sources are recorded here once.
 
-There are **24 suggestions from the five practitioner case studies, three maintainer proposals, and 33 additional source entries** below. These are **60 source-attributed entries, not 60 independent tricks**: repeated advice retains its source, and some existing claim cards combine more than one entry. This inventory does not filter items out because of age, present skill fit or missing evaluation support. Those remain separate decisions under [the design](docs/design.md). The [new-source intake](#new-source-intake-18-december-2026) holds 16 newer prompting candidates. They are queued but not yet counted among these entries.
+There are **24 suggestions from the five practitioner case studies, three maintainer proposals, and 33 additional source entries** below. These are **60 source-attributed entries, not 60 independent tricks**: repeated advice retains its source, and some existing claim cards combine more than one entry. This inventory does not filter items out because of age, present skill fit or missing evaluation support. Those remain separate decisions under [the design](docs/design.md). The [new-source intake](#new-source-intake-18-december-2026) holds 16 newer prompting candidates. Q09 and Q10 are registered separately. The other 14 await review.
 
 The five-article set comes from [More case studies: famous practitioners](docs/research/value-of-prompting/report.md#more-case-studies-famous-practitioners). That section records 30 points: 24 actionable suggestions below and six observations/examples kept as references at the end. Its Mollick case includes a companion essay.
 
@@ -10,11 +10,59 @@ The five-article set comes from [More case studies: famous practitioners](docs/r
 
 ## Resume here
 
+**18 December 2026 · Integrated baseline.** Use `main` and daily Brief 0.2.1.
+Work on the prompt the user supplies or identifies. Clarify missing essentials.
+A combined test input does not establish a requirement to merge earlier chat.
+There is no separate rewrite or pilot before the article queue. Check
+[private history](docs/paired-screen.md#private-history) and the public
+snapshot before selecting work. Q01–Q08 and Q11–Q16 await screening.
+Q09 and Q10 have private returns. Check older open items against their
+latest records. No new measurements, adoption or publication are authorized
+by this list. The following dated checkpoints preserve earlier decisions.
+
+For the original 60, N01–N42, the four additional E items and the repeat
+references, check the [14 December return](https://github.com/Freedom-Jack/briefbench/blob/e6827b3a07c66887a8ca1ff2b98eb4893964fbd6/orders/briefbench-all-advice/RESULT.md)
+before interpreting an older queue label. Its coverage table includes the
+original 60. Use the later private returns for the corresponding follow-ups.
+Keep the H and U usage locks, the closed I panel and the stopped report
+pool in place. For the next article batch, start with Q02 and Q16 on
+existing task families, subject to review of the source, controls and cost.
+
+**18 December 2026 · [Q10](claims/document-consistency.md).** The private text-report comparison and [paired blind assessment](docs/paired-screen.md#review-existing-answers) are closed. Read the local report before any follow-up. Keep the flagged comparisons open for human adjudication if individual labels are needed. They cannot change this screen’s default decision. Reuse the document bank only under an approved plan. Leave Q01–08 and Q11–16 pending. The public 60-entry inventory and daily 0.2.1 remain unchanged.
+
+**18 December 2026 · [Q09](claims/unconfirmed-findings.md).** The paired
+development screen is closed. Preserve its private return and original
+grades. The separate [blind review pilot](docs/paired-screen.md#review-existing-answers)
+is closed. Consult its private report alongside [local checks](docs/paired-screen.md#review-source-attribution).
+Keep disputed pairs separate from stable preferences. The conditional Brief comparison was cancelled.
+At that checkpoint the other 15 suggestions awaited selection. No new runs or adoption are authorized.
+Keep daily 0.2.1 and the public 60-entry evidence snapshot unchanged.
+
+**18 December 2026 · Diagnostics checkpoint.** The returns for R03, R07,
+N38 and the shared N15/N16 protocol are private. Consult them before
+planning. Do not repeat the controls or reopen the `reports-1` lock.
+R11 and N31 have materials only. Earlier previews below are historical.
+
+**18 December 2026 · Prompting diagnostics 1, local development on `2618672`.**
+Start with the [bounded measurement handoff](docs/CLAUDE-HANDOFF.md#prompting-diagnostics-1).
+The [article view](docs/paired-screen.md#browse-the-public-evidence)
+separates advice from experimental outcomes. [Offline intake](docs/technique-selection.md#diagnose-an-import)
+rechecks coverage on import, maintenance and receipt review. All 28
+local review IDs have routes. No live result, adoption, assignment or
+release follows. Reuse R03 by situation. Inspect original R07 timings
+and R11 reports first. Check N31 against embedded instructions and
+legitimate exceptions. N38 still needs a verified source and model.
+Keep the stopped pool locked. Preview the common four-case `reports-2`
+control once for N15 and N16. New measurements and both treatments
+require specific authorization. Keep the daily candidate work separate.
+One offline run on Python 3.11.17 passed 1,526 checks, skipped two
+Windows checks and deselected ten live tests. The isolated `reports-2`
+preview listed four A1 assignments, 720,000 estimated processed tokens
+and at most 16 worker turns. It made zero model calls. The estimate
+does not establish available subscription capacity or a treatment effect.
+
 **18 December 2026 · [Round handoff](https://github.com/Freedom-Jack/briefbench/blob/round-2026-12-handoff/ROUND_HANDOFF.md).** Start new work from
-`main`. Keep the daily package at 0.2.1. The first product work is to
-apply late corrections inside the copyable prompt and ask for essential
-material the recipient cannot access. Keep regression examples separate
-from fresh evaluation. The stopped report pool stays locked. Check the
+`main`. Keep the daily package at 0.2.1. The stopped report pool stays locked. Check the
 current plan and its own authorization before any live work. The
 [early stopping study](docs/research/anytime-valid-stopping/report.md)
 is a research proposal. All frozen scoring and stopping rules stand.
@@ -24,8 +72,7 @@ is a research proposal. All frozen scoring and stopping rules stand.
 Built the same day, offline: `uv run briefbench test` gives the cards,
 keep, undo and a read-only page with no model calls. The routing rule is
 the [0.2.3 candidate](variants/bench-entry/brief/SKILL.md); it replaces
-0.2.1 only after its live two-host check and the maintainer's yes. It
-leaves the first product work above unchanged. Details are under
+0.2.1 only after its live two-host check and the maintainer's yes. Details are under
 [project design proposals](#project-design-proposals).
 
 **17 December 2026 · Current development status.** The
@@ -97,8 +144,7 @@ conflicting advice independently of shared runs and usage.
 **18 December 2026 · New-source intake.** Sixteen prompting candidates
 from popular or authoritative sources published since 17 September are
 queued under [new-source intake](#new-source-intake-18-december-2026).
-They are reserved for calibration after the current product work, which
-keeps its priority. No screen is authorized. A second pass over posts
+No screen is authorized. A second pass over posts
 widely shared on X, including Lauren Tan's and xQc's, found no further
 new prompting advice; see [viral posts checked](#viral-posts-checked-18-december-2026).
 
@@ -645,10 +691,10 @@ This is a persistent project queue, resumed during bench work; it does not sched
 
 - [x] **I01:** Recommend the model, effort and multi-agent setting appropriate to the task. [Following model and effort advice tied a fixed default; multi-agent choice remains open](bench/campaign.md#i01).
 - [x] **I02:** Recommend relevant host commands when they suit the task; `/goal` and `/loop` are examples, not limits. [Benched · Stopped at missing usage](bench/campaign.md#i02).
-- [ ] **I03:** Split a complex task across separate single-host sessions by role (for example, planning, implementation and verification) instead of completing it in one continuous session. [Queued · Awaits harder shared tasks and matched single-session verify control](bench/campaign.md#i03).
+- [x] **I03:** Split a complex task across separate single-host sessions by role (for example, planning, implementation and verification) instead of completing it in one continuous session. [Original proposal](bench/campaign.md#i03) · [14 December development return](https://github.com/Freedom-Jack/briefbench/blob/e6827b3a07c66887a8ca1ff2b98eb4893964fbd6/orders/briefbench-all-advice/RESULT.md).
   - **Provenance and scope:** Maintainer workflow proposal on one maintained host (Claude Code or Codex) with fixed model and settings; cross-model pipelines are intentionally excluded. Not posted advice; any future `brief` fit is at most a vendor-neutral Path B handoff note backed by a posted source and passing adoption gates.
   - **Overlaps:** Related in `claims/lifecycle.json` to `F16` (plan/execute split), `F20` (staged steps), `F22` (fresh-session code review) and `D02` (native multi-agent delegation), none of which settles an end-to-end role-split pipeline.
-  - **Blocker and next action:** Parked behind the Phase 3/4 priorities. Reopen only after adding a reusable harder shared task slot where single-session controls actually fail, then freeze a matched comparison (single continuous session including a self-verify turn vs. fresh-session role handoffs passing only the spec/workspace, plus an easy routine sentinel for overhead), state expected usage and obtain approval.
+  - **Blocker and next action:** Hold after the mixed development comparison. The feed cases overlap N08. Any new comparison needs independent coverage and a matched continuous session with an explicit verification step. Check protected files before and after the handoff. Keep the earlier proposal as history.
 
 ## The five practitioner articles
 
@@ -788,7 +834,7 @@ These candidates come from a search for prompting advice from popular or authori
 - It is new to this queue. Advice that repeats, reverses, narrows or combines an existing entry or an entry in the [extended coverage table](https://github.com/Freedom-Jack/briefbench/blob/e6827b3a07c66887a8ca1ff2b98eb4893964fbd6/orders/briefbench-all-advice/artifacts/coverage.csv) (N01–N42, E01–E04) is left out.
 - It changes only the text the agent receives: the request, a follow-up, a rules-file line or reviewer instructions. Settings, native commands, tools, multi-session workflows and domain methods are left out.
 
-They are queued, not registered. They carry `Q` numbers, stay outside the 60 entries and the [public evidence](bench/public-evidence.json), and authorize no screen. When one is selected for a comparison, register it as an entry, design the comparison on its card and record its lifecycle links. Vendor pages without a date are dated by the release of the model they describe. Before a candidate is used, check its source again: the recency rule ages out about three months after publication. The search record, with the excluded advice and the reason for each exclusion, is kept outside Git (local only).
+Q09 and Q10 have claim cards. These candidates carry `Q` numbers, stay outside the 60 entries and the [public evidence](bench/public-evidence.json), and authorize no screen. When one is selected for a comparison, register it as an entry, design the comparison on its card and record its lifecycle links. Vendor pages without a date are dated by the release of the model they describe. Before a candidate is used, check its source again: the recency rule ages out about three months after publication. The search record, with the excluded advice and the reason for each exclusion, is kept outside Git (local only).
 
 Three sources were checked by name. Thibault Sottiaux, who leads Codex at OpenAI, published no qualifying prompting advice in the window; his widely shared 14 December reply to xQc asks Codex to change its own settings. Lauren Tan (@poteto) posted many prompt-wording tips on X in the window, several of them widely shared; one is a second source for Q16, and the others repeat existing entries. The streamer xQc's "swarm it" is a workflow trigger that repeats existing entries. See [viral posts checked](#viral-posts-checked-18-december-2026).
 
@@ -819,8 +865,8 @@ Three sources were checked by name. Thibault Sottiaux, who leads Codex at OpenAI
 
 - [ ] `Q07` Tell a code reviewer to list only problems it would block the merge for, each with file, line, why it is wrong and how to show it fails; to report at most five style or naming nits; and to say plainly when there is nothing to fix. The parts appear across the three posts and in Hallie's REVIEW.md example. *Bench:* reuse F22's planted-defect review tasks and add a clean diff and a style-heavy diff; grade blocking findings, evidence, nit count and false alarms. F22's plain reviewer already had zero false alarms, so a ceiling on clean diffs is likely. *Related:* F22, N16, R10.
 - [ ] `Q08` Tell a code reviewer to name the bug class when the same bug appears more than once, so the author fixes every instance. From the 15 Oct post; Hallie's REVIEW.md example gives a user-written form. *Bench:* add a review task with one bug class planted in several places to F22's family; grade whether every instance is named and fixed. *Related:* F22, F14.
-- [ ] `Q09` For research and analysis, ask the model to mark anything it could not confirm and say where it looked. From the 22 Sep post, for Claude research reports and Claude Code. *Bench:* needs a grounding task kind with fixed sources that answer some questions and not others; the intake citation and fact probes could host it. *Related:* N16, R08, R10.
-- [ ] `Q10` When checking a long plan, report or deck, ask the model to find anything that contradicts itself (numbers, dates and names), quote each problem and say where it is. From the 22 Sep post, written for Claude apps. *Bench:* needs a document-review task kind with planted contradictions; grade contradictions found, false alarms and accurate quotes and locations. *Related:* F22, R10.
+- [x] **Q09:** For research and analysis, ask the model to mark anything it could not confirm and say where it looked. From the 22 Sep post, for Claude research reports and Claude Code. *Bench:* use the [shared source checks](claims/unconfirmed-findings.md) with partial and complete records. *Related:* N16, R08, R10.
+- [x] **Q10:** When checking a long plan, report or deck, ask for contradictory figures, dates and names with quotations and locations. From the 22 Sep post for Claude apps. *Bench:* [long document comparison](claims/document-consistency.md) in a separate private text bank. Check for mistaken corrections as well as missed issues. *Related:* F22, R10, Q09.
 
 ### OpenAI — A model guide for the GPT-6 family
 

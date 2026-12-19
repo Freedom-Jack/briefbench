@@ -1,24 +1,14 @@
 """One backend command for the bench and its study/maintenance operations. Vendor-neutral."""
 from __future__ import annotations
 
-import argparse
-import hashlib
-import io
-import json
-import os
-import random
-import re
-import runpy
-import shlex
-import shutil
-import subprocess
-import sys
-import tempfile
+import argparse, hashlib, io, json, os
+import random, re, runpy, shlex, shutil
+import subprocess, sys, tempfile
 from collections import Counter
 from copy import deepcopy
 from pathlib import Path
 
-from . import (entrypoints, experiment, feedback, handoff, judge, log, maintenance, native_guide, native_review, operational_replay,
+from . import (diagnostics, entrypoints, experiment, feedback, handoff, judge, log, maintenance, native_guide, native_review, operational_replay,
                runner, score, settings_policy, tasks, treatments, __version__)
 from .errors import AgentError, BriefbenchError, ConfigError, UsageError, invalid_if, require
 from .log import append, data_dir, display_path, header, prepare, protect, read_entries, utc_now
@@ -44,12 +34,12 @@ class _Parser(argparse.ArgumentParser):
     def error(self, message):
         super().error(scrub(message, self.secrets))
 
-ARGUMENTS = log.json_object(Path(__file__).with_name("arguments.json").read_bytes())
+ARGUMENTS = entrypoints.ARGUMENTS
 
-def arguments(parser, section, choices=None):
+def arguments(parser, section, choices=None, **extra_types):
     """Register ordered argparse options, binding live choices and trusted converters here."""
     converters = {"Path": Path, "int": int, "float": float, "strip": str.strip,
-                  "number": _number, "fraction": _fraction, "rule": _rule}
+                  "number": _number, "fraction": _fraction, "rule": _rule, **extra_types}
     options = deepcopy(ARGUMENTS[section])
     for name, values in (choices or {}).items():
         options[name]["choices"] = values
@@ -57,6 +47,11 @@ def arguments(parser, section, choices=None):
         if "type" in params:
             params["type"] = converters[params["type"]]
         parser.add_argument(*flags.split(), **params)
+
+def workflow_args(section, doc, argv, **types):
+    parser = argparse.ArgumentParser(description=doc.split("\n\n")[0])
+    arguments(parser, section, **types)
+    return parser, parser.parse_args(argv)
 
 def build_parser(secrets=()) -> argparse.ArgumentParser:
     parser = _Parser(prog="briefbench", allow_abbrev=False,
@@ -164,13 +159,14 @@ def cmd_maintenance(args, con, environ, cwd, secrets):
         note = (cwd / args.note_file).read_text(encoding="utf-8") if args.note_file else None
     except (OSError, UnicodeError):
         raise UsageError("Cannot read the review note file.") from None
-    result = (maintenance.catalog(environ) if args.intake else maintenance.search(args.search) if args.search else
+    result = (diagnostics.inventory(maintenance.ROOT,cwd/args.diagnose) if args.diagnose else
+              maintenance.catalog(environ) if args.intake else maintenance.search(args.search) if args.search else
               maintenance.check(environ, complete=args.complete, token=args.token, note=note, flag=args.flag))
     if args.intake and not args.json:
         review = {"review_groups":len(groups)} if (groups:=result.get("review_groups")) else {}
         result = dict(model_calls=0,approved=False,revisions=len(result.get("revisions",[])),**review,
                       routes=Counter(c["route"] for c in result.get("claims",{}).values()),gaps={k:len(v) for k,v in result.get("gaps",{}).items()})
-    if args.json or args.intake:
+    if args.json or args.intake or args.diagnose:
         con.stdout.write(scrub(json.dumps(result, indent=2), secrets) + "\n")
     elif args.search:
         for row in result:
@@ -1446,6 +1442,5 @@ def _alive(pid: int) -> bool:
     except PermissionError:          # someone else's process: it exists
         pass
     return True
-
 
 COMMANDS = {"init": cmd_init, "ab": cmd_ab, "score": cmd_score, "clean": cmd_clean, "maintenance": cmd_maintenance}

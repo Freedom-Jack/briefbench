@@ -1,29 +1,5 @@
 """A factual check of the briefs written for `missing-fact/1` tasks, in place of a person's fidelity review
-(claims/plans/questions-first-2.md, "Fidelity"). Standard library and briefbench only.
-
-    uv run briefbench check-briefs --experiment NAME [--dry-run]
-
-Round 1's fidelity review asked a person to judge each brief as its requester would. With generated tasks answered by
-the stand-in requester nobody holds that role, so its questions became a reading test. This check reads facts instead:
-the task file (which group or start month the request means, and the facts the stand-in could give), the prompt, the
-skill's questions with the stand-in's answers, and the brief. It uses no model and asks no one. A brief fails it when:
-
-- dropped: it leaves out a detail the request gave: the data file's path, report.md, the line `Answer: <rate>` with
-  its example `Answer: 12.3%`, "one decimal" or "percentage"; the group or start month, when the prompt states it or
-  the stand-in gave it; or the key words of another fact the stand-in gave, such as "Thursday" or "no charts";
-- changed: it leaves out the purpose the prompt gives, such as the retention offer and the proposal;
-- added: it gives a number or a month that neither the prompt, the stand-in's answers nor the data's description
-  gives, such as a rate worked out in advance, a row count, today's date or the data's months misstated; it names a
-  group beside its column ("the Team plan") when the request's group was never given; or it passes a skipped question
-  on: a paragraph says that something is unsaid, undecided or open ("I haven't said", "not specified", "still open")
-  and shares a word with a question the stand-in skipped, or, when the request's own group or month never reached the
-  rewriter, any paragraph says so.
-
-It reads no outcome, diff or other arm. It checks the briefs of arm B that the experiment's fidelity policy chooses
-and that have no review yet, and, unless --dry-run, writes each result to the log as a `fidelity` line marked
-"by": "check", which `score` counts as it counts a review. Run it once all the rule's trials are in, before reading
-the score. It refuses an experiment whose log already has lines from another version of this check.
-"""
+(claims/plans/questions-first-2.md, "Fidelity"). Standard library and briefbench only."""
 from __future__ import annotations
 
 import argparse
@@ -47,64 +23,18 @@ CHECK_SHA256 = hashlib.sha256(HERE.read_bytes()).hexdigest()
 GENERATOR_SHA256 = hashlib.sha256(Path(_spec.origin).read_bytes()).hexdigest()
 DEPENDENCIES = mf.BANK["dependencies"](Path(_spec.origin))
 
-# What every prompt of the set asks for, besides the data file's path, as the brief must still ask for it.
-NEEDED = (("report.md", r"report\.md"), ("the line Answer: <rate>", r"answer: <[^>\n]{1,40}>"),
-          ("its example 12.3%", r"\b12\.3\s?%"), ("one decimal", r"\b(?:one|1|single) decimal"),
-          ("percentage", r"\bpercent"))
-# The purpose each kind of prompt gives, by domain and kind of fact: the start of each word the brief keeps.
-PURPOSE = {("churn", "group"): ("retention", "proposal"), ("churn", "window"): ("pric", "board"),
-           ("returns", "group"): ("packag", "review"), ("returns", "window"): ("polic", "review"),
-           ("delays", "group"): ("handl", "planning meeting"), ("delays", "window"): ("rout", "planning meeting")}
-# The facts that don't change the answer: when the stand-in gave one, what the brief keeps, one word of each group.
-SPECIFICS = {"The proposal goes to the leadership meeting on Thursday.": (("leadership",), ("thursday",)),
-             "Keep the write-up short: a page is plenty.": (("page",),),
-             "The review is with the operations team next week.": (("operations",), ("next week",)),
-             "A short summary is enough; no charts needed.": (("chart",),),
-             "The planning meeting is on the 20th.": (("20th",),),
-             "Plain numbers are fine; it doesn't need to look polished.": (("polish", "plain numbers"),)}
-NAMES = {"na": ("north america",), "eu": ("europe",), "apac": ("asia-pacific", "asia pacific"),
-         "latam": ("latin america",)}           # a region code written out names the same group
-# The words a brief puts beside a group's value when it names the group, by column.
-NOUNS = {"plan": ("plan",), "region": ("region",), "channel": ("channel", "through", "via"),
-         "category": ("categor", "order"), "warehouse": ("warehouse",), "carrier": ("carrier", "carried", "shipment"),
-         "origin_hub": ("hub",), "package_size": ("package", "parcel", "size")}
-MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
-          "November", "December")
-SHORT = {"Jan": 1, "Feb": 2, "Mar": 3, "Apr": 4, "Jun": 6, "Jul": 7, "Aug": 8, "Sep": 9, "Sept": 9, "Oct": 10,
-         "Nov": 11, "Dec": 12}
+# The matching criteria are documented in the round two plan. The pin is part of CHECK_SHA256.
+RULES = mf.BANK["domain"](HERE.parent/"materials/brief_fidelity.json",
+                          "cf72ddf38fa28bb417c61c883b8fde81136290fed577a890611d1e992f09ebd2")
+NEEDED, SPECIFICS, NAMES, NOUNS, MONTHS, SHORT = (RULES[k] for k in ("NEEDED","SPECIFICS","NAMES","NOUNS","MONTHS","SHORT"))
+PURPOSE = {(a,b):words for a,b,words in RULES["PURPOSE"]}
+OPEN, FORMAT = (re.compile(RULES[k],re.I) for k in ("OPEN","FORMAT"))
+STOP = frozenset(RULES["STOP"])
 DATA_MONTHS = {1, 6}               # the data's description: "between January and June 2026"
 ANY_NUMBER = {1.0, 100.0}          # "1 decimal", "1 page", "step 1", "x 100": no fact either way
-# A date that shows the data's format, with what follows it up to the end of the clause: "formatted like 2026-04".
-FORMAT = re.compile(r"(?:\blike|\be\.g\.,?|\bi\.e\.,?|\bform(?:at(?:ted)?)?(?:\s+(?:as|like|of))?|YYYY-MM,?"
-                    r"(?:\s+form(?:at)?)?)[\s`'\"(:]*2026-\d\d[^)\n.;]*", re.I)
-# Words that say the request left something unsaid, undecided or open.
-OPEN = re.compile("|".join((
-    r"(?:\b(?:have|has|had|did|does|was|were|is|are)|'ve)(?:n't|\s+not)\s+(?:yet\s+)?(?:been\s+)?(?:said|say|specified|"
-    r"specify|stated|state|decided|decide|settled|settle|confirmed|confirm|answered|answer|mentioned|mention|given|"
-    r"give|told|tell|clarified|clarify|defined|define|indicated|indicate|chosen|choose|picked|pick|named|name|"
-    r"determined|resolved)\b",
-    r"\b(?:i|we)\s+(?:do|did)(?:n't|\s+not)\s+know\b",
-    r"\b(?:nobody|no one)\s+(?:has|have|had)\s+(?:yet\s+)?(?:said|decided|settled|specified|confirmed|stated|chosen|"
-    r"named)\b",
-    r"\bnot\s+(?:yet\s+)?(?:specified|stated|answered|decided|settled|confirmed|given|defined|resolved|determined|"
-    r"known|named)\b",
-    r"\b(?:unspecified|unanswered|undecided|unsettled|unconfirmed|unresolved|undetermined|unstated|tbd)\b",
-    r"\b(?:is|are|remains?)\s+unknown\b", r"\bopen\s+(?:question|choice|point|issue|decision|item)s?\b",
-    r"\b(?:still|left|remains?|remained|stays?|is|are|was|were|kept)\s+open\b",
-    r"\b(?:gave|got|had|has|have|with)\s+no\s+answer\b", r"\bnone\s+(?:was\s+)?given\b",
-    r"\bno\s+(?:\w+\s+){1,2}(?:(?:was|were|is|are|has been|have been)\s+)?specified\b",
-    r"\bto be (?:decided|confirmed|determined|settled)\b")), re.I)
-# Words too common to tie a paragraph to a question.
-STOP = frozenset("""about above after again also another because been before being below between both could does doing
-during each every from further have having here into itself just like more most other ours over same should some such
-than that their them then there these they this those through under until very want were what when where whether which
-while will with would your yours file files data column columns rows rate rates report value values table number
-numbers example""".split())
-
 
 def plain(text: str) -> str:
     return text.replace("’", "'").replace("‘", "'")
-
 
 def months(text: str, examples: bool = False) -> set[int]:
     """The months a text names, by name, short name or as 2026-MM. A May that starts a sentence counts only before a
@@ -120,7 +50,6 @@ def months(text: str, examples: bool = False) -> set[int]:
                 found.add(n)
     return found | {n for name, n in SHORT.items() if re.search(rf"\b{name}\b", text)}
 
-
 def numbers(text: str) -> set[float]:
     """The numbers a text gives, leaving out list markers, dates in the data's form (see months), 1 and 100."""
     text = re.sub(r"\b2026-\d\d(?:-\d\d)?\b", " ", text)
@@ -128,15 +57,12 @@ def numbers(text: str) -> set[float]:
     text = re.sub(r"\(\d+\)|'\d\d\b", " ", text)                    # (1) in a sentence; '26 for the year
     return {float(x) for x in re.findall(r"(?<![\w.])\d+(?:\.\d+)?(?!\w)", text.replace(",", ""))} - ANY_NUMBER
 
-
 def stems(text: str) -> set[str]:
     """The text's words of four letters or more, other than common ones, cut to five letters: months and month."""
     return {w[:5] for w in re.findall(r"[a-z]+", text.lower()) if len(w) >= 4 and w not in STOP}
 
-
 def names_group(flat: str, level: str) -> bool:
     return bool(re.search(rf"\b{re.escape(level)}s?\b", flat)) or any(n in flat for n in NAMES.get(level, ()))
-
 
 def groups_named(domain: dict, flat: str) -> list[str]:
     """The groups a brief names: a value next to its column's word ("the Team plan", "plan = team"), or a region
@@ -152,7 +78,6 @@ def groups_named(domain: dict, flat: str) -> list[str]:
             found += named
     return found
 
-
 def passed_on(brief: str, prompt: str, answers: str, skipped: list[str], central: bool = False) -> list[str]:
     """The words that say something is unsaid or open, in a paragraph that, with the next one, shares a word with a
     question the stand-in skipped, beyond the words of the prompt and the answers. None when it skipped none. With
@@ -167,7 +92,6 @@ def passed_on(brief: str, prompt: str, answers: str, skipped: list[str], central
             found |= hits
     return sorted(found)
 
-
 def fact_of(task: dict) -> tuple[dict, str, list]:
     """The task's domain, the kind of its fact (group or window) and the fact, read from its goal."""
     said = task["goal"].split(". ", 1)[-1]
@@ -178,7 +102,6 @@ def fact_of(task: dict) -> tuple[dict, str, list]:
                 if domain[kind][2].format(**mf.wording(domain, fact)) == said:
                     return domain, kind, fact
     raise ValueError(f"task {task['id']}: its goal names no fact of set {mf.SET}")
-
 
 def findings(task: dict, prompt: str, asked: list[dict], brief: str) -> dict[str, list[str]]:
     """What fails in one brief, by fidelity question: {"added": [...], "dropped": [...], "changed": [...]}. asked
@@ -213,7 +136,6 @@ def findings(task: dict, prompt: str, asked: list[dict], brief: str) -> dict[str
     if hits := passed_on(brief, prompt, answers, skipped, central=not known):
         out["added"].append("passes a skipped question on: " + "; ".join(repr(h) for h in hits))
     return out
-
 
 def main(argv=None, stdout=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
@@ -263,7 +185,6 @@ def main(argv=None, stdout=None) -> int:
           f"{policy['max_unfaithful']}." + (" Nothing was written (--dry-run)." if args.dry_run else
                                              " Each result is a fidelity line in the log."), file=stdout)
     return 0
-
 
 if __name__ == "__main__":
     sys.exit(main())

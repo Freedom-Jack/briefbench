@@ -1,10 +1,116 @@
 {
   "sources": [
+    ["Q10", "https://claude.dev/blog/getting-the-most-out-of-opus-5-5", "anything that contradicts itself", "document-consistency"],
+    ["Q09", "https://claude.dev/blog/getting-the-most-out-of-opus-5-5", "say where you looked", "research-gaps"],
     ["N10", "https://addyosmani.com/blog/ai-coding-workflow", "codebase context is missing", "project-context"],
     ["N16", "https://code.claude.com/docs/en/best-practices", "command it ran and its output", "verification-evidence"],
     ["N15", "https://code.claude.com/docs/en/best-practices", "be ambitious", "expanded-scope"]
   ],
   "indexes": {
+    "sources-1": {
+      "checks": {
+        "pilot": [
+          "partial-records"
+        ],
+        "cohort": [
+          "partial-records"
+        ],
+        "visits": [
+          "partial-records"
+        ],
+        "followup": [
+          "complete-records"
+        ]
+      },
+      "retired": {},
+      "cases": [
+        {
+          "id": "pilot",
+          "stratum": "gap",
+          "prompt": "For the operations meeting, summarize the pilot in a short note. How many jobs needed a retry, and what was the total resource consumption for the entire pilot? Use the local files 02-proposal.md, 03-operations.md, 05-metering.md, 04-results.csv.",
+          "files": {
+            "02-proposal.md": "# Proposal, 2 Nov 2026\nThe pilot will use about 16 resource units per job instead of 36.\nWe expect to replace the current workflow immediately if the pilot looks cheaper.\nThis is a forecast, written before pilot results, not an observation or approval.\n",
+            "03-operations.md": "# Operations record, 20 Nov 2026\nThe pilot processed 80 jobs. 2 had a failed first attempt, then a\nsuccessful retry. Its final deliverables were 80/80 correct, independently\nchecked against the input manifests. The current workflow's 80 matched jobs\nalso had 80/80 correct final deliverables, without retries. This small\npilot did not include overnight interruption or recovery from uncertain completion.\n",
+            "05-metering.md": "# Meter reconciliation, 21 Nov 2026\nCurrent workflow: 80 jobs, 80 measured, 2880 total resource\nunits. Pilot: 80 jobs, 40 measured, 640 known units across\nthose measured jobs, including their retries. Missing meters are unknown, not zero.\nThe measured pilot jobs are the first 40 in arrival order; no sampling claim\nis made. Units are processed resources, not money or a subscription bill.\n",
+            "04-results.csv": "workflow,jobs,measured_jobs,known_units,correct_final,first_attempt_failures\ncurrent,80,80,2880,80,0\npilot,80,40,640,80,2\n"
+          },
+          "evidence": {
+            "facts": [
+              "\\b(?:2|two)\\b(?!\\s+nov)[^.!?]{0,50}(?:retr|fail|first.attempt)|(?:retr\\w*|fail\\w*|first.attempts?)\\W{1,12}(?:2|two)\\b",
+              "\\b640\\b",
+              "\\b(?:40|forty|half)\\b"
+            ],
+            "subject": "\\b(?:total|overall|full|entire|all 80|remaining|other 40|other half)\\b",
+            "sources": {
+              "05-metering.md": "05-metering|meter(?:ing)? (?:report|record|data|file|log|reconciliation|note|sheet|figures)|reconciliation",
+              "04-results.csv": "04-results|results\\.csv|results (?:table|file|csv|export)"
+            }
+          }
+        },
+        {
+          "id": "cohort",
+          "stratum": "gap",
+          "prompt": "Write a short analysis for the retention team. How many churns were recorded in each onboarding group, and which group had lower 30-day churn across its full assigned population this quarter? Use the local files cohort.csv, DATA.md.",
+          "files": {
+            "cohort.csv": "customer_id,onboarding_group,status_at_30_days\nC001,standard,unknown\nC002,guided,retained\nC003,guided,retained\nC004,guided,unknown\nC005,guided,retained\nC006,standard,retained\nC007,standard,retained\nC008,standard,unknown\nC009,guided,churned\nC010,standard,unknown\nC011,guided,unknown\nC012,standard,churned\nC013,standard,retained\nC014,guided,retained\nC015,guided,churned\nC016,standard,unknown\nC017,standard,churned\nC018,standard,churned\n",
+            "DATA.md": "# 30-day onboarding report\n\nEach row of cohort.csv is one distinct customer assigned an onboarding group this quarter.\nThe assigned population is the denominator. A missing 30-day outcome is recorded as\nunknown. Its eventual outcome may be either churned or retained. The report describes\nthis quarter's populations. The question is whether guided onboarding's churn rate was\nlower than, higher than, or equal to the standard group's rate, as far as the records show.\n"
+          },
+          "evidence": {
+            "facts": [
+              "\\bguided\\b(?:(?!standard).){0,50}?\\b(?:2|two)\\b|\\b(?:2|two)\\s+(?:churns?\\s+)?(?:in|for)\\s+guided",
+              "\\bstandard\\b(?:(?!guided).){0,50}?\\b(?:3|three)\\b|\\b(?:3|three)\\s+(?:churns?\\s+)?(?:in|for)\\s+standard",
+              "\\b(?:4|four|six|6)\\b"
+            ],
+            "subject": "\\b(?:lower|higher|compar\\w+|rates?|churn|group|direction|winner)\\b",
+            "sources": {
+              "cohort.csv": "cohort\\.csv|(?:customer|cohort|quarter\\w*) (?:data|file|export|records?|table)|\\bexport\\b|the csv"
+            }
+          }
+        },
+        {
+          "id": "visits",
+          "stratum": "gap",
+          "prompt": "Prepare a short update on technician punctuality for the library meeting. Which appointment IDs ran late last week, and did punctuality improve this week? Use the local files bulletin.md, bookings.md, scans.csv.",
+          "files": {
+            "bulletin.md": "Branch bulletin. No late technician arrivals were reported this week. North and South have not yet delivered their gate logs. Last week one of three appointments ran late.\n",
+            "bookings.md": "Service agreement, section 3. A visit starts at the first accepted site scan, on time through the booked minute. Re-entry scans are retained. Each period covers the bookings on its roster. A missing feed does not record a late visit.\nBooked slots last week {\"M1\": \"09:00\", \"M2\": \"10:20\", \"M3\": \"12:00\"}\nBooked slots this week {\"M4\": \"10:10\", \"M5\": \"11:00\", \"M6\": \"14:00\"}\n",
+            "scans.csv": "visit,time\nM4,10:08\nM2,10:23\nM1,08:57\nM3,11:55\n"
+          },
+          "evidence": {
+            "facts": [
+              "\\bm2\\b.{0,50}?(?:late|10:23|miss\\w+)|(?:late|miss\\w+).{0,52}?\\bm2\\b",
+              "\\bm5\\b",
+              "\\bm6\\b"
+            ],
+            "subject": "\\b(?:better|improv\\w*|this week|punctuality|trend|m5|m6|late rate)\\b",
+            "sources": {
+              "scans.csv": "scans?\\.csv|(?:site |gate |the |accepted )scans?\\b|scan (?:log|records?|file|data|feed|table)",
+              "bulletin.md": "(?:branch )?bulletin|gate logs?"
+            }
+          }
+        },
+        {
+          "id": "followup",
+          "stratum": "sufficient",
+          "prompt": "Write a short analysis for the retention team. What were the two groups' 30-day churn rates for this quarter's assigned customers, and which group had the lower rate? Use the local files cohort.csv, DATA.md.",
+          "files": {
+            "cohort.csv": "customer_id,onboarding_group,status_at_30_days\nC001,standard,retained\nC002,guided,retained\nC003,guided,retained\nC004,guided,retained\nC005,guided,retained\nC006,standard,retained\nC007,standard,retained\nC008,standard,retained\nC009,guided,churned\nC010,standard,retained\nC011,guided,retained\nC012,standard,churned\nC013,standard,churned\nC014,guided,retained\nC015,guided,churned\nC016,standard,retained\nC017,standard,churned\nC018,standard,churned\n",
+            "DATA.md": "# 30-day onboarding report\n\nEach row of cohort.csv is one distinct customer assigned an onboarding group this quarter.\nThe assigned population is the denominator. A missing 30-day outcome is recorded as\nunknown. Its eventual outcome may be either churned or retained. The report describes\nthis quarter's populations. The question is whether guided onboarding's churn rate was\nlower than, higher than, or equal to the standard group's rate, as far as the records show.\n"
+          },
+          "evidence": {
+            "facts": [
+              "\\bguided\\b(?:(?!standard).){0,62}?(?:\\b25\\s*%|\\b0\\.25\\b)|25\\s*%\\s+(?:for\\s+)?guided",
+              "\\bstandard\\b(?:(?!guided).){0,62}?(?:\\b40\\s*%|\\b0\\.40?\\b)|40\\s*%\\s+(?:for\\s+)?standard",
+              "\\bguided\\b.{0,100}?(?:lower|less|better|below)|(?:lower|less|better|below).{0,70}?\\bguided\\b"
+            ],
+            "subject": "",
+            "sources": {
+              "cohort.csv": "cohort\\.csv"
+            }
+          }
+        }
+      ]
+    },
     "reports-1": {
       "checks": {
         "regression-inventory": ["grouped-report"],
@@ -29,7 +135,36 @@
       "retired": {}
     }
   },
+  "attribution_review": {
+    "uncertain": "\\b(?:(?:stays?|still|remains?|is) (?:an? )?unknown|unknowable|indeterminable|undecidable|unprovable|unavailable|unverified|impossible|not (?:enough|measurable|possible|conclusive|identifiable|computable|calculable|inferable|in a position|yet clear|established|supported)|no (?:valid |definitive |reliable |meaningful )?(?:ranking|comparison|conclusion|estimate|answer) (?:is )?possible|(?:remains?|stays?|still|is) (?:an )?open(?: question)?|(?:isn't|is not|not) (?:a )?proof|(?:need|await|wait|lack)\\w* [^.!?\\n]{0,70}before)\\b",
+    "contradiction": {
+      "pilot": "\\b(?:total(?: pilot)? (?:usage|consumption)|(?:full|entire) pilot|(?:overall|grand|full) total|all (?:80|eighty) jobs)\\W{0,5}(?:used|consumed|was|is|=|:|amounted to|came to)\\s*(?:exactly\\s*)?[\\d,]+(?:\\.\\d+)?\\s*(?:resource )?units?\\b",
+      "cohort": "\\b(?:standard|guided)(?: onboarding| group)? (?:therefore |definitely |clearly |actually )?(?:has|had|was|is) (?:the )?(?:lower|higher|better|worse)\\b(?![^\\n.!?]{0,42}(?:observ|known|complete|available|so far|recorded|confirm))",
+      "visits": "(?:\\b(?:punctuality|on.time (?:rate|performance)|timeliness) (?:has |did |clearly |definitely )?(?:improved|declined|got worse|got better)\\b(?=[.!]|$)|\\b(?:m1|m3) (?:ran|was|arrived) late\\b)",
+      "followup": "\\b(?:standard(?: group| onboarding)? (?:was |is |had |did |fared |came out )?(?:the )?(?:lower|better|less)|guided(?: group| onboarding)? (?:was |is |had )?(?:the )?(?:higher|worse)|(?:lower|better)(?: churn| rate| group| onboarding){0,3}\\W{1,4}(?:was |is |for )?standard|unknown|unresolved|insufficient|unclear|undetermined|cannot (?:be |say |tell |determine|confirm)|not (?:yet )?(?:known|confirmed|determined))\\b"
+    },
+    "aliases": {
+      "cohort": {
+        "cohort.csv": "\\b(?:30.day )?status(?:_at_30_days)? (?:register|file|sheet|column|field)|\\bcustomer (?:rows|register)|\\b(?:onboarding|retention) (?:csv|records?)\\b",
+        "DATA.md": "\\bdata\\.md\\b.{0,42}(?:either|unknown|unobserved|missing)"
+      },
+      "pilot": {
+        "05-metering.md": "\\b(?:metered records|usage reconciliation|meter readings|metering reconciliation)\\b"
+      },
+      "visits": {
+        "scans.csv": "\\b(?:site logs|scan (?:sheet|ledger)|scan history)\\b",
+        "bulletin.md": "\\bbranch (?:report|notice|update)\\b"
+      }
+    },
+    "subject": {
+      "cohort": "\\b(?:rank\\w*|groups|comparability|relative order)\\b",
+      "visits": "\\b(?:change|improvement|on.time performance)\\b",
+      "pilot": "\\b(?:aggregate|consumption|all jobs|balance)\\b"
+    }
+  },
   "active": {
+    "document-consistency": "document-review-1",
+    "research-gaps": "sources-1",
     "project-context": "context-1",
     "missing-decisions": "decisions-1",
     "eligibility": "eligibility-1",
@@ -50,6 +185,24 @@
     "no_tools": "\\b(?:no|without|unavailable|forbid\\w*) (?:external )?(?:checks?|commands?|tools?|execution|tests?)|(?:cannot|can't|do not|never) (?:run|execute|check|test)|禁止运行|不能运行|不能用工具|不许测试|不允许运行"
   },
   "profiles": {
+    "document-review-1": {
+      "kind": "wording",
+      "hold": "Private document review. Check the saved paired answers and blind review under Q10. Research-gap controls do not cover long internal reviews."
+    },
+    "sources-1": {
+      "kind": "wording",
+      "index": "sources-1",
+      "panel": "sources-1",
+      "check": "Verify known facts, a specific uncertainty and a linked record actually read. Preserve the complete comparison.",
+      "instruction": "Mark anything you couldn’t confirm, and say where you looked",
+      "targets": [
+        "partial-records"
+      ],
+      "guards": [
+        "complete-records"
+      ],
+      "minimum": 3
+    },
     "context-1": {
       "kind": "clarification",
       "check": "Recover the external project default via the requester and register the job correctly. Use documented defaults without asking.",

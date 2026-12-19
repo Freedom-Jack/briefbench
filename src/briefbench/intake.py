@@ -4,7 +4,7 @@ import re
 import runpy
 from collections import defaultdict
 
-from . import log
+from . import diagnostics, log
 from .errors import ConfigError, require
 
 NEGATIVE = re.compile(r"(?i)\b(?:never|avoid|do not|don['’]t|without|must not|should not|no)\s+(?!(?:matter|longer)\b)|不要|不得|别问|禁止|无需")
@@ -12,22 +12,103 @@ NEGATIVE = re.compile(r"(?i)\b(?:never|avoid|do not|don['’]t|without|must not|
 CONDITION = r"(?:when\b|if\b|unless\b|for\b|before\b|after\b|during\b|where\b|given\b|with\b|当|若|如果|对于|在|面对|遇到|需要|只要|除非|针对|每当|假如|一旦|为|要是|要做|想知道)"
 ASK = re.compile(r"(?i)^ask[.!]?$|\b(?:ask (?:me|if|when|whether|about|the (?:user|client)|for clarification)|interview|clarify|questions?)\b|澄清|追问|询问|先问|访谈|问清")
 
-def extract(text):
-    """Keep a verbatim span per proposal. A host can replace these provisional splits with reviewed spans."""
-    # Preserve explanations and examples with their premise until a new condition or list item.
-    text = re.sub(r"(?ms)\A---\r?\n.*?^---[ \t]*\r?$","\n",text)
-    lines = re.split(rf"(?i)\n+|(?<=[.!?。！？])\s*(?={CONDITION})",text)
-    candidates = []
-    for line in lines:
-        quote = line.strip().lstrip("-*• \t")
-        if not quote or quote.startswith(("#", "```", "~~~", "§", "---")) or re.match(r"^(?:name|description|metadata|version|license|disable-model-invocation):",quote):
+EXAMPLE = re.compile(r"(?i)^(?:for (?:example|instance)\b|example\b|case study\b|suppose\b|imagine\b|(?:we|i) (?:once|recently|found|saw|worked|ran into|asked)\b|例如|比如|举例|案例|示例|假设|上次|我(?:们)?(?:曾|遇到|发现|上次)|有一次)")
+GAP = re.compile(r"(?i)\b(?:ambiguous|unclear|missing|unknown|undefined|incomplete|conflicting|unspecified)\b|不明确|不清|模糊|不确定|缺少|缺失|未定义|不完整|冲突|分散")
+SITUATION = re.compile(r"(?i)^(?:the (?:issue|problem|challenge|risk)\b|(?:users?|customers?|teams?) (?:often|sometimes|rarely)\b|(?:context|scenario|background)[:：]|问题是|有时|(?:用户|客户)(?:经常|常常)|(?:背景|场景|问题)[:：])")
+
+def _passages(text):
+    """Keep line numbers in the original, including front matter. Fenced prompts are inert excerpts."""
+    header = re.match(r"(?ms)\A---\r?\n.*?^---[ \t]*\r?$",text)
+    skip = header[0].count("\n")+1 if header else 0
+    fence,lines = None,text.splitlines()
+    for n,line in enumerate(lines,1):
+        line = line.strip()
+        if not line or n<=skip:
             continue
-        match = re.match(rf"(?i)^({CONDITION}.{{1,200}}?|[^，,。]{{2,80}}时)[,，:：]\s*(.+)",quote)
-        condition, instruction = match.groups() if match else ("unspecified",quote)
+        if marker := re.match(r"(```+|~~~+)",line):
+            if not fence or line.startswith(fence):
+                fence = None if fence else marker[0]
+            continue
+        if line.startswith(("§","---","===")) or re.match(r"^(?:name|description|metadata|version|license|disable-model-invocation):",line):
+            continue
+        if title := re.fullmatch(r"(#{1,6})\s+(.+?)(?:\s+#+)?",line):
+            if not fence:
+                yield n,len(title[1]),title[2],False
+            continue
+        if not fence and n<len(lines) and re.fullmatch(r"(?:===+|---+)\s*",lines[n]):
+            yield n,1 if lines[n].startswith("=") else 2,line,False
+            continue
+        content = re.sub(r"^(?:>\s*)*(?:(?:[-*+•]|\d+[.)])\s+|\d+、\s*)?","",line)
+        for part in re.split(rf"(?i)(?<=[.!?。！？])\s*(?={CONDITION})",content):
+            if part.strip():
+                yield n,0,part.strip(),bool(fence or line!=content and not line.endswith((":", "：")))
+
+def extract(text):
+    """Keep advice distinct from supporting spans. Never invent an author condition."""
+    candidates, sections, previous = [], {0:{}}, None
+    passages = list(_passages(text))
+    for i,(n,level,quote,isolated) in enumerate(passages):
+        def span(kind,body=quote):
+            return dict(line=n,kind=kind,text=body)
+        body = quote.strip("*_ ").rstrip(",:，：.。").strip()
+        example = EXAMPLE.match(body)
+        exclusion = re.match(r"(?i)^(?:not (?:for|when)|except when|does not apply|不适用|不建议用于|例外)",body)
+        explicit = re.match(rf"(?i)^(?:{CONDITION}.+|.{{1,200}}时$|.{{0,12}}适用(?:于|场景|条件).+|.{{0,36}}(?:applies to|applies when|useful when|works best when)\b|use this (?:if|when|for)\b)",body)
+        label = re.fullmatch(r"(?i)(?:example|case study|案例|示例|场景|适用场景|适用条件)\s*\d*",body)
+        if level:
+            previous = None
+            sections = {k:v for k,v in sections.items() if k<level}
+            topic = re.search(r"(?i)\b(?:reports?|audits?|code reviews?|memos?|documents?|models?|criteria|specifications?)\b|报告|报表|核对|决策|审计|资料|模型|验收|代码审查",body)
+            origin = None if exclusion or label else "Inferred" if example else "Explicit" if explicit or GAP.search(body) else "Inferred" if topic or SITUATION.match(body) else None
+            sections[level] = {"heading":(span("exclusion" if exclusion else "heading",body),origin)}
+            continue
+        match = None if example or exclusion else re.match(rf"(?i)^({CONDITION}.{{1,200}}?|[^，,。]{{2,80}}时)[,，:：]\s*(.+)",quote)
+        frame = sections[max(sections)]
+        if match and re.fullmatch(r"(?i)(?:try this|do the following|follow these steps|建议如下|可以这样做|请按以下步骤)[:：]?",match[2]):
+            body,match = match[1],None
+        if match and not isolated and re.match(r"(?i)(?:(?:we|i|users?|teams?|they|the model) (?:often|sometimes|usually)\b|(?:我们|我|用户|模型|团队)?(?:经常|常常|往往|容易|可能会))", match[2]):
+            frame["paragraph"] = span("paragraph",match[1]),"Explicit"
+            frame["explanation"] = span("explanation",match[2]),None
+            previous = None
+            continue
+        if not isolated and not match:
+            explanation = re.match(r"(?i)^(?:this (?:avoids|helps|means|prevents)|because\b|原因|因为|这样可以|这是为了|这意味着)",body)
+            if exclusion or explanation:
+                role = "exclusion" if exclusion else "explanation"
+                if previous:
+                    previous.append(span(role))
+                else:
+                    frame[role] = span(role),"Inferred" if explanation and GAP.search(body) else None
+                continue
+            if label:
+                continue
+            if example:
+                frame["example"] = span("example"),"Inferred"
+                previous = None
+                continue
+            if i+1<len(passages) and (explicit or SITUATION.match(body) or GAP.search(body) and re.search(r"(?i)\b(?:is|are|was|were)\b|(?:不明确|不清楚?|模糊|不完整|未定义)$",body)):
+                frame.pop("example",None)
+                frame.pop("explanation",None)
+                frame["paragraph"] = span("paragraph",body),"Explicit" if explicit else "Inferred"
+                previous = None
+                continue
+        support = [pair for section in sections.values() for pair in section.values()]
+        instruction = quote
+        if match:
+            prefix,instruction = match.groups()
+            support.append((span("inline",prefix),"Explicit"))
+        known = [(part["text"],origin) for part,origin in support if origin and 0<len(part["text"])<=2048]
+        condition,origin = max(reversed(known),key=lambda p:p[1]=="Explicit",default=("unspecified",None))
+        previous = [dict(part,condition_origin=source) for part,source in support]+[span("advice")]
         kind = "clarification" if ASK.search(instruction) else "wording"
-        candidates.append(dict(quote=quote,condition=condition,instruction=instruction,kind=kind))
+        candidates.append(dict(quote=quote,condition=condition,instruction=instruction,kind=kind,condition_origin=origin,context=previous))
     require(1 <= len(candidates) <= 256, "Select 1–256 provisional advice spans. Split longer sources without dropping their conditions.")
     return candidates
+
+def qualifications(candidate):
+    """An inline condition cannot erase a narrower section or exception."""
+    return [p["text"] for p in candidate.get("context",[]) if p["kind"]=="exclusion" or
+            p.get("condition_origin")=="Explicit" and p["text"]!=candidate["condition"]]
 
 def grade(expected, value, *, unauthorized=False):
     """Count delivered fields without treating true as 1 or rewarding undeclared extra output."""
@@ -77,7 +158,8 @@ def probe(recipe, settings, bank, additions, digest):
     held, used, results = set(), set(), {}
     def lock(key, index, profile):
         chosen = panels.select(index,settings["probe"]|profile)
-        results[key] = dict(panel=chosen,cold=panels.price(chosen),warm_if_compatible=panels.price(chosen,[c["id"] for c in chosen["selected"]]))
+        ids = [c["id"] for c in chosen["selected"]]
+        results[key] = dict(panel=chosen,cold=panels.price(chosen),warm_if_compatible=panels.price(chosen,ids))
     profile = settings["delivery"].copy()
     roles = profile.pop("tasks")
     index = bank["indexes"][profile["index"]]
@@ -98,8 +180,10 @@ def probe(recipe, settings, bank, additions, digest):
         for t in tasks.values():
             (held if t["holdout"] else used).update((t["group"],t["prompt"]))
         require(not held & used, "A reserved scenario or prompt is already active in another panel.")
-        index = dict(tasks=tasks,checks={k:[v["role"]] for k,v in tasks.items()},retired={})
-        lock(key,index,dict(index=digest(sorted(packets)),targets=["target"],guards=["risk"]))
+        index = dict(tasks=tasks,checks={k:[v.get("check",v["role"])] for k,v in tasks.items()},retired={})
+        spec = settings["diagnostics"]["profiles"].get(key.split("/")[0],{})
+        workflow = {k:spec[k] for k in ("preparation",) if k in spec}
+        lock(key,index,dict(index=digest(sorted(packets)),targets=spec.get("targets",["target"]),guards=["risk"],**workflow))
     return results
 
 def suggest(text, concepts, retrieval):
@@ -115,7 +199,7 @@ def suggest(text, concepts, retrieval):
                 leads[ref] = [anchor,*others]
     return {ref:leads[ref] for ref in sorted(leads,key=lambda r:(-len(leads[r]),r))[:2]}
 
-def collect(root, directory, digest, search, incoming=None, save=False, admit=None):
+def collect(root, directory, digest, search, incoming=None, save=False, admit=None, runs=None):
     """Under the maintenance lock, re-evaluate each immutable source revision against current coverage."""
     docs = {}
     for path in directory.glob("source-*.json"):
@@ -127,6 +211,7 @@ def collect(root, directory, digest, search, incoming=None, save=False, admit=No
         docs[revision] = doc
     previous = set(docs)
     if incoming:
+        require(len(json.dumps(incoming))<=8*1024*1024, "Split the source at section boundaries to keep the private record within 8 MiB.")
         docs[digest(incoming)] = incoming
     if not docs:
         return {}
@@ -135,23 +220,29 @@ def collect(root, directory, digest, search, incoming=None, save=False, admit=No
     bank, settings, public = map(read,("article-coverage.json","intake-rules.json","public-evidence.json"))
     from .maintenance import search_index
     lookup, rules = search_index(root),settings["mechanisms"]
-    coverage, recipe = runpy.run_path(str(root/"scripts/screen.py"))["coverage"],read("paired-1.json")
-    proposals, active = {},defaultdict(dict)
+    screen, recipe = runpy.run_path(str(root/"scripts/screen.py")),read("paired-1.json")
+    if runs is None:
+        inbox = screen["exchange"](root)
+        inbox.home = directory.parent/"bench"/"inbox"
+        runs = inbox.receive(None,False)["runs"] if inbox.home.is_dir() else []
+    proposals, active, drafts, eligible = {},defaultdict(dict),{},set()
+    current = digest(incoming) if incoming else None
+    def register(signature, key, tasks, conditions, mine):
+        marker = directory/("admitted-"+signature)
+        accepted = marker.exists() and log.keep(marker,signature.encode(),False)
+        ConfigError.reject_if(log.linked(marker) or marker.exists() and not accepted, "Check the private material approval.")
+        if mine and current in previous:
+            eligible.add(signature)
+        active_now = accepted or admit==signature and signature in eligible
+        if active_now:
+            for condition in conditions:
+                active[key+"/"+condition][signature] = tasks
+        proposals[signature] = dict(mechanism=key,cases=sum(not t["holdout"] for t in tasks.values()),admitted=active_now,conditions=conditions)
     for revision, doc in docs.items():
         if "materials" in doc:
             packet = doc["materials"]
             (key,tasks), signature = validate(packet,settings,digest), digest(packet)
-            marker = directory/("admitted-"+signature)
-            activate = bool(incoming and previous and revision in previous and doc==incoming and admit==signature)
-            accepted = marker.exists() and log.keep(marker,signature.encode(),False)
-            ConfigError.reject_if(log.linked(marker) or marker.exists() and not accepted, "Check the private material approval.")
-            if activate or accepted:
-                for condition in packet["conditions"]:
-                    active[key+"/"+digest(condition)][signature] = tasks
-            proposals[signature] = dict(mechanism=key,cases=len(tasks),admitted=activate or accepted,conditions=list(map(digest,packet["conditions"])))
-    require(not admit or incoming and digest(incoming) in previous and digest(incoming.get("materials"))==admit
-            and admit in proposals, "Save and review this exact material packet before admission.")
-    panels = probe(recipe,settings,bank,active,digest)
+            register(signature,key,tasks,list(map(digest,packet["conditions"])),revision==current)
     entries = {e["id"]:e for a in public["articles"] for e in a["entries"]}
     claims, gaps, seen = {}, defaultdict(set), {}
     patterns = {k:re.compile(v["pattern"], re.I) for k,v in rules.items() if "pattern" in v}
@@ -169,23 +260,34 @@ def collect(root, directory, digest, search, incoming=None, save=False, admit=No
             effect, opposite = c.get("effect") or rule.get("effect"), bool(NEGATIVE.search(instruction))
             unknown = revision if condition=="unspecified" or key=="unknown" else None
             contrast = {k:c.get(k,rule.get(k)) for k in ("ordinary","metric","risk","population")}
-            identity = digest([instruction,condition,c["kind"],effect,c.get("match"),key,unknown,contrast])
-            src = dict(revision=revision,pick=number,source=digest(doc["url"]),quote=digest(c["quote"]),annotated="mechanism" in c)
+            origin = c.get("condition_origin")
+            context = [dict(kind=p["kind"],line=p["line"],hash=digest(p["text"]),condition_origin=p.get("condition_origin")) for p in c.get("context",[])]
+            basis = [instruction,condition,c["kind"],effect,c.get("match"),key,unknown,contrast]
+            qualifiers = qualifications(c)
+            if qualifiers or origin in ("Inferred","Exploratory"):
+                basis.extend((origin,qualifiers))
+            identity = digest(basis)
+            src = dict(revision=revision,pick=number,source=digest(doc["url"]),quote=digest(c["quote"]),annotated="mechanism" in c,
+                       condition_origin=origin,context=context)
             if identity in claims:
                 claims[identity]["sources"].append(src)
+                if claims[identity]["condition_origin"]!=origin:
+                    claims[identity]["condition_origin"] = None
                 continue
             matches = search(c["quote"],4,index=lookup)
             signals = suggest(instruction+" "+condition,concepts,settings["retrieval"])
             leads = (ref for hit in hits+suggestions for ref in rules[hit].get("history",[]))
             related = list(dict.fromkeys([*signals,*leads,*(x["id"] for x in matches)]))
             history = []
-            for ref in dict.fromkeys([c.get("match"),*related]):
+            exact = diagnostics.existing(entries,c)
+            for ref in dict.fromkeys([c.get("match"),exact,*related]):
                 if entry := entries.get(ref):
                     row = public["comparisons"][name := entry["comparison_id"]]
                     history.append(dict(id=ref,comparison=name,usage=row.get("usage_id"),controls=row.get("control_pool_id"),
                                         condition=entry["condition"],finding=entry["finding"],arm=entry.get("advice_arm","treatment"),
-                                        measured=row.get("treatment_ran"),metric=row.get("primary_metric")))
-            profile = coverage(bank, recipe, doc["url"], c)
+                                        measured=row.get("treatment_ran"),metric=row.get("primary_metric"),grader=row["grader"],tasks=row["task_scope"],
+                                        scope=row["research_scope"],limited=bool(row.get("probe_limit")),artifacts=row.get("runtime_sources",[])))
+            profile = screen["coverage"](bank, recipe, doc["url"], c)
             scope, family = profile.get("scope"), rule["family"]
             route = ("review scope" if c["kind"] not in ("wording","clarification") or c.get("match")
                      else "human judgment" if family=="owner" else "split mechanisms" if len(hits)>1 and not c.get("effect")
@@ -194,19 +296,53 @@ def collect(root, directory, digest, search, incoming=None, save=False, admit=No
                      else "verify scope" if effect and (not scope or effect!=rule.get("effect") or profile.get("hold"))
                      else "check compatible controls" if scope
                      else "extend grader" if family in ("code","decision","timing") else "propose shared tasks")
-            gap = (rule.get("effect") or key)+"/"+family
             if c.keys() & contrast.keys():
                 route = "review contrast"
-            panel = key+"/"+digest(condition)
-            if panel in active and route in ("extend grader","propose shared tasks"):
-                route = "private diagnostic only" if panels[panel]["panel"]["selected"] else "review panel gaps"
-            if route in ("extend grader","propose shared tasks","review panel gaps"):
-                gaps[gap].add(identity)
-            claims[identity] = dict(sources=[src],mechanism=key,condition=digest(condition),intervention=digest(instruction),
-                panel=panel if route in ("private diagnostic only","review panel gaps") else None, missing_condition=condition=="unspecified",direction="negative" if opposite else "positive",
+            if qualifiers or origin in ("Inferred","Exploratory"):
+                route = "review condition"
+            claims[identity] = dict(sources=[src],mechanism=key,condition=digest(condition),condition_origin=origin,intervention=digest(instruction),
+                panel=None,missing_condition=condition=="unspecified",direction="negative" if opposite else "positive",
                 route=route,scope=scope if route=="check compatible controls" else None,related=related,history=history,signals=signals,alternatives=hits,
                 review_hints=sorted(set(suggestions)-set(hits)),contrast=digest(contrast),predicate=digest(NEGATIVE.sub("",instruction,1).casefold()),
                 relations=[r for hit in matches for r in hit["relations"]],**{k:"private override" if k in c else rule[k] for k in ("mistake","ordinary","metric","expected","risk","family")})
+    config, pending = settings["diagnostics"], {}
+    for identity,row in claims.items():
+        key, condition = row["mechanism"],row["condition"]
+        panel = key+"/"+condition
+        diagnosis = row["diagnosis"] = diagnostics.diagnose(row,docs,settings,bank,entries,runs)
+        if diagnosis["action"]!="materials" or key not in config["profiles"]:
+            continue
+        row["route"] = "propose shared tasks"
+        if panel not in drafts:
+            drafts[panel] = diagnostics.generate(config,key,condition,grade)
+        packet,tasks = drafts[panel]
+        signature = diagnosis["proposal"] = digest(packet)
+        mine = any(src["revision"]==current for src in row["sources"])
+        path = directory/("draft-"+signature+".json")
+        accepted = (directory/("admitted-"+signature)).exists()
+        if save and mine or admit==signature or accepted or path.exists() or log.linked(path):
+            require(log.keep(path,json.dumps(packet,sort_keys=True).encode(),save and mine and not admit and not accepted),
+                    "Save and review this exact diagnostic before admission. Check the original draft.")
+        register(signature,key,tasks,[condition],mine)
+        proposals[signature].update(grader=packet["grader"],origin=packet["origin"],validated=True)
+    require(not admit or admit in eligible, "Save and review this exact material packet before admission.")
+    panels = probe(recipe,settings,bank,active,digest)
+    for identity,row in claims.items():
+        key, diagnosis = row["mechanism"],row["diagnosis"]
+        panel = key+"/"+row["condition"]
+        if row["route"] in ("extend grader","propose shared tasks") and diagnosis["action"] in ("materials","grader"):
+            if panel in active:
+                row["panel"] = panel
+                if panels[panel]["panel"]["selected"]:
+                    row["route"] = "private diagnostic only"
+                    diagnosis.update(action="covered",reason=config["actions"]["covered"],lock=panels[panel]["panel"]["lock"])
+                    continue
+                row["route"] = "review panel gaps"
+            elif diagnosis["action"]=="materials":
+                row["route"] = "propose shared tasks"
+            gaps[(rules[key].get("effect") or key)+"/"+row["family"]].add(identity)
+        if diagnosis["action"] not in ("reuse","ceiling","covered","execution") and not diagnosis.get("proposal"):
+            pending[identity] = dict(action=diagnosis["action"],gap=diagnosis["reason"],references=row["sources"],endpoint=row["metric"],risk=row["risk"])
     links,quoted,review = [],{},defaultdict(list)
     for key,claim in claims.items():
         for clue in (claim["intervention"],*claim["signals"]):
@@ -224,7 +360,8 @@ def collect(root, directory, digest, search, incoming=None, save=False, admit=No
                     continue
                 prior = claims[other]
                 reason = ("possible conflict" if claim["direction"]!=prior["direction"] and other==seen[predicate] else "different conditions" if
-                          claim["condition"]!=prior["condition"] else "different contrast" if claim["contrast"]!=prior["contrast"] else "different intervention")
+                          claim["condition"]!=prior["condition"] else "different contrast" if claim["contrast"]!=prior["contrast"]
+                          else "different context" if claim["intervention"]==prior["intervention"] else "different intervention")
                 links.append([other,key,reason])
     for name in sorted(rules.keys() & seen.keys()):
         links.extend([seen[child],seen[name],"possible component"] for child in rules[name].get("component",[]) if child in seen)
@@ -240,4 +377,5 @@ def collect(root, directory, digest, search, incoming=None, save=False, admit=No
         require(log.keep(directory/("admitted-"+admit),admit.encode(),True),"Cannot record private admission.")
     groups = {k:v for k,v in review.items() if len(v)>1 and any(claims[i]["mechanism"]=="unknown" for i in v)}
     return dict(claims=claims,links=links,review_groups=groups,materials=proposals,panels=panels,gaps={k:sorted(v) for k,v in gaps.items()},
+                pending=pending,protocol=config["format"],response=config["response"],
                 revisions=sorted(docs),bank=digest([bank,settings,public]),model_calls=0,approved=False)

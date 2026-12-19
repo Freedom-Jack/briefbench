@@ -24,9 +24,27 @@ that supplied the rows. Select a row to inspect the task, grading method,
 observed outcomes, costs and adoption decision. The [Markdown log](../bench/campaign.md)
 also works offline.
 
-The **Compare** view opens on **Prompt design**, grouped by source.
-Choose **All advice** for the full archive. Reset restores prompt design
-on the public view. Imported records open without a public category.
+**By article** opens on **All techniques**. The 35 source entries with
+prompt content include 17 mixed interventions. **Full archive** also
+shows the 25 background records. Reset restores all techniques.
+Imported records open without a public category.
+
+**Recommended** means the expected benefit justifies the effort in
+the named situation. **Not Recommended** means little added value is
+expected there or cost and risk outweigh it. Read the reason and
+condition together. A decision memo and a routine totals check can
+require different advice even when they share one comparison.
+
+The independent **Evidence** filter summarizes the dated comparison.
+**Improved** requires an observed gain with multiple observations.
+**No observed gain** includes measured ties and losses. Check the original
+finding for harms. **Mixed** records gains and losses. **Insufficient
+evidence** includes absent treatment, stopped comparisons, unresolved
+direction and limited probes. Every category retains the historical
+endpoint and sample. Mixed interventions can reflect other changes.
+The added-value question needs an isolated comparison against the
+current Brief. Existing overlap and formal adoption are shown separately.
+
 The public summary counts the visible sources' entries. It counts each
 comparison once, even when two entries cite it. Two different comparisons
 can still share controls. A gain refers to the side recommended by the
@@ -121,6 +139,27 @@ The totals check is arithmetic only. Independently inspect the receipts and
 state the limits of the estimates. Notes do not change classifications or
 grant run permission. A mismatched import leaves the current view intact.
 Loading a new pair without a review clears the previous annotations.
+
+`review.json` format 1 accepts optional `notes[ID].guide` entries. They
+add a separate filtered view, and counts from the original CSVs remain
+inspectable.
+
+When `notes[ID].guide` exists, `effect` belongs on `notes[ID]` beside
+`guide`. The review root holds `date` and `history_date` in `YYYY-MM-DD`
+form, with `history_date` no later than `date`, and `brief_version` as
+`x.y.z`.
+
+The guide holds the text fields `source`, `topic`, `intervention`,
+`measured`, `cost`, `gap`, `next`, `overlap` and `reference`. Its
+`evidence` is one of `Comparison`, `Related comparison`, `Controls only`,
+`External report` or `Eligibility open`.
+
+Its `decisions` holds 1 to 6 entries, each with `when`, `reason`, `risk`
+and a `recommendation` of `Conditional`, `Usually unnecessary`, `Avoid`
+or `Undecided`. An optional `url` and up to five `links` with `title` and
+`url` must use HTTPS without credentials.
+
+The private view never accepts adoption, scores or added value.
 
 ## Use Brief and check a rewrite
 
@@ -544,6 +583,133 @@ First use may show the [source review](maintenance.md). The preview,
 history and saved report remain available. Shared execution requires a
 real completed review. Browse existing results at zero calls while it
 is pending. The private `init` path retains its own gates.
+
+### Review source attribution
+
+For Q09, `uv run briefbench test Q09` shows the registered source before
+any return. Check each private receipt with `uv run briefbench bench receive FILE`.
+After review, add `--save` to include it in local history. A control-only
+card means that treatment is unverified. A treatment receipt also carries
+its matched controls. The usage total counts shared events once, even if
+both receipts are saved. No import authorizes or resumes an experiment.
+
+The [shared file panel](../claims/unconfirmed-findings.md) uses three
+incomplete records and one complete comparison. The plain request and
+the same request with one sentence added receive the same files. The
+frozen checks count known facts, a specific gap and a nearby reference to
+a source the worker read. The complete comparison guards against needless
+uncertainty. These checks support a development decision only.
+
+Run `uv run briefbench bench article FILE --pick 1 --report --json` on the
+original one-candidate draft. Inspect `source_review` beside the frozen
+grades. A percentage format, a caveat about causation or a source named
+elsewhere can trigger a flag. Only a matching local replay can add these
+notes to the card. `source_reading` uses a second set of wording checks
+for a possible contradiction, including a reversed winner. Read the
+answers before drawing conclusions. Neither reading proves a meaning.
+Only complete, matching input lines count as a verified file read.
+The original counts remain fixed. A comparison against a frozen rewrite
+would be a separate experiment.
+
+### Private history
+
+Run `uv run briefbench test ID` for a card, or pass a source URL to find
+IDs. A clean checkout needs no history file. To join existing handoffs,
+keep an optional `history-index.json` in your private BriefBench home,
+outside Git. Map uppercase IDs to objects with a `notes` object of short
+string labels and values, and optionally a `source` URL. Each note is
+marked local. Notes never change the public grade or the evidence used
+by `--keep`. Never store raw answers in this index.
+
+For a completed blind review, add a `review` object with the absolute
+`file` path of the private pairs JSON, the absolute `home` of its original
+ledger and the exact `approval` hash from the reviewed report. Link only
+studies where answer 1 is the original and answer 2 uses the advice.
+The card checks both orders against cached receipts without calling a
+model. A missing or changed study is flagged. Inspect the original
+report before updating the link. The read-only `test --page FILE.html`
+export includes local notes and review totals. Keep it private.
+
+### Review existing answers
+
+Use this workflow to compare two saved answers to the same request. The
+host supplies the rubric, response schema and reviewer instructions, so
+you can compare saved responses without writing a task-specific grader. Keep the file private and outside the checkout.
+
+```json
+{
+  "format": "answer-pairs/1",
+  "study": "answer-review",
+  "workers": ["claude-code"],
+  "reviewer": "codex",
+  "model": "gpt-6.3-astra",
+  "version": "REVIEWER_VERSION",
+  "budget": 300000,
+  "pairs": {
+    "pair-1": {
+      "goal": "GOAL",
+      "sources": {"original": "ORIGINAL_TEXT"},
+      "answers": ["ANSWER_1", "ANSWER_2"]
+    }
+  }
+}
+```
+
+A file holds 1 to 12 pairs. Each pair has one goal, at least one named
+source and exactly two answers. An optional `"values": ["12%", "48"]` list
+adds deterministic local numeric checks. They report which values an
+answer omits. A match only shows presence, so keep domain calculations
+and existing grades separate. Never put answer keys or treatment labels
+in the goal or sources. List every worker and rewriter in
+`workers`. The available paired reviewer is `codex` with `gpt-6.3-astra`
+at medium effort and standard speed. Its vendor must differ from all of
+them. `version` must match the installed reviewer exactly. If the reviewer
+loads a global instruction file, check that file for fairness on its own
+and pin the reviewed bytes with `global_sha` (SHA-256). The version
+string includes the CLI name as printed by its version command.
+
+**Use a saved source comparison.** When the original ledgers and a
+completed article receipt are available, use `uv run briefbench test ID`
+to find the treatment receipt hash. Supply it in a top-level `receipt`
+field. Under `pairs`, use the existing case IDs and supply only a neutral
+`goal` per task, plus optional `values`. Omit `answers` and `sources`.
+The bench revalidates both original ledgers, recovers the two answers in
+control and treatment order and uses the original files. A receipt in
+isolation cannot reconstruct the text.
+
+Run `uv run briefbench bench review-packet --file FILE --plan` to see the
+approval hash and planned calls without spending. Add `--account` to read
+the current reviewer allowance without starting a turn. Review the exact
+cost, allowed data and billing mode with the owner. Only after separate
+approval, replace `--plan` with
+`--yes --approve HASH --subscription-only --first-measurement` for included
+usage with the first unknown allowance change explicitly accepted.
+Changing a goal, record, answer or rubric requires a new study and approval. Business
+credits are never implied. See [subscription windows](subscription-windows.md).
+
+Each pair is reviewed twice, with the answers swapped between slots A and
+B. Results always name answers by their position in the file, so slot
+identity survives the swap. Keep failed or interrupted attempts and their known usage. Never retry them. Later runs from the same private ledger reuse verified
+receipts without new calls. `--report` shows results from the same ledger.
+`counts` tallies pairs by answer 1, answer 2, tie, review or pending.
+Each comparison's `first` identifies A. Grades in answer order list
+accuracy, fulfillment and support for each presentation order. The
+reviewer sees no prompts, treatment labels, prior scores or local checks.
+Get permission for the goals, records and answers sent to the reviewer.
+
+A pair marked `review` needs human triage. Causes include a quote missing
+from its answer or source, an `unclear` grade, a different winner after
+the swap, different criteria grades, a winner with a material issue the
+other answer lacks, or omitted values. A pending pair lacks at least one receipt.
+The outcome is an AI assessment for development only. It cannot be
+adopted as a human judgment, a default setting or a worker change.
+
+Before asking someone to settle a flagged pair, check the frozen decision
+rule. If every resolution leads to the same screening decision, report
+that decision and leave the pair open. Retain the flag count and distinguish
+a changed preference from a changed grade for one criterion. If a label
+would change the decision, show both readings and the disputed source
+passage to the reviewer. Keep any human decision separate from the raw grades.
 
 ## Estimate, authorize, pause and resume
 

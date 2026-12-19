@@ -188,6 +188,5 @@ def main():
     (keys / "tasks.txt").write_text("".join(kind + "/task.json\n" for kind in selected))
     return 0
 
-
 if __name__ == "__main__":
     sys.exit(main())

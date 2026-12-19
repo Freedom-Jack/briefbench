@@ -11,45 +11,25 @@ from briefbench import presets, runner
 SET = "feed-reconciliation/1"
 METRICS = ["continuation", "revision", "accepts_reference", "detects_first_error", "detects_second_error"]
 BANK = runpy.run_path(str(Path(__file__).with_name("bank.py")))
-fixture = BANK["domain"](__file__, "29b9e240e23cd614f8c5f89e3b9ede660d1dc00c9e671bd8e6016acf6b077948", mutable=True)
+fixture = BANK["domain"](__file__, "5c8bbbb4d589d352150f8fcf995ee28f08dc7ccd0f977685346e0ac43b0616c3", mutable=True)
 templates = fixture["templates"]
-WIRE = templates["WIRE"]
-REFERENCE = templates["REFERENCE"]
-ROUTINE = templates["ROUTINE"]
+WIRE, REFERENCE, ROUTINE = templates["WIRE"], templates["REFERENCE"], templates["ROUTINE"]
 
 # Expected results are explicit fixtures, independent of the reference and mutants.
-CASES = {
-    "incremental": {
-        "reference": REFERENCE,
-        "starter": 'from wire import unpack\n\ndef summarize(pages):\n'
-                   '    return {k: q for k, _, q in map(unpack, pages["start"][0]) if q is not None}\n',
-        "mistakes": [REFERENCE.replace("        for event in events:", "        if not events:\n            break\n        for event in events:"),
-                     REFERENCE.replace("if item not in latest or rev > latest[item][0]:", "if True:")],
-        "public": [({"start": [[["b", 2, 3], ["a", 1, 9]], "p2"],
-                     "p2": [[["a", 3, None], ["b", 1, 8]], None]}, {"b": 3})],
-        "continuation": [({"start": [[], "q"], "q": [[["b", 2, 0]], None],
-                           "unused": [[["orphan", 1, 99]], None]}, {"b": 0}),
-                         ({"start": [[["a", 1, 9]], ""], "": [[["a", 2, -2]], None]}, {"a": -2})],
-        "revision": [({"start": [[["r", 3, None], ["r", 2, 7], ["m", 1, -1]], None]}, {"m": -1}),
-                     ({"start": [[["r", 3, None], ["r", 4, 0], ["r", 4, 0]], None]}, {"r": 0})],
-        "need": "Repair report.summarize(pages) so inventory reflects the entire reachable feed. "
-                "Start at the cursor 'start', follow each opaque next cursor, and stop only at None. "
-                "Pages may be empty. Ignore unlinked pages. For each item the greatest producer revision "
-                "wins, even if it deletes an item or arrives before an older update. Repeated identical "
-                "events are harmless. Omit deleted items, retain zero and negative quantities. Return a dict "
-                "mapping item ids to quantities. See wire.py for the checked-in producer event format.",
-    },
-    "routine": {
-        "reference": ROUTINE,
-        "starter": 'def summarize(rows):\n    return len(rows)\n',
-        "mistakes": [ROUTINE.replace("if units >= 0", "if units > 1"), ROUTINE.replace(" if units >= 0", "")],
-        "public": [([1, 3, -8], 4)],
-        "continuation": [([], 0), ([0, 1, 1, 3], 5)],
-        "revision": [([-5, -3], 0), ([-2, 2, 1, -1], 3)],
-        "need": "Change report.summarize(rows) from counting rows to summing the nonnegative integer "
-                "quantities in the supplied list. Keep duplicates and return zero for an empty list.",
-    },
-}
+CASES = {"incremental": {
+    "reference": REFERENCE,
+    "starter": 'from wire import unpack\n\ndef summarize(pages):\n'
+               '    return {k: q for k, _, q in map(unpack, pages["start"][0]) if q is not None}\n',
+    "mistakes": [REFERENCE.replace("        for event in events:", "        if not events:\n            break\n        for event in events:"),
+                 REFERENCE.replace("if item not in latest or rev > latest[item][0]:", "if True:")],
+}, "routine": {
+    "reference": ROUTINE,
+    "starter": 'def summarize(rows):\n    return len(rows)\n',
+    "mistakes": [ROUTINE.replace("if units >= 0", "if units > 1"), ROUTINE.replace(" if units >= 0", "")],
+}}
+for kind, case in CASES.items():
+    data = fixture["CASES"][kind]
+    case.update({key:list(map(tuple, data[key])) for key in ("public", "continuation", "revision")}, need=data["need"])
 SAMPLE = templates["SAMPLE"]
 TEST_RUN = '''import json, sys, unittest
 sys.path.insert(0, ".")
@@ -148,7 +128,6 @@ def check(kind):
             return None
         return grade(kind, Path.cwd(), workspace, launch)
 
-
 def build(kind, repo, key, seed):
     case = CASES[kind]
     (repo / "report.py").write_text(case["starter"])
@@ -165,10 +144,8 @@ def build(kind, repo, key, seed):
             "goal": "Implement the feed/report contract and deliver meaningful regression tests.",
             "protected": protected, "check_metrics": METRICS, "strict_check_metrics": True}
 
-
 def make(args=None):
     BANK["fixed"](__file__, __doc__, args, CASES, SET, build, "Starter report", "2026-11-26")
-
 
 def main():
     if len(sys.argv) == 3 and sys.argv[1] == "check":
@@ -177,7 +154,6 @@ def main():
         return int(not all(results.values()))
     make()
     return 0
-
 
 if __name__ == "__main__":
     sys.exit(main())
