@@ -1,16 +1,9 @@
 """Freeze inventory latency tasks and grade submissions in a confined process."""
-import argparse
-import io
-import json
-import os
+import io, json, os, runpy, shlex, subprocess, sys
 from pathlib import Path
 from queue import Empty
 from random import Random
-import runpy
-import shlex
 from statistics import median
-import subprocess
-import sys
 from tempfile import TemporaryDirectory
 from threading import Timer
 
@@ -253,14 +246,7 @@ def make(args, campaign):
 def main():
     if len(sys.argv) == 3 and sys.argv[1] == "check":
         return check(Path(sys.argv[2]), Path.cwd())
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["make"])
-    parser.add_argument("--seed", type=int, required=True)
-    parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--keys", type=Path, required=True)
-    for kind in CASES:
-        parser.add_argument(f"--{kind}", type=int, choices=(0, 1), default=0)
-    args = parser.parse_args()
+    args = runpy.run_path(str(Path(__file__).with_name("build_cases.py")))["options"](CASES)
     make(args, data_dir(os.environ) / "campaigns" / CAMPAIGN)
     return 0
 

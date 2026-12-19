@@ -4,7 +4,7 @@ from datetime import date
 from importlib import resources
 from pathlib import Path
 
-from briefbench import cli, experiment, log, maintenance, score, treatments
+from briefbench import cli, experiment, log, maintenance, quality, score, treatments
 from briefbench.paired_session import digest
 from briefbench.errors import BriefbenchError, require
 
@@ -189,7 +189,7 @@ def article(subject, url, screen):
     plans.update((k,None) for k,v in screen["history_index"].items() if v.get("source")==info["origin"])
     rows += [(k,record_hint(screen,k)) for k in plans if k not in info["registered"]]
     rows += [("Related receipt",r["sha256"]+" · check wording and scope") for r in info.get("returned",[]) if not r["simulated"]]
-    rows += [(f"Candidate {c['pick']}", f"{c['kind']} · {c['disposition']}") for c in info.get("candidates", [])]
+    rows += [(f"Candidate {c['pick']}", c.get("quality") or f"{c['kind']} · {c['disposition']}") for c in info.get("candidates", [])]
     step = info["next"] if url else "Check matching IDs first. For a new passage use a private file outside Git · briefbench test FILE --source-url " + shlex.quote(subject)
     return card("test", url or subject, [("Detected", "article"), *rows, ("Next", step), ASK])
 
@@ -337,5 +337,8 @@ def main(argv=None) -> int:
     if args.page:
         return page(args.page, screen)
     c = status(screen) if args.subject is None else describe(args, screen, labels)
+    if c["subject"] in data["updates"]["entries"]:
+        q = c["quality"] = quality.published(screen["read"](ROOT/"bench/intake-rules.json")["quality"],data["updates"],c["subject"])
+        c["lines"] += [["Quality",q["advice"] or q["next"]],["Daily Brief","Increment unmeasured · not adopted"]]
     print(json.dumps(c, ensure_ascii=False) if args.json else "\n".join(f"{k} · {v}" for k, v in c["lines"]))
     return 0

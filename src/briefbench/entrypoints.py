@@ -1,9 +1,7 @@
 """Expose repository workflows through the one backend command, reusing their implementations."""
 from contextlib import redirect_stderr, redirect_stdout
-import os
+import os, runpy, sys
 from pathlib import Path
-import runpy
-import sys
 
 from .errors import ConfigError
 from .log import json_object

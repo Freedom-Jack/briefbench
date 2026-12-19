@@ -1,10 +1,10 @@
 {
   "development_studies": {
-    "feature-spec": ["feature_spec_screen.py", "feature-spec-review", "28 worker calls"],
-    "interactive-effort": ["interactive_effort_screen.py", "interactive-effort", "24 session turns"],
+    "feature-spec": [null, "feature-spec-review", "28 worker calls"],
+    "interactive-effort": [null, "interactive-effort", "24 session turns"],
     "code-handoff": ["code_handoff_review.py", "code-handoff-review", "8 workers and 6 blind reviews"],
-    "retail-detail": ["retail_detail_screen.py", null, "12 worker calls"],
-    "settings-advice": ["advice_followed_replay.py", "advice-followed", "8 adviser calls with archived workers"]
+    "retail-detail": [null, null, "12 worker calls"],
+    "settings-advice": [null, "advice-followed", "8 adviser calls with archived workers"]
   },
   "run_tasks": {
     "tasks": {"type": "Path", "help": "a file listing task files, one per line"},
@@ -140,7 +140,8 @@
     "screen": "plan or resume a frozen paired development screen",
     "article": "inspect sources or compare one reviewed claim with shared controls",
     "receive": "verify and review a shareable screen without model calls",
-    "development-study": "plan or execute a recorded December comparison",
+    "quality": "freeze a diagnostic, compare supplied artifacts or audit unseen inputs offline",
+    "development-study": "inspect a recorded December protocol or run the code handoff comparison",
     "replay": "recompute a published development comparison without model calls",
     "interactive": "plan or run shared interactive controls and prompt-like candidates",
     "make": "make the bench's tasks, once; no model is called",

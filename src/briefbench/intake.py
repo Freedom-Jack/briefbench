@@ -1,10 +1,8 @@
 """Local advice inventory. Proposed scope matches never enable execution."""
-import json
-import re
-import runpy
+import json, re, runpy
 from collections import defaultdict
 
-from . import diagnostics, log
+from . import diagnostics, log, quality
 from .errors import ConfigError, require
 
 NEGATIVE = re.compile(r"(?i)\b(?:never|avoid|do not|don['’]t|without|must not|should not|no)\s+(?!(?:matter|longer)\b)|不要|不得|别问|禁止|无需")
@@ -16,6 +14,14 @@ EXAMPLE = re.compile(r"(?i)^(?:for (?:example|instance)\b|example\b|case study\b
 GAP = re.compile(r"(?i)\b(?:ambiguous|unclear|missing|unknown|undefined|incomplete|conflicting|unspecified)\b|不明确|不清|模糊|不确定|缺少|缺失|未定义|不完整|冲突|分散")
 SITUATION = re.compile(r"(?i)^(?:the (?:issue|problem|challenge|risk)\b|(?:users?|customers?|teams?) (?:often|sometimes|rarely)\b|(?:context|scenario|background)[:：]|问题是|有时|(?:用户|客户)(?:经常|常常)|(?:背景|场景|问题)[:：])")
 
+OBSERVATION = (r"(?:(?:we|i|they) (?!suggested|recommended|proposed|advised)(?:[a-z]{3,}ed|tried|used|set up|found|saw|built|made|spent|ran|did|took|had|got)\b|"
+               r"(?:this article|our results?|the results?|this (?:reduced|increased|improved|saved)|(?:last|this) (?:week|month|year)|yesterday|previously|thanks? for|thank you for)\b|"
+               r"(?![^.!?;]{0,90}\b(?:must|ought|should|recommend|please)\b)"
+               r"(?:(?!(?:my|the|our|a) (?:advice|recommendation|tip|prompt|trick|suggestion)\b)(?:the|a|an|both|these|our|my|this|those|its|their)(?: [\w'-]+){1,6}|[a-z]+s|it|there) (?:was|were|is|are|has|have|had|did|can lead|took|broke|prefers?|went|reduced|increased|failed|looked|cost)\b|"
+               r"(?![^。？！]{0,60}(?:请|建议|推荐|不妨|应该|务必|先做|要让|要求))(?:本文|实验结果|结果显示|作者在|这是|谢谢(?:大家|阅读)|感谢阅读|"
+               r"(?:之前|去年|昨天|上周|上(?:个)?月|上一次|曾经|[新旧老][版的]|原来的|最初|最开始|起初|(?:这|那|本)(?:一|个)?(?:页|屏|段|例|版本|项目|网站|表单)|(?:我|他)们|问题|读者)[^。！？]{0,36}(?:很|是|了|太|曾|有|过|观察到|实测|发现|反馈)))")
+EXPLANATION = r"(?:this (?:avoids|helps|means|prevents)|because\b|原因|因为|这(?:样)?可以|这是为了|这意味着)"
+EXCLUSION = r"(?:not (?:for|when)|except (?:when|for)|does not apply|(?:do not|don't) use (?:it|this) (?:for|when)|不适用|不建议用于|例外)"
 def _passages(text):
     """Keep line numbers in the original, including front matter. Fenced prompts are inert excerpts."""
     header = re.match(r"(?ms)\A---\r?\n.*?^---[ \t]*\r?$",text)
@@ -39,27 +45,28 @@ def _passages(text):
             yield n,1 if lines[n].startswith("=") else 2,line,False
             continue
         content = re.sub(r"^(?:>\s*)*(?:(?:[-*+•]|\d+[.)])\s+|\d+、\s*)?","",line)
-        for part in re.split(rf"(?i)(?<=[.!?。！？])\s*(?={CONDITION})",content):
+        for part in re.split(rf"(?i)(?<=[.!?。！？])\s*(?={CONDITION}|{OBSERVATION}|{EXPLANATION}|{EXCLUSION}|(?:ask|plan|tell|review|avoid|use|check|compare|prefer|keep|test|specify|choose|name|list|write|verify|set|improve|try|design|isolate|separate|never|do not|don['’]t|request|define|consider|remove|identify|ensure|show|provide|give|examine|state|explain|include|let|start|add)\b|请|先|再让|要求|建议|优先|避免|审查|检查|让模型|列出|不要|注意|选择|排除|明确)",content):
             if part.strip():
                 yield n,0,part.strip(),bool(fence or line!=content and not line.endswith((":", "：")))
 
-def extract(text):
+def extract(text, entries=()):
     """Keep advice distinct from supporting spans. Never invent an author condition."""
     candidates, sections, previous = [], {0:{}}, None
+    registered = {r["condition"].casefold() for r in entries}
     passages = list(_passages(text))
     for i,(n,level,quote,isolated) in enumerate(passages):
         def span(kind,body=quote):
             return dict(line=n,kind=kind,text=body)
         body = quote.strip("*_ ").rstrip(",:，：.。").strip()
         example = EXAMPLE.match(body)
-        exclusion = re.match(r"(?i)^(?:not (?:for|when)|except when|does not apply|不适用|不建议用于|例外)",body)
+        exclusion = re.match(EXCLUSION,body,re.I)
         explicit = re.match(rf"(?i)^(?:{CONDITION}.+|.{{1,200}}时$|.{{0,12}}适用(?:于|场景|条件).+|.{{0,36}}(?:applies to|applies when|useful when|works best when)\b|use this (?:if|when|for)\b)",body)
-        label = re.fullmatch(r"(?i)(?:example|case study|案例|示例|场景|适用场景|适用条件)\s*\d*",body)
+        label = re.fullmatch(r"(?i)(?:examples?|case stud(?:y|ies)|(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten) (?:tips|rules|patterns|lessons|things|tricks|prompts|examples)\b[^:：.!?]*|here is the prompt|prompt|示例提示词|提示词如下|案例|示例|场景|适用场景|适用条件)\s*\d*",body)
         if level:
             previous = None
             sections = {k:v for k,v in sections.items() if k<level}
-            topic = re.search(r"(?i)\b(?:reports?|audits?|code reviews?|memos?|documents?|models?|criteria|specifications?)\b|报告|报表|核对|决策|审计|资料|模型|验收|代码审查",body)
-            origin = None if exclusion or label else "Inferred" if example else "Explicit" if explicit or GAP.search(body) else "Inferred" if topic or SITUATION.match(body) else None
+            topic = re.search(r"(?i)\b(?:reports?|audits?|code reviews?|memos?|documents?|models?|criteria|specifications?|python|web|css|interfaces?|pages?)\b|报告|报表|核对|决策|审计|资料|模型|验收|代码审查|网页|前端|架构",body)
+            origin = None if exclusion or label else "Inferred" if example else "Explicit" if explicit or GAP.search(body) else "Inferred" if topic or SITUATION.match(body) or body.casefold() in registered else None
             sections[level] = {"heading":(span("exclusion" if exclusion else "heading",body),origin)}
             continue
         match = None if example or exclusion else re.match(rf"(?i)^({CONDITION}.{{1,200}}?|[^，,。]{{2,80}}时)[,，:：]\s*(.+)",quote)
@@ -71,22 +78,23 @@ def extract(text):
             frame["explanation"] = span("explanation",match[2]),None
             previous = None
             continue
+        role = "exclusion" if exclusion else "observation" if re.match(OBSERVATION,match[2] if match else body,re.I) else "explanation" if re.match(EXPLANATION,body,re.I) else None
+        situation = SITUATION.match(body) or GAP.search(body) and re.search(r"(?i)\b(?:is|are|was|were)\b|(?:不明确|不清楚?|模糊|不完整|未定义)$",body)
+        if role and (match or not (role=="observation" and not isolated and i+1<len(passages) and (example or situation))):
+            if previous:
+                previous.append(span(role))
+            else:
+                label = "background" if role=="observation" else role
+                frame[label] = span(label),"Inferred" if role=="explanation" and GAP.search(body) else None
+            continue
         if not isolated and not match:
-            explanation = re.match(r"(?i)^(?:this (?:avoids|helps|means|prevents)|because\b|原因|因为|这样可以|这是为了|这意味着)",body)
-            if exclusion or explanation:
-                role = "exclusion" if exclusion else "explanation"
-                if previous:
-                    previous.append(span(role))
-                else:
-                    frame[role] = span(role),"Inferred" if explanation and GAP.search(body) else None
-                continue
             if label:
                 continue
             if example:
                 frame["example"] = span("example"),"Inferred"
                 previous = None
                 continue
-            if i+1<len(passages) and (explicit or SITUATION.match(body) or GAP.search(body) and re.search(r"(?i)\b(?:is|are|was|were)\b|(?:不明确|不清楚?|模糊|不完整|未定义)$",body)):
+            if i+1<len(passages) and (explicit or situation):
                 frame.pop("example",None)
                 frame.pop("explanation",None)
                 frame["paragraph"] = span("paragraph",body),"Explicit" if explicit else "Inferred"
@@ -95,14 +103,16 @@ def extract(text):
         support = [pair for section in sections.values() for pair in section.values()]
         instruction = quote
         if match:
-            prefix,instruction = match.groups()
-            support.append((span("inline",prefix),"Explicit"))
+            instruction = match[2]
+            support.append((span("inline",match[1]),"Explicit"))
+        elif previous:
+            support.extend((p,"Explicit") for p in previous if p["kind"]=="inline" and p["line"]==n)
         known = [(part["text"],origin) for part,origin in support if origin and 0<len(part["text"])<=2048]
         condition,origin = max(reversed(known),key=lambda p:p[1]=="Explicit",default=("unspecified",None))
         previous = [dict(part,condition_origin=source) for part,source in support]+[span("advice")]
         kind = "clarification" if ASK.search(instruction) else "wording"
         candidates.append(dict(quote=quote,condition=condition,instruction=instruction,kind=kind,condition_origin=origin,context=previous))
-    require(1 <= len(candidates) <= 256, "Select 1–256 provisional advice spans. Split longer sources without dropping their conditions.")
+    require(text.strip() and len(candidates)<=256, "Supply a nonempty source with at most 256 advice spans. Preserve their conditions.")
     return candidates
 
 def qualifications(candidate):
@@ -201,14 +211,8 @@ def suggest(text, concepts, retrieval):
 
 def collect(root, directory, digest, search, incoming=None, save=False, admit=None, runs=None):
     """Under the maintenance lock, re-evaluate each immutable source revision against current coverage."""
-    docs = {}
-    for path in directory.glob("source-*.json"):
-        ConfigError.reject_if(log.linked(path) or not path.is_file(), "Check the local intake record.")
-        with log.file_in(path,"rb") as f:
-            doc = log.json_object(f.read(8*1024*1024))
-        revision = digest(doc)
-        ConfigError.reject_if(path.name!="source-"+revision+".json", "Intake hash changed. Preserve the original.")
-        docs[revision] = doc
+    revisions = (p.stem.removeprefix("source-") for p in directory.glob("source-*.json"))
+    docs = {key:quality.load(directory,"source",key,digest) for key in revisions}
     previous = set(docs)
     if incoming:
         require(len(json.dumps(incoming))<=8*1024*1024, "Split the source at section boundaries to keep the private record within 8 MiB.")
@@ -263,6 +267,7 @@ def collect(root, directory, digest, search, incoming=None, save=False, admit=No
             origin = c.get("condition_origin")
             context = [dict(kind=p["kind"],line=p["line"],hash=digest(p["text"]),condition_origin=p.get("condition_origin")) for p in c.get("context",[])]
             basis = [instruction,condition,c["kind"],effect,c.get("match"),key,unknown,contrast]
+            basis.extend(p["hash"] for p in context if p["kind"]=="explanation")
             qualifiers = qualifications(c)
             if qualifiers or origin in ("Inferred","Exploratory"):
                 basis.extend((origin,qualifiers))
@@ -365,7 +370,8 @@ def collect(root, directory, digest, search, incoming=None, save=False, admit=No
                 links.append([other,key,reason])
     for name in sorted(rules.keys() & seen.keys()):
         links.extend([seen[child],seen[name],"possible component"] for child in rules[name].get("component",[]) if child in seen)
-    for locked in panels.values():
+    assessment = quality.enrich(root,settings,claims,docs,directory.parent/"quality")
+    for locked in (*panels.values(),*assessment["panels"].values()):
         path = directory/("panel-"+locked["panel"]["lock"]+".json")
         persist = bool(incoming and (save or admit))
         if persist or path.exists() or log.linked(path):
@@ -377,5 +383,5 @@ def collect(root, directory, digest, search, incoming=None, save=False, admit=No
         require(log.keep(directory/("admitted-"+admit),admit.encode(),True),"Cannot record private admission.")
     groups = {k:v for k,v in review.items() if len(v)>1 and any(claims[i]["mechanism"]=="unknown" for i in v)}
     return dict(claims=claims,links=links,review_groups=groups,materials=proposals,panels=panels,gaps={k:sorted(v) for k,v in gaps.items()},
-                pending=pending,protocol=config["format"],response=config["response"],
+                pending=pending,protocol=config["format"],response=config["response"],quality=assessment,
                 revisions=sorted(docs),bank=digest([bank,settings,public]),model_calls=0,approved=False)

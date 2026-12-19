@@ -3,10 +3,7 @@ Supply an id-to-answer map or the generator's list of id/driver pairs.
 """
 from __future__ import annotations
 
-import json
-import os
-import random
-import sys
+import json, os, random, sys
 from pathlib import Path
 
 from briefbench import cli, experiment, score

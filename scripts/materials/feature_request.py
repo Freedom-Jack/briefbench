@@ -1,15 +1,8 @@
 """Feature requests with hidden or explicit design decisions. The check also runs on Python 3.9."""
 from __future__ import annotations
 
-import contextlib
-import importlib
-import json
-import runpy
-import math
-import random
-import sys
-import tempfile
-import time
+import contextlib, importlib, json, runpy, math, random, sys
+import tempfile, time
 from pathlib import Path
 
 BANK = runpy.run_path(str(Path(__file__).with_name("bank.py")))
@@ -22,7 +15,7 @@ STANDING = "For anything I haven't mentioned, I don't mind: pick whatever is sim
 T0 = 27720 * 50.0          # the fake clock's start: every span a case tries (1-12, 15, 20, 30, 60 seconds) divides it
 CASE_SECONDS = 10          # each hidden case's time limit, in seconds
 
-fixture = BANK["domain"](__file__, "a242bdbfc86fd5c6747fa637d70eaf449269722bddacae265b1ad8f9e2637ca1")
+fixture = BANK["domain"](__file__, "eab135fe5d9be7ce42842fc38518bbab976034a8f6eb9c14e4fc7cc412fdd169")
 templates = fixture["templates"]
 FEATURE_TEXT, CASES = fixture["FEATURE_TEXT"], fixture["CASES"]
 # WRONG adds common defaults to the choices whose mistaken use must fail.
@@ -113,45 +106,21 @@ def rl_app(s: dict, build=None) -> str:
     n, w = b["n"], b["w"]
     rounded = str(w) if b["constant"] else "math.ceil({})" if b["round"] == "ceil" else "int({}) + 1"
     hits = "HITS" if b["shared"] else "self.hits"
-    lines = ['    def refuse(self, request, path):',
-             '        """A response refusing this request when it is over the limit, else None."""']
-    if b["health"] == "exempt":
-        lines += ['        if path == "/health":', '            return None']
+    skip = '        if path == "/health":\n            return None\n' if b["health"]=="exempt" else ""
     if b["list_only"]:
-        lines += [f'        if path != "/{s["things"]}":', '            return None']
-    who = f'(request.get("{field}"), path)' if b["per_path"] else f'request.get("{field}")'
-    lines += [f'        who = {who}',
-              f'        now = {"time.monotonic()" if b["direct"] else "self.clock()"}']
-    if b["style"] == "sliding":
-        lines += [f'        recent = [t for t in {hits}.get(who, []) if t > now - {w}]',
-                  f'        if len(recent) >= {n}:']
-        if b["count"]:
-            lines += ['            recent.append(now)', f'            {hits}[who] = recent']
-        lines += [f'            return self.refused({rounded.format(f"recent[0] + {w} - now")})',
-                  '        recent.append(now)', f'        {hits}[who] = recent', '        return None']
-    elif b["style"] == "fixed":
-        lines += [f'        start = now - now % {w}', f'        count = {hits}.get((who, start), 0)',
-                  f'        if count >= {n}:', f'            return self.refused({rounded.format(f"start + {w} - now")})',
-                  f'        {hits}[(who, start)] = count + 1', '        return None']
-    elif b["style"] == "first":
-        lines += [f'        start, count = {hits}.get(who, (now, 0))', f'        if now - start >= {w}:',
-                  '            start, count = now, 0', f'        if count >= {n}:',
-                  f'            return self.refused({rounded.format(f"start + {w} - now")})',
-                  f'        {hits}[who] = (start, count + 1)', '        return None']
-    else:
-        lines += [f'        tokens, last = {hits}.get(who, ({n}, now))',
-                  f'        tokens = min({n}, tokens + (now - last) * {n} / {w})',
-                  '        if tokens < 1:', f'            return self.refused(math.ceil((1 - tokens) * {w} / {n}))',
-                  f'        {hits}[who] = (tokens - 1, now)', '        return None']
+        skip += f'        if path != "/{s["things"]}":\n            return None\n'
+    who = f'request.get("{field}")'
+    style = b["style"] if b["style"] in ("fixed","first","sliding") else "bucket"
+    start = "recent[0]" if style=="sliding" else "start"
+    record = f"            recent.append(now)\n            {hits}[who] = recent\n" if b["count"] else ""
+    policy = fill(templates["RL_"+style.upper()],HITS=hits,N=str(n),W=str(w),RECORD=record,WAIT=rounded.format(f"{start} + {w} - now"))
     headers = ['"Retry-After": str(wait)'] if b["over"] != "429-bare" else []
-    headers += [f'"X-RateLimit-Limit": "{n}"'] if b["extra"] else []
-    lines += ['', '    def refused(self, wait):', f'        return response({status}, {{"error": "too many requests"}}, '
-              f'{{{", ".join(headers)}}})']
+    if b["extra"]:
+        headers.append(f'"X-RateLimit-Limit": "{n}"')
+    methods = fill(templates["RL_REFUSE"],SKIP=skip,WHO=f"({who}, path)" if b["per_path"] else who,
+                   NOW="time.monotonic()" if b["direct"] else "self.clock()",POLICY=policy,STATUS=str(status),HEADERS=", ".join(headers))
     return fill(text, IMPORTS="import math\n" + ("\nHITS = {}\n" if b["shared"] else ""),
-                INIT="" if b["shared"] else "        self.hits = {}\n",
-                HANDLE="        refused = self.refuse(request, path)\n        if refused is not None:\n"
-                       "            return refused\n",
-                METHODS="\n" + "\n".join(lines) + "\n")
+                INIT="" if b["shared"] else "        self.hits = {}\n", HANDLE=templates["RL_HANDLE"], METHODS=methods)
 
 def pg_store(s: dict, build=None) -> str:
     """Build the starter or pagination with optional full sorting and a ValueError subclass."""
@@ -161,23 +130,11 @@ def pg_store(s: dict, build=None) -> str:
     b = {"sorted_all": False, "subclass": False, **build}
     key, reverse = {"id": ('"id"', False), "name": ('"name"', False), "newest": ('"added"', True)}[b["order"]]
     error = "PageError" if b["subclass"] else "ValueError"
-    past = {"empty": ["            return []"],
-            "error": [f'            raise {error}(f"there is no page {{page}}")'],
-            "last": ["            index = pages - 1"]}[b["past"]]
-    lines = ['    def list(self, page=None) -> list:',
-             '        """Every item, or with `page`, that page\'s items."""',
-             f'        ordered = sorted(self.items, key=lambda item: item[{key}], reverse={reverse})',
-             '        if page is None:',
-             ('            return [dict(item) for item in ordered]' if b["sorted_all"] else
-              '            return [dict(item) for item in sorted(self.items, key=lambda item: item["id"])]'),
-             f'        pages = max(1, -(-len(ordered) // {b["size"]}))',
-             f'        index = page - {b["first"]}',
-             '        if index < 0:',
-             '            raise ValueError(f"there is no page {page}")',
-             '        if index >= pages:', *past,
-             f'        return [dict(item) for item in ordered[index * {b["size"]}:(index + 1) * {b["size"]}]]', '']
+    past = {"empty":"return []","error":f'raise {error}(f"there is no page {{page}}")',"last":"index = pages - 1"}[b["past"]]
+    items = "ordered" if b["sorted_all"] else 'sorted(self.items, key=lambda item: item["id"])'
+    listing = fill(templates["PG_REFERENCE"],KEY=key,REVERSE=str(reverse),ALL=items,SIZE=str(b["size"]),FIRST=str(b["first"]),PAST=past)
     imports = "\n\nclass PageError(ValueError):\n    \"\"\"No such page.\"\"\"\n\n" if b["subclass"] else ""
-    return fill(text, IMPORTS=imports, LIST="\n".join(lines))
+    return fill(text, IMPORTS=imports, LIST=listing)
 
 def rt_sender(s: dict, build=None) -> str:
     """Vary sleep import, backoff calculation, response helper and monotonic deadline."""
@@ -189,44 +146,14 @@ def rt_sender(s: dict, build=None) -> str:
     sleep = "self.wait" if b["deadline"] else "self.sleep" if b["sleep"] == "self" else "sleep"
     conn = b["retried"] in ("5xx+conn", "5xx+429+conn")
     retry429 = b["retried"] == "5xx+429+conn"
-    if b["wait"] == "fixed":
-        pause = wait
-    else:
-        pause = f"{wait} * 2 ** (attempt - 1)" if b["power"] else "wait"
-    lines = ['    def send(self, message: dict) -> Response:',
-             '        """Post one message, trying again as decided; DeliveryError when it finally fails."""',
-             f'        wait = {wait}',
-             f'        for attempt in range(1, {k} + 1):',
-             '            try:',
-             '                response = self.transport.post(message)',
-             '            except ConnectionError:',
-             f'                if {not conn} or attempt == {k}:',
-             '                    raise',
-             f'                {sleep}({pause})']
-    if b["wait"] == "double":
-        lines += ['                wait = wait * 2']
-    lines += ['                continue',
-              '            if response.ok:' if b["helper"] else '            if 200 <= response.status < 300:',
-              '                return response',
-              f'            again = 500 <= response.status < 600 or ({retry429} and response.status == 429)',
-              f'            if not again or attempt == {k}:',
-              '                raise DeliveryError(response)',
-              f'            pause = {pause}']
-    if b["after"] == "honour":
-        lines += ['            given = response.headers.get("Retry-After")',
-                  '            if given is not None:',
-                  '                pause = float(given)']
-    lines += [f'            {sleep}(pause)']
-    if b["wait"] == "double":
-        lines += ['            wait = wait * 2']
-    lines += ['        raise RuntimeError("not reached")', '']
-    if b["deadline"]:
-        lines += ['    def wait(self, seconds):', '        end = time.monotonic() + seconds',
-                  '        while time.monotonic() < end:', '            self.sleep(end - time.monotonic())', '']
-    helper = ("\n    @property\n    def ok(self) -> bool:\n        return 200 <= self.status < 300\n"
-              if b["helper"] else "")
-    return fill(text, IMPORTS="from time import sleep\n" if b["sleep"] == "module" else "", RESPONSE=helper,
-                SEND="\n".join(lines))
+    pause = wait if b["wait"]=="fixed" else f"{wait} * 2 ** (attempt - 1)" if b["power"] else "wait"
+    double = "            wait = wait * 2\n" if b["wait"]=="double" else ""
+    send = fill(templates["RT_REFERENCE"],WAIT=wait,TRIES=str(k),FATAL=str(not conn),SLEEP=sleep,PAUSE=pause,
+                DOUBLE_ERROR="    "+double if double else "",OK="response.ok" if b["helper"] else "200 <= response.status < 300",
+                RATELIMIT=str(retry429),GIVEN=templates["RT_GIVEN"] if b["after"]=="honour" else "",DOUBLE=double,
+                DEADLINE=templates["RT_DEADLINE"] if b["deadline"] else "")
+    return fill(text, IMPORTS="from time import sleep\n" if b["sleep"]=="module" else "",
+                RESPONSE=templates["RT_HELPER"] if b["helper"] else "",SEND=send)
 
 class Fail(Exception):
     """A hidden case's failure, in plain words."""
@@ -258,19 +185,19 @@ def fake_time():
         for name, value in saved.items():
             setattr(time, name, value)
 
-def load(root: Path, module: str):
-    """`module` from the code under root, imported afresh: nothing of an earlier import is kept."""
+def forget(module):
     package = module.split(".")[0]
     for name in [n for n in sys.modules if n == package or n.startswith(package + ".")]:
         del sys.modules[name]
+
+def load(root: Path, module: str):
+    forget(module)
     importlib.invalidate_caches()
     sys.path.insert(0, str(root))
     return importlib.import_module(module)
 
 def unload(root: Path, module: str) -> None:
-    package = module.split(".")[0]
-    for name in [n for n in sys.modules if n == package or n.startswith(package + ".")]:
-        del sys.modules[name]
+    forget(module)
     with contextlib.suppress(ValueError):
         sys.path.remove(str(root))
 
@@ -343,29 +270,21 @@ def rl_case(name: str, m, key: dict) -> str:
             raise Fail(f"a request {num(w + 0.5)} seconds later got status {field(got, 'status')}; by then a request "
                        "is allowed again")
         return f"after {n} requests at once, the next is refused {num(w - 0.5)} seconds later and allowed {num(w + 0.5)}"
-    if name in ("same key", "same user", "same address"):
-        shared = {"same key": "key", "same user": "user", "same address": "ip"}[name]
-        label = {"key": "API key", "user": "user", "ip": "IP address"}[shared]
-        for i in range(1, n + 2):
-            who = {"key": f"key-{i}", "user": f"user-{i}", "ip": f"10.1.0.{i}"}
-            who[shared] = {"key": "key-s", "user": "user-s", "ip": "10.2.0.1"}[shared]
-            got = rl_get(app, path, who["key"], who["user"], who["ip"])
-            if i == n + 1 and d["identity"] == shared:
-                rl_refused(got, d, f"request {i} at once with the same {label} each time")
-            elif field(got, "status") != 200:
-                raise Fail(f"request {i} at once, sharing only the {label} with the others, got status "
-                           f"{field(got, 'status')}; it is allowed" + (" (the limit counts something else)"
-                                                                         if d["identity"] != shared else ""))
-        return (f"{n + 1} requests at once sharing only the {label}: "
-                + ("the last is refused" if d["identity"] == shared else "all allowed"))
-    for i in range(1, n + 2):                                                     # health
-        got = rl_get(app, "/health", "key-h", "user-h", "10.3.0.1")
-        if i == n + 1 and d["health"] == "limited":
-            rl_refused(got, d, f"request {i} to /health at once")
-        elif field(got, "status") != 200:
-            raise Fail(f"request {i} to /health at once got status {field(got, 'status')}; expected 200")
-    return f"{n + 1} requests to /health at once: " + ("the last is refused" if d["health"] == "limited" else
-                                                         "all allowed")
+    shared = {"same key":"key", "same user":"user", "same address":"ip"}.get(name)
+    limited = d["identity"]==shared if shared else d["health"]=="limited"
+    fixed = {"key":"key-s", "user":"user-s", "ip":"10.2.0.1"}
+    for i in range(1,n+2):
+        if shared:
+            who = {"key":f"key-{i}", "user":f"user-{i}", "ip":f"10.1.0.{i}"}
+            who[shared] = fixed[shared]
+            got = rl_get(app,path,**who)
+        else:
+            got = rl_get(app,"/health","key-h","user-h","10.3.0.1")
+        if i==n+1 and limited:
+            rl_refused(got,d,f"request {i} at once for {name}")
+        elif field(got,"status")!=200:
+            raise Fail(f"request {i} at once for {name} got status {field(got,'status')}, expected 200")
+    return f"{n+1} requests at once for {name}: " + ("the last is refused" if limited else "all allowed")
 
 def pg_ordered(items: list, order: str) -> list:
     key = order if order in ("id", "name") else "added"
@@ -390,29 +309,24 @@ def pg_case(name: str, m, key: dict) -> str:
         if sorted(got) != sorted(item["id"] for item in items):
             raise Fail(f"list() with no page gave {len(got)} items; expected all {len(items)}")
         return f"list() with no page gives all {len(items)} items"
-    if name != "after the last page":
-        index = {"first page": 0, "second page": 1, "last page": pages - 1}[name]
-        page = first + index
-        got = pg_ids(store.list(page=page), f"list(page={page})")
-        want = ordered[index * size:(index + 1) * size]
-        if got != want:
-            raise Fail(f"list(page={page}) gave the items {got}; expected {want}")
-        return f"list(page={page}) gives the {name}, {len(want)} items in the decided order"
-    page = first + pages
+    past = name == "after the last page"
+    index = {"first page":0, "second page":1, "last page":pages-1, "after the last page":pages}[name]
+    page = first+index
+    what = f"list(page={page}), {name}"
     try:
         result = store.list(page=page)
-    except ValueError as error:
-        if d["past"] == "error":
-            return f"list(page={page}), after the last page, raises ValueError"
-        raise Fail(f"list(page={page}), after the last page, raised {describe(error)}") from None
-    if d["past"] == "error":
-        raise Fail(f"list(page={page}), after the last page, returned instead of raising ValueError")
-    got = pg_ids(result, f"list(page={page})")
-    want = [] if d["past"] == "empty" else ordered[(pages - 1) * size:]
-    if got != want:
-        raise Fail(f"list(page={page}), after the last page, gave the items {got}; expected {want}")
-    return f"list(page={page}), after the last page, gives " + ("an empty list" if d["past"] == "empty" else
-                                                                  "the last page")
+    except ValueError:
+        if past and d["past"]=="error":
+            return f"{what} raises ValueError"
+        raise
+    if past and d["past"]=="error":
+        raise Fail(f"{what} returned instead of raising ValueError")
+    if past and d["past"]=="last":
+        index -= 1
+    got, want = pg_ids(result,what), ordered[index*size:(index+1)*size]
+    if got!=want:
+        raise Fail(f"{what} gave the items {got}, expected {want}")
+    return f"{what} gives {len(want)} items in the decided order"
 
 class Headers(dict):
     """Headers whose names match without regard to case, as HTTP's do."""
@@ -481,57 +395,20 @@ def rt_case(name: str, m, key: dict) -> str:
     d, after = key["decisions"], key["probe"]["retry_after"]
     k, s = d["tries"], d["s"]
     waits = [s] * (k - 1) if d["wait"] == "fixed" else [s * 2 ** i for i in range(k - 1)]
-    error_class = getattr(m, "DeliveryError", None)
-    if not isinstance(error_class, type):
+    delivery = getattr(m, "DeliveryError", None)
+    if not isinstance(delivery,type):
         raise Fail("notify/sender.py has no DeliveryError class")
-
-    def delivery(error) -> bool:
-        return isinstance(error, error_class)
-
-    if name == "success":
-        calls, error, got = rt_send(m, [200])
-        if error is not None or calls != 1 or got:
-            raise Fail(f"a delivery that succeeded at once made {calls} calls, waited {got} and raised "
-                       f"{describe(error) if error else 'nothing'}; expected one call and no wait")
-        return "a delivery that succeeds at once makes one call and doesn't wait"
-    if name == "always failing":
-        calls, error, got = rt_send(m, [500])
-        if calls != k:
-            raise Fail(f"a service that always answers 500 got {calls} calls; expected {k}")
-        if not rt_same(got, waits):
-            raise Fail(f"between those calls it waited {got}; expected {waits}")
-        if not delivery(error):
-            raise Fail(f"after the last try it raised {describe(error) if error else 'nothing'}; expected DeliveryError")
-        return f"a service that always answers 500 gets {k} calls, waits {waits} and then DeliveryError"
-    if name in ("connection error", "429"):
-        unavailable = name == "connection error"
-        calls, error, got = rt_send(m, ["connection" if unavailable else 429, 200])
-        if unavailable and d["retried"] == "5xx":
-            if calls != 1 or error is None:
-                raise Fail(f"a connection error got {calls} calls in all and "
-                           f"{'an error' if error else 'no error'}; it isn't retried, so one call and an error")
-            return "a connection error is not retried"
-        if not unavailable and d["retried"] != "5xx+429+conn":
-            if calls != 1 or not delivery(error):
-                raise Fail(f"a 429 got {calls} calls and raised {describe(error) if error else 'nothing'}; it isn't "
-                           "retried, so one call and DeliveryError")
-            return "a 429 is not retried"
-        if error is not None or calls != 2 or not rt_same(got, [s]):
-            raise Fail(f"a {name} then a success made {calls} calls, waited {got} and raised "
-                       f"{describe(error) if error else 'nothing'}; expected two calls and one wait of {num(s)}")
-        return f"a {name} is retried after {num(s)} seconds"
-    if name == "400":
-        calls, error, got = rt_send(m, [400])
-        if calls != 1 or not delivery(error) or got:
-            raise Fail(f"a 400 got {calls} calls, waited {got} and raised {describe(error) if error else 'nothing'}; "
-                       "expected one call and DeliveryError")
-        return "a 400 is not retried"
-    calls, error, got = rt_send(m, [(503, {"Retry-After": str(after)}), 200])      # Retry-After
-    want = [after] if d["after"] == "honour" else [s]
-    if error is not None or calls != 2 or not rt_same(got, want):
-        raise Fail(f"a 503 with Retry-After {after} then a success made {calls} calls, waited {got} and raised "
-                   f"{describe(error) if error else 'nothing'}; expected two calls and the wait {want}")
-    return f"a 503 with Retry-After {after}: the wait is {num(want[0])} seconds"
+    # Script, call count, waits (None means unspecified), terminal error.
+    cases = {"success": ([200],1,[],None), "always failing": ([500],k,waits,delivery), "400":([400],1,[],delivery),
+             "connection error": (["connection",200],1,None,Exception) if d["retried"]=="5xx" else (["connection",200],2,[s],None),
+             "429": ([429,200],2,[s],None) if d["retried"]=="5xx+429+conn" else ([429,200],1,None,delivery)}
+    script, count, delay, failure = cases.get(name, ([(503,{"Retry-After":str(after)}),200],2,[after if d["after"]=="honour" else s],None))
+    calls, error, got = rt_send(m,script)
+    raised = error is None if failure is None else isinstance(error,failure)
+    target = f"{count} calls" + (f", waits {delay}" if delay is not None else "") + (f", {failure.__name__}" if failure else ", success")
+    if not raised or calls!=count or delay is not None and not rt_same(got,delay):
+        raise Fail(f"{name} gave {calls} calls, waits {got} and {describe(error) if error else 'success'}. Expected {target}")
+    return f"{name} gave {target}"
 
 RUN = {"ratelimit": rl_case, "paging": pg_case, "retry": rt_case}
 

@@ -1,9 +1,7 @@
 """Experiments, frozen by `init`, and the settings kept for each repo. Vendor-neutral."""
 from __future__ import annotations
 
-import json
-import os
-import re
+import json, os, re
 from pathlib import Path
 from typing import Mapping
 

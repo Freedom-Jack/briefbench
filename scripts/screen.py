@@ -1,16 +1,9 @@
 """Zero-call discovery and frozen comparisons for the shared bench."""
-import argparse
-import csv
+import argparse, csv, hashlib, json, os, re, runpy
+import subprocess, sys
 from collections import Counter, defaultdict
 from contextlib import nullcontext, suppress
-import hashlib
-import json
-import os
 from pathlib import Path
-import re
-import runpy
-import subprocess
-import sys
 from urllib.parse import urlsplit
 from datetime import datetime, timezone
 
@@ -248,6 +241,8 @@ def article(args, root, recipe):
         parsed = urlsplit(s)
         require(parsed.scheme in ("http","https") and parsed.hostname and parsed.username is None,"Supply the public original URL without credentials.")
         return parsed._replace(netloc=parsed.netloc.lower(), fragment="").geturl().rstrip("/")
+    articles = read(root/"bench/public-evidence.json")["articles"]
+    entries = {e["id"]:e for a in articles for e in a["entries"]}
     lookup = args.original.startswith(("http://","https://"))
     require(not (args.admit or args.save or args.source_url) or not lookup and args.pick is None, "Import a local file without --pick.")
     automatic = False
@@ -261,13 +256,11 @@ def article(args, root, recipe):
         doc = dict(url=args.source_url,text=read_input(path,binary=True).decode("utf-8-sig")) if args.source_url else read_input(path)
         if automatic := set(doc)-{"materials"}=={"url","text"}:
             require(args.pick is None, "Review the extracted advice and prepare a separate candidate. Automatic intake cannot run.")
-            doc["candidates"] = intake.extract(doc["text"])
+            doc["candidates"] = intake.extract(doc["text"],entries.values())
         if (set(doc)-{"materials"}!={"url","text","candidates"} or not isinstance(doc["text"],str)
-                or not isinstance(doc["candidates"],list) or not 1 <= len(doc["candidates"]) <= (256 if automatic else 32)):
+                or not isinstance(doc["candidates"],list) or not ((0 if automatic else 1) <= len(doc["candidates"]) <= (256 if automatic else 32))):
             raise UsageError("Provide url and text, optionally with 1–32 reviewed candidates. See docs/CLAUDE-HANDOFF.md.")
     origin = url(doc["url"])
-    articles = read(root/"bench/public-evidence.json")["articles"]
-    entries = {e["id"]:e for a in articles for e in a["entries"]}
     known = {e["id"]:e["comparison_id"] for a in articles if any(url(s)==origin for s in a["sources"]) for e in a["entries"]}
     seen, items, bank = {}, [], coverage_bank() if recipe else None
     index = maintenance.search_index(root) if not args.pick and doc["candidates"] else None
@@ -320,13 +313,15 @@ def article(args, root, recipe):
                     approved=False, next="Verify original and history. Use bench preview ID or a private draft with --pick N.")
         if not lookup and bank:
             info["intake"] = maintenance.catalog(os.environ,doc,save=args.save,root=root,admit=args.admit,runs=runs)
-            revision = maintenance.digest(doc)
+            info["revision"] = revision = maintenance.digest(doc)
             for row in info["intake"]["claims"].values():
                 for pick in (x["pick"] for x in row["sources"] if x["revision"]==revision):
                     item = items[pick-1]
+                    item["quality"] = intake.quality.summary(row["quality"])
                     item["related"] = list(dict.fromkeys([*row["related"], *item["related"]]))
             if automatic:
-                info["next"] = "Review the source spans and conditions. Only a reviewed candidate file can be planned."
+                info["next"] = ("Check the source scope. Use its saved revision with quality plan offline. Live screens require a reviewed draft."
+                                if items else "No advice detected. Check for missed conditions and indirect instructions.")
         if bank:
             info["effects"] = sorted(bank["active"])
             info["coverage"] = {key: match_coverage(bank,recipe,bank["active"][effect])
@@ -339,10 +334,13 @@ def article(args, root, recipe):
             print(json.dumps(info))
         else:
             print("Article discovery · 0 model calls · registered", ", ".join(known) or "none", "·", info["next"])
+            if args.save:
+                print("Saved source",revision)
             for ref, row in info.get("intake",{}).get("claims",{}).items():
                 if not any(x["revision"]==revision for x in row["sources"]):
                     continue
-                print(ref[:12], row["mechanism"], "·",row["route"], "·",row["diagnosis"]["action"], "·",row["diagnosis"]["reason"])
+                if not row["quality"]["family"]:
+                    print(ref[:12], row["mechanism"], "·",row["route"], "·",row["diagnosis"]["action"], "·",row["diagnosis"]["reason"])
             for key, fit in info.get("coverage",{}).items():
                 print(key,"·",fit.get("hold") or fit["check"],"·",fit.get("targets",[]),fit.get("guards",[]))
             for group in info.get("cold_controls", []):
@@ -353,7 +351,7 @@ def article(args, root, recipe):
             for item in items:
                 fit = item["coverage"]
                 print(item["pick"],item["kind"],"·",item["disposition"],"· related",", ".join(item["related"][:4]) or "none",
-                      "·",fit.get("hold") or fit.get("check",""))
+                      "·",item.get("quality") or fit.get("hold") or fit.get("check",""))
         return None
     require(1 <= args.pick <= len(items), "Pick a candidate number from the reviewed private draft.")
     item, c = items[args.pick-1], doc["candidates"][args.pick-1]

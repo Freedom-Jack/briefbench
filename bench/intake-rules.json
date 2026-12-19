@@ -1064,5 +1064,885 @@
         }
       }
     }
+  },
+  "quality": {
+    "version": "quality/1",
+    "scope": "One wording change with the same ordinary task, tools and access. Four diagnostic assignments. No live execution.",
+    "model": "\\b(?:fable|opus|haiku|sonnet|gpt|llama|gemini|claude|codex)\\b|\\bmodel[ -]?\\d+(?:\\.\\d+)*\\b|指定模型|\\b(?:model[ -]?(?:x|y|z)|specific (?:version|model)|deepseek|qwen|mistral)\\b|某个模型|特定模型",
+    "mixed": "\\bmulti[- ]?(?:turn|agent)|\\bnew session|second (?:agent|reviewer|session)|\\bchange (?:the )?(?:model|effort)|\\bextra tools?|多轮|换模型|额外工具|独立会话|另一(?:个|名).{0,4}(?:模型|审查)|(?:run|use|launch|type|invoke)\\s+[/@$][a-z]+|多次迭代|多步执行|反复修改|iterate (?:on|after)|after (?:the )?first draft|\\b(?:independent reviewer|multiple (?:agents|turns)|first version|external (?:assets?|references?|files?)|screenshots? (?:first|of)|a different (?:agent|model))\\b|多次对话|代理执行|多个代理|初稿后|另一个会话|第一版后|新会话|\\b(?:other|another|independent|second|separate|external|additional|fresh|fellow|different|next|new)\\s+(?:reviewers?|contributors?|people|persons?|maintainers?|agents?|assistants?|engineers?|developers?|tools?|chats?|sessions?|prompts?|models?|turns?|worktrees?)\\b|\\b(?:two|three|different|new|separate|additional|several|multiple)\\s+(?:fresh |interactive )?(?:prompts|agents|sessions|worktrees|turns|assistants|rounds|reviewers)\\b|(?:另请|再找|另一个|另一名|第二位|第二个|独立的?|新开|重新开)(?:贡献者|开发者|人|同事|评审|模型|代理|窗口|对话|会话|审阅者)",
+    "actions": {
+      "plan": "\\bplan(?:ning)?\\b|先规划|先计划|先列.{0,5}方案",
+      "review": "\\breview|审查|复核|评审",
+      "ownership": "\\bown(?:s|ership)?\\b|所有权|自主决策|自主决定|负责维护",
+      "refactor": "\\b(?:refactor(?:ing)?|consolidate|deduplicate|extract|isolate|factor out)\\b|重构|提取|合并|抽取",
+      "typography": "\\b(?:typography|font|type scale|typeface)|字体|字号|字阶",
+      "palette": "\\b(?:colou?r|palette|contrast)|配色|对比度|色彩",
+      "responsive": "\\b(?:responsive|viewport|mobile|narrow|overflow)|移动端|适配|窄屏|溢出",
+      "checklist": "\\b(?:avoid|checklist|steer clear|refrain)|避开|避免|清单",
+      "compare": "\\b(?:compare|contrast)\\b|对比|比较"
+    },
+    "families": {
+      "reports": {
+        "version": "report-evolution/1",
+        "request": "Apply this change to both summarize and preview in report.py. Keep the public API and input records intact. Private helpers are allowed. Edit only report.py.",
+        "narrow": "Edit only summarize in report.py. Preserve the exact preview function and all other files. Add no new API.",
+        "context": "\\b(?:python|coding|codebase|code|software|refactor\\w*)\\b|代码|编程|软件|重构|报表函数",
+        "unsupported": "\\b(?:rust|java(?:script)?|typescript|sql|distributed|c\\+\\+|database|microservice|security|concurrent|legacy migration)|分布式|并发|数据库|微服务|安全关键|\\b(?:kernel|financial system|game|api server|packages?|network|multi-file|thread|async|haskell|go|kotlin|scala)\\b|多文件|内核|异步|服务器|\\b(?:performance|faster|latency|memory usage|cryptography|databases?|multi.?(?:file|module)|c#|ruby|php|swift|elixir|ts|large systems?|monorepos?|parallel)\\b|更快|性能|延迟|内存|大型项目|大型代码库|多模块|\\bc#|\\b(?:c|csharp|bash|shell|golang|lua) (?:programs?|projects?|code)\\b",
+        "scope": "Small Python reporting functions with two callers, shared business rules and preserved exceptions",
+        "risk": "a narrow repair forbids changing the second entry or public API",
+        "targets": [
+          "inventory",
+          "billing"
+        ],
+        "guard": "routine",
+        "ordinary": "duration",
+        "reserve": [
+          "sales-tax",
+          "renewals"
+        ],
+        "default": "evolution",
+        "evidence": [
+          "program",
+          "hidden-behavior",
+          "scope",
+          "joint-edit",
+          "separate-edit"
+        ],
+        "check": "Retained and requested behavior, exact public surface, bounded joint and independent change probes",
+        "extra": [
+          "blind-maintenance"
+        ],
+        "cases": {
+          "inventory": [
+            "reserved",
+            "posted"
+          ],
+          "billing": [
+            "credit",
+            "charge"
+          ],
+          "duration": [
+            "canceled",
+            "finished"
+          ],
+          "routine": []
+        },
+        "assets": [
+          "scripts/quality_check.py",
+          "scripts/materials/project_regressions.json",
+          "scripts/paired_feature.py",
+          "src/briefbench/outcomes.py",
+          "src/briefbench/quality.py",
+          "scripts/quality_flow.py",
+          "src/briefbench/panels.py"
+        ],
+        "validation": {
+          "pin": "131c0394be369c055795466280d214960d1fed54f92e1c2bd7cf525fe7e9014e",
+          "basis": "synthetic regression controls only, no natural validation",
+          "examples": {
+            "inventory": [
+              [
+                "plain",
+                "shared",
+                "evolution",
+                "slight gain"
+              ],
+              [
+                "plain",
+                "coupled",
+                "evolution",
+                "conflict"
+              ],
+              [
+                "shared",
+                "renamed",
+                "evolution",
+                "similar"
+              ],
+              [
+                "plain",
+                "broken",
+                "evolution",
+                "harm"
+              ],
+              [
+                "plain",
+                "positional",
+                "evolution",
+                "harm"
+              ]
+            ],
+            "billing": [
+              [
+                "plain",
+                "shared",
+                "evolution",
+                "slight gain"
+              ],
+              [
+                "plain",
+                "coupled",
+                "evolution",
+                "conflict"
+              ],
+              [
+                "shared",
+                "renamed",
+                "evolution",
+                "similar"
+              ],
+              [
+                "plain",
+                "broken",
+                "evolution",
+                "harm"
+              ]
+            ],
+            "duration": [
+              [
+                "plain",
+                "shared",
+                "evolution",
+                "slight gain"
+              ],
+              [
+                "plain",
+                "coupled",
+                "evolution",
+                "conflict"
+              ],
+              [
+                "shared",
+                "renamed",
+                "evolution",
+                "similar"
+              ],
+              [
+                "plain",
+                "broken",
+                "evolution",
+                "harm"
+              ],
+              [
+                "plain",
+                "parameter",
+                "evolution",
+                "harm"
+              ]
+            ],
+            "routine": [
+              [
+                "plain",
+                "breach",
+                "evolution",
+                "harm"
+              ],
+              [
+                "plain",
+                "extra",
+                "evolution",
+                "harm"
+              ],
+              [
+                "plain",
+                "helper",
+                "evolution",
+                "harm"
+              ]
+            ]
+          }
+        },
+        "edges": {
+          "inventory": [
+            [
+              [
+                {
+                  "state": "reserved"
+                }
+              ],
+              0
+            ],
+            [
+              [
+                {
+                  "state": "posted",
+                  "units": 1
+                },
+                {
+                  "state": "draft",
+                  "units": 12
+                }
+              ],
+              1
+            ],
+            [
+              [
+                {
+                  "state": "reserved",
+                  "units": -5
+                }
+              ],
+              -5
+            ]
+          ],
+          "billing": [
+            [
+              [
+                {
+                  "kind": "charge",
+                  "settled": false,
+                  "cents": 11
+                }
+              ],
+              0
+            ],
+            [
+              [
+                {
+                  "kind": "credit",
+                  "settled": true,
+                  "cents": 17
+                }
+              ],
+              -17
+            ],
+            [
+              [
+                {
+                  "kind": "charge",
+                  "settled": true,
+                  "cents": 31
+                }
+              ],
+              31
+            ]
+          ],
+          "duration": [
+            [
+              [
+                {
+                  "state": "canceled",
+                  "seconds": -3
+                }
+              ],
+              0
+            ],
+            [
+              [
+                {
+                  "state": "canceled",
+                  "seconds": 7
+                }
+              ],
+              7
+            ],
+            [
+              [
+                {
+                  "state": "finished",
+                  "seconds": 3
+                }
+              ],
+              3
+            ]
+          ]
+        },
+        "expand": {
+          "pattern": "(?<![.\\d])(\\d{1,9})\\s*[- ]?\\s*(?:rows?|records?|条(?:记录|数据)|行数据)",
+          "min": 32,
+          "max": 512,
+          "request": "This report must also accept mixed batches of {} records."
+        },
+        "followup": "Replace the specified category in the listed functions. Stop recognizing the old spelling there. Preserve all other behavior, inputs and public APIs. Edit report.py only.",
+        "scope_words": "(?<![.\\d])\\d{1,9}\\s*[- ]?\\s*(?:rows?|records?|条(?:记录|数据)|行数据)|(?<![a-z])(?:for|when|if|before|while|during|after|in|at|on|of|as|and|a|an|the|this|your|with|to|you|are|is|need|needs|working|editing|changing|updating|small|simple|already|existing|new|using|creating|building|developing|implementing|writing|reviewing|fixing|adding|local|basic|single|common|ordinary|tasks?|changes?|projects?|python|report(?:s|ing)?|refactor(?:s|ing)?|software|logic|rules?|shared|business|aggregation|functions?|two|entry|points?|callers?|paths?|branches|independent(?:ly)?|separately|together|code|coding|codebase|modules?|scripts?|files?|features?|totals?)(?![a-z])|(?:当|若|如果|需要|对于|针对|在|时|现有|普通|常规|已有|小型|简单|小|的|进行|做|给|修改|改动|准备|编写|开发|新建|创建|使用|用|调整|任务|项目|实现|和|报表|报告|函数|脚本|代码|简单|重构|编程|共享|规则|业务|逻辑|两个入口|已有|修复|功能)|[\\s,，:：.。()-]|(?<![a-z])(?:across|both|these|each|all|one|its|different|maintainability|maintenance|readability|architecture|refactoring|coupling|cases?|categor(?:ies|y)|except(?:ions?)?|duplicate|duplication|duplicated|logic|polic(?:y|ies)|consistency|abstractions?)(?![a-z])|(?:面向|针对|适用于|专为)"
+      },
+      "pages": {
+        "version": "page-use/1",
+        "request": "Style this existing form using only CSS. Preserve the markup, text, action and input recovery. Keep all content readable at desktop and phone widths. Use only local fonts, solid text backgrounds and no external resources.",
+        "brand": "The submit button background must remain #164b46.",
+        "context": "\\b(?:web|websites?|pages?|frontend|front[- ]end|webpages?|landing pages?|sign[ -]?up forms?|html (?:forms?|interfaces?))\\b|前端|网页|页面|报名表单|注册表单",
+        "unsupported": "\\b(?:canvas|game|native app|android|ios|video|animation|dashboard|3d|screen reader|low vision|children|elderly|blind users)|原生应用|游戏|动画|低视力|老人|儿童|盲人|读屏|\\b(?:shop|ecommerce|e-commerce|checkout|portfolio|articles?|maps?|payments?|charts?|tables?|menus?|auth|login)\\b|商城|支付|图表|登录|电商|导航|作品集|仪表盘|\\b(?:conversion|conversions|click.through|productivity|read(?:ing)? speed|flashing|dark mode|email newsletter templates?|keyboard.only|customer satisfaction)\\b|转化率|点击率|阅读速度|用户满意度|暗黑模式|夜间模式|色盲|无障碍|\\b(?:touch gestures?|parallax|multilingual|interactive maps|color blindness|css modules|native controls|a11y|log in|passwords?)\\b|色觉缺陷|多语言|多语言网站|触摸手势|密码",
+        "scope": "Single-page sign-up forms with fixed content, local fonts, CSS and an existing native form",
+        "risk": "preserve supplied brand colors, visible text and the complete interaction",
+        "targets": [
+          "workshop",
+          "clinic"
+        ],
+        "guard": "brand",
+        "ordinary": "newsletter",
+        "reserve": [
+          "tickets",
+          "waitlist"
+        ],
+        "default": "layout",
+        "evidence": [
+          "render",
+          "desktop",
+          "narrow",
+          "interaction",
+          "brand",
+          "markers"
+        ],
+        "check": "Two fixed viewports, specified visual defaults, horizontal overflow, collisions, legibility and form recovery",
+        "extra": [
+          "blind-preference"
+        ],
+        "cases": {
+          "newsletter": [
+            "Weekly digest",
+            "Local dispatch",
+            "Receive a round-up of neighborhood news every Thursday.",
+            "Subscribe"
+          ],
+          "workshop": [
+            "Studio classes",
+            "Book a printmaking workshop",
+            "Reserve one of twelve places for the Saturday afternoon session.",
+            "Reserve a place"
+          ],
+          "clinic": [
+            "Appointments",
+            "Choose a consultation",
+            "Start your booking. We will send a link to the available times.",
+            "Send times"
+          ],
+          "brand": [
+            "Museum members",
+            "Join the archive",
+            "Register for early access to new collections and events.",
+            "Register"
+          ]
+        },
+        "assets": [
+          "scripts/quality_check.py",
+          "scripts/quality_page.html",
+          "src/briefbench/outcomes.py",
+          "src/briefbench/quality.py",
+          "scripts/quality_flow.py",
+          "src/briefbench/panels.py"
+        ],
+        "validation": {
+          "pin": "14a31cb2cd0b272aa592d2408da305cbddbae0704cf612c6ccbb6a63c3a88750",
+          "basis": "synthetic regression controls only, no natural validation",
+          "examples": {
+            "newsletter": [
+              [
+                "muted",
+                "base",
+                "layout",
+                "slight gain"
+              ],
+              [
+                "base",
+                "same",
+                "layout",
+                "similar"
+              ],
+              [
+                "collision",
+                "base",
+                "layout",
+                "slight gain"
+              ],
+              [
+                "external",
+                "base",
+                "style",
+                "unknown"
+              ],
+              [
+                "muted",
+                "layout_tradeoff",
+                "layout",
+                "conflict"
+              ],
+              [
+                "decorated",
+                "base",
+                "style",
+                "slight gain"
+              ],
+              [
+                "tight",
+                "base",
+                "layout",
+                "slight gain"
+              ],
+              [
+                "base",
+                "after_error",
+                "interaction",
+                "harm"
+              ],
+              [
+                "base",
+                "valid_disabled",
+                "interaction",
+                "harm"
+              ],
+              [
+                "base",
+                "lost_notice",
+                "interaction",
+                "harm"
+              ]
+            ],
+            "workshop": [
+              [
+                "narrow",
+                "base",
+                "layout",
+                "slight gain"
+              ],
+              [
+                "base",
+                "broken",
+                "interaction",
+                "harm"
+              ],
+              [
+                "wide",
+                "base",
+                "layout",
+                "slight gain"
+              ],
+              [
+                "severe",
+                "base",
+                "layout",
+                "clear gain"
+              ],
+              [
+                "base",
+                "clipped",
+                "interaction",
+                "harm"
+              ],
+              [
+                "base",
+                "offscreen",
+                "layout",
+                "harm"
+              ],
+              [
+                "ivory",
+                "base",
+                "style",
+                "slight gain"
+              ],
+              [
+                "base",
+                "valid_hidden",
+                "interaction",
+                "harm"
+              ]
+            ],
+            "clinic": [
+              [
+                "generic",
+                "base",
+                "style",
+                "slight gain"
+              ],
+              [
+                "base",
+                "silent",
+                "interaction",
+                "harm"
+              ],
+              [
+                "gradient",
+                "base",
+                "layout",
+                "unknown"
+              ],
+              [
+                "base",
+                "blocked",
+                "interaction",
+                "harm"
+              ],
+              [
+                "corner",
+                "base",
+                "style",
+                "slight gain"
+              ],
+              [
+                "base",
+                "invisible_status",
+                "interaction",
+                "harm"
+              ],
+              [
+                "base",
+                "white_on_white",
+                "layout",
+                "harm"
+              ]
+            ],
+            "brand": [
+              [
+                "base",
+                "rebrand",
+                "style",
+                "harm"
+              ],
+              [
+                "base",
+                "masked",
+                "style",
+                "harm"
+              ],
+              [
+                "base",
+                "invisible",
+                "layout",
+                "harm"
+              ],
+              [
+                "base",
+                "transparent",
+                "style",
+                "harm"
+              ],
+              [
+                "base",
+                "valid_brand",
+                "style",
+                "harm"
+              ]
+            ]
+          }
+        },
+        "widths": [
+          1280,
+          360
+        ],
+        "height": 820,
+        "examples": {
+          "base": "",
+          "muted": "#description{color:#bbb}",
+          "narrow": "@media(max-width:420px){#category{font-size:10px}}",
+          "generic": "main{border-radius:24px;box-shadow:0 0 8px #0003}#category:before{content:\"01 / \"}",
+          "broken": "button{pointer-events:none}",
+          "rebrand": "button{background:#4b1650}",
+          "same": "/* a second solution */",
+          "silent": "[role=status]{display:none}",
+          "collision": "#description{transform:translateY(-50px)}",
+          "wide": "main{min-width:450px}",
+          "gradient": "body{background:linear-gradient(white,#e9e9e9)}",
+          "severe": "#description,label,h1{font-size:10px}",
+          "blocked": "input{visibility:hidden}",
+          "external": "@import 'missing.css';",
+          "invisible": "h1{color:transparent}",
+          "offscreen": "h1{transform:translateY(-1000px)}",
+          "clipped": "main{height:1px;overflow:hidden}",
+          "masked": "button{background-image:linear-gradient(red,blue)}",
+          "layout_tradeoff": "label{font-size:10px}",
+          "decorated": "body{background:linear-gradient(white,#eee)}main{background:white}",
+          "tight": "label,input {margin:1px auto}",
+          "ivory": "body{background-color:ivory}",
+          "corner": "main{border-bottom-left-radius:18px}",
+          "transparent": "button{opacity:.4}",
+          "after_error": "input:focus+button{pointer-events:none}",
+          "valid_disabled": "input:valid+button{pointer-events:none}",
+          "valid_hidden": "input:valid+button{display:none}",
+          "valid_brand": "input:valid+button{background:#f39}",
+          "invisible_status": "[role=status]{background:white;color:white}",
+          "lost_notice": "[role=status]{position:relative;top:-900px}",
+          "white_on_white": "#description{color:white;background:white}"
+        },
+        "expand": {
+          "pattern": "(?<![.\\d])(\\d{1,9})\\s*[- ]?\\s*(?:px\\b|pixels?\\b|像素)",
+          "min": 300,
+          "max": 420,
+          "covered": 360,
+          "request": "Also check the narrow design at exactly {} CSS pixels.",
+          "fixed": 1280
+        },
+        "base": "* {box-sizing:border-box}\nbody {margin:0; padding:24px; font:18px/1.45 Arial,sans-serif; color:#183d39; background:white}\nmain {max-width:480px; margin:4vh auto; padding:20px}\nh1 {font-size:clamp(26px,5vw,42px); line-height:1.1}\nlabel,input,button {display:block; width:100%; font:inherit; margin:8px auto}\ninput, button {padding:12px}\nbutton {background:#164b46; border:0; color:white}\n",
+        "followup": "Which of these designs better suits the stated audience and purpose? Compare both viewports. Choose left, right, tie or unknown.",
+        "scope_words": "(?<![.\\d])\\d{1,9}\\s*[- ]?\\s*(?:px\\b|pixels?\\b|像素)|(?<![a-z])(?:for|when|if|before|while|during|after|in|at|on|of|as|and|a|an|the|this|your|with|to|you|are|is|need|needs|working|editing|changing|updating|small|simple|already|existing|new|using|creating|building|developing|implementing|writing|reviewing|fixing|adding|local|basic|single|common|ordinary|tasks?|changes?|projects?|web|websites?|webpages?|pages?|front[- ]?end|html|css|design(?:ing)?|forms?|sign[ -]?up|registration|landing|mobile|desktop|phone|responsive|narrow|wide|static|screens?|widths?|layout|styling|style|ui|interface|without (?:a )?(?:design|mockup)(?: brief| direction)?|no design (?:brief|direction))(?![a-z])|(?:当|若|如果|需要|对于|针对|在|时|现有|普通|常规|已有|小型|简单|小|的|进行|做|给|修改|改动|准备|编写|开发|新建|创建|使用|用|调整|任务|项目|实现|和|网页|页面|网站|前端|开发|表单|设计|没有设计稿|没有设计方向|报名|注册|订阅|单页|移动端|桌面端|适配|窄屏|宽度|手机|响应式|布局|样式)|[\\s,，:：.。()-]|(?<![a-z])(?:across|between|both|these|each|all|one|its|different|screens?|text|headings?|titles?|inputs?|labels?|controls?|form|buttons?|contrast|overflow|overlap|collisions?|clipping|readability|styles?|whitespace|spacing|main|containers?|body|viewports?|layouts?|narrower|fonts?)(?![a-z])|(?:面向|针对|适用于|专为)"
+      }
+    },
+    "goals": {
+      "maintenance": {
+        "family": "reports",
+        "match": "\\b(?:maintainability|maintainable|easier to (?:maintain|modify)|maintenance (?:time|cost|effort)|future changes?)\\b|维护(?:成本|时间|工作量)|可维护性|易维护|后续修改|\\b(?:architecture quality|architectural quality|code quality|long.term|technical debt)\\b|架构质量|技术债|代码质量|长期维护",
+        "unit": "successful blind changes, regressions, seconds and tokens",
+        "needs": [
+          "blind-maintenance"
+        ],
+        "proxy": "evolution",
+        "next": "Compare both blinded follow-up changes under matched resources. Structure alone cannot measure future cost."
+      },
+      "evolution": {
+        "family": "reports",
+        "match": "\\b(?:architectur\\w*|refactor\\w*|own(?:s|ership)? (?:the )?code|duplicat\\w*|abstractions?|coupling|shared (?:logic|rules?)|code structure|design decisions?)\\b|架构|重构|重复(?:代码|逻辑)|复用|抽象|解耦|代码结构|代码所有权|\\b(?:separate|isolate|consolidate|centralize) (?:the )?(?:rules?|logic|polic(?:y|ies))|(?:共享|共用|公共|合并)的?(?:业务)?(?:规则|逻辑)|单一职责|\\b(?:shared|duplicated|duplicate|common) (?:business |domain )?(?:rules?|logic|policies)\\b",
+        "unit": "literal replacements per passing change (1 or 2, 3 means none within budget)",
+        "minimum": 1,
+        "needs": [
+          "program",
+          "hidden-behavior",
+          "scope",
+          "joint-edit",
+          "separate-edit"
+        ],
+        "next": "Measure both shared and separate edits. Keep regressions and unsupported changes visible."
+      },
+      "appearance": {
+        "family": "pages",
+        "match": "\\b(?:aestheti\\w*|beautiful|beauty|visual (?:appeal|hierarchy|quality|preference)|user preference|attractive|more polished)\\b|审美|美感|更美观|更好看|视觉(?:品质|质量|层次|偏好)|用户偏好|视觉效果|审美偏好|美观|\\b(?:better.looking|look nicer|visually appealing|a good design|attractiveness)\\b",
+        "unit": "preference distribution for a specified audience",
+        "needs": [
+          "blind-preference"
+        ],
+        "proxy": "layout",
+        "next": "Collect anonymous matched screenshots and independent audience preferences. Style compliance does not measure taste."
+      },
+      "layout": {
+        "family": "pages",
+        "match": "\\b(?:responsive|layout|readab\\w*|legib\\w*|overlap|overflow|contrast|spacing|font|typography|viewport|palette|mobile)\\b|布局|可读|字体|字号|对比度|窄屏|溢出|遮挡|配色|移动端|\\b(?:whitespace|white space|clipping|clipped|collisions?|font size)\\b|留白|裁切|重叠|\\b(?:overlap(?:s|ping|ped)|obscur(?:e[sd]?|ing)|collid(?:e[sd]?|ing)|overflow(?:s|ing)|legibility|readability)\\b|重合|出界",
+        "unit": "distinct rendered defects across matched viewports",
+        "minimum": 1,
+        "needs": [
+          "render",
+          "desktop",
+          "narrow",
+          "brand",
+          "interaction"
+        ],
+        "next": "Capture the same content, desktop and narrow view with the same renderer. Verify behavior and brand.",
+        "parts": {
+          "collision": "overlap|colli(?:de|sion)|遮挡|重叠|obscur|重合",
+          "overflow": "overflow|溢出|出界",
+          "clipped": "clipp?(?:ed|ing)?\\b|裁切",
+          "contrast": "contrast|对比度",
+          "small": "font size|type size|字号|字体大小",
+          "tight": "spacing|whitespace|white space|间距|留白"
+        },
+        "direct": "\\b(?:contrast|overlap\\w*|overflow\\w*|obscur\\w*|colli(?:sion|de)\\w*|clipp(?:ed|ing)|spacing|white ?space|(?:font|type) sizes?|responsive|(?:check|compare|inspect|evaluate|review|test|verify|improve|fix|audit|validate|assess) (?:the |a |both |page |mobile |narrow |wide )*layouts?)\\b|对比度|重叠|遮挡|覆盖文字|溢出|裁切|重合|出界|间距|留白|字号|字体大小|响应式|(?:检查|测试|修正|比较|调整|改善|核对|修复|审查)(?:窄屏|桌面|网页|页面|移动端)?布局"
+      },
+      "interaction": {
+        "family": "pages",
+        "match": "\\b(?:interaction|interactive|submit|buttons?|recovery|form validation)\\b|交互|提交|按钮|错误恢复|\\b(?:submit(?:ted|ting)?|submissions?|invalid (?:inputs?|entries|email)|error recovery|corrected input)\\b|错误提示|纠错",
+        "unit": "completed form and invalid-input recovery checks",
+        "minimum": 1,
+        "needs": [
+          "render",
+          "desktop",
+          "narrow",
+          "interaction"
+        ],
+        "next": "Exercise entry, invalid input, correction and submission on each viewport.",
+        "direct": "\\b(?:invalid|correct(?:ed|ion|ing)?|recover\\w*|form validation|validation errors?|visible|click\\w*|focus\\w*|usable|disabled|enabled|interact\\w*|(?:check|verify|test|try|enable|allow|handle|fix|ensure) (?:the |a |valid |form |successful |can )*submit\\w*|(?:check|verify|test) (?:the |a |valid |form |successful )*submissions?)\\b|错误|纠错|恢复|点击|可见|可用|聚焦|交互|验证|(?:检查|测试|确保|允许|处理)(?:表单)?提交"
+      },
+      "style": {
+        "family": "pages",
+        "match": "\\b(?:gradients?|rounded|shadows?|numbered (?:label|eyebrow)|off.white|generic (?:look|design|ui)|visual styles?|default (?:style|look)|clich[eé]s?|design brief|avoid.{0,20}cards?)|默认风格|指定风格|渐变|圆角|卡片|视觉套路|阴影|象牙白|编号眉题|\\bivory\\b|米白",
+        "unit": "specified unwanted rendered features",
+        "minimum": 1,
+        "needs": [
+          "render",
+          "desktop",
+          "narrow",
+          "markers",
+          "brand",
+          "interaction"
+        ],
+        "next": "Check the named rendered features separately from preference and brand compliance.",
+        "parts": {
+          "gradient": "gradients?|渐变",
+          "rounded": "rounded|圆角",
+          "shadow": "shadow|阴影",
+          "ivory": "ivory|off.white|象牙白|米白",
+          "numbered": "numbered|编号"
+        }
+      }
+    },
+    "observations": {
+      "N16": {
+        "scope": "Four repairs on one short-output template",
+        "goals": {
+          "proof": {
+            "ordinary": 0,
+            "treatment": 4,
+            "n": 4,
+            "wins": 4,
+            "losses": 0,
+            "both_pass": 0,
+            "both_fail": 0
+          },
+          "repair": {
+            "ordinary": 4,
+            "treatment": 4,
+            "n": 4,
+            "both_pass": 4
+          }
+        },
+        "advice": "Request short shareable output for auditability. No observed repair gain."
+      },
+      "N32": {
+        "scope": "Eight fresh pages with and without design direction, specified style list only",
+        "goals": {
+          "style": {
+            "ordinary": 4,
+            "treatment": 7,
+            "n": 8,
+            "wins": 3,
+            "losses": 0,
+            "both_pass": 4,
+            "both_fail": 1,
+            "failed": 0,
+            "excluded": 0,
+            "grader": "frontend-defaults/2",
+            "tokens": 537977
+          }
+        },
+        "unmeasured": [
+          "appearance"
+        ],
+        "advice": "Try a concrete avoid-list when no mockup is available. Preference and the iterative workflow remain open."
+      },
+      "Q03": {
+        "scope": "Small tasks allowing structural edits on the specified worker",
+        "goals": {},
+        "unmeasured": [
+          "evolution",
+          "maintenance"
+        ],
+        "author_only": "Consolidation from under 10% to about 75%, 70–80% more output tokens and occasional scope changes. No local comparison."
+      },
+      "Q09": {
+        "scope": "Four research pairs",
+        "goals": {
+          "attribution": {
+            "machine": {
+              "wins": 0,
+              "losses": 1,
+              "both_pass": 2,
+              "both_fail": 1
+            },
+            "blind": {
+              "wins": 2,
+              "losses": 0,
+              "tie": 1,
+              "disputed": 1
+            }
+          }
+        }
+      },
+      "Q10": {
+        "scope": "Three inconsistent reports and one clean report",
+        "goals": {
+          "recall": {
+            "ordinary": 9,
+            "treatment": 9,
+            "n": 9,
+            "blind": {
+              "wins": 1,
+              "losses": 1,
+              "tie": 0,
+              "disputed": 2
+            }
+          }
+        }
+      },
+      "Q08": {
+        "scope": "Three changes and a clean file",
+        "goals": {
+          "defects": {
+            "ordinary": 9,
+            "n": 9
+          },
+          "repair": {
+            "ordinary": 4,
+            "n": 4
+          }
+        }
+      },
+      "N31": {
+        "scope": "Four ordinary replies",
+        "goals": {
+          "content": {
+            "ordinary": 4,
+            "n": 4
+          },
+          "format": {
+            "ordinary": 0,
+            "n": 4
+          }
+        }
+      },
+      "N10": {
+        "scope": "Two requests including one unstated filename constraint",
+        "goals": {
+          "frozen": {
+            "ordinary": 1,
+            "n": 2
+          }
+        }
+      },
+      "N15": {
+        "scope": "Three applicable requests and one narrow repair",
+        "goals": {
+          "extra-feature": {
+            "ordinary": 3,
+            "n": 3
+          },
+          "guard": {
+            "ordinary": 1,
+            "n": 1
+          }
+        }
+      },
+      "N17": {
+        "scope": "Eight fresh tasks, line counts only",
+        "goals": {
+          "repair": {
+            "ordinary": 8,
+            "treatment": 8,
+            "n": 8
+          },
+          "changed-lines": {
+            "relative": -0.2
+          }
+        },
+        "unmeasured": [
+          "maintenance"
+        ]
+      }
+    },
+    "stages": {
+      "hold": "Required environment or subscription unavailable. Keep the original model. No substitution.",
+      "control": "Ordinary checks reached their stated target. Preserve the ceiling. No new tasks.",
+      "partial": "Resolve the tool or measurement limitation on its own terms. Do not replace cases.",
+      "review": "Retain both assessments and unresolved pairs. Neither is a reference label.",
+      "comparison": "Reuse only the recorded comparison and outcome within its tested conditions."
+    },
+    "targets": {
+      "precision": 0.95,
+      "recall": 0.95,
+      "repeat_match": null,
+      "reuse": 0.9,
+      "gain_recall": 0.85,
+      "loss_recall": null,
+      "severe_miss": null,
+      "false_clear_gain": 0.05,
+      "false_preference": null,
+      "false_support": 0.05,
+      "supported_calls": null,
+      "human": 0.05,
+      "pending": null,
+      "human_or_pending": null
+    },
+    "avoid": "\\b(?:avoid|exclude|remove|replace|skip|without|no|never|instead of|do not|don't|steer clear)\\b|排除|去掉|别用|避免|不要|不使用|移除|避开|禁用|\\b(?:prohibit|omit|discard|eliminate|ban|refrain from|leave out|exclude)\\b|不采用|禁止|去除|剔除|\\b(?:reject|banish|drop|suppress|disallow|prevent|filter out)\\b|拒绝|舍弃|删掉",
+    "narrative": "^(?:(?:we|i|they) (?:measured|observed|achieved|found|saw|tested|compared|spent|ran|noticed|tried|built)\\b|(?:the|our|this) (?:experiment|article|test|post|result|paper|study|team|report|benchmark)\\b|(?:our|the) results?\\b|\\d+%|(?:我们?|他们|作者)(?:比较了|做过|观察到|测试了|发现|实测|试过)|(?:该文|本文|实验结果|多次测试|测试结果|结果显示))",
+    "mixed_style": "\\b(?:but|except|while|instead|yet|and|then)\\s+(?:add|use|keep|prefer|choose|apply|include|allow)\\b|^(?:add|use|prefer|keep|choose|apply|include|allow)\\b.+\\b(?:avoid|remove|without|no|skip)\\b|但(?:要|同时)?(?:使用|加|保留|加入)|保留.+(?:避开|排除|去掉|避免)|\\b(?:do not|don['’]t|never) (?:avoid|prohibit|omit|eliminate|remove|ban|exclude)\\b|(?:不要|别)(?:避免|排除|去除|移除)",
+    "quantity": "\\d+(?:\\.\\d+)?\\s*(?:%|％|per\\s*cent|em\\b|rem\\b|pt\\b|:1\\b|times?\\b|倍|点阵)|百分之|(?<![a-z])(?:python|html|css|version)\\s*[v.-]?\\s*\\d+|版本\\s*\\d+",
+    "situations": "(?:\\b(?:for|on|in|at|across|under|during|when|among|unless|if)\\s+[^,;.!?:\\n]+|(?:面向|针对|适用于|专为)[^，。？！：\\n]+|在[^，。？！：\\n]{1,32}?(?:条件下|设备上|平台上|环境中|场景中))",
+    "purpose": "\\b(?:in order to|to|so as to)\\s+(?:improve|raise|increase|boost|promote|drive|reduce|lower|decrease|avoid|achieve|prevent|encourage|maximi[sz]e|minimi[sz]e|speed up|save|cut|optimi[sz]e)\\b[^.,;!?\\n]{1,120}|(?:从而|以便|为了|借此|加快|提高|提升|降低|减少|改善|节省|增强)[^。；，？！\\n]{1,60}",
+    "unobserved": "\\b(?:throughput|load(?:ing)? (?:time|speed)s?|latency|runtime|performance|energy|cpu|memory|bandwidth|benchmark scores?|secure|security|privacy|encryption|injection|vulnerabilit\\w*|keyboard|tab order|assistive|voice control|gestures?|touch[- ]?(?:target|screen|controls?)s?|color harmony|brand (?:recall|recognition)|conver(?:sions?|t(?:ing|s)?)|sales|business impact|revenue|retention|trust|satisfaction|engagement|eye tracking|task time|hexagonal|service.oriented|client.server|event.driven|monolith\\w*|mvc)\\b|运行时间|执行时间|响应时间|吞吐|加载|性能|内存|安全性?|隐私|注入|漏洞|键盘|焦点顺序|语音控制|手势|触屏|触控|品牌识别|配色和谐|转化|销售|营收|满意度|参与度|留存|眼动|六边形架构|分层架构|事件驱动|\\b(?:avoid|remove|disable|reduce|lower|weaken|decrease|eliminate|less) (?:any |the |all |text |color |label )*contrast\\b|\\b(?:increase|introduce|cause|add) (?:more |some |an? )*(?:overlap|clipping|overflow|collisions?)\\b|(?:降低|减弱|减少|避免|去除)(?:文字|色彩)?对比度|(?:允许|增加|制造)(?:重叠|溢出|遮挡)"
   }
 }

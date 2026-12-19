@@ -1,17 +1,9 @@
 """Fictional dated sources vary by seed. The check always defers the quality decision to blind human review."""
 from __future__ import annotations
 
-import argparse
+import csv, io, runpy, random, sys
 from copy import deepcopy
-import csv
-import hashlib
-import io
-import json
-import runpy
 from pathlib import Path
-import random
-import shlex
-import sys
 
 SET = "evidence-synthesis/1"
 BANK = runpy.run_path(str(Path(__file__).with_name("bank.py")))
@@ -42,43 +34,17 @@ def packet(seed, kind, index):
               "facts_to_verify": [text.format(**figures) for text in fixture["facts"]], **deepcopy(fixture["rubric"])}
     return {"README.md": readme, **sources}, rubric
 
+def generate(kind,seed,index):
+    files,rubric = packet(seed,kind,index)
+    return files,rubric,dict(prompt=fixture["prompt"],goal=fixture["goal"],protected=list(files))
+
 def make(seed, complete, incomplete, out, keys):
-    out, keys, script, digest = BANK["prepare"](__file__, out, keys, complete, incomplete)
-    listed = []
-    for kind, count in (("complete", complete), ("incomplete", incomplete)):
-        for index in range(count):
-            name = "t" + hashlib.sha256(f"{SET}:{seed}:{kind}:{index}".encode()).hexdigest()[:12]
-            repo, folder = out / name, keys / name
-            sources, rubric = packet(seed, kind, index)
-            commit = BANK["starter"](repo, sources, "Synthetic evidence packet")
-            folder.mkdir()
-            rubric_path = folder / "rubric.json"
-            rubric_path.write_text(json.dumps(rubric, indent=2) + "\n")
-            task = {"format": 1, "id": name, "set": SET, "stratum": kind, "repo": str(repo), "commit": commit,
-                    "type": "research", "evaluation": "human", "rubric": str(rubric_path),
-                    "prompt": fixture["prompt"], "goal": fixture["goal"],
-                    "checker_dependencies_sha256": BANK["dependencies"](script),
-                    "check": shlex.join([str(Path(sys._base_executable).resolve()), "-I", str(script), "check"]),
-                    "protected": list(sources), "facts": [], "generator_sha256": digest,
-                    "checker_sha256": digest}
-            (folder / "task.json").write_text(json.dumps(task, indent=2) + "\n")
-            listed.append(f"{name}/task.json")
-    (keys / "tasks.txt").write_text("".join(n + "\n" for n in listed))
-    return [keys / name for name in listed]
+    build = runpy.run_path(str(Path(__file__).with_name("build_cases.py")))["build"]
+    return build(BANK,__file__,SET,seed,out,keys,dict(complete=complete,incomplete=incomplete),generate,None,"Synthetic evidence packet")
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    commands = parser.add_subparsers(dest="command", required=True)
-    maker = commands.add_parser("make")
-    maker.add_argument("--seed", type=int, required=True)
-    maker.add_argument("--complete", type=int, default=0)
-    maker.add_argument("--incomplete", type=int, default=0)
-    maker.add_argument("--out", type=Path, required=True)
-    maker.add_argument("--keys", type=Path, required=True)
-    commands.add_parser("check")
-    args = parser.parse_args()
-    if args.command == "make":
-        make(args.seed, args.complete, args.incomplete, args.out, args.keys)
+    if sys.argv[1:]!=["check"]:
+        make(*runpy.run_path(str(Path(__file__).with_name("build_cases.py")))["arguments"](("complete","incomplete")))
         return 0
     print("Human review required: no automatic quality verdict. Use the hidden rubric and blind-pick protocol.",
           file=sys.stderr)

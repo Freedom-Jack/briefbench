@@ -205,6 +205,15 @@ Review earlier evidence, identify missing checks and see a diagnostic
 task selection and cost estimate. Repeated imports preserve attribution
 and spend no model tokens. The standard screen retains its ten tasks.
 
+**When both answers pass**, the [offline quality workflow](docs/technique-selection.md#quality-workflow)
+compares how two Python callers handle a later rule change, or how a
+sign-up form renders and recovers from an invalid entry. Import a local
+article, then use `bench quality plan` to group its eligible suggestions
+and price the missing work. Supply artifacts to `grade` and use `report`
+for the original readings, differences, harms and costs. The diagnostic
+never starts a model. Its examples test the instruments. Real maintenance
+cost and audience preference need independent observations.
+
 The new `bench screen` path checks the signed-in subscription and visible
 [allowance windows](docs/subscription-windows.md) before each role turn.
 The default paired recipe uses Codex. For Claude Code use

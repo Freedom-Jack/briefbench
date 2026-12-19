@@ -10,11 +10,33 @@ The five-article set comes from [More case studies: famous practitioners](docs/r
 
 ## Resume here
 
-**19 December 2026 · Bench research proposal.** The
-[quality and coverage report](docs/research/quality-coverage/report.md)
-proposes an offline check of which improvements the current tasks and
-graders can detect. The [first development step](docs/research/quality-coverage/report.md#开发顺序)
-awaits a separate assignment. All measurement stops below remain in place.
+**19 December 2026 · Offline quality workflow.** The four stages of the
+[research proposal](docs/research/quality-coverage/report.md) are implemented.
+See the [runnable example](docs/technique-selection.md#a-runnable-rehearsal)
+and [scope of the checks](docs/technique-selection.md#offline-verification-record).
+
+- [x] Extract conditions and interventions, check outcome coverage and group gaps.
+- [x] Compare correct Python reports on joint and separate changes. Keep
+  structural evidence distinct from measured follow-up effort.
+- [x] Capture fixed forms, check layout, recovery and style and retain
+  counterbalanced preference ballots separately.
+- [x] Validate shared parameter variants offline, recheck affected claims,
+  and seal and audit unseen groups with externally supplied references.
+- [x] Complete the offline review. The suite passed 1,752 tests with two
+  Windows-only skips and ten live exclusions. The final 15 synthetic
+  articles are retired from future validation. Keep the three extra narrative detections in
+  the reported precision denominator.
+- [ ] **Independent validation remains unapproved.** Reserve new sources and
+  populations before development use. For any future collection prepare one
+  [combined preview](docs/technique-selection.md#costs-and-remaining-evidence)
+  covering worker settings, actual subscription windows, existing compatible
+  work, omissions, review time and stops. The synthetic cases cannot establish
+  extraction accuracy, audience preferences, real maintenance savings or
+  technique effects. Do not rerun historical work or regrade private answers.
+
+The original development launchers and runtime pins for four closed
+studies are [archived](docs/article-run.md#december-development-comparisons).
+Daily Brief stays at 0.2.1. The earlier usage and approval stops still apply.
 
 **18 December 2026 · Article screens closed.** Use `main` and daily Brief 0.2.1.
 Work on the prompt the user supplies or identifies. Clarify missing essentials.

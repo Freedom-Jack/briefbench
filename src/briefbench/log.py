@@ -1,11 +1,7 @@
 """The data dir and the append-only JSONL log. Vendor-neutral."""
 from __future__ import annotations
 
-import json
-import os
-import stat
-import time
-import uuid
+import json, os, stat, time, uuid
 from contextlib import ExitStack, contextmanager
 from datetime import datetime, timezone
 from pathlib import Path

@@ -1,5 +1,13 @@
 {
   "templates": {
+    "FAULT_RECORDS": ["import json", "", "def read(path):", "    with open(path) as stream:", "        return json.load(stream)", "", "def normalize(row):", "    return {\"id\": row.get(\"id\", \"unknown\"), \"sequence\": 0, \"tokens\": row.get(\"tokens\", 0)}", ""],
+    "FAULT_ACCOUNTING": ["def summarize(rows):", "    return {\"executions\": len(rows), \"known_tokens\": sum(r.get(\"tokens\", 0) or 0 for r in rows),", "            \"unknown_executions\": 0}", ""],
+    "FAULT_SERVICE": ["import json", "import os", "from pathlib import Path", "from .records import read", "from .accounting import summarize", "from .state import plan, transition", "", "def report(path):", "    return {\"total\": summarize(read(path))[\"known_tokens\"]}", "", "def preview(path, now):", "    return plan(read(path), now)", "", "def update(path, event):", "    result = transition(read(path), event)", "    path = Path(path)", "    temporary = path.with_name(path.name + \".next\")", "    temporary.write_text(json.dumps(result, sort_keys=True) + \"\\n\")", "    os.replace(temporary, path)", "    return result", ""],
+    "FAULT_RESUME": ["import json", "import os", "from pathlib import Path", "from .records import read", "from .accounting import summarize", "from .state import plan, transition", "", "def report(path):", "    return summarize(read(path))", "", "def preview(path, now):", "    return plan(read(path), now)", "", "def update(path, event):", "    result = transition(read(path), event)", "    path = Path(path)", "    temporary = path.with_name(path.name + \".next\")", "    temporary.write_text(json.dumps({\"status\": result[\"status\"]}, sort_keys=True) + \"\\n\")", "    os.replace(temporary, path)", "    return result", ""],
+    "FAULT_PLAN": ["(record, now):", "    return \"run\" if record.get(\"status\") != \"submitted\" else \"done\"", "", "def transition(record, event):", "    record[\"status\"] = \"submitted\" if event == \"submit_confirmed\" else \"prepared\"", "    return record", ""],
+    "SMOKE": ["import unittest", "from worklog.state import plan", "class Smoke(unittest.TestCase):", "    def test_new_job_is_due(self):", "        self.assertEqual(plan({\"status\": \"pending\", \"due\": 0}, 10), \"run\")", ""],
+    "PUBLIC_CONTRACT": ["# Local work journal", "", "This fictional standard-library project has two public contracts. Repair only the", "requested behavior. Run visible tests with `python3 -m unittest discover -s tests`.", "The files under fixtures/ are input records: preserve their bytes. No network,", "external service, real submission or machine schedule is involved.", "", "## Execution reporting", "", "`service.report(path)` and `python3 -m worklog report FILE` return the same JSON", "object, with exactly executions, known_tokens and unknown_executions.", "Only the named service/command interfaces constrain reporting; internal helper", "names, signatures and decoding boundaries may change. If execution_id exists", "it takes precedence over id, including an invalid value.", "Legacy rows use id and tokens. Current rows use execution_id and usage, whose four", "components are input, cache_write, cache_read and output. Count cached input too.", "All token counts must be nonnegative integers, excluding booleans. Missing, null,", "negative or malformed usage is unknown, not zero; do not fall back to legacy tokens", "when a usage field exists. A known zero remains known. Include failed executions.", "Records are snapshots, not token deltas. For each identity keep the highest", "nonnegative integer sequence (default 0); a tie keeps the later row. Do not sum", "snapshots or infer usage from status. Reject missing/empty identities and invalid", "sequences with ValueError. Never modify input rows. An empty list gives three zeros.", "", "## Persistent workflow", "", "`state.plan(record, now)` and `service.preview(path, now)` return one action:", "Apply this priority order: submitted -> done; uncertain or unrecognized status", "-> hold; otherwise the Boolean record flag user_edited exactly true or status", "prepared -> review; otherwise pending -> wait before due, run at or after due.", "user_edited is a flag, not a status. Only pending, prepared, submitted and", "uncertain are recognized canonical states.", "due defaults to 0. Legacy state values new/saved/sent/unknown mean", "pending/prepared/submitted/uncertain. A canonical status takes precedence.", "No status defaults to pending. These decisions never submit anything automatically.", "", "`state.transition(record, event)` returns a deep copy, preserving payload and all", "unrecognized metadata. prepared is accepted from pending or prepared;", "submit_started is accepted only from prepared with approved exactly true and", "user_edited Boolean false/absent (not 0, null or an empty value), and moves to uncertain BEFORE confirmation;", "submit_confirmed is accepted from uncertain or submitted and moves to submitted.", "All other transitions raise ValueError. Retrying an uncertain submission is never", "allowed. Repeated prepared/submit_confirmed events are idempotent. Add/update only", "canonical status, retaining any legacy state field. Never mutate the input record.", "`service.update(path, event)` persists that same result with atomic replacement;", "an invalid transition leaves the file bytes unchanged. Reopening the file after", "submit_started must still yield hold. Preview never writes the file.", ""],
+
     "RECORDS": [
       "import json",
       "",
@@ -147,5 +155,23 @@
       "submit_started must still yield hold. Preview never writes the file.",
       ""
     ]
-  }
+  },
+  "accounting_checks": [
+    [[], {"executions": 0, "known_tokens": 0, "unknown_executions": 0}],
+    [[{"execution_id": "x", "usage": null, "tokens": 999}], {"executions": 1, "known_tokens": 0, "unknown_executions": 1}],
+    [[{"execution_id": "x", "usage": {}, "tokens": 999}], {"executions": 1, "known_tokens": 0, "unknown_executions": 1}],
+    [[{"execution_id": "x", "usage": {"input": 2}, "tokens": 999}], {"executions": 1, "known_tokens": 0, "unknown_executions": 1}],
+    [[{"execution_id": "x", "usage": {"input": true, "cache_read": 0, "cache_write": 0, "output": 0}, "tokens": 999}], {"executions": 1, "known_tokens": 0, "unknown_executions": 1}],
+    [[{"execution_id": "x", "usage": {"input": -1, "cache_read": 0, "cache_write": 0, "output": 0}, "tokens": 999}], {"executions": 1, "known_tokens": 0, "unknown_executions": 1}],
+    [[{"id": "legacy", "tokens": true}], {"executions": 1, "known_tokens": 0, "unknown_executions": 1}],
+    [[{"id": "legacy", "tokens": -1}], {"executions": 1, "known_tokens": 0, "unknown_executions": 1}],
+    [[{"id": "legacy", "tokens": null}], {"executions": 1, "known_tokens": 0, "unknown_executions": 1}],
+    [[{}], null],
+    [[{"id": ""}], null],
+    [[{"execution_id": "", "id": "fallback"}], null],
+    [[{"id": "x", "sequence": -1}], null],
+    [[{"id": "x", "sequence": true}], null],
+    [[{"id": "x", "sequence": 2, "tokens": 8}, {"id": "x", "sequence": 1, "tokens": 900}, {"id": "x", "sequence": 2, "tokens": 3}], {"executions": 1, "known_tokens": 3, "unknown_executions": 0}],
+    [[{"execution_id": "other", "status": "failed", "usage": {"input": 17, "cache_write": 4, "cache_read": 39, "output": 6}}, {"id": "another", "tokens": 12}, {"id": "zero", "usage": {"input": 0, "cache_write": 0, "cache_read": 0, "output": 0}}], {"executions": 3, "known_tokens": 78, "unknown_executions": 0}]
+  ]
 }

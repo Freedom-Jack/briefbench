@@ -521,9 +521,12 @@ the current checkout. Names are more durable than copied line numbers.
 | How do I review an article run from another checkout? | [Handoff](CLAUDE-HANDOFF.md) → [screen.py](../scripts/screen.py) `article`, `receive` → [exchange.py](../scripts/exchange.py) `Exchange` validates redacted events and recomputes comparisons. Host-specific role restrictions live in [presets.py](../src/briefbench/presets.py). | [Offline cross-directory CLI and Git transfer](../tests/test_article_exchange.py) |
 | Which allowance could stop the next turn? | [Window rules](subscription-windows.md), [budget.py](../src/briefbench/budget.py) `movement`, `forecast`, `guard`, `interval`, `tally` with separate clocks, [presets.py](../src/briefbench/presets.py) read-only adapters and `Agent.find` for same-name executable links, [interactive.py](../src/briefbench/interactive.py) `metered`. [screen.py](../scripts/screen.py) `saved_pool` uses `log.read_entries(strict=True)` to check the original ledger before offering further work. The [ledger](data-formats.md#paired-development-records) is private. | [Window tests](../tests/test_budget.py), [lost receipts and restart checks](../tests/test_paired_cli.py), [Stream and seat checks](../tests/test_metering.py) |
 | Does each worker see the frozen starter? | [runner.py](../src/briefbench/runner.py) `add_clones` sets line ending policy inside the private clone before checkout. [log.py](../src/briefbench/log.py) provides private handles and process locks. | [Native checkout, locking, permissions and process containment](../tests/test_platform.py) |
-| How are seeded materials reproduced? | [bank.py](../scripts/materials/bank.py) uses `starter` for isolated panel starters and `prepare` for separate task and key trees. The fixed sets share `fixed`. [bench.py](../scripts/bench.py) `load_set` and `material_identity` verify the private copy. `bench_tasks` checks order before returning those same tasks. | [Fixed sets](../tests/test_coverage_materials.py), [seeded data](../tests/test_materials.py), [feature requests](../tests/test_feature_request.py), [import failures](../tests/test_failing_import.py), [missing facts](../tests/test_missing_fact.py) |
+| How are seeded materials reproduced? | [bank.py](../scripts/materials/bank.py) uses `starter` for isolated panel starters and `prepare` for separate task and key trees. The fixed sets share `fixed`. [build_cases.py](../scripts/materials/build_cases.py) supplies common generation options and the seeded integration, focused edit and evidence synthesis builder. [bench.py](../scripts/bench.py) `load_set` and `material_identity` verify the private copy. `bench_tasks` checks order before returning those same tasks. | [Fixed sets](../tests/test_coverage_materials.py), [seeded data](../tests/test_materials.py), [feature requests](../tests/test_feature_request.py), [import failures](../tests/test_failing_import.py), [missing facts](../tests/test_missing_fact.py) |
 | Where does a backend command start? | [cli.py](../src/briefbench/cli.py) `run` and `build_parser` dispatch core commands. `arguments` registers [ordered options](../src/briefbench/arguments.json) with live choices and converters. Each parser sets its own exclusive groups. [entrypoints.py](../src/briefbench/entrypoints.py) `COMMANDS` and `run` delegate [bench workflows](bench.md). | [Parser tests](../tests/test_cli.py) cover type conversion and isolated defaults. [Entry point tests](../tests/test_entrypoints.py) cover installation, help, forwarding, maintenance and redaction. |
 | How do new sources share a bounded diagnostic? | [Selection and admission](technique-selection.md#diagnose-an-import) → [intake.py](../src/briefbench/intake.py) `extract`, `collect` → [diagnostics.py](../src/briefbench/diagnostics.py) `diagnose`, `generate`, `continuous` with [review rules](../bench/intake-rules.json) → [panels.py](../src/briefbench/panels.py) `select` then `price`. [screen.py](../scripts/screen.py) rechecks saved claims when [exchange.py](../scripts/exchange.py) validates a receipt. | [Context](../tests/test_source_context.py) · [diagnostics](../tests/test_diagnostics.py) · [private intake](../tests/test_intake.py) · [isolation and price](../tests/test_panels.py) |
+| What can we measure when both answers pass? | [Quality workflow](technique-selection.md#quality-workflow) → [quality.py](../src/briefbench/quality.py) `published`, `assess`, `enrich`, `library` → [quality_flow.py](../scripts/quality_flow.py) `plan`, `measure`, `blind`, `review`. [quality_check.py](../scripts/quality_check.py) checks two Python entry points or [local form captures](../scripts/quality_page.html). [outcomes.py](../src/briefbench/outcomes.py) retains per-goal differences, harm and costs. | [Article through report and independent follow-ups](../tests/test_quality.py) |
+| When does an uncovered condition lead to new work? | [Quality rules](../bench/intake-rules.json) → `quality.extend` → `quality_flow.grow` → `quality_check.validate`. [audit.py](../src/briefbench/audit.py) freezes unseen groups and compares predictions with separately sealed labels. | [Growth, seals, exposed groups and denominators](../tests/test_quality.py) |
+| Where are the completed December launchers? | [Original runtimes, Git revision and checksums](article-run.md#december-development-comparisons). `bench development-study` retains their plan previews. | [Evidence and runtime references](../tests/test_public_site.py) |
 | Where are the previous terminal probes? | [Archived host probes](bench.md#archived-host-probes) records both capture versions and links the two offline `replay` checks. | [Receipt replay](../tests/test_archived_host_probes.py) |
 | Is advice duplicate, retired or due for review? | [maintenance.py](../src/briefbench/maintenance.py) `registry`, `search_index`, `search`, `catalog`, `check`, `require_review`, `runnable`; `cli.py` `cmd_maintenance`; [public registry](../claims/lifecycle.json) | [test_maintenance.py](../tests/test_maintenance.py): interval boundaries, changed inputs, canonical cycles, retirement, command gates, concurrency and private journal |
 | Why will an experiment not resume? | [cli.py](../src/briefbench/cli.py) `cmd_ab` → [treatments.py](../src/briefbench/treatments.py) `check_unchanged`, `templates_sha256`; frozen inputs in [experiment.py](../src/briefbench/experiment.py) | [test_bench.py](../tests/test_bench.py) `test_a_changed_request_template_or_judge_prompt_is_refused`; [test_tasks.py](../tests/test_tasks.py) `test_pinned_versions_refuse_drift_before_model_calls` |
@@ -807,6 +810,27 @@ research tools, outside the user path.
   To stay within the budget, three closed one-off scripts were retired:
   `feed_contract_audit.py` (B02), `progress_observer.py` (O02) and
   `retry_screen.py` (H02). Each is unchanged at commit `2618672` on `main`.
+
+### 2026-12-19 Quality after a correctness tie
+
+Use the [four-stage diagnostic](technique-selection.md#quality-workflow) for
+supplied local articles and work. A quality question determines the task
+family, evidence, risk and minimum difference. Select before looking at
+cache hits. Lock the ordinary pair and each treatment to task content,
+settings, origin and assessor version. Report the raw measurements even
+when the primary outcome is unknown. Acceptance of a method on constructed
+contrasts only permits a development diagnostic within its stated bounds.
+Independent held-out validation, live authorization and any change to
+daily Brief remain separate decisions.
+
+The original [research checkpoint](research/quality-coverage/report.md) was
+reviewed internally during implementation. The automatic extension is
+limited to versioned template parameters. A broader user outcome needs
+independent evidence. The budget comes from consolidating material builders,
+storing authored templates with the pinned fixtures and archiving four
+completed [single-study runners](article-run.md#december-development-comparisons).
+Preserve original checker hashes on historical reports. Never relabel old
+controls as fresh work after a material or grading change.
 
 ## Deferred
 

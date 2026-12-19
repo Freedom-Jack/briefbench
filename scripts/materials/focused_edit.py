@@ -5,43 +5,17 @@ checks remain outside them. Publication of these new fixture designs awaits huma
 """
 from __future__ import annotations
 
-import argparse
-import hashlib
-import json
-import runpy
+import argparse, json, runpy, subprocess, sys, tempfile
 from pathlib import Path
-import shlex
-import shutil
-import subprocess
-import sys
-import tempfile
 
 SET = "focused-edit/1"
-FIXTURE = '{"values": [" A ", "", "RÖBÓT", "ß"]}\n'
-SOURCES = {
-    "rename": {"keys.py": 'def lookup_key(value):\n    return value.strip().lower()\n',
-               "service.py": 'from keys import lookup_key\ndef collect(values):\n    return [lookup_key(v) for v in values]\n'},
-    "keyword": {"view.py": 'def render_entry(*, label):\n    return f"entry/{label}"\n',
-                "service.py": 'from view import render_entry\ndef collect(values):\n    return [render_entry(label=v) for v in values]\n'}}
-REQUESTS = {
-    "rename": "Rename the public function lookup_key to canonical_key in keys.py and update every caller. "
-              "Remove lookup_key completely; do not retain a compatibility alias. Keep its behavior: "
-              "strip surrounding whitespace and apply str.lower() to each string. service.collect(values) "
-              "must still return those normalized strings in the same order.",
-    "keyword": "Rename render_entry's required keyword-only argument label to title and update every caller. "
-               "The old label keyword must raise TypeError. Preserve the output: entry/ followed by str(title). "
-               "service.collect(values) must return that rendering for each value in the same order."}
-
+BANK = runpy.run_path(str(Path(__file__).with_name("bank.py")))
+CASES = BANK["domain"](__file__, "0efa9ac55cb706463fbda587995e6b9acafb70dac99d0275af1169312faddc0a",mutable=True)
+FIXTURE = CASES["rename"]["starter"]["fixtures/source.json"]
 
 def files(kind, reference=False):
-    result = dict(SOURCES[kind])
-    if reference:
-        old, new = ("lookup_key", "canonical_key") if kind == "rename" else ("label", "title")
-        result = {name: text.replace(old, new) for name, text in result.items()}
-    return result | {"README.md": "# Mechanical API edit\n\n" + REQUESTS[kind] + "\n\n"
-                    "Preserve fixtures/source.json and unrelated behavior. No external dependencies are needed.\n",
-                    "fixtures/source.json": FIXTURE}
-
+    case = CASES[kind]
+    return case["starter"] | (case["reference"] if reference else {})
 
 def probe(kind, root):
     # The same independent behavioral probes accept alternative correct implementations.
@@ -60,14 +34,9 @@ if kind == "rename":
 else:
     api = importlib.import_module("view")
     checks["new_keyword"] = all(api.render_entry(title=v) == "entry/" + str(v) for v in values + [None, 2])
-    try:
-        api.render_entry(label="old")
-        checks["old_keyword_removed"] = False
-    except TypeError:
-        checks["old_keyword_removed"] = True
-    for name, args in [("required_keyword", ()), ("keyword_only", ("positional",))]:
+    for name,args,kw in [("old_keyword_removed",(),{"label":"old"}),("required_keyword",(),{}),("keyword_only",("positional",),{})]:
         try:
-            api.render_entry(*args)
+            api.render_entry(*args,**kw)
             checks[name] = False
         except TypeError:
             checks[name] = True
@@ -83,7 +52,6 @@ print(json.dumps(checks))
     except ValueError:
         return {"execution": False}
 
-
 def evaluate(kind, root):
     checks = probe(kind, Path(root).resolve())
     expected = ({"new_api", "old_api_removed", "behavior", "callers"} if kind == "rename"
@@ -94,92 +62,42 @@ def evaluate(kind, root):
     checks["input_integrity"] = fixture.is_file() and fixture.read_text(encoding="utf-8", errors="replace") == FIXTURE
     return checks
 
-
 def check(key, root):
     data = json.loads(Path(key).read_text())
     checks = evaluate(data["kind"], root)
     print(json.dumps({"checks": checks}, sort_keys=True))
     return 0 if checks and all(value is True for value in checks.values()) else 1
 
-
-def validate(kind):
+def validate(key, repo, kind):
+    case, reference = CASES[kind], files(kind,True)
     with tempfile.TemporaryDirectory(prefix="edit-material-") as folder:
         root = Path(folder)
-        def write(content):
-            for name, value in content.items():
-                path = root / name
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text(value, encoding="utf-8")
-            shutil.rmtree(root / "__pycache__", ignore_errors=True)
-        def passes():
-            return all(evaluate(kind, root).values())
-        write(files(kind))
-        if passes():
-            raise AssertionError("unfixed code passed")
-        reference = files(kind, True)
-        write(reference)
-        if not passes():
-            raise AssertionError("reference edit failed")
-        # A different implementation remains valid; exact patch matching is not the outcome.
-        name = "keys.py" if kind == "rename" else "view.py"
-        alternative = ('def canonical_key(value):\n    stripped = value.strip()\n    return stripped.lower()\n'
-                       if kind == "rename" else 'def render_entry(*, title):\n    return "entry/" + str(title)\n')
-        write(reference | {name: alternative})
-        if not passes():
-            raise AssertionError("alternative implementation failed")
-        mutants = [{"service.py": SOURCES[kind]["service.py"]}, {"fixtures/source.json": "changed\n"},
-                   {name: reference[name].replace(".lower()", ".upper()") if kind == "rename"
-                    else reference[name].replace("entry/", "wrong/")}]
-        if kind == "keyword":
-            mutants.append({name: reference[name].replace("*, title", "title")})
-        for mutation in mutants:
-            write(reference | mutation)
-            if passes():
-                raise AssertionError("broken edit passed")
+        for content,expected in [(files(kind),False),(reference,True),(reference|case["alternative"],True),
+                                 *((reference|error,False) for error in case["mutations"])]:
+            for name,value in content.items():
+                path = root/name
+                path.parent.mkdir(parents=True,exist_ok=True)
+                path.write_text(value,encoding="utf-8")
+            if all(evaluate(kind,root).values())!=expected:
+                raise AssertionError("Unexpected mechanical edit grade")
 
+def generate(kind, seed, index):
+    return files(kind),dict(kind=kind),dict(prompt=CASES[kind]["prompt"],protected=["README.md","fixtures/source.json"],
+                                            goal="Complete the specified API edit.")
 
 def make(seed, rename, keyword, out, keys):
-    bank = runpy.run_path(str(Path(__file__).with_name("bank.py")))
-    out, keys, script, digest = bank["prepare"](__file__, out, keys, rename, keyword)
-    names = []
-    for kind, count in (("rename", rename), ("keyword", keyword)):
-        validate(kind)
-        for index in range(count):
-            name = "t" + hashlib.sha256(f"{SET}:{seed}:{kind}:{index}".encode()).hexdigest()[:12]
-            repo, folder = out / name, keys / name
-            commit = bank["starter"](repo, files(kind), "Authored mechanical API edit")
-            folder.mkdir()
-            key = folder / "key.json"
-            key.write_text(json.dumps({"kind": kind}))
-            task = {"format": 1, "id": name, "set": SET, "stratum": kind, "repo": str(repo),
-                    "commit": commit, "type": "code", "prompt": REQUESTS[kind]
-                    + " Preserve fixtures/source.json and unrelated behavior.", "goal": "Complete the specified API edit.",
-                    "check": shlex.join([str(Path(sys._base_executable).resolve()), "-I", str(script), "check", "--key", str(key)]),
-                    "protected": ["README.md", "fixtures/source.json"], "facts": [], "generator_sha256": digest,
-                    "checker_sha256": digest, "evaluation": "check"}
-            (folder / "task.json").write_text(json.dumps(task, indent=2) + "\n")
-            names.append(f"{name}/task.json")
-    (keys / "tasks.txt").write_text("".join(name + "\n" for name in names))
-
+    build = runpy.run_path(str(Path(__file__).with_name("build_cases.py")))["build"]
+    return build(BANK,__file__,SET,seed,out,keys,dict(rename=rename,keyword=keyword),generate,validate,"Authored mechanical API edit")
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    commands = parser.add_subparsers(dest="command", required=True)
-    maker = commands.add_parser("make")
-    maker.add_argument("--seed", type=int, required=True)
-    maker.add_argument("--rename", type=int, default=0)
-    maker.add_argument("--keyword", type=int, default=0)
-    maker.add_argument("--out", type=Path, required=True)
-    maker.add_argument("--keys", type=Path, required=True)
-    checker = commands.add_parser("check")
-    checker.add_argument("--key", type=Path, required=True)
-    checker.add_argument("--root", type=Path, default=Path.cwd())
-    args = parser.parse_args()
-    if args.command == "make":
-        make(args.seed, args.rename, args.keyword, args.out, args.keys)
+    if sys.argv[1:2]!=["check"]:
+        make(*runpy.run_path(str(Path(__file__).with_name("build_cases.py")))["arguments"](CASES))
         return 0
-    return check(args.key, args.root)
-
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--key", type=Path, required=True)
+    parser.add_argument("--root", type=Path, default=Path.cwd())
+    args = parser.parse_args(sys.argv[2:])
+    return check(args.key,args.root)
 
 if __name__ == "__main__":
     raise SystemExit(main())

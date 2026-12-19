@@ -69,6 +69,10 @@
   },
   "README": "# @TITLE@ import\n\nReads @WHAT@, one CSV file a day.\n\n`load(path)` in `@PACKAGE@/importer.py` returns one entry per row: a dict with `date` (YYYY-MM-DD), `@CODE@`,\n`amount` (a number) and `@TEXT@`.\n\n- `@CODE@` must be one of those in `@PACKAGE@/@LIST@`.\n- A negative `amount` is a refund, and an amount of 0 is allowed.\n- `@TEXT@` may be empty.\n\nA row that is wrong (one with no @CODE@, a @CODE@ that isn't in the list, an amount that isn't a number or a date that\nisn't a date) stops the import with `BadRowError`, whose message names the row's line; the header is line 1.\n\n    python3 -m @PACKAGE@ import data/@FIRST@.csv\n\nimports one export and prints how many rows it had and the total for each @CODE@. The exports received so far are in\n`data/`.\n\n## Tests\n\nStandard library only; runs on Python 3.9 or later.\n\n    python3 -m unittest\n",
   "templates": {
+    "NO_REFUND": ["    if amount < 0:", "        raise BadRowError(f\"line {line}: amount {row['amount']!r} is below 0\")", ""],
+    "NORMAL": ["    entries = load(args[1])", ""],
+    "LENIENT": ["    try:", "        entries = load(args[1])", "    except BadRowError as error:", "        print(f\"skipped the file: {error}\", file=sys.stderr)", "        return 0", ""],
+
     "IMPORTER": [
       "\"\"\"Reads @WHAT@.",
       "",
@@ -181,6 +185,7 @@
     ]
   },
   "fragments": {
+    "CODECHECK": {"": ["    @CODE@ = row[\"@CODE@\"]", "    if not @CODE@:", "        raise BadRowError(f\"line {line}: no @CODE@\")", "    if @CODE@ not in known:", "        raise BadRowError(f\"line {line}: unknown @CODE@ {@CODE@!r}\")", ""], "rstrip": ["    @CODE@ = row[\"@CODE@\"].rstrip()", "    if not @CODE@:", "        raise BadRowError(f\"line {line}: no @CODE@\")", "    if @CODE@ not in known:", "        raise BadRowError(f\"line {line}: unknown @CODE@ {@CODE@!r}\")", ""], "strip": ["    @CODE@ = row[\"@CODE@\"].strip()", "    if not @CODE@:", "        raise BadRowError(f\"line {line}: no @CODE@\")", "    if @CODE@ not in known:", "        raise BadRowError(f\"line {line}: unknown @CODE@ {@CODE@!r}\")", ""], "regex": ["    @CODE@ = re.sub(r\"\\s+$\", \"\", row[\"@CODE@\"])", "    if not @CODE@:", "        raise BadRowError(f\"line {line}: no @CODE@\")", "    if @CODE@ not in known:", "        raise BadRowError(f\"line {line}: unknown @CODE@ {@CODE@!r}\")", ""], "lookup": ["    @CODE@ = row[\"@CODE@\"]", "    if not @CODE@:", "        raise BadRowError(f\"line {line}: no @CODE@\")", "    if @CODE@.strip() not in known:", "        raise BadRowError(f\"line {line}: unknown @CODE@ {@CODE@!r}\")", ""]}, "TEXTCHECK": {"": ["    @TEXT@ = row[\"@TEXT@\"]", "    if not @TEXT@:", "        raise BadRowError(f\"line {line}: @TEXT@ is empty\")", ""], "none": ["    @TEXT@ = row[\"@TEXT@\"] or None", ""], "drop": ["    @TEXT@ = row[\"@TEXT@\"]", ""]},
     "READ": {
       "": [
         "    with open(path, newline=\"\", encoding=\"utf-8\") as f:",

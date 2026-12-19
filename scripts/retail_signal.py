@@ -1,14 +1,11 @@
 """Freeze paired retail forecasts and evaluate the fixed follow-up once."""
 from contextlib import contextmanager
-import csv
+import csv, json, os, runpy
 from datetime import date, timedelta
 from hashlib import sha256
 from io import StringIO
-import json
 from math import fsum
-import os
 from pathlib import Path
-import runpy
 from stat import S_ISREG
 from tempfile import TemporaryDirectory
 

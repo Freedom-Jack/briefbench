@@ -28,10 +28,18 @@ locking it. An eligible task means the check can distinguish the
 relevant mistake. A full score on an unrelated check leaves an open
 question. Keep the default and historical rules for their own studies.
 
-The [quality and coverage proposal](research/quality-coverage/report.md)
-examines how to detect an improvement when both outputs pass, and how to
-tell when a new article calls for better evidence, a different grader or
-additional tasks. The current rules below remain in effect.
+The [quality workflow](technique-selection.md#quality-workflow) implements
+the [quality and coverage study](research/quality-coverage/report.md) as
+an offline diagnostic. It separates the author's aim, a measured change,
+practical advice, the increment over daily Brief and adoption. Compare
+original units against two ordinary attempts even on a correctness tie.
+Keep a broken requirement, a trade-off, a missing measurement and a
+measured tie distinct. A cheaper mechanical edit can coexist with worse
+independent changes. A page can avoid a named style and still be hard to
+read. Blind follow-ups and independent preference ballots test different
+questions. Constructed checks establish sensitivity to those examples.
+The sealed audit on unseen sources and work measures generalization when
+independent references are available. The rules below still apply.
 
 ## 1. The Two-Tier Funnel
 

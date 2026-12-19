@@ -1,5 +1,30 @@
 {
+  "mutations": {
+    "incremental": [
+      [
+        "        for event in events:",
+        "        if not events:\n            break\n        for event in events:"
+      ],
+      [
+        "if item not in latest or rev > latest[item][0]:",
+        "if True:"
+      ]
+    ],
+    "routine": [
+      [
+        "if units >= 0",
+        "if units > 1"
+      ],
+      [
+        " if units >= 0",
+        ""
+      ]
+    ]
+  },
   "templates": {
+    "incremental_starter": ["from wire import unpack", "", "def summarize(pages):", "    return {k: q for k, _, q in map(unpack, pages[\"start\"][0]) if q is not None}", ""],
+    "routine_starter": ["def summarize(rows):", "    return len(rows)", ""],
+
     "WIRE": [
       "\"\"\"The producer emits one ordered list of events and the next opaque cursor per page.\"\"\"",
       "",

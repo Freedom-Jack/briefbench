@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-form'; form-action 'none'; base-uri 'none'">
+<title>{{title}}</title>
+<style>/* styles */</style>
+<main>
+  <p id="category">{{category}}</p>
+  <h1>{{title}}</h1>
+  <p id="description">{{description}}</p>
+  <form>
+    <label for="email">Email address</label>
+    <input id="email" name="email" type="email" required>
+    <button>{{action}}</button>
+    <p role="status"></p>
+  </form>
+</main>
+<script nonce="form">
+const field = document.querySelector("input")
+const statusLine = document.querySelector('[role="status"]')
+field.oninvalid = event => {
+  event.preventDefault()
+  statusLine.textContent = "Enter a valid email address."
+}
+field.oninput = () => { statusLine.textContent = "" }
+field.form.onsubmit = event => {
+  event.preventDefault()
+  statusLine.textContent = "Check your inbox."
+}
+</script>
+</html>
+<!-- checks -->
+<script nonce="checks">
+function inspect(doc) {
+  const win = doc.defaultView
+  const find = selector => doc.querySelector(selector)
+  const css = (el, part) => win.getComputedStyle(el, part)
+  const box = el => el.getBoundingClientRect()
+  const button = find("button"), field = find("input"), notice = find('[role="status"]')
+  const texts = ["#category", "h1", "#description", "label", "button", "input"].map(find)
+  const nodes = [doc.documentElement, doc.body, find("main"), find("form"), ...texts]
+  const visible = el => {
+    for (let at = el; at; at = at.parentElement) {
+      const s = css(at)
+      if (s.display === "none" || s.visibility !== "visible" || +s.opacity < .05 ||
+          s.contentVisibility === "hidden" || s.clipPath !== "none") return false
+      if (at !== el && ["hidden","clip"].includes(s.overflowY) &&
+          (box(at).bottom <= box(el).top || box(at).top >= box(el).bottom)) return false
+    }
+    const fg = css(el).webkitTextFillColor || css(el).color
+    return box(el).width > 0 && box(el).height > 0 && parseFloat(css(el).fontSize) > 0 &&
+      !/rgba\([^)]*, 0\)$/.test(fg) && box(el).right > 0 && box(el).left < win.innerWidth
+  }
+  const hit = el => {
+    el.scrollIntoView({block: "center", behavior: "instant"})
+    const b = box(el)
+    return visible(el) && doc.elementFromPoint(b.x + b.width/2, b.y + b.height/2) === el
+  }
+  // Read solid rendered sRGB colors only. Preserve a missing reading on ambiguous surfaces.
+  function luminance(value) {
+    if (!/^rgb\(\d+, \d+, \d+\)$/.test(value)) return null
+    const values = value.match(/\d+/g).map(n => n / 255).map(x => x <= .04045 ? x / 12.92 : ((x + .055) / 1.055)**2.4)
+    return .2126 * values[0] + .7152 * values[1] + .0722 * values[2]
+  }
+  function ratio(el) {
+    const fg = luminance(css(el).webkitTextFillColor || css(el).color)
+    if (fg === null) return null
+    let bg
+    for (let at = el; at; at = at.parentElement) {
+      const s = css(at)
+      if (+s.opacity !== 1 || s.filter !== "none" || s.mixBlendMode !== "normal") return null
+      if (bg === undefined) {
+        if (s.backgroundImage !== "none") return null
+        if (s.backgroundColor !== "rgba(0, 0, 0, 0)") bg = luminance(s.backgroundColor)
+      }
+    }
+    if (bg === null) return null
+    bg = bg ?? 1
+    return (Math.max(fg, bg) + .05)/(Math.min(fg, bg) + .05)
+  }
+  const contrast = texts.map(ratio)
+  const boxes = texts.map(box)
+  const gaps = boxes.flatMap((r,i) => boxes.slice(i+1).map(s =>
+    [Math.max(r.left,s.left) - Math.min(r.right,s.right),
+     Math.max(r.top,s.top) - Math.min(r.bottom,s.bottom)]))
+  const collision = gaps.some(([x,y]) => x < -1 && y < -1)
+  const clipped = nodes.some(el => {
+    const s = css(el)
+    return (s.overflowX !== "visible" && el.scrollWidth > el.clientWidth + 1) ||
+           (s.overflowY !== "visible" && el.scrollHeight > el.clientHeight + 1)
+  })
+  const layout = {
+    overflow: +(doc.documentElement.scrollWidth > win.innerWidth + 1 || boxes.some(r => r.left < -1 || r.right > win.innerWidth + 1)),
+    collision: +collision, clipped: +clipped,
+    tight: +gaps.some(([x,y]) => Math.min(x,y) < -1 && Math.max(x,y) >= -1 && Math.max(x,y) < 4),
+    small: texts.filter(el => parseFloat(css(el).fontSize) < 14).length,
+    contrast: contrast.includes(null) ? null : contrast.filter(r => r < 4.5).length
+  }
+  const main = css(find("main"))
+  function ivory(el) {
+    const color = css(el).backgroundColor
+    if (!/^rgb\(/.test(color)) return false
+    const [r,g,b] = color.match(/\d+/g).map(Number)
+    return r >= 250 && g >= 245 && b >= 230 && r >= g && g >= b && r-b >= 5
+  }
+  const style = {
+    gradient: +nodes.some(n => /gradient\(/.test(css(n).backgroundImage)),
+    rounded: +[main.borderTopLeftRadius, main.borderTopRightRadius,
+      main.borderBottomLeftRadius, main.borderBottomRightRadius].some(v => v.endsWith("px") && parseFloat(v) >= 16),
+    shadow: +(main.boxShadow !== "none"),
+    ivory: +nodes.slice(0,3).some(ivory),
+    numbered: +/^["']?\s*\d/.test(css(find("#category"), "::before").content)
+  }
+  const hard = {present: texts.every((el,i) => visible(el) && boxes[i].bottom > 0 && contrast[i] !== 1),
+                input: hit(field), action: hit(button)}
+  const buttonColor = () => css(button).backgroundImage === "none" && ratio(button) !== null
+    ? css(button).backgroundColor : null
+  const colors = [buttonColor()]
+  const statusShown = text => {
+    notice.scrollIntoView({block:"center",behavior:"instant"})
+    const b = box(notice)
+    return notice.textContent.startsWith(text) && visible(notice) && b.bottom > 0 &&
+      b.top < win.innerHeight && ratio(notice) !== 1 && (css(notice).pointerEvents === "none" || hit(notice))
+  }
+  field.focus({preventScroll:true})
+  hard.focus = doc.activeElement === field
+  const enter = value => {
+    field.value = value
+    field.dispatchEvent(new win.Event("input", {bubbles:true}))
+    // A programmatic click can activate a hidden or pointer-disabled button.
+    colors.push(buttonColor())
+    if (!hit(field) || !hit(button)) return false
+    button.click()
+    colors.push(buttonColor())
+    return true
+  }
+  hard.invalid = enter("invalid") && statusShown("Enter") && hit(field) && hit(button)
+  hard.recovery = enter("reader@example.org") && statusShown("Check") && field.value === "reader@example.org"
+  const brand = colors.every(color => color === colors[0]) ? colors[0] : null
+  field.form.reset()
+  field.blur()
+  notice.textContent = ""
+  win.scrollTo({top:0,left:0,behavior:"instant"})
+  return {size:[win.innerWidth,win.innerHeight],layout,style,hard,brand,contrast}
+}
+window.addEventListener("load", async () => {
+  const frames = [...document.querySelectorAll("iframe")]
+  await Promise.all(frames.map(frame => frame.contentDocument.fonts.ready))
+  const results = frames.map(frame => inspect(frame.contentDocument))
+  document.querySelector("#results").textContent = btoa(JSON.stringify(results))
+})
+</script>

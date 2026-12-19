@@ -1,11 +1,6 @@
 """Meter the F12 worktree comparison and retain independent reviewer decisions."""
-import ast
-import json
-import os
+import ast, json, os, runpy, shutil, subprocess
 from pathlib import Path
-import runpy
-import shutil
-import subprocess
 from tempfile import TemporaryDirectory
 from hashlib import sha256
 from tarfile import TarError

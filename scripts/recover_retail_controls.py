@@ -1,9 +1,5 @@
 """Maintainer replay for the archived quarterly controls whose grader could not import briefbench."""
-import hashlib
-import json
-import shlex
-import subprocess
-import sys
+import hashlib, json, shlex, subprocess, sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 

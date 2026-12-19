@@ -1,9 +1,6 @@
 """Portable development receipts. Write only allowlisted measurements and validate both directions."""
-import json
-import os
+import json, os, re, subprocess
 from statistics import median
-import re
-import subprocess
 
 from briefbench import budget, log, presets
 from briefbench.errors import ConfigError, UsageError

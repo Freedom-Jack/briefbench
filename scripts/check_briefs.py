@@ -2,12 +2,7 @@
 (claims/plans/questions-first-2.md, "Fidelity"). Standard library and briefbench only."""
 from __future__ import annotations
 
-import argparse
-import hashlib
-import importlib.util
-import os
-import re
-import sys
+import argparse, hashlib, importlib.util, os, re, sys
 from pathlib import Path
 
 from briefbench import experiment, score

@@ -1,13 +1,7 @@
 """Build and check a reproducible skill ZIP. Run uv run python scripts/package_skill.py [--out DIR]."""
 from __future__ import annotations
 
-import argparse
-import hashlib
-import json
-import os
-import re
-import sys
-import zipfile
+import argparse, hashlib, json, os, re, sys, zipfile
 from pathlib import Path, PurePosixPath
 
 try:

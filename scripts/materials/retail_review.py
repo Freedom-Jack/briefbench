@@ -1,11 +1,6 @@
 """Freeze the shared retail tasks and private evidence for a real reviewer."""
-import argparse
-import csv
-import json
-import os
+import csv, json, os, runpy, shutil
 from pathlib import Path
-import runpy
-import shutil
 
 from briefbench import runner
 from briefbench.log import data_dir
@@ -79,14 +74,7 @@ def make(args, packet):
     (keys / "tasks.txt").write_text("".join(name + "\n" for name in listed))
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["make"])
-    parser.add_argument("--seed", type=int, required=True)
-    parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--keys", type=Path, required=True)
-    for kind in REQUEST:
-        parser.add_argument(f"--{kind}", type=int, choices=(0, 1), default=0)
-    args = parser.parse_args()
+    args = runpy.run_path(str(Path(__file__).with_name("build_cases.py")))["options"](REQUEST)
     make(args, data_dir(os.environ) / "campaigns" / PACKET)
     return 0
 

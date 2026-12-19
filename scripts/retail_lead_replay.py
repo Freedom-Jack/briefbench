@@ -1,14 +1,10 @@
 """Replay the fixed units signal on the July development cohort at a chosen lead time."""
 
 from collections import Counter, defaultdict
-import csv
+import csv, hashlib, json, math, sys
 from datetime import date, timedelta
-import hashlib
 from itertools import groupby
-import json
-import math
 from pathlib import Path
-import sys
 
 def load(history):
     invoices = defaultdict(Counter)

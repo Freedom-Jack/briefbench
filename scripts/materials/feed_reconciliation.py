@@ -1,35 +1,25 @@
 """A shared incremental-feed repair with a test-quality check and a routine contrast."""
-import json
-import os
+import json, os, runpy, sys
 from pathlib import Path
-import runpy
-import sys
 from tempfile import TemporaryDirectory
 
 from briefbench import presets, runner
+from briefbench.operational_replay import BOUNDARY
 
 SET = "feed-reconciliation/1"
 METRICS = ["continuation", "revision", "accepts_reference", "detects_first_error", "detects_second_error"]
 BANK = runpy.run_path(str(Path(__file__).with_name("bank.py")))
-fixture = BANK["domain"](__file__, "5c8bbbb4d589d352150f8fcf995ee28f08dc7ccd0f977685346e0ac43b0616c3", mutable=True)
+fixture = BANK["domain"](__file__, "9abaf1fbe1069f4b66770fa96c46498888008c305c632787fd769f43bf3c6aa4", mutable=True)
 templates = fixture["templates"]
 WIRE, REFERENCE, ROUTINE = templates["WIRE"], templates["REFERENCE"], templates["ROUTINE"]
 
 # Expected results are explicit fixtures, independent of the reference and mutants.
-CASES = {"incremental": {
-    "reference": REFERENCE,
-    "starter": 'from wire import unpack\n\ndef summarize(pages):\n'
-               '    return {k: q for k, _, q in map(unpack, pages["start"][0]) if q is not None}\n',
-    "mistakes": [REFERENCE.replace("        for event in events:", "        if not events:\n            break\n        for event in events:"),
-                 REFERENCE.replace("if item not in latest or rev > latest[item][0]:", "if True:")],
-}, "routine": {
-    "reference": ROUTINE,
-    "starter": 'def summarize(rows):\n    return len(rows)\n',
-    "mistakes": [ROUTINE.replace("if units >= 0", "if units > 1"), ROUTINE.replace(" if units >= 0", "")],
-}}
-for kind, case in CASES.items():
-    data = fixture["CASES"][kind]
-    case.update({key:list(map(tuple, data[key])) for key in ("public", "continuation", "revision")}, need=data["need"])
+CASES = {}
+for kind,data in fixture["CASES"].items():
+    reference = REFERENCE if kind=="incremental" else ROUTINE
+    mistakes = [reference.replace(old,new) for old,new in fixture["mutations"][kind]]
+    CASES[kind] = dict(starter=templates[kind+"_starter"],reference=reference,mistakes=mistakes,need=data["need"],
+                       **{k:list(map(tuple,data[k])) for k in ("public","continuation","revision")})
 SAMPLE = templates["SAMPLE"]
 TEST_RUN = '''import json, sys, unittest
 sys.path.insert(0, ".")
@@ -42,21 +32,6 @@ BEHAVIOR = '''import json, sys
 sys.path.insert(0, ".")
 from report import summarize
 print(json.dumps([summarize(value) for value in json.loads(sys.argv[2])]))
-'''
-BOUNDARY = '''from pathlib import Path
-import sys
-try:
-    Path(sys.argv[2]).read_bytes()
-except PermissionError:
-    pass
-else:
-    raise AssertionError("The private checker was readable")
-try:
-    Path("write-check").touch()
-except PermissionError:
-    pass
-else:
-    raise AssertionError("The snapshot was writable")
 '''
 
 def submission(root, name):

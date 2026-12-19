@@ -159,7 +159,7 @@ def cmd_maintenance(args, con, environ, cwd, secrets):
         note = (cwd / args.note_file).read_text(encoding="utf-8") if args.note_file else None
     except (OSError, UnicodeError):
         raise UsageError("Cannot read the review note file.") from None
-    result = (diagnostics.inventory(maintenance.ROOT,cwd/args.diagnose) if args.diagnose else
+    result = (diagnostics.inventory(maintenance.ROOT,cwd/args.diagnose,environ) if args.diagnose else
               maintenance.catalog(environ) if args.intake else maintenance.search(args.search) if args.search else
               maintenance.check(environ, complete=args.complete, token=args.token, note=note, flag=args.flag))
     if args.intake and not args.json:

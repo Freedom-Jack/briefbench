@@ -2,10 +2,8 @@
 from __future__ import annotations
 
 from contextlib import contextmanager, ExitStack
-import hashlib
+import hashlib, sys, time
 from pathlib import Path
-import sys
-import time
 
 from . import budget, cli, experiment, log, paired_session, presets, runner, treatments
 from .errors import AgentError, ConfigError, UsageError

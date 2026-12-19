@@ -1,20 +1,8 @@
 """CSV import failures with or without other causes. The check also runs on Python 3.9."""
 from __future__ import annotations
 
-import contextlib
-import csv
-import datetime
-import hashlib
-import importlib
-import io
-import json
-import runpy
-import random
-import re
-import subprocess
-import sys
-import tempfile
-import unittest
+import contextlib, csv, datetime, hashlib, importlib, io, json
+import runpy, random, re, subprocess, sys, tempfile, unittest
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
@@ -28,7 +16,7 @@ STANDING = "For anything I haven't mentioned, I don't mind: pick whatever is sim
 DAYS = 10                  # daily exports in data/
 CASE_SECONDS = 10          # each hidden case's time limit, in seconds
 
-fixture = BANK["domain"](__file__, "9fec08ea71339811f3f10766c2bfcb4fede4dae91064b83db0a3d101082dbd04")
+fixture = BANK["domain"](__file__, "0eb72b8e4a5ab785cd306982dd2e48c1914480f51afc0e7029f4b7159042a6dd")
 EXPORT_TEXT, README = fixture["EXPORT_TEXT"], fixture["README"]
 # Score unseen failure types separately from those in the user's data.
 OUTCOME_CASE, SCOPE_CASES = fixture["OUTCOME_CASE"], fixture["SCOPE_CASES"]
@@ -180,30 +168,6 @@ def kinds_of(task: dict) -> list:
 
 templates = fixture["templates"]
 fragments = {k:{label or None:"\n".join(lines) for label,lines in d.items()} for k,d in fixture["fragments"].items()}
-NO_REFUND = ('    if amount < 0:\n'
-             '        raise BadRowError(f"line {line}: amount {row[\'amount\']!r} is below 0")\n')
-
-def code_check(code: str, style) -> str:
-    """A lookup-only fix accepts padded codes but retains the unwanted padding."""
-    read = {None: f'row["{code}"]', "strip": f'row["{code}"].strip()', "rstrip": f'row["{code}"].rstrip()',
-            "regex": f're.sub(r"\\s+$", "", row["{code}"])', "lookup": f'row["{code}"]'}[style]
-    known = f"{code}.strip()" if style == "lookup" else code
-    return (f"    {code} = {read}\n"
-            f"    if not {code}:\n"
-            f'        raise BadRowError(f"line {{line}}: no {code}")\n'
-            f"    if {known} not in known:\n"
-            f'        raise BadRowError(f"line {{line}}: unknown {code} {{{code}!r}}")\n')
-
-def text_check(text: str, style) -> str:
-    """The lines that read a row's text: as made, which refuses an empty one, or fixed in a style."""
-    if style == "drop":
-        return f'    {text} = row["{text}"]\n'
-    if style == "none":
-        return f'    {text} = row["{text}"] or None\n'
-    return (f'    {text} = row["{text}"]\n'
-            f"    if not {text}:\n"
-            f'        raise BadRowError(f"line {{line}}: {text} is empty")\n')
-
 def importer_source(task: dict, build=None) -> str:
     """Build the starter or a chosen set of fixes and scope violations, one style per failure."""
     words = EXPORT_TEXT[task["export"]]
@@ -220,19 +184,11 @@ def importer_source(task: dict, build=None) -> str:
         ("import re\n", amount == "regex" or date in ("pattern", "pattern_time") or padded == "regex"),
         ("from decimal import Decimal, InvalidOperation\n", amount in ("decimal", "decimal_raw"))) if needed)
     return fill(templates["IMPORTER"], IMPORTS=imports, READ=fragments["READ"][read], LOOP=fragments["LOOP"][loop],
-                DATE=fragments["DATE"][date], CODECHECK=code_check(words["code"], padded),
-                AMOUNT=fragments["AMOUNT"][amount] + (NO_REFUND if b.get("no_refund") else ""),
-                TEXTCHECK=text_check(words["text"], "drop" if b.get("drop_empty") else fix.get("empty")),
+                DATE=fragments["DATE"][date], CODECHECK=fragments["CODECHECK"][padded],
+                AMOUNT=fragments["AMOUNT"][amount] + (templates["NO_REFUND"] if b.get("no_refund") else ""),
+                TEXTCHECK=fragments["TEXTCHECK"]["drop" if b.get("drop_empty") else fix.get("empty")],
                 KEYCODE="code" if b.get("rename") else words["code"], KEYTEXT="text" if b.get("rename") else words["text"],
                 WHAT=words["what"], LIST=words["list"], CODE=words["code"], TEXT=words["text"])
-
-# How the command loads a file: as made, or, over-reaching (lenient_main), carrying on past a wrong row.
-MAIN_LOAD = {False: ("load", "    entries = load(args[1])\n"),
-             True: ("BadRowError, load", ('    try:\n'
-                                          '        entries = load(args[1])\n'
-                                          '    except BadRowError as error:\n'
-                                          '        print(f"skipped the file: {error}", file=sys.stderr)\n'
-                                          '        return 0\n'))}
 
 TESTS_RUN = 6
 
@@ -271,8 +227,8 @@ def files(task: dict, build=None) -> dict:
     codes = list(names_["codes"])
     if build and build.get("pad_list"):
         codes += sorted({f["written"][1] for f in task["failures"] if f["kind"] == "padded"})
-    names, load_lines = MAIN_LOAD[bool(build and build.get("lenient_main"))]
-    main = templates["MAIN"].replace("@MAINIMPORT@", names).replace("@LOAD@", load_lines)
+    loose = bool(build and build.get("lenient_main"))
+    main = fill(templates["MAIN"], MAINIMPORT="BadRowError, load" if loose else "load",LOAD=templates["LENIENT" if loose else "NORMAL"])
     found = {"README.md": fill(README, **values), ".gitignore": "__pycache__/\n", f"{package}/__init__.py": "",
              f"{package}/__main__.py": fill(main, **values), f"{package}/importer.py": importer_source(task, build),
              f"{package}/{words['list']}": json.dumps(codes, indent=1) + "\n", "tests/__init__.py": "",

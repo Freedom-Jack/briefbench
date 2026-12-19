@@ -1,9 +1,7 @@
 """Offline, scoped next steps. Only exact records can settle a comparison."""
-import json
-import math
-import re
+import json, math, re, runpy
 
-from .errors import require
+from .errors import UsageError, require
 from .paired_session import digest
 
 def receipt(result):
@@ -13,11 +11,9 @@ def receipt(result):
         return "review"
     if result["failed"] or result["interrupted"] or result["pool"]["unknown"]:
         return "execution"
-    if state in ("control ceiling","signal unreachable"):
-        return "ceiling"
-    if state!="complete":
-        return "execution"
-    return "reuse" if result["comparisons"] else "covered"
+    if state=="complete":
+        return "reuse" if result["comparisons"] else "covered"
+    return "ceiling" if state in ("control ceiling","signal unreachable") else "execution"
 
 def registered(key, rules, bank, entries):
     action, question, *strata = rules["questions"].get(key, ["review", "Check the original scope against the historical comparison."])
@@ -28,8 +24,10 @@ def registered(key, rules, bank, entries):
 
 def existing(entries,candidate):
     normalize = lambda s:" ".join(s.casefold().split())
-    return next((ref for ref,e in entries.items() if normalize(e["advice"])==normalize(candidate["instruction"])
-                 and normalize(e["condition"])==normalize(candidate["condition"])),None)
+    variants = {(normalize(candidate["instruction"]),normalize(candidate["condition"]))}
+    if candidate.get("quote")!=candidate["instruction"] and not candidate.keys() & {"match","effect"}:
+        variants.update((normalize(candidate["quote"]),normalize(p["text"])) for p in candidate.get("context",[]) if p["kind"]=="heading")
+    return next((ref for ref,e in entries.items() if (normalize(e["advice"]),normalize(e["condition"])) in variants),None)
 
 def diagnose(row, docs, settings, bank, entries, runs):
     """Look for a matched record, then coverage. Lexical leads never become result matches."""
@@ -209,21 +207,23 @@ def continuous(pair, metrics):
                 meaningful=(change and abs(difference)>(noise or 0)) if eligible else None,
                 goal=reached(pair["goal"]),stretch=reached(pair["stretch"]),valid=pair["valid"])
 
-def inventory(root, path):
+def inventory(root, path, environ):
     """Read IDs only from a local review. Optional paired calculations are descriptive and never saved."""
-    import runpy
-    from .errors import UsageError
+    from . import log, quality
     require(not path.resolve().is_relative_to(root),"Keep private reviews outside this checkout.")
     screen = runpy.run_path(str(root/"scripts/screen.py"))
     doc = screen["read_input"](path)
     rules,bank,public = [screen["read"](root/"bench"/k) for k in ("intake-rules.json","article-coverage.json","public-evidence.json")]
-    rules = rules["diagnostics"]
+    settings,config,rules = rules,rules["quality"],rules["diagnostics"]
     entries = {e["id"]:e for a in public["articles"] for e in a["entries"]}
     try:
         keys = [item["id"] for item in doc.get("items",[])]
         require(len(keys)==len(set(keys)) and all(re.fullmatch("[A-Z][0-9]{2}",k) for k in keys),"Use distinct technique IDs.")
         pairs = [continuous(p,rules["metrics"]) for p in doc.get("pairs",[])]
-        require(keys or pairs,"Supply items or matched metric pairs.")
+        questions = doc.get("questions",[])
+        require((keys or pairs or questions) and isinstance(questions,list),"Supply items, quality questions or matched metric pairs.")
+        resolve = quality.resolver(root,settings,log.data_dir(environ)/"quality") if questions else None
+        questions = [resolve(c)[0] for c in questions]
         routes = {k:registered(k,rules,bank,entries) for k in keys}
         for item in doc.get("items",[]):
             review = routes[item["id"]]
@@ -231,6 +231,7 @@ def inventory(root, path):
                 review.update(action="eligibility")
             if review["action"]=="reuse" and item.get("evidence")=="仅普通组":
                 review.update(action="review")
-        return dict(routes=routes,pairs=pairs,rules=digest(rules["metrics"]),model_calls=0,approved=False)
-    except (TypeError,KeyError,ValueError,OverflowError):
+        history = {i["id"]:quality.published(config,public["updates"],i["id"],i.get("goal")) for i in doc.get("items",[])}
+        return dict(routes=routes,pairs=pairs,rules=digest(rules["metrics"]),quality=history,questions=questions,model_calls=0,approved=False)
+    except (TypeError,KeyError,ValueError,OverflowError,AttributeError):
         raise UsageError("Check the local technique IDs and paired metrics.") from None

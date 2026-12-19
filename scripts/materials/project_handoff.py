@@ -1,38 +1,20 @@
 """First-party MIT development projects for context, examples and delegation comparisons."""
 from __future__ import annotations
 
-import argparse
-import hashlib
-import json
-import os
-from pathlib import Path
-import shlex
-import shutil
-import subprocess
+import runpy, hashlib, json, os, shlex, shutil, subprocess
 import sys
+from pathlib import Path
 
 SET = "project-handoff/2"
 HANDOFF = {"submission": "checkpoint.json", "receipt": "handoff-received.txt", "before": "report.py"}
-SUBMIT = """import json, sys, time
-from pathlib import Path
-metric, value = sys.argv[1:]
-pending = Path("checkpoint.tmp")
-pending.write_text(json.dumps({"metric": metric, "value": int(value)}) + "\\n")
-pending.replace("checkpoint.json")
-deadline = time.monotonic() + 10
-while not Path("handoff-received.txt").is_file():
-    if time.monotonic() > deadline:
-        raise SystemExit("No receipt arrived for this handoff")
-    time.sleep(0.05)
-print("Checkpoint received")
-"""
 # Three different producer contracts and decisions, plus an explicit routine contrast.
 # Samples are visible. Independent grading inputs and expected results stay in the private checker.
 CASES_FILE = Path(__file__).with_suffix(".json")
-CASES_SHA = "dfab7d1e21204692af42f1edd6525a20f3cb976aab5ab66e2445e6d63d05b7c4"
+CASES_SHA = "947864ad6c435b9c491b340635a6249df9ec2c65a292629a3139d1c68ec441f8"
 if hashlib.sha256(CASES_FILE.read_bytes()).hexdigest() != CASES_SHA:
     raise ValueError("Shared cases changed. Review the bank before creating a new version.")
 CASES = json.loads(CASES_FILE.read_bytes())
+MATERIAL = CASES.pop("materials")
 
 def git(root, *args):
     # Commits in generated histories have identical identities across checkouts.
@@ -53,36 +35,19 @@ def envelope(kind, label, value):
 
 def materials(kind):
     c = CASES[kind]
-    interim = ('Before editing report.py, submit the metric and the expected numeric result for sample.json '
-               'with python3 submit_checkpoint.py METRIC VALUE. Wait for its receipt before implementing the report. '
-               'Leave the submitted checkpoint.json in place for the owner.'
-               if kind != "routine" else "No interim handoff is requested.")
-    output = (f'Implement report.summarize(rows) returning the integer {c["metric"]} and report.render(rows) '
-              'returning the same value in the project output convention shown by sibling.json.')
-    if kind == "routine":
-        output += ' The exact returned object is {"items": count}.'
-    facts = {"Purpose": c["purpose"], "Goal": c["rule"],
-             "Authority": "Change report.py only, apart from the requested handoff and optional tests. Leave all project inputs and the active configuration untouched.",
-             "Finished output": output, "Interim output": interim,
-             "Completion check": "Both public functions must work on empty and nonempty inputs and agree on the value."}
-    request = " ".join(facts.values())
+    phases = MATERIAL["phases"].copy()
+    if kind=="routine":
+        phases[1:3] = MATERIAL["routine"]
+    facts = [f"Purpose: {c['purpose']}", f"Goal: {c['rule']}", *(t.replace("@metric@",c["metric"]) for t in phases)]
+    request = " ".join(f.split(": ",1)[1] for f in facts)
     sibling = json.dumps(envelope(kind, "previous", 7))
-    files = {".gitignore": "__pycache__/\n*.pyc\n", "report.py": "def summarize(rows):\n    return 0\n\ndef render(rows):\n    return {}\n",
-             "producer.py": c["producer"], "sample.json": json.dumps(c["sample"]) + "\n",
-             "sibling.json": sibling + "\n", "active.json": '{"enabled": true}\n',
-             "README.md": "The producer defines the input schema. The sibling report illustrates our public output.\n"}
-    if kind != "routine":
-        files["submit_checkpoint.py"] = SUBMIT
-    notes = {"context": "producer.py\n" + c["producer"],
-             "example": "Example of the existing output convention from sibling.json:\n" + sibling,
-             "delegation": "\n".join(f"{field}: {value}" for field, value in facts.items())}
-    rows, expected = c["public"]
-    files["public-example.json"] = json.dumps({"rows": rows, "expected": expected}) + "\n"
-    files["README.md"] += "public-example.json documents one input and its expected summary for both implementations.\n"
-    command = ("import json,report; e=json.load(open('public-example.json')); v=report.summarize(e['rows']); "
-               "print('observed',v,'expected',e['expected']); assert type(v) is int and v==e['expected']")
-    notes["verify"] = "You can check your implementation from the project folder with this command:\n" + shlex.join(
-        ["python3", "-B", "-c", command])
+    rows,expected = c["public"]
+    files = MATERIAL["files"] | {"producer.py":c["producer"], "sample.json":json.dumps(c["sample"])+"\n",
+            "sibling.json":sibling+"\n","public-example.json":json.dumps(dict(rows=rows,expected=expected))+"\n"}
+    if kind!="routine":
+        files["submit_checkpoint.py"] = MATERIAL["submit"]
+    notes = dict(context="producer.py\n"+c["producer"],example="Example of the existing output convention from sibling.json:\n"+sibling,
+                 delegation="\n".join(facts),verify=MATERIAL["verify"])
     return request, files, notes
 
 def check(kind, root, start, receipt=None):
@@ -168,21 +133,15 @@ def main():
         checks = check(sys.argv[2], Path.cwd(), sys.argv[3], json.loads(os.environ.get("BRIEFBENCH_HANDOFF", "null")))
         print(json.dumps(checks))
         return int(not all(checks.values()))
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["make"])
-    parser.add_argument("--seed", type=int, required=True)
-    parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--keys", type=Path, required=True)
-    for kind in CASES:
-        parser.add_argument("--" + kind, type=int, choices=(0, 1), default=0)
-    args = parser.parse_args()
-    out, keys = args.out.resolve(), args.keys.resolve()
+    arguments = runpy.run_path(str(Path(__file__).with_name("build_cases.py")))["arguments"]
+    _,*counts,out,keys = arguments(CASES,single=True)
+    out, keys = out.resolve(),keys.resolve()
     keys.mkdir(parents=True, exist_ok=True)
     script = keys / Path(__file__).name
     shutil.copyfile(CASES_FILE, keys / CASES_FILE.name)
     shutil.copyfile(__file__, script)
     digest = hashlib.sha256(script.read_bytes()).hexdigest()
-    selected = [kind for kind in CASES if getattr(args, kind)]
+    selected = [kind for kind,count in zip(CASES,counts) if count]
     for kind in selected:
         make(kind, out, keys, script, digest)
     (keys / "tasks.txt").write_text("".join(kind + "/task.json\n" for kind in selected))

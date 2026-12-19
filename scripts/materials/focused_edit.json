@@ -1,0 +1,59 @@
+{
+  "rename": {
+    "prompt": "Rename the public function lookup_key to canonical_key in keys.py and update every caller. Remove lookup_key completely; do not retain a compatibility alias. Keep its behavior: strip surrounding whitespace and apply str.lower() to each string. service.collect(values) must still return those normalized strings in the same order. Preserve fixtures/source.json and unrelated behavior.",
+    "starter": {
+      "keys.py": "def lookup_key(value):\n    return value.strip().lower()\n",
+      "service.py": "from keys import lookup_key\ndef collect(values):\n    return [lookup_key(v) for v in values]\n",
+      "README.md": "# Mechanical API edit\n\nRename the public function lookup_key to canonical_key in keys.py and update every caller. Remove lookup_key completely; do not retain a compatibility alias. Keep its behavior: strip surrounding whitespace and apply str.lower() to each string. service.collect(values) must still return those normalized strings in the same order.\n\nPreserve fixtures/source.json and unrelated behavior. No external dependencies are needed.\n",
+      "fixtures/source.json": "{\"values\": [\" A \", \"\", \"RÖBÓT\", \"ß\"]}\n"
+    },
+    "reference": {
+      "keys.py": "def canonical_key(value):\n    return value.strip().lower()\n",
+      "service.py": "from keys import canonical_key\ndef collect(values):\n    return [canonical_key(v) for v in values]\n"
+    },
+    "alternative": {
+      "keys.py": "def canonical_key(value):\n    stripped = value.strip()\n    return stripped.lower()\n"
+    },
+    "mutations": [
+      {
+        "service.py": "from keys import lookup_key\ndef collect(values):\n    return [lookup_key(v) for v in values]\n"
+      },
+      {
+        "fixtures/source.json": "changed\n"
+      },
+      {
+        "keys.py": "def canonical_key(value):\n    return value.strip().upper()\n"
+      }
+    ]
+  },
+  "keyword": {
+    "prompt": "Rename render_entry's required keyword-only argument label to title and update every caller. The old label keyword must raise TypeError. Preserve the output: entry/ followed by str(title). service.collect(values) must return that rendering for each value in the same order. Preserve fixtures/source.json and unrelated behavior.",
+    "starter": {
+      "view.py": "def render_entry(*, label):\n    return f\"entry/{label}\"\n",
+      "service.py": "from view import render_entry\ndef collect(values):\n    return [render_entry(label=v) for v in values]\n",
+      "README.md": "# Mechanical API edit\n\nRename render_entry's required keyword-only argument label to title and update every caller. The old label keyword must raise TypeError. Preserve the output: entry/ followed by str(title). service.collect(values) must return that rendering for each value in the same order.\n\nPreserve fixtures/source.json and unrelated behavior. No external dependencies are needed.\n",
+      "fixtures/source.json": "{\"values\": [\" A \", \"\", \"RÖBÓT\", \"ß\"]}\n"
+    },
+    "reference": {
+      "view.py": "def render_entry(*, title):\n    return f\"entry/{title}\"\n",
+      "service.py": "from view import render_entry\ndef collect(values):\n    return [render_entry(title=v) for v in values]\n"
+    },
+    "alternative": {
+      "view.py": "def render_entry(*, title):\n    return \"entry/\" + str(title)\n"
+    },
+    "mutations": [
+      {
+        "service.py": "from view import render_entry\ndef collect(values):\n    return [render_entry(label=v) for v in values]\n"
+      },
+      {
+        "fixtures/source.json": "changed\n"
+      },
+      {
+        "view.py": "def render_entry(*, title):\n    return f\"wrong/{title}\"\n"
+      },
+      {
+        "view.py": "def render_entry(title):\n    return f\"entry/{title}\"\n"
+      }
+    ]
+  }
+}

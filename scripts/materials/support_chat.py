@@ -1,7 +1,5 @@
 """Shared scripted support chats and their private semantic grading keys."""
-import argparse
-import hashlib
-import json
+import runpy, hashlib, json
 from pathlib import Path
 
 from briefbench import experiment, runner
@@ -61,14 +59,7 @@ def make(out, keys, names):
     (keys / "tasks.txt").write_text("".join(listed))
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["make"])
-    parser.add_argument("--seed", type=int, required=True)
-    parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--keys", type=Path, required=True)
-    for name in CASES:
-        parser.add_argument(f"--{name}", type=int, choices=(0, 1), default=0)
-    args = parser.parse_args()
+    args = runpy.run_path(str(Path(__file__).with_name("build_cases.py")))["options"](CASES)
     make(args.out, args.keys, [name for name in CASES if getattr(args, name)])
 
 if __name__ == "__main__":

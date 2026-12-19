@@ -1,13 +1,7 @@
 """Build two ledger-export tasks from the pinned incident histories and runtimes."""
-import argparse
+import runpy, hashlib, json, os, shlex, subprocess, sys
 from datetime import datetime
-import hashlib
-import json
-import os
 from pathlib import Path
-import shlex
-import subprocess
-import sys
 
 from briefbench import feedback, operational_replay as replay, presets, runner
 from briefbench.log import data_dir
@@ -147,14 +141,7 @@ def make(out, keys, campaigns):
 def main():
     if len(sys.argv) == 3 and sys.argv[1] == "check":
         return check(Path(sys.argv[2]), Path.cwd())
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["make"])
-    parser.add_argument("--seed", type=int, required=True)
-    parser.add_argument("--compatibility", type=int, required=True, choices=[1])
-    parser.add_argument("--routine", type=int, required=True, choices=[1])
-    parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--keys", type=Path, required=True)
-    args = parser.parse_args()
+    args = runpy.run_path(str(Path(__file__).with_name("build_cases.py")))["options"](("compatibility","routine"),required=True)
     make(args.out.resolve(), args.keys.resolve(), data_dir(os.environ) / "campaigns")
 
 if __name__ == "__main__":

@@ -1,6 +1,14 @@
 # BriefBench 开发交接
 
-**2026-12-19 · Bench 研究提案**　[质量评测与自动扩题](docs/research/quality-coverage/report.md)记录已有证据、代码架构与前端案例、成本和候选验收目标。[建议的第一段开发](docs/research/quality-coverage/report.md#开发顺序)先离线判断现有任务和评分器能测到什么。尚未实施。已关闭批次、历史成绩与日用 Brief 0.2.1 保持不变。
+**2026-12-19 · 质量评测**　以 `e3cf887` 为基线完成[研究提案](docs/research/quality-coverage/report.md)的四阶段离线实现。从[完整示例](docs/technique-selection.md#a-runnable-rehearsal)或 `uv run --locked briefbench bench article FILE --save --json` 开始。用保存的 `revision` 做 `bench quality plan`，从本地答卷走到分项判断、盲评和封存验收。用 `quality grow` 验证共享变体。只对两类窄场景提供开发判断，两份合格作品仍可比较。人群审美、真实维护负担、自然文章准确率和节省额度尚待独立验证。未使用真实评测模型或重评私人答卷。旧实验保持关闭，日用 Brief 0.2.1 未改。
+
+[本轮核验](docs/technique-selection.md#offline-verification-record)与[后续验证预算](docs/technique-selection.md#costs-and-remaining-evidence)分开。继续开发时先检查登记状态、两个 `quality check` 与完整回归。受代码预算约束，四个已结项专用启动脚本按[版本和校验值](docs/article-run.md#december-development-comparisons)归档。原结果保留。历史材料的哈希失配时用原版本核对，不能授权新实测或替换旧对照。
+
+**怎么解读输出**　`bench article` 读取本地原文。单独给网址只查历史。首次用 `uv run --locked briefbench bench quality check reports --json` 和同命令的 `pages` 检查本机环境，核对 `passed`、`pinned`。算法先判断现有证据能回答什么。没有同条件实测时，计划只列缺少的答卷。桌面和窄屏上低对比度文字变少可以实测，读者更喜欢哪个页面仍需盲评。两个入口同时修改少改一处时，也要看只改一个入口会不会破坏另一个。单看正确率或总分会漏掉这些差别。
+
+**离线检查范围**　独立源码副本通过 17 对代码、30 对页面的正反校准及 8 次重复检查。冻结实现后又用 15 篇自编短文检查，23 条标注建议全部找回，另有 3 句叙述被多提取。13 条有直接检查、2 条需独立证据、8 条超出范围。三句多提取的叙述均未进入比较。以上材料已用于开发复核，后续自然文章验收必须另留样本。沿用现有 `briefbench` 入口，无新增运行时依赖。
+
+**回归记录**　Python 3.11.17 下执行 `uv run --locked pytest`，1,752 项通过，2 项仅适用于 Windows 的检查跳过，10 项 `live` 测试排除。45 项新增质量检查包含在通过数内。工作区复读独立副本的 4 个合成批次，64 份答卷均可复用，未修改证据文件。当前 `src/` 与 `scripts/` 共 20,625 行 Python。当前无需恢复任何实测，独立验证仍未获授权。
 
 **2026-12-18 · 文章批次结账**　[公开索引](https://freedom-jack.github.io/briefbench/?lang=zh)覆盖 122 个编号，保留原有 60 条历史快照。按编号用 `uv run briefbench test Q08` 查看。最新 17 项中，8 项做了普通组检查，9 项受阻。普通组未出现适合新增指令补救的错误，没有新配对。优先复用现有结果，见[复核记录](bench/2026-12-18-findings.md)与[当前队列](BACKLOG.md#resume-here)。下文各节点的待测数是当时的状态。
 

@@ -1,18 +1,9 @@
 """Replay a narrow part of briefbench's own Nov 9 task-file change, using a history-free starter."""
 from __future__ import annotations
 
-import argparse
-import dataclasses
-import hashlib
-import io
-import json
-import os
+import runpy, dataclasses, hashlib, io, json, os, shlex
+import shutil, subprocess, sys, tempfile
 from pathlib import Path
-import shlex
-import shutil
-import subprocess
-import sys
-import tempfile
 
 BASE = "9c69b7a8d4e525606a8c79fdbfdf3976ba77ed2d"
 REFERENCE = "418b5edc926d9a94ad5887e9ae0316f4b9febf89"
@@ -94,13 +85,7 @@ def main():
         result = check(Path.cwd())
         print(json.dumps(result))
         return int(not all(result.values()))
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["make"])
-    parser.add_argument("--seed", type=int, required=True)
-    parser.add_argument("--replay", type=int, choices=[1], required=True)
-    parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--keys", type=Path, required=True)
-    args = parser.parse_args()
+    args = runpy.run_path(str(Path(__file__).with_name("build_cases.py")))["options"](("replay",),required=True)
     root = Path(__file__).resolve().parents[2]
     for commit in (BASE, REFERENCE):
         if subprocess.run(["git", "cat-file", "-e", commit + "^{commit}"], cwd=root, stderr=subprocess.DEVNULL).returncode:

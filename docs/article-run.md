@@ -2,7 +2,7 @@
 
 The [screening log](../bench/campaign.md) groups recommendations and maintainer proposals by source. It reports the measured result against an ordinary request, other comparisons where relevant, and whether a behavior already exists or was added to the skill. The local campaign report retains the study records and cost accounting.
 
-The maintainer gave standing approval on 26 November to finish the current 59-entry development queue. The dated estimates below describe the original batches. Estimate before spending and retain all control, metering and reviewer checks. Future sources and public-release decisions follow the project’s usual approval rules. [Current outcomes and prerequisites](../bench/campaign.md)
+The 26 November approval for the 59-entry development queue has expired. The dated estimates below describe the original batches. Estimate before spending and retain all control, metering and reviewer checks. Future sources and public-release decisions follow the project’s usual approval rules. [Current outcomes and prerequisites](../bench/campaign.md)
 
 The public table marks control-only runs, missing outcome measurements and different interventions explicitly. After a control ceiling, check the source for an observable failure and compare it with the existing bank. If the bank misses a credible, reusable case, freeze it before running anything. Use independent agent reviewers for bounded artifact judgments, label them, and retain their receipts. A source that measures a person’s learning, project decisions or elapsed workplace time belongs outside this bench. The human protocols below remain available for a separate study. `bench campaign --write` builds the public findings from reviewed records. `bench campaign --estimates` estimates the original studies against the local store.
 
@@ -25,7 +25,16 @@ A fresh installation can assign a different task-file hash because its private p
 
 ## December development comparisons
 
-The [case results and two offline replay commands](../bench/2026-12-02-follow-up.md) cover simulated requesters, blind code review, model and effort settings, and historical forecasts. In the maintainer checkout, `uv run briefbench bench development-study --help` lists five live protocols. For example, `uv run briefbench bench development-study feature-spec --plan` prints the fresh-run estimate and its protocol. Execution uses `--yes` and requires the shared materials or archived controls identified in the plan.
+The [case results and two offline replay commands](../bench/2026-12-02-follow-up.md) cover simulated requesters, blind code review, model and effort settings, and historical forecasts. `uv run briefbench bench development-study --help` lists five protocols. For example, `uv run briefbench bench development-study feature-spec --plan` prints the estimate and its protocol. The four completed one-off runners for feature specification, interactive effort, retail detail and settings advice remain at `e3cf887` with their original code dependencies. Their plan previews remain here. Only code handoff still has a runner in this checkout. Every new execution needs separate approval.
+
+The public evidence index retains each original source in `runtime_archive`. To inspect one without running it, use `git show e3cf88750328cdbff5776148bc70381c5b0ee0d7:scripts/feature_spec_screen.py` or substitute the path below at the same revision. SHA-256 covers the original Git blob contents.
+
+| Plan | Frozen runtime | Original path | SHA-256 |
+| --- | --- | --- | --- |
+| settings-advice | Codex CLI gpt-6.1-sol medium with an archived Claude Code lookup | `scripts/advice_followed_replay.py` | `04763b9bf61e135908ab6a2fcf31e4cef02171faea808d424cde0d0932622f00` |
+| feature-spec | Codex CLI gpt-6.1-sol medium | `scripts/feature_spec_screen.py` | `dde7bde52899b7aad555ecee46a070af240987c5ddbf1299c34f966e97f8fe64` |
+| interactive-effort | Claude Code claude-opus-5-5 medium and low, three turns | `scripts/interactive_effort_screen.py` | `4f8898644b56414fa261f61c0ccfb7d46a3bca013ec85ed3dda06f02868351be` |
+| retail-detail | Codex CLI gpt-6.1-sol medium | `scripts/retail_detail_screen.py` | `07042b3b172439406c7a11732b72f8977629fc57282f18e648b40a7ebf33af75` |
 
 ## Add, estimate, run, resume and report a comparison
 

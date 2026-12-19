@@ -1,7 +1,5 @@
 """Resume ordered trials or noise checks. Retry failed tasks at most once (experiment protocol §7)."""
-import io
-import os
-import sys
+import io, os, sys
 
 from briefbench import cli, experiment, maintenance, score
 from briefbench.errors import ConfigError

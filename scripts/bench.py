@@ -48,7 +48,7 @@ def set_home(recipe, spec):
 
 def check_sources(keys, generator, *extra):
     """A saved checker can still be intact after its source dependencies have changed."""
-    names = ("bank.py", generator.with_suffix(".json").name, "integration_public.py", "feature_request.py", "feature_request.json",
+    names = ("bank.py", "build_cases.py", generator.with_suffix(".json").name, "integration_public.py", "feature_request.py", "feature_request.json",
              "_integration_base.py", "_integration_base.json", *extra)
     for name in names:
         saved = keys / name
@@ -1408,6 +1408,8 @@ def interactive_screen(recipe, tasks, args):
 
 def main(argv=None) -> int:
     argv = sys.argv[1:] if argv is None else argv
+    if argv and argv[0]=="quality":
+        return load_script("quality_flow.py")["main"](argv[1:])
     if argv and argv[0] in ("preview", "screen", "article", "receive"):
         return load_script("screen.py")["main"](argv, ROOT, public_labels)
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
@@ -1487,6 +1489,9 @@ def main(argv=None) -> int:
             script, plan, estimate = DEVELOPMENT_STUDIES[args.name]
             protocol = f"claims/plans/{plan}.md" if plan else "claims/supply-relevant-data.md"
             print(f"Fresh study estimate: {estimate}. Protocol and prerequisites: {protocol}", flush=True)
+            if not script:
+                print("Closed comparison. Its original runner and prerequisites are archived at e3cf887.")
+                require(not args.yes,"This checkout retains the plan only.")
             if args.yes:
                 maintenance.require_review(os.environ)
                 return subprocess.run([sys.executable, str(ROOT / "scripts" / script)], cwd=ROOT).returncode

@@ -2,15 +2,8 @@
 
 from __future__ import annotations
 
-import argparse
-import hashlib
-import json
+import hashlib, json, runpy, shlex, shutil, subprocess, sys
 from pathlib import Path
-import runpy
-import shlex
-import shutil
-import subprocess
-import sys
 from tempfile import TemporaryDirectory
 
 SET = "combined-journals/1"
@@ -100,13 +93,7 @@ def main():
         results = grade(Path(sys.argv[2]), Path.cwd())
         print(json.dumps(results))
         return int(not all(results.values()))
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["make"])
-    parser.add_argument("--seed", type=int, required=True)
-    parser.add_argument("--independent", type=int, choices=[1], required=True)
-    parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--keys", type=Path, required=True)
-    args = parser.parse_args()
+    args = runpy.run_path(str(HERE.with_name("build_cases.py")))["options"](("independent",),required=True)
     make(args.seed, args.out, args.keys)
     return 0
 
