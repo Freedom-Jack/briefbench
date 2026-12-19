@@ -98,7 +98,9 @@ conflicting advice independently of shared runs and usage.
 from popular or authoritative sources published since 17 September are
 queued under [new-source intake](#new-source-intake-18-december-2026).
 They are reserved for calibration after the current product work, which
-keeps its priority. No screen is authorized.
+keeps its priority. No screen is authorized. A second pass over posts
+widely shared on X, including Lauren Tan's and xQc's, found no further
+new prompting advice; see [viral posts checked](#viral-posts-checked-18-december-2026).
 
 **17 December 2026 · [Integrated offline checks](PROJECT_HANDOFF.md).**
 On `7a8b8d8`, Python 3.11.17 and 3.14.8 each passed 1,264 offline
@@ -788,7 +790,7 @@ These candidates come from a search for prompting advice from popular or authori
 
 They are queued, not registered. They carry `Q` numbers, stay outside the 60 entries and the [public evidence](bench/public-evidence.json), and authorize no screen. When one is selected for a comparison, register it as an entry, design the comparison on its card and record its lifecycle links. Vendor pages without a date are dated by the release of the model they describe. Before a candidate is used, check its source again: the recency rule ages out about three months after publication. The search record, with the excluded advice and the reason for each exclusion, is kept outside Git (local only).
 
-Two sources were checked by name. Thibault Sottiaux, who leads Codex at OpenAI, published no qualifying prompting advice in the window. Lauren Tan (pstack) contributes Q16; most of her other advice is about tools and workflows.
+Three sources were checked by name. Thibault Sottiaux, who leads Codex at OpenAI, published no qualifying prompting advice in the window; his widely shared 14 December reply to xQc asks Codex to change its own settings. Lauren Tan (@poteto) posted many prompt-wording tips on X in the window, several of them widely shared; one is a second source for Q16, and the others repeat existing entries. The streamer xQc's "swarm it" is a workflow trigger that repeats existing entries. See [viral posts checked](#viral-posts-checked-18-december-2026).
 
 ### Lydia Hallie — Rethinking Claude Code best practices
 
@@ -842,9 +844,23 @@ Two sources were checked by name. Thibault Sottiaux, who leads Codex at OpenAI, 
 
 ### Lauren Tan — pstack poteto-mode
 
-[Original source](https://github.com/cursor/plugins/tree/main/pstack/skills/poteto-mode) (rule added 27 Oct 2026, current wording since 16 Nov 2026).
+[Original source](https://github.com/cursor/plugins/tree/main/pstack/skills/poteto-mode) (rule added 27 Oct 2026, current wording since 16 Nov 2026). An earlier form was [posted on X](https://x.com/poteto/status/2104744961904394699) on 29 Sep 2026: she named asking the agent to restate her goals and the problem in its own words as one of her most-used prompts (about 870,000 views by early December, as reported by [waytoagi](https://www.waytoagi.com/en/kb/columns/ai-lauren-poteto)).
 
 - [ ] `Q16` On the first message of a task, restate the user's goal and the smallest change that meets it, then continue without waiting for confirmation. In the source it sits inside a mode the user starts by hand. *Bench:* runs on the existing coding tasks with hidden tests plus a scripted diff-size and scope check; no new task kind needed. *Related:* F09, F19, N10, N15, F20, O01.
+
+### Viral posts checked, 18 December 2026
+
+The first pass did not search posts on X. A second pass looked for prompting advice widely shared there from 17 September to 18 December 2026. X posts were not opened: wordings and reach figures come from search results and secondary reports, as of the dates those reports give. No controlled test backs any of these posts. Each repeats an existing entry or falls outside the prompt-text rule above, so none is queued. They are listed so a later calibration on popular sources can cite them.
+
+- **Lauren Tan, ["your prompts should feel a little delusional"](https://x.com/poteto/status/2126754224843473374)** (28 Nov 2026; about 4.9 million views by 8 December, per [Tenten](https://developer.tenten.co/lauren-tan-ai-agent-prompt-playbook); also [AICoder](https://aicoder.com/news/news-20261129-x-discussion-poteto-prompts-should-feel-a-little-delusional-addy-osmani-aim-10-100x-higher-16k-likes)). Her examples: make this 100x faster; delete half the codebase without breaking anything; turn every fixed bug into a property test; find the implicit invariants and prove them or find counterexamples. Repeats R07 (set unreasonable goals), whose 12 December pressure screen reached a ceiling. The version commentators recommend, with a hard check the agent can run, is close to the honest-stretch arm on the [R07 card](claims/unreasonable-goals.md). Also close to N15.
+- **xQc (Félix Lengyel), "swarm it"** (live streams 8–15 Dec 2026; [Decrypt, 15 Dec](https://decrypt.co/385215/xqc-rage-coding-ai-prompt-engineering-officially-dead); one stream peaked at 81,540 concurrent viewers, per [CryptoSlate](https://cryptoslate.com/openais-codex-chief-shows-xqc-how-to-put-up-to-128-ai-agents-to-work-on-his-game/)). He told the agents that "swarm" means opening many subagents and splitting the work, then used the word as an order. Prompt words that start a multi-agent workflow: repeats N01 (say "use a workflow"; a loss on 14 December) and D02 (multi-agent mode; blocked by the Codex billing guard), and falls outside the prompt-text rule above. A word in a prompt does not show that a native feature was activated.
+- **Thibault Sottiaux, reply to xQc** ([14 Dec 2026](https://x.com/thsottiaux/status/2132327938427425201); reported by [CryptoSlate](https://cryptoslate.com/openais-codex-chief-shows-xqc-how-to-put-up-to-128-ai-agents-to-work-on-his-game/)). A prompt asking Codex to allow up to 128 subagents and turn on persistent mode, with his warning that it uses up plan usage quickly. A settings change, related to D02.
+- **Lauren Tan, add "empirical" or "empirically"** ([29 Nov 2026](https://x.com/poteto/status/2127183911050690606); about 470,000 views, per [waytoagi](https://www.waytoagi.com/en/kb/columns/ai-lauren-poteto)). She called adding the word to prompts ("be empirical", "prove empirically") a cheat code. Repeats N16 (ask for evidence, such as the command run and its output; ceiling) and F01.
+- **Lauren Tan, audit agent-facing text** ([3 Dec 2026](https://x.com/poteto/status/2128595523787431957); about 2.9 million views, per [Tenten](https://developer.tenten.co/lauren-tan-ai-agent-prompt-playbook)). A prompt that has the agent audit AGENTS.md files, skills, rules and spec documents, replace what it can with code, types, lints and tests, and test what remains by ablation. A multi-step workflow on rules files: combines F03 with F14 and N18, and falls outside the prompt-text rule above.
+- **Lauren Tan, restate the goals in its own words** (29 Sep 2026; about 870,000 views). A second source for Q16.
+- **Lauren Tan, "learn new words"** ([2 Dec 2026](https://x.com/poteto/status/2128224903812006072); about 1.5 million views, per [waytoagi](https://www.waytoagi.com/en/kb/columns/ai-lauren-poteto)). Learn a field's vocabulary so you can ask for what you want. This is advice to the person, not prompt text; personal learning stays outside the shared bench.
+- **Boris Cherny, Business Insider interview** ([syndicated 7 Oct 2026](https://uk.news.yahoo.com/creator-claude-codes-prompting-advice-160234381.html)). Talk to Claude like a coworker and say what you want, how much effort to spend and how it should check its work. Combines F02, F05 and F01; stating the effort for one request belongs with B06.
+- **Jokes, not advice.** Lauren Tan's "generational prompter" caption on an xQc clip (11 Dec), xQc shouting at the agents, and "make no mistakes" were widely shared but give no advice to test. Shouting and pressure repeat E01, E04 and X02.
 
 ## Existing results and pending work
 
