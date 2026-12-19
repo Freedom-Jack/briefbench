@@ -28,6 +28,11 @@ locking it. An eligible task means the check can distinguish the
 relevant mistake. A full score on an unrelated check leaves an open
 question. Keep the default and historical rules for their own studies.
 
+The [quality and coverage proposal](research/quality-coverage/report.md)
+examines how to detect an improvement when both outputs pass, and how to
+tell when a new article calls for better evidence, a different grader or
+additional tasks. The current rules below remain in effect.
+
 ## 1. The Two-Tier Funnel
 
 **Read the source and the intervention separately.** For navigation, a

@@ -1,5 +1,7 @@
 # BriefBench 开发交接
 
+**2026-12-19 · Bench 研究提案**　[质量评测与自动扩题](docs/research/quality-coverage/report.md)记录已有证据、代码架构与前端案例、成本和候选验收目标。[建议的第一段开发](docs/research/quality-coverage/report.md#开发顺序)先离线判断现有任务和评分器能测到什么。尚未实施。已关闭批次、历史成绩与日用 Brief 0.2.1 保持不变。
+
 **2026-12-18 · 文章批次结账**　[公开索引](https://freedom-jack.github.io/briefbench/?lang=zh)覆盖 122 个编号，保留原有 60 条历史快照。按编号用 `uv run briefbench test Q08` 查看。最新 17 项中，8 项做了普通组检查，9 项受阻。普通组未出现适合新增指令补救的错误，没有新配对。优先复用现有结果，见[复核记录](bench/2026-12-18-findings.md)与[当前队列](BACKLOG.md#resume-here)。下文各节点的待测数是当时的状态。
 
 **当前基线**　日常开发统一从 `main` 开始。日用 Brief 保持 0.2.1，只优化用户提供或明确指定的提示词，必要时澄清。先查[已有记录](docs/paired-screen.md#private-history)和[待测文章](BACKLOG.md#resume-here)。不用单独做版本改写或试跑。新实测及结果公开须按批次确认。下文按日期保留历史。

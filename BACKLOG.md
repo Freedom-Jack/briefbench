@@ -1,6 +1,6 @@
 # Candidate queue
 
-Updated 18 Dec 2026. **This is the standing work queue for upcoming bench candidates.** It holds the five practitioner articles the repository names, three maintainer proposals and the other suggestions recorded elsewhere. Bench work resumes from this list. The sources are recorded here once.
+Updated 19 Dec 2026. **This is the standing work queue for upcoming bench candidates.** It holds the five practitioner articles the repository names, three maintainer proposals and the other suggestions recorded elsewhere. Bench work resumes from this list. The sources are recorded here once.
 
 There are **24 suggestions from the five practitioner case studies, three maintainer proposals, and 33 additional source entries** below. These are **60 source-attributed entries, not 60 independent tricks**: repeated advice retains its source, and some existing claim cards combine more than one entry. This inventory does not filter items out because of age, present skill fit or missing evaluation support. Those remain separate decisions under [the design](docs/design.md). The [new-source intake](#new-source-intake-18-december-2026) holds 16 newer prompting candidates. See the [18 December review](bench/2026-12-18-findings.md) for the status of all 16.
 
@@ -9,6 +9,12 @@ The five-article set comes from [More case studies: famous practitioners](docs/r
 **What is public here.** Entries link public evidence: the [screening log](bench/campaign.md), its [audited evidence](bench/public-evidence.json), claim cards and dated reports. Per-run logs, boards, task-level tables and working records stay on the maintainer's machine. An entry names such a record in plain text, marked "(local only)", and links the matching screening-log entry where there is one. Before 8 December the screening log was called the leaderboard.
 
 ## Resume here
+
+**19 December 2026 · Bench research proposal.** The
+[quality and coverage report](docs/research/quality-coverage/report.md)
+proposes an offline check of which improvements the current tasks and
+graders can detect. The [first development step](docs/research/quality-coverage/report.md#开发顺序)
+awaits a separate assignment. All measurement stops below remain in place.
 
 **18 December 2026 · Article screens closed.** Use `main` and daily Brief 0.2.1.
 Work on the prompt the user supplies or identifies. Clarify missing essentials.
