@@ -10,7 +10,9 @@ rewrites a prompt or supplies a specific instruction we can compare.
 **`brief`** is the reference prompt editor. Tool performance and general
 skill rankings are outside the [scope](docs/design.md#research-scope-and-product-boundary).
 
-> **Development status, 17 Dec 2026.** `brief` 0.2.1 is the hand-written **experimental reference skill under test**. It passed the missing-input check in both hosts. Four real requests await their requester's judgment. The separate growth track starts empty and has adopted zero posted tricks through Tier 2. The public results snapshot is dated 9 Dec. New comparisons for project context, verification reports and scope are available for offline planning. No release has been published. [Skill checks](docs/skill-acceptance.md#required-input-29-november) · [Adoption bar](docs/design.md#the-skill-grows-from-empty)
+> **18 Dec 2026 · [Browse 122 findings](https://freedom-jack.github.io/briefbench/) · [中文](https://freedom-jack.github.io/briefbench/?lang=zh)**
+>
+> `brief` 0.2.1 is the hand-written **experimental reference skill under test**. It passed the missing-input check in both hosts. Four real requests await their requester's judgment. The growth track has adopted zero posted tricks through Tier 2. [Latest screens and limits](bench/2026-12-18-findings.md) · [Skill checks](docs/skill-acceptance.md#required-input-29-november) · [Adoption bar](docs/design.md#the-skill-grows-from-empty)
 
 **Keep 0.2.1 for daily use.** [Brief 0.2.2](variants/faithful-daily/brief/SKILL.md)
 separates a cost preference from a ban on checks and an engineering
@@ -52,13 +54,13 @@ The three research entries point to two sources and add no historical runs.
 
 The **[screening log](bench/campaign.md)** groups 60 entries by source. Each row shows what happened when the advice was tried, when the ordinary setup already handled the task, or what evidence is still missing. It also shows whether the behavior is in `brief` 0.2.1. Run `uv run briefbench bench campaign --view comparisons` for the deduplicated view. Both views use the [audited public evidence](bench/public-evidence.json). The [December follow-up](bench/2026-12-02-follow-up.md) shows what scripted users, blind reviewers and automatic checks measured, with two comparisons you can replay locally.
 
-**[Browse the local page](docs/paired-screen.md#browse-the-public-evidence)** to filter by advice, task or result and inspect counts and shared runs. The planned Pages address is `https://freedom-jack.github.io/briefbench/`. [bench/campaign.md](bench/campaign.md) reads offline. All views use the same evidence file. The [Methodology](docs/METHODOLOGY.md) explains the two tiers and why an open adoption decision leaves the author's broader claim open.
+**[Browse the local page](docs/paired-screen.md#browse-the-public-evidence)** or [search the public findings](https://freedom-jack.github.io/briefbench/). Use `uv run briefbench test Q08` to look up a later observation by ID. The [9 December log](bench/campaign.md) remains a dated snapshot. The [Methodology](docs/METHODOLOGY.md) explains the two tiers and why an open adoption decision leaves the author's broader claim open.
 
 You can use the skill on its own or adapt a personal copy with advice you choose. Running this bench is optional. The published tables explain how the maintainer evaluates additions to the distributed version. Each finding applies to the named tasks, models and comparison. The [build plan](docs/build-plan.md) sets the release gates.
 
 **What you can inspect, and what stays local.** The screening log is rebuilt from [bench/public-evidence.json](bench/public-evidence.json), which holds every count it shows. The task generators, the plans and the replay commands are in this repository, and [three bench tasks can be audited](examples/bench-audit.md) with zero model calls. Per-run logs, task-level tables and dated working notes stay on the maintainer's machine by design ([AGENTS.md](AGENTS.md), "Keep user data local"). Working documents such as the backlog name such a record in plain text, marked "(local only)".
 
-The [standing candidate queue](BACKLOG.md#resume-here) lists all captured articles, maintainer proposals, command and workflow suggestions such as `/goal` and `/loop`, retired proposals and evaluation prerequisites. The claim cards cover a subset of its 60 entries. A model run still needs a concrete scope, its expected usage stated first and the maintainer's yes.
+The [standing candidate queue](BACKLOG.md#resume-here) lists captured articles, maintainer proposals, command and workflow suggestions such as `/goal` and `/loop`, retired proposals and evaluation prerequisites. Claim cards cover a subset. A model run still needs a concrete scope, its expected usage stated first and the maintainer's yes.
 
 ## Why
 

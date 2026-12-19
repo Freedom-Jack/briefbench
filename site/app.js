@@ -604,10 +604,12 @@ function wireDetails() {
 
 function route({ initial = false } = {}) {
   const hash = location.hash.slice(1).toLowerCase();
-  if (["brief", "log", "compare", ""].includes(hash)) return showView(hash || "compare");
+  if (!hash) return showView(landing);
+  if (Object.hasOwn(views, hash)) return showView(hash);
+  if (hash.startsWith("results-")) return openFinding(hash.slice(8));
   const cmp = hash.startsWith("cmp-") ? comparisonsById.get(hash.slice(4)) : null;
   const entry = cmp ? cmp.sources[0] : model.entries.find((e) => e.id.toLowerCase() === hash);
-  if (!entry) return;
+  if (!entry) return openFinding(hash);
   showView("log");
   if (!entryMatches(entry)) clearFilters();
   collapsed.delete(entry.articleIndex);
@@ -1247,7 +1249,9 @@ function outcomeText(run) {
   return parts.join(" · ") || run.outcome;
 }
 
-const views = { compare: "leaderboard", brief: "brief-view", log: "source-log" };
+let landing = "compare";
+let openFinding = () => {};
+const views = { results: "results-view", compare: "leaderboard", brief: "brief-view", log: "source-log" };
 function showView(selected) {
   closeDetail();
   const writing = selected === "brief";
@@ -1258,6 +1262,10 @@ function showView(selected) {
   title.textContent = writing ? caption("Rewrite a prompt with Brief", "用 Brief 改写提示词") : title.dataset.original;
   intro.textContent = writing ? caption("Prepare a draft here, ask your installed skill to rewrite it, then check the result.",
     "准备草稿，交给已安装的 Skill 改写，再回到这里核对原意和要求。") : intro.dataset.original;
+  if (selected === "results") {
+    intro.textContent = caption("Search by source or technique. Open a finding to check the task, evidence and limits.",
+      "按出处或技巧搜索。展开一条记录，查看适用场景、证据和限制。");
+  }
   document.title = title.textContent + " · BriefBench";
   const language = document.getElementById("other-language");
   if (language) language.href = "?lang=" + caption("zh", "en") + "#" + selected;
@@ -2513,6 +2521,120 @@ function buildBriefView(initial) {
 }
 
 
+// Keep later summaries separate from the dated snapshot and its classifier.
+function buildFindings({ date, prior, worker, panels, entries }) {
+  const t = caption, fmt = n => n.toLocaleString("en-US");
+  const root = document.getElementById("results-view");
+  const archive = `${REPO}/blob/${prior}/orders/briefbench-all-advice`;
+  const labels = {
+    comparison: t("Compared", "已比较"), review: t("Review pending", "有待裁定"),
+    control: t("Controls only", "仅普通组"), partial: t("Partial controls", "部分覆盖"),
+    limited: t("Limited evidence", "有限证据"), hold: t("Blocked", "有阻塞"),
+    scope: t("Outside scope", "范围外")
+  };
+  const latest = Object.values(panels).filter(p => !p.earlier);
+  const sum = field => fmt(latest.reduce((s, p) => s + p[field], 0));
+  const all = Object.entries(entries);
+  const inBatch = e => ["A", "B", "C"].includes(e.batch);
+  const featured = ["N16","Q09","Q10","Q08","Q15","Q07","Q01","Q02","Q16","N10","N31","N15","I03","R11"];
+  const order = id => featured.includes(id) ? featured.indexOf(id) : featured.length + (inBatch(entries[id]) ? 0 : 1);
+  all.sort(([a],[b]) => order(a) - order(b) || a.localeCompare(b, "en"));
+  const link = (href, label) => h("a", {href}, label);
+  const stat = (n, label) => h("span", {}, h("b", {}, n), " ", label);
+  const batches = all.filter(([,e]) => inBatch(e));
+  const summary = h("section", {class:"finding-intro"},
+    h("div", {}, h("p", {class:"finding-date"}, date, t("  /  Development screens", "  /  开发筛查")),
+      h("h2", {}, t("Need a test record? Ask for the command and its output.",
+        "需要核对执行证据时，明确要求附上简短的原始输出。")),
+      h("p", {}, t("N16 improved exact reporting from 0/4 to 4/4. Both groups made all four repairs. Check for sensitive text before sharing.",
+        "N16 把命令和原始输出的完整交付率从 0/4 提高到 4/4。两组都修好四道题。分享前先检查敏感内容。")),
+      link("#results-n16", t("See the comparison →", "查看这组比较 →"))),
+    h("div", {class:"finding-batch"},
+      h("h3", {}, t("Latest batch", "最近一批")),
+      h("div", {class:"board-stats"}, stat(batches.length,t("candidates","项候选")),
+        stat(batches.filter(([,e]) => e.run).length,t("with controls","项做了对照")),
+        stat(batches.filter(([,e]) => !e.run).length,t("blocked","项受阻"))),
+      h("p", {}, t("The ordinary requests showed no errors these tips could address. We stopped before testing the extra instructions. Brief stays at 0.2.1.",
+        "普通组没有出现适合用这些技巧补救的错误，未启动新增指令组。效果仍未知。Brief 保持 0.2.1。")),
+      h("details", {}, h("summary", {}, sum("turns"), t(" role turns · "," 个角色回合 · "), sum("tokens"), " tokens"),
+        h("p", {}, worker),
+        h("p", {}, t("Ordinary requests on synthetic tasks. Two tool failures, zero retries, exclusions or missing usage. Q02 and Q16 share one group. Earlier results are excluded from this total.",
+          "普通请求使用合成任务。两次工具失败，零重跑、零排除、零计量缺失。Q02 和 Q16 共享一组。旧结果不计入本批。")))));
+  const query = h("input", {id:"finding-search", type:"search", autocomplete:"off", spellcheck:"false",
+    placeholder:t("Search all findings, sources or IDs  ( / )","搜索技巧、出处或编号  ( / )"),
+    "aria-label":t("Search findings","搜索结果")});
+  const scope = h("select", {"aria-label":t("Collection","范围")},
+    h("option",{value:""}, t("All findings","全部结果")),
+    h("option",{value:"batch"}, t("Latest batch","最近一批")),
+    h("option",{value:"earlier"}, t("Earlier records","以往记录")));
+  const stage = h("select", {"aria-label":t("Evidence","证据")},
+    h("option",{value:""},t("All evidence","全部证据")),
+    Object.entries(labels).map(([value, name]) => h("option", {value},name)));
+  const count = h("span",{role:"status", class:"finding-count"});
+  const rows = h("div", {class:"finding-rows"});
+  const earlierIDs = new Set(model.entries.map(e => e.id));
+  function row([id, e]) {
+    const p = panels[e.run];
+    const origin = [...new Set([e.source, e.related, ...e.sources || []].filter(Boolean))];
+    const details = h("details", {class:"finding-row", id:"finding-"+id},
+      h("summary", {},
+        h("span", {class:"finding-key"}, id),
+        h("span", {class:"finding-name"}, h("strong",{},t(...e.topic)), h("small",{},e.group)),
+        h("span", {class:"finding-status", "data-stage":e.stage}, labels[e.stage]),
+        h("span", {class:"finding-answer"}, t(...e.note))),
+      h("div", {class:"finding-foot"},
+        p && h("div",{},p.worker || worker," · ",p.turns && (p.turns + t(" role turns · "," 个角色回合 · ")),
+          fmt(p.tokens)," tokens · ", t("failed / excluded ","失败 / 排除 "),p.failed," / 0"),
+        p?.detail && h("div",{},t(...p.detail)),
+        p?.judge && h("div",{}, t("Separate blind review, two orders per pair","独立换序盲评，每对两次"), " · ",
+          p.judge," · 8 × ",t("review","评审")," · ",fmt(p.review_tokens)," tokens"),
+        inBatch(e) && h("div",{},t("Batch ","批次 "),e.batch," · ",p ?
+          t("Ordinary requests only. No treatment pairs, no win or loss count.","只有普通组，没有处理组配对，不计胜负平。") :
+          t("No new model calls.","没有新模型调用。")),
+        e.run==="coding" && h("div",{},t("The four calls and their two failures are shared by Q02 and Q16.",
+          "Q02 和 Q16 共用四次调用和其中的两次失败。")),
+        e.run==="context" && h("div",{},t("The newer source also recommends asking before coding. It places the wording at the end. The planned comparison retains the original prefix.",
+          "近期来源也建议缺少资料时先问，示例放在结尾。原计划保留早期来源的前置位置。")),
+        h("div", {class:"finding-links"},
+          origin.map((u, i) => link(u,(i ? t("Related","相关") : t("Source","原文"))+" · "+host(u))),
+          e.coverage && link(archive+"/artifacts/coverage.csv#L"+e.coverage,t("14 Dec record","12 月 14 日记录")),
+          earlierIDs.has(id) && link("#"+id.toLowerCase(),t("9 Dec log","12 月 9 日快照")),
+          link("#results-"+id.toLowerCase(), t("Link to this entry","本条链接")))));
+    return details;
+  }
+  function draw() {
+    const words = query.value.trim().toLowerCase().split(/[\s,，]+/);
+    const byID = words.every(w => /^[a-z]\d\d$/.test(w));
+    const shown = all.filter(([id,e]) => (!scope.value || inBatch(e) === (scope.value === "batch")) &&
+      (!stage.value || e.stage===stage.value) && (byID ? words.includes(id.toLowerCase()) : words.every(w =>
+        [id,e.group,e.source,...(e.sources || []),e.related,...e.topic,...e.note,labels[e.stage]].join(" ").toLowerCase().includes(w))));
+    count.textContent = shown.length+" / "+all.length;
+    rows.replaceChildren(...shown.map(row));
+    if (!shown.length) rows.append(h("p",{},t("No matches. Try another ID or clear the filters.","没有匹配项。试试其他编号或清空筛选。")));
+  }
+  function reset() { query.value = scope.value = stage.value = ""; draw(); }
+  query.oninput = scope.onchange = stage.onchange = draw;
+  root.setAttribute("aria-label", t("All findings","全部结果"));
+  root.append(summary,h("div",{class:"board-controls"},
+    query,scope,stage,count,h("button",{class:"text-button",type:"button",onclick:reset},t("Reset","清空"))),
+    h("p",{class:"finding-guide"},
+      t("IDs track sources. Shared tasks count once. Browse the earlier ","按出处保留编号，共享任务只计一次。查看较早的"),
+      link(archive+"/RESULT.md", t("summary","汇总")), " · ",
+      link(archive+"/artifacts/comparisons.csv", t("counts, graders and costs","逐项计数、评判与用量"))),
+    rows);
+  draw();
+  openFinding = slug => {
+    const id = slug.toUpperCase();
+    if (!Object.hasOwn(entries,id)) return;
+    showView("results");
+    if (!document.getElementById("finding-"+id)) reset();
+    const el = document.getElementById("finding-"+id);
+    el.open = true;
+    el.scrollIntoView({block:"center"});
+    document.getElementById("other-language")?.setAttribute("href","?lang="+t("zh","en")+"#results-"+slug);
+  };
+}
+
 function linkRecords() {
   for (const link of document.querySelectorAll("a[data-document]"))
     link.href = new URL(link.getAttribute("href"), `${RECORDS}/site/`).href;
@@ -2531,8 +2653,9 @@ function chooseLanguage(preferred) {
     document.querySelector(".lede").textContent = "每条建议都是针对具体场景的实用判断。展开技巧，查看实验证据、成本和风险。";
     meta.children[0].textContent = "如何读懂结果";
     meta.children[1].textContent = "首轮报告";
-    document.getElementById("evidence-date").previousSibling.textContent = "公开快照 · ";
+    document.getElementById("evidence-date").previousSibling.textContent = "历史快照 · ";
     document.getElementById("evidence-link").textContent = "公开数据";
+    document.getElementById("results-tab").textContent = "全部结果";
     document.getElementById("compare-tab").textContent = "按文章浏览";
     document.getElementById("log-tab").textContent = "公开记录（英文）";
     document.querySelector(".switcher").setAttribute("aria-label","证据与工具");
@@ -2568,6 +2691,11 @@ async function boot() {
   renderSummary();
   buildLeaderboard(local);
   buildBriefView(bundle?.brief);
+  if (model.data.updates) {
+    buildFindings(model.data.updates);
+    if (!local) landing = "results";
+  } else document.getElementById("results-tab").hidden = true;
+  showView(landing);
   for (const key of Object.keys(views)) {
     document.getElementById(key + "-tab").onclick = () => {
       if (location.hash !== "#" + key) history.pushState(null, "", "#" + key);
@@ -2592,14 +2720,15 @@ async function boot() {
     if (event.key === "/" && !typing && !event.metaKey && !event.ctrlKey &&
         document.getElementById("brief-view").hidden && !document.querySelector("dialog[open]")) {
       event.preventDefault();
-      (document.getElementById("source-log").hidden ? document.getElementById("board-search") : search).focus();
+      const target = document.getElementById("results-view").hidden ? "board-search" : "finding-search";
+      (document.getElementById("source-log").hidden ? document.getElementById(target) : search).focus();
     }
   });
   // In-page links (#f14, #cmp-<id>) go through the router, so a second click on the same link still reveals it.
   document.addEventListener("click", (event) => {
     const link = event.target.closest("a[href^='#']");
     if (!link || event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
-    if (!/^#([a-z]\d+|cmp-[\w-]+)$/.test(link.getAttribute("href"))) return;   // e.g. the skip link
+    if (!/^#((results-)?[a-z]\d+|cmp-[\w-]+)$/.test(link.getAttribute("href"))) return;
     event.preventDefault();
     if (link.getAttribute("href") !== location.hash) history.pushState(null, "", link.getAttribute("href"));
     route();

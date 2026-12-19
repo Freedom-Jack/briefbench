@@ -242,6 +242,25 @@ def test_site_is_self_contained_and_private():
             assert anchor == "round-1-worse" and "## Round 1: worse" in doc.read_text(encoding="utf-8")
 
 
+def test_updates_count_shared_work_once_and_keep_the_original_snapshot():
+    data = json.loads(EVIDENCE.read_bytes())
+    rows, panels = (data["updates"][k] for k in ("entries", "panels"))
+    prior = {e["id"] for a in data["articles"] for e in a["entries"]}
+    assert data["date"] == "2026-12-09" and len(prior) == 60
+    assert set(rows) == prior | {f"{p}{i:02}" for p,n in [("N",42),("E",4),("Q",16)] for i in range(1,n+1)}
+    assert all(r["source"].startswith("https://") and len(r["topic"]) == len(r["note"]) == 2 for r in rows.values())
+    assert {r["run"] for r in rows.values() if "run" in r} == panels.keys()
+    current = [r for r in rows.values() if r.get("batch") in ("A","B","C")]
+    assert len(current) == 17 and sum(r["stage"] == "hold" for r in current) == 9
+    assert all(("run" not in r) == (r["stage"]=="hold") for r in current)
+    assert rows["Q02"]["run"] == rows["Q16"]["run"] == "coding"
+    assert rows["N15"]["run"] == rows["N16"]["run"] == "reports"
+    used = {r["run"] for r in current if "run" in r}
+    assert used == {k for k,v in panels.items() if not v.get("earlier")}
+    assert [sum(panels[k][f] for k in used) for f in ("turns","tokens","failed")] == [36,535367,2]
+    assert not re.search(r"/(?:Users|private|Volumes|home)/|[\w.+-]+@[\w-]+\.", json.dumps(data["updates"]))
+
+
 def test_offline_campaign_embeds_only_public_data_and_checkout_plan(tmp_path, monkeypatch):
     from briefbench import cli
     monkeypatch.setattr(cli, "_ready", lambda *a: pytest.fail("offline export looked for a worker"))

@@ -494,6 +494,57 @@ tbody th { font-weight: 400; }
 .board-warning { color: var(--o-unclear); font-size: .9rem; }
 .board-controls { margin: 1rem 0; }
 #board-search { flex: 1 1 17rem; min-width: 0; }
+
+#results-view { padding-block: 1.35rem; overflow-wrap: anywhere; }
+.finding-intro {
+  display: grid; grid-template-columns: 1.15fr 1fr; gap: 2rem;
+  border: 1px solid var(--line); border-radius: var(--radius);
+  background: var(--surface); padding: clamp(1rem, 2.2vw, 1.8rem);
+}
+.finding-date, .finding-key, .finding-count { font: 600 .85rem/1.5 var(--mono); color: var(--accent); }
+.finding-intro .finding-date { margin: 0 0 .6rem; color: var(--accent); }
+.finding-intro h2, .finding-intro h3 { margin: 0; font-size: 1.32rem; line-height: 1.32; text-wrap: balance; }
+.finding-intro h3 { font-size: 1.07rem; margin-bottom: .5rem; }
+.finding-intro p, .finding-guide { font-size: .94rem; color: var(--ink-2); margin: .5rem 0; }
+.finding-intro summary, .finding-intro a { font-size: .92rem; cursor: pointer; color: var(--accent); }
+.finding-batch { padding-inline-start: 2rem; border-inline-start: 1px solid var(--line); }
+.finding-batch .board-stats { gap: .4rem 1.25rem; font-size: .92rem; }
+#results-view :is(input,select) {
+  background: var(--surface); color: var(--ink); font: inherit; font-size: .94rem;
+  border: 1px solid var(--line-strong); border-radius: var(--radius-sm); min-width: 0; padding: .65rem;
+}
+#finding-search { flex: 1 1 18rem; }
+.finding-rows { border-top: 1px solid var(--line-strong); margin-top: .9rem; }
+.finding-row { border-bottom: 1px solid var(--line); scroll-margin-top: 2rem; }
+.finding-row[open], .finding-row:hover { background: var(--surface); }
+.finding-row summary {
+  display: grid; grid-template-columns: 3rem 1fr 8.8rem 1.75fr 1rem; gap: 1rem;
+  cursor: pointer; list-style: none; align-items: start; padding: 1.05rem .8rem;
+}
+.finding-row summary::-webkit-details-marker { display: none; }
+.finding-row summary::after { content: "+"; color: var(--accent); font-weight: bold; text-align: center; }
+.finding-row[open] summary::after { content: "−"; }
+.finding-key { padding-top: .14rem; }
+.finding-name { line-height: 1.4; }
+.finding-name small { display: block; color: var(--ink-3); margin-top: .24rem; }
+.finding-answer, .finding-foot { color: var(--ink-2); font-size: .94rem; }
+.finding-status { color: var(--accent); font-size: .88rem; font-weight: 600; }
+.finding-status:is([data-stage=hold],[data-stage=partial],[data-stage=review]) { color: var(--no); }
+.finding-status[data-stage=scope] { color: var(--ink-3); }
+.finding-foot { margin: 0 2.5rem 0 4.8rem; border-top: 1px solid var(--line); padding: .8rem 0 1rem; }
+.finding-links { display: flex; flex-wrap: wrap; gap: .3rem 1.15rem; font-size: .9rem; margin-top: .4rem; }
+@media (max-width: 850px) {
+  .finding-intro { grid-template-columns: 1fr; gap: .9rem; }
+  .finding-intro h2 { font-size: 1.14rem; }
+  .finding-batch { padding: .9rem 0 0; border: 0; border-top: 1px solid var(--line); }
+  .finding-row summary { grid-template-columns: 3rem 1fr 1.15rem; gap: .4rem; padding: .85rem .3rem; }
+  .finding-name, .finding-answer { grid-column: 1 / -1; }
+  .finding-status { grid-row: 1; grid-column: 2; padding-top: .1rem; }
+  .finding-row summary::after { grid-row: 1; grid-column: 3; }
+  .finding-foot { margin-inline: .3rem; }
+  #results-view select { flex: 1 1 40%; }
+  #finding-search { flex-basis: 100%; }
+}
 .board-controls select { font-size: .93rem; }
 .study-filter { display: contents; }
 .method-filter { display: block; margin-top: .6rem; color: var(--ink-2); font-size: .9rem; }
@@ -586,7 +637,9 @@ tbody th { font-weight: 400; }
   .board-controls { gap: .4rem; margin-block: .65rem; }
   #leaderboard .board-controls select { font-size: .82rem; padding: .42rem .12rem; flex: 1 1 25%; }
   .board-controls #board-search { flex-basis: calc(100% - 4.5rem); }
-  .board-controls .text-button { order: -1; }
+  #leaderboard .board-controls .text-button { order: -1; }
+  .finding-batch .board-stats { display: flex; justify-content: space-between; gap: .3rem; }
+  #results-view .board-controls { justify-content: space-between; }
   #board-search { order: -2; }
   #leaderboard { padding-top: .55rem; }
 }

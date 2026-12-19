@@ -1,5 +1,7 @@
 # BriefBench 开发交接
 
+**2026-12-18 · 文章批次结账**　[公开索引](https://freedom-jack.github.io/briefbench/?lang=zh)覆盖 122 个编号，保留原有 60 条历史快照。按编号用 `uv run briefbench test Q08` 查看。最新 17 项中，8 项做了普通组检查，9 项受阻。普通组未出现适合新增指令补救的错误，没有新配对。优先复用现有结果，见[复核记录](bench/2026-12-18-findings.md)与[当前队列](BACKLOG.md#resume-here)。下文各节点的待测数是当时的状态。
+
 **当前基线**　日常开发统一从 `main` 开始。日用 Brief 保持 0.2.1，只优化用户提供或明确指定的提示词，必要时澄清。先查[已有记录](docs/paired-screen.md#private-history)和[待测文章](BACKLOG.md#resume-here)。不用单独做版本改写或试跑。新实测及结果公开须按批次确认。下文按日期保留历史。
 
 **2026-12-18 · Q10 长文审阅已结束**　[声明卡](claims/document-consistency.md)记录从 Claude 应用到只读命令行的迁移。本机独立交接保留原始盲评、争议项、来源定位和分项成本。用原账本和 [review-packet 的 --report](docs/paired-screen.md#review-existing-answers) 离线查看。按预设规则已足以保持日用版不变，争议仍未获人工裁定。Q09 单独存放。其余 14 条待选，不自动续跑。

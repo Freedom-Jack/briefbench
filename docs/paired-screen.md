@@ -9,6 +9,12 @@ regression test remains a requirement. The host owns this routing.
 
 ## Browse the public evidence
 
+The [public findings](https://freedom-jack.github.io/briefbench/) open on
+122 source IDs. Use **Latest batch** for the 17 follow-ups. The article
+view and screening log retain the 9 December snapshot. Open
+[a finding](https://freedom-jack.github.io/briefbench/#results-q09)
+to see the method, usage group and links back to earlier evidence.
+
 For a self-contained copy, run
 `uv run briefbench bench campaign --offline ../BriefBench.html` from
 the checkout. Open the new file directly. It bundles the three site files,
@@ -614,7 +620,10 @@ would be a separate experiment.
 ### Private history
 
 Run `uv run briefbench test ID` for a card, or pass a source URL to find
-IDs. A clean checkout needs no history file. To join existing handoffs,
+IDs. A clean checkout reads the public `updates` index as well as the
+historical grades. Use `uv run briefbench test "Q02 Q16"` to look up a
+group. A summary cannot authorize a new screen or change the verdict
+that `--keep` records. To join existing handoffs,
 keep an optional `history-index.json` in your private BriefBench home,
 outside Git. Map uppercase IDs to objects with a `notes` object of short
 string labels and values, and optionally a `source` URL. Each note is

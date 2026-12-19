@@ -27,7 +27,7 @@
         <a data-document href="../claims/results/questions-first.md#round-1-worse">Round 1 report</a>
       </p>
       <p class="meta">
-        Snapshot · <time id="evidence-date">…</time> ·
+        Historical log · <time id="evidence-date">…</time> ·
         <code>brief</code> <span data-brief-version>…</span> ·
         <a id="evidence-link" href="../bench/public-evidence.json">JSON data</a>
       </p>
@@ -40,11 +40,13 @@
 
   <div id="app" hidden>
     <nav class="wrap switcher" aria-label="Evidence views">
+      <button type="button" id="results-tab" aria-pressed="false">All findings</button>
       <button type="button" id="compare-tab" aria-pressed="true">By article</button>
       <button type="button" id="brief-tab" aria-pressed="false">Brief</button>
       <button type="button" id="log-tab" aria-pressed="false">Public screening log</button>
     </nav>
     <main id="main" tabindex="-1">
+    <section id="results-view" class="wrap" hidden aria-label="All findings"></section>
     <section id="leaderboard" class="wrap" aria-label="Compare advice"></section>
     <section id="brief-view" class="wrap" hidden aria-label="Brief"></section>
     <div id="source-log" hidden>

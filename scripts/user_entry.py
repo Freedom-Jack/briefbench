@@ -1,6 +1,5 @@
 """The one user entry for `/brief --bench`: zero-call cards and results, and keep or undo in the private Brief."""
-import argparse, hashlib, json, os, runpy
-import shlex, sys
+import argparse, hashlib, json, os, runpy, shlex, sys
 from datetime import date
 from importlib import resources
 from pathlib import Path
@@ -61,8 +60,7 @@ def linked_review(screen, ref):
 
 def returns(screen, only=None):
     """Only a completed treatment for this source, wording and reviewed scope can supply a result."""
-    bank = screen["coverage_bank"]()
-    inbox = screen["exchange"](ROOT)
+    bank, inbox = screen["coverage_bank"](), screen["exchange"](ROOT)
     runs = [r for r in inbox.receive(None, False)["runs"] if not r["simulated"]]
     found = {}
     for key,url,_,effect in bank["sources"]:
@@ -107,10 +105,14 @@ def returns(screen, only=None):
             continue
         if key in screen["published"]:
             found[key] = public(key,screen,screen["labels"])
-        item = found.setdefault(key,card("history",key,[("Status","Private development record · no adoption")]))
+        elif key not in screen["private"] and any(k==key for k,*_ in bank["sources"]):
+            found.setdefault(key,card("search",key,[("Next",TEXT["plan"])]))
+        item = found.setdefault(key,card("history",key,[("Status","Development record · no adoption")]))
+        if update := screen.get("updates",{}).get(key):
+            item["lines"][:0] = [[screen["as_of"]+" · "+k," · ".join(update[f])] for k,f in (("advice","topic"),(update["stage"],"note"))]
+            item["lines"].append(["Source",update["source"]])
         item["lines"].extend([["Local · "+k,v] for k,v in row["notes"].items()])
-        if "review" in row:
-            item["lines"].extend(linked_review(screen,row["review"]))
+        item["lines"].extend(linked_review(screen,row["review"]) if "review" in row else [])
     return found
 
 def public(subject, screen, labels):
@@ -119,18 +121,13 @@ def public(subject, screen, labels):
     if "finding" not in r:
         found = {e["id"] for e in r.get("matches", [])}
         rows = [(e["id"], e["advice"] + " · " + verdict(TEXT["outcomes"].get(e["outcome"], "open"), e["outcome"])) for e in r.get("matches", [])]
-        if plans := r.get("planning_sources"):
-            saved = returns(screen)
-            if want in saved:
-                return saved[want]
-            rows += [(k, ("private record" if k in saved else "registered plan") + " · " + p["url"]) for k,p in plans.items()]
+        if want in r.get("planning_sources",{}):
+            return returns(screen,want).get(want,card("search",subject,[("Next",TEXT["plan"])]))
         rows += [(x["id"], "related record") for x in r.get("related", []) if x["id"] not in found]
         terms = subject.casefold().split()
-        rows += [(k, "private record · briefbench test "+k) for k,v in screen.get("history_index",{}).items()
-                 if terms and k not in found and k not in (plans or {}) and all(t in " ".join(v["notes"].values()).casefold() for t in terms)]
+        rows += [(k, record_hint(screen,k)) for k,v in screen.get("history_index",{}).items() if terms and k not in found
+                 and all(t in str([v["notes"],screen["updates"].get(k)]).casefold() for t in terms)]
         step = "briefbench test ID shows one result card" if rows else "no matching record"
-        if want in (plans or {}) and want not in found:
-            step = TEXT["plan"]
         return card("search", subject, rows + [("Next", step)])
     c, usage, key, ident = r["comparison"], r["historical_usage"], TEXT["outcomes"].get(r["outcome"], "open"), r["target"].split()[0]
     level = TEXT["stages"].get(r["stage"], r["stage"])
@@ -181,15 +178,16 @@ def material(args, screen, labels, skill=None, prompt=None):
         ("Missing", missing and ", ".join(missing) + " · ask for them in one question"),
         ("Next", step), ASK], missing=missing)
 
+def record_hint(screen,key):
+    return ("private record" if key in screen["private"] else "public record")+" · briefbench test "+key
+
 def article(subject, url, screen):
     args = [subject, *(["--source-url", url] if url else [])]
     info = screen["screen"](argparse.ArgumentParser(allow_abbrev=False), args, ROOT, from_article=True, inspect=True)
     rows = [(k, "public record · briefbench test " + k) for k in info.get("registered", {})]
     plans = dict.fromkeys(info.get("coverage") or ())
     plans.update((k,None) for k,v in screen["history_index"].items() if v.get("source")==info["origin"])
-    if plans:
-        saved = returns(screen)
-        rows += [(k, ("private record" if k in saved else "registered plan")+" · briefbench test "+k) for k in plans if k not in info["registered"]]
+    rows += [(k,record_hint(screen,k)) for k in plans if k not in info["registered"]]
     rows += [("Related receipt",r["sha256"]+" · check wording and scope") for r in info.get("returned",[]) if not r["simulated"]]
     rows += [(f"Candidate {c['pick']}", f"{c['kind']} · {c['disposition']}") for c in info.get("candidates", [])]
     step = info["next"] if url else "Check matching IDs first. For a new passage use a private file outside Git · briefbench test FILE --source-url " + shlex.quote(subject)
@@ -230,7 +228,8 @@ def status(screen, saved=None):
     for r in (kept(screen, home) or {}).get("rules", []):
         rules.append((f"Kept {r['id']}", f"Personal wording untested · kept {r['kept']}"))
         rules.append((f"Source {r['id']}", f"{TEXT['verdicts'][r['verdict']]} · {r['evidence']}"))
-    names = list(returns(screen) if saved is None else saved) + experiments(home)
+    names = [k for k,c in (saved or returns(screen)).items() if k in screen["private"] or c["card"] in ("control","review") or
+             c["card"]=="result" and k not in screen["published"]] + experiments(home)
     return card("status", None, [("Your Brief", brief), ("Personal copies", copies), *rules, ("Kept rules", not rules and "none"),
                                  ("Local results", names and ", ".join(names) + " · briefbench test NAME" or "none yet"),
                                  ("Public results", "briefbench test ID or search words"),
@@ -306,8 +305,11 @@ def describe(args, screen, labels):
         return article(subject, args.source_url, screen)
     if Path(subject).is_dir() or Path(subject).is_file():
         return material(args, screen, labels, **{"skill" if Path(subject).is_dir() else "prompt": Path(subject)})
-    if subject.upper() in screen["history_index"]:
-        return returns(screen,subject.upper())[subject.upper()]
+    keys = list(dict.fromkeys(subject.upper().replace(",", " ").replace("，", " ").split()))
+    if keys and all(k in screen["history_index"] for k in keys):
+        if len(keys)==1:
+            return returns(screen,keys[0])[keys[0]]
+        return card("search", subject, [(k,record_hint(screen,k)) for k in keys]+[("Next","briefbench test ID")])
     return local(subject) if subject in experiments(log.data_dir(os.environ)) else public(subject, screen, labels)
 
 def main(argv=None) -> int:
@@ -328,8 +330,10 @@ def main(argv=None) -> int:
     index = screen["read_input"](path) if os.path.lexists(path) else {}
     require(isinstance(index,dict) and all(key and key==key.upper() and isinstance(row,dict) and isinstance(row.get("notes"),dict)
             and all(isinstance(v,str) for v in row["notes"].values()) for key,row in index.items()), "Invalid private history index.")
-    published = screen["read"](ROOT/"bench/public-evidence.json")["articles"]
-    screen.update(history_index=index, labels=labels, published={e["id"] for a in published for e in a["entries"]})
+    data = screen["read"](ROOT/"bench/public-evidence.json")
+    catalog = {k:dict(source=v["source"],notes={}) for k,v in data["updates"]["entries"].items()}
+    screen.update(history_index=catalog|index, private=index.keys(), updates=data["updates"]["entries"], labels=labels, as_of=data["updates"]["date"],
+                  published={e["id"] for a in data["articles"] for e in a["entries"]})
     if args.page:
         return page(args.page, screen)
     c = status(screen) if args.subject is None else describe(args, screen, labels)

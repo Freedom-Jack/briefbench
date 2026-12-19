@@ -68,6 +68,20 @@ def test_an_article_link_lists_its_recorded_advice_without_calls():
     assert "--source-url" in lines(c)["Next"]
 
 
+def test_public_updates_are_searchable_without_local_data_or_new_verdicts():
+    assert "9 of 9" in lines(card("q08"))["2026-12-18 · control"]
+    assert "Two of four" in lines(card("Q02"))["2026-12-18 · partial"]
+    assert "verdict" not in card("Q11")
+    assert "Fable 5.2" in lines(card("Q03"))["2026-12-18 · hold"]
+    assert "1 unresolved" in lines(card("Q09"))["2026-12-18 · review"]
+    assert "Q16" in lines(card("复述目标"))
+    assert list(lines(card("Q16，q02 Q16"))) == ["Q16", "Q02", "Next"]
+    assert "Q01" in lines(card("https://claude.dev/blog/rethinking-claude-code-best-practices/"))
+    assert "N31" in lines(card("pasted material"))
+    assert "Source" in lines(card("N15"))
+    assert not (log.data_dir(os.environ)/"history-index.json").exists()
+
+
 def test_private_history_joins_url_card_and_page_without_overriding_public_grade(tmp_path):
     url = "https://www.ycrootaccess.com/p/boris-cherny-building-claude-code"
     path = log.data_dir(os.environ) / "history-index.json"

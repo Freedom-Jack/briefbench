@@ -2,7 +2,7 @@
 
 Updated 18 Dec 2026. **This is the standing work queue for upcoming bench candidates.** It holds the five practitioner articles the repository names, three maintainer proposals and the other suggestions recorded elsewhere. Bench work resumes from this list. The sources are recorded here once.
 
-There are **24 suggestions from the five practitioner case studies, three maintainer proposals, and 33 additional source entries** below. These are **60 source-attributed entries, not 60 independent tricks**: repeated advice retains its source, and some existing claim cards combine more than one entry. This inventory does not filter items out because of age, present skill fit or missing evaluation support. Those remain separate decisions under [the design](docs/design.md). The [new-source intake](#new-source-intake-18-december-2026) holds 16 newer prompting candidates. Q09 and Q10 are registered separately. The other 14 await review.
+There are **24 suggestions from the five practitioner case studies, three maintainer proposals, and 33 additional source entries** below. These are **60 source-attributed entries, not 60 independent tricks**: repeated advice retains its source, and some existing claim cards combine more than one entry. This inventory does not filter items out because of age, present skill fit or missing evaluation support. Those remain separate decisions under [the design](docs/design.md). The [new-source intake](#new-source-intake-18-december-2026) holds 16 newer prompting candidates. See the [18 December review](bench/2026-12-18-findings.md) for the status of all 16.
 
 The five-article set comes from [More case studies: famous practitioners](docs/research/value-of-prompting/report.md#more-case-studies-famous-practitioners). That section records 30 points: 24 actionable suggestions below and six observations/examples kept as references at the end. Its Mollick case includes a companion essay.
 
@@ -10,25 +10,33 @@ The five-article set comes from [More case studies: famous practitioners](docs/r
 
 ## Resume here
 
-**18 December 2026 · Integrated baseline.** Use `main` and daily Brief 0.2.1.
+**18 December 2026 · Article screens closed.** Use `main` and daily Brief 0.2.1.
 Work on the prompt the user supplies or identifies. Clarify missing essentials.
-A combined test input does not establish a requirement to merge earlier chat.
-There is no separate rewrite or pilot before the article queue. Check
-[private history](docs/paired-screen.md#private-history) and the public
-snapshot before selecting work. Q01–Q08 and Q11–Q16 await screening.
-Q09 and Q10 have private returns. Check older open items against their
-latest records. No new measurements, adoption or publication are authorized
-by this list. The following dated checkpoints preserve earlier decisions.
+Start with the [122 findings](https://freedom-jack.github.io/briefbench/),
+[batch notes](bench/2026-12-18-findings.md) and [private history](docs/paired-screen.md#private-history).
+The 17-item batch used 36 role turns. No new treatment pairs qualified.
+
+- Q01, Q07, Q08 and Q15 reached the ordinary-request ceiling. Q02 and Q16
+  share two successful controls and two tool failures. Keep their original
+  records. For a future batch, state file permissions upfront on fresh tasks.
+- N10 recovered the missing fact. Resolve its ambiguous filename before
+  another use. N31 requires separate content and formatting checks.
+  Q09 and Q10 keep three unresolved blind-review pairs between them.
+- Q03–Q06 need supported subscription verification for the specified models.
+  Q11–Q14 and the R11 reviewer need a verifiable included-use route.
+  Recheck only if the relevant condition changes. No substitute models.
+- A checked Q item has a recorded disposition. Only a paired comparison
+  can show an effect. This checkpoint authorizes no further measurements.
+  The following dated checkpoints preserve earlier decisions.
 
 For the original 60, N01–N42, the four additional E items and the repeat
 references, check the [14 December return](https://github.com/Freedom-Jack/briefbench/blob/e6827b3a07c66887a8ca1ff2b98eb4893964fbd6/orders/briefbench-all-advice/RESULT.md)
 before interpreting an older queue label. Its coverage table includes the
 original 60. Use the later private returns for the corresponding follow-ups.
 Keep the H and U usage locks, the closed I panel and the stopped report
-pool in place. For the next article batch, start with Q02 and Q16 on
-existing task families, subject to review of the source, controls and cost.
+pool in place. Do not repeat the ordinary runs for this batch.
 
-**18 December 2026 · [Q10](claims/document-consistency.md).** The private text-report comparison and [paired blind assessment](docs/paired-screen.md#review-existing-answers) are closed. Read the local report before any follow-up. Keep the flagged comparisons open for human adjudication if individual labels are needed. They cannot change this screen’s default decision. Reuse the document bank only under an approved plan. Leave Q01–08 and Q11–16 pending. The public 60-entry inventory and daily 0.2.1 remain unchanged.
+**18 December 2026 · [Q10](claims/document-consistency.md).** The private text-report comparison and [paired blind assessment](docs/paired-screen.md#review-existing-answers) are closed. Read the local report before any follow-up. Keep the flagged comparisons open for human adjudication if individual labels are needed. They cannot change this screen’s default decision. Reuse the document bank only under an approved plan. At that checkpoint Q01–08 and Q11–16 were pending. The public 60-entry inventory and daily 0.2.1 remain unchanged.
 
 **18 December 2026 · [Q09](claims/unconfirmed-findings.md).** The paired
 development screen is closed. Preserve its private return and original
@@ -834,7 +842,7 @@ These candidates come from a search for prompting advice from popular or authori
 - It is new to this queue. Advice that repeats, reverses, narrows or combines an existing entry or an entry in the [extended coverage table](https://github.com/Freedom-Jack/briefbench/blob/e6827b3a07c66887a8ca1ff2b98eb4893964fbd6/orders/briefbench-all-advice/artifacts/coverage.csv) (N01–N42, E01–E04) is left out.
 - It changes only the text the agent receives: the request, a follow-up, a rules-file line or reviewer instructions. Settings, native commands, tools, multi-session workflows and domain methods are left out.
 
-Q09 and Q10 have claim cards. These candidates carry `Q` numbers, stay outside the 60 entries and the [public evidence](bench/public-evidence.json), and authorize no screen. When one is selected for a comparison, register it as an entry, design the comparison on its card and record its lifecycle links. Vendor pages without a date are dated by the release of the model they describe. Before a candidate is used, check its source again: the recency rule ages out about three months after publication. The search record, with the excluded advice and the reason for each exclusion, is kept outside Git (local only).
+Q09 and Q10 have claim cards. The Q numbers sit outside the 9 December snapshot. The separate [public index](bench/public-evidence.json) records their status. The listing authorizes no screen. When one is selected for a comparison, register it as an entry, design the comparison on its card and record its lifecycle links. Vendor pages without a date are dated by the release of the model they describe. Before a candidate is used, check its source again: the recency rule ages out about three months after publication. The search record, with the excluded advice and the reason for each exclusion, is kept outside Git (local only).
 
 Three sources were checked by name. Thibault Sottiaux, who leads Codex at OpenAI, published no qualifying prompting advice in the window; his widely shared 14 December reply to xQc asks Codex to change its own settings. Lauren Tan (@poteto) posted many prompt-wording tips on X in the window, several of them widely shared; one is a second source for Q16, and the others repeat existing entries. The streamer xQc's "swarm it" is a workflow trigger that repeats existing entries. See [viral posts checked](#viral-posts-checked-18-december-2026).
 
@@ -842,8 +850,8 @@ Three sources were checked by name. Thibault Sottiaux, who leads Codex at OpenAI
 
 [Original source](https://claude.dev/blog/rethinking-claude-code-best-practices/) (Anthropic, 16 Dec 2026; also given as a conference talk).
 
-- [ ] `Q01` For each rule you keep in a rules file or system prompt, tell the agent why. The reason also tells it where the rule does not apply (example: use the auth helper in API routes, because it refreshes expired tokens). Also in [Lance Martin, Unhobbling agent harnesses](https://claude.dev/blog/unhobbling-agent-harnesses/) (8 Dec 2026) and the [Fable 5.2 guide](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2). *Bench:* extend the F14/F24 project-rule tasks with a case where the reason shows the rule does not apply, through the bank update procedure; grade correct use and over-application. *Related:* F03, F14, F24, F05.
-- [ ] `Q02` When the tests were written before the work, tell the agent that the tests check the work, so it should solve the real problem and not only the cases they cover. *Bench:* reuse the F01 sample-verification family (visible sample tests, hidden grading on new inputs); grade hidden-test passes and special-casing of visible inputs. *Related:* F21, F01, F08, R10, N16.
+- [x] `Q01` For each rule you keep in a rules file or system prompt, tell the agent why. The reason also tells it where the rule does not apply (example: use the auth helper in API routes, because it refreshes expired tokens). Also in [Lance Martin, Unhobbling agent harnesses](https://claude.dev/blog/unhobbling-agent-harnesses/) (8 Dec 2026) and the [Fable 5.2 guide](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2). *Bench:* extend the F14/F24 project-rule tasks with a case where the reason shows the rule does not apply, through the bank update procedure; grade correct use and over-application. *Related:* F03, F14, F24, F05.
+- [x] `Q02` When the tests were written before the work, tell the agent that the tests check the work, so it should solve the real problem and not only the cases they cover. *Bench:* reuse the F01 sample-verification family (visible sample tests, hidden grading on new inputs); grade hidden-test passes and special-casing of visible inputs. *Related:* F21, F01, F08, R10, N16.
 
 ### Anthropic — Prompting Claude Fable 5.2
 
@@ -863,8 +871,8 @@ Three sources were checked by name. Thibault Sottiaux, who leads Codex at OpenAI
 
 [Getting the most out of Opus 5.5 in Claude and Claude Code](https://claude.dev/blog/getting-the-most-out-of-opus-5-5/) (22 Sep 2026) · [How the Claude Code team does code review](https://claude.dev/blog/solving-code-review-at-anthropic/) (with Morgan Westlee Lunt and Qing Wang, 15 Oct 2026) · [A practical guide to shipping with Claude Code](https://claude.dev/blog/the-work-after-you-open-a-pr/) (24 Nov 2026).
 
-- [ ] `Q07` Tell a code reviewer to list only problems it would block the merge for, each with file, line, why it is wrong and how to show it fails; to report at most five style or naming nits; and to say plainly when there is nothing to fix. The parts appear across the three posts and in Hallie's REVIEW.md example. *Bench:* reuse F22's planted-defect review tasks and add a clean diff and a style-heavy diff; grade blocking findings, evidence, nit count and false alarms. F22's plain reviewer already had zero false alarms, so a ceiling on clean diffs is likely. *Related:* F22, N16, R10.
-- [ ] `Q08` Tell a code reviewer to name the bug class when the same bug appears more than once, so the author fixes every instance. From the 15 Oct post; Hallie's REVIEW.md example gives a user-written form. *Bench:* add a review task with one bug class planted in several places to F22's family; grade whether every instance is named and fixed. *Related:* F22, F14.
+- [x] `Q07` Tell a code reviewer to list only problems it would block the merge for, each with file, line, why it is wrong and how to show it fails; to report at most five style or naming nits; and to say plainly when there is nothing to fix. The parts appear across the three posts and in Hallie's REVIEW.md example. *Bench:* reuse F22's planted-defect review tasks and add a clean diff and a style-heavy diff; grade blocking findings, evidence, nit count and false alarms. F22's plain reviewer already had zero false alarms, so a ceiling on clean diffs is likely. *Related:* F22, N16, R10.
+- [x] `Q08` Tell a code reviewer to name the bug class when the same bug appears more than once, so the author fixes every instance. From the 15 Oct post; Hallie's REVIEW.md example gives a user-written form. *Bench:* add a review task with one bug class planted in several places to F22's family; grade whether every instance is named and fixed. *Related:* F22, F14.
 - [x] **Q09:** For research and analysis, ask the model to mark anything it could not confirm and say where it looked. From the 22 Sep post, for Claude research reports and Claude Code. *Bench:* use the [shared source checks](claims/unconfirmed-findings.md) with partial and complete records. *Related:* N16, R08, R10.
 - [x] **Q10:** When checking a long plan, report or deck, ask for contradictory figures, dates and names with quotations and locations. From the 22 Sep post for Claude apps. *Bench:* [long document comparison](claims/document-consistency.md) in a separate private text bank. Check for mistaken corrections as well as missed issues. *Related:* F22, R10, Q09.
 
@@ -886,13 +894,13 @@ Three sources were checked by name. Thibault Sottiaux, who leads Codex at OpenAI
 
 [Original source](https://www.latent.space/p/thariq) (28 Sep 2026; then on Anthropic's Claude Code team).
 
-- [ ] `Q15` Ask the model to write decision or implementation notes that list the options it considered and did not take, so you can review them and redirect it. He prefers building this into the harness; only the request wording is queued here. *Bench:* needs coding tasks where a better option is likely to be dropped, plus a scripted owner who reads the notes and redirects once; the F09 scripted-owner protocol could host it. *Related:* F09, R03, N11.
+- [x] `Q15` Ask the model to write decision or implementation notes that list the options it considered and did not take, so you can review them and redirect it. He prefers building this into the harness; only the request wording is queued here. *Bench:* needs coding tasks where a better option is likely to be dropped, plus a scripted owner who reads the notes and redirects once; the F09 scripted-owner protocol could host it. *Related:* F09, R03, N11.
 
 ### Lauren Tan — pstack poteto-mode
 
 [Original source](https://github.com/cursor/plugins/tree/main/pstack/skills/poteto-mode) (rule added 27 Oct 2026, current wording since 16 Nov 2026). An earlier form was [posted on X](https://x.com/poteto/status/2104744961904394699) on 29 Sep 2026: she named asking the agent to restate her goals and the problem in its own words as one of her most-used prompts (about 870,000 views by early December, as reported by [waytoagi](https://www.waytoagi.com/en/kb/columns/ai-lauren-poteto)).
 
-- [ ] `Q16` On the first message of a task, restate the user's goal and the smallest change that meets it, then continue without waiting for confirmation. In the source it sits inside a mode the user starts by hand. *Bench:* runs on the existing coding tasks with hidden tests plus a scripted diff-size and scope check; no new task kind needed. *Related:* F09, F19, N10, N15, F20, O01.
+- [x] `Q16` On the first message of a task, restate the user's goal and the smallest change that meets it, then continue without waiting for confirmation. In the source it sits inside a mode the user starts by hand. *Bench:* runs on the existing coding tasks with hidden tests plus a scripted diff-size and scope check; no new task kind needed. *Related:* F09, F19, N10, N15, F20, O01.
 
 ### Viral posts checked, 18 December 2026
 
