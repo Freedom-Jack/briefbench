@@ -106,31 +106,14 @@ def measure(command, workspace, env, protocol, condition, seed, diagnostic=None)
 
 def local_measure(program=None, key=None, protocol=None, condition=None, seed=None, diagnostic=None):
     """A private Linux mount and network namespace, independent of every agent CLI."""
-    box, python = "/usr/bin/bwrap", "/usr/bin/python3"
-    if sys.platform != "linux" or not all(Path(p).is_file() for p in (box,python,"/usr/bin/socat")):
-        raise ConfigError("This latency panel needs Linux/WSL2, bubblewrap, socat and system Python 3. Preview only.")
+    if sys.platform != "linux":
+        raise ConfigError("This latency panel needs Linux/WSL2 with bubblewrap and system Python 3. Preview only.")
     with TemporaryDirectory(prefix="bb-grade-") as temporary:
-        root = Path(temporary)
+        root = Path(temporary).resolve()
         source = root / SOURCE
         source.write_bytes(program or b"")
-        cmd = [box, "--die-with-parent", "--unshare-all", "--new-session", "--clearenv", "--dev", "/dev"]
-        for path in (python, "/usr/lib", "/lib", "/lib64"):
-            if Path(path).exists():
-                cmd.extend(["--ro-bind",path,path])
-        cmd += ["--ro-bind", str(source), "/work/"+SOURCE, "--chdir", "/work", "--remount-ro", "/",
-                python, "-I", "-B", "-S", "-c"]
-        probe = """import os, json
-assert not os.path.exists('/etc/passwd') and os.listdir('.') == ['preview.py']
-assert os.statvfs('.').f_flag & os.ST_RDONLY and os.statvfs('preview.py').f_flag & os.ST_RDONLY
-"""
-        try:
-            subprocess.run([*cmd, probe], cwd=root, env={}, stdin=subprocess.DEVNULL, capture_output=True,
-                           timeout=15, check=True)
-        except (OSError, subprocess.SubprocessError):
-            raise ConfigError("Local read-only latency grader unavailable. No fallback.") from None
-        if program is None:
-            return [digest(Path(p)) for p in (box,python)]
-        return measure([*cmd,protocol["PROBE"],"/work"],root,{},protocol,condition,seed,diagnostic)
+        cmd, work, identity = runner.read_only_python(source)
+        return identity if program is None else measure([*cmd,protocol["PROBE"],work],root,{},protocol,condition,seed,diagnostic)
 
 def isolated_measure(program, key, protocol, condition, seed, diagnostic=None):
     agent = next(agent for agent in presets.AGENTS.values() if "confined-grader" in agent.roles)

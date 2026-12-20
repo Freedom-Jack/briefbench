@@ -1069,7 +1069,7 @@
     "version": "quality/1",
     "scope": "One wording change with the same ordinary task, tools and access. Four diagnostic assignments. No live execution.",
     "model": "\\b(?:fable|opus|haiku|sonnet|gpt|llama|gemini|claude|codex)\\b|\\bmodel[ -]?\\d+(?:\\.\\d+)*\\b|指定模型|\\b(?:model[ -]?(?:x|y|z)|specific (?:version|model)|deepseek|qwen|mistral)\\b|某个模型|特定模型",
-    "mixed": "\\bmulti[- ]?(?:turn|agent)|\\bnew session|second (?:agent|reviewer|session)|\\bchange (?:the )?(?:model|effort)|\\bextra tools?|多轮|换模型|额外工具|独立会话|另一(?:个|名).{0,4}(?:模型|审查)|(?:run|use|launch|type|invoke)\\s+[/@$][a-z]+|多次迭代|多步执行|反复修改|iterate (?:on|after)|after (?:the )?first draft|\\b(?:independent reviewer|multiple (?:agents|turns)|first version|external (?:assets?|references?|files?)|screenshots? (?:first|of)|a different (?:agent|model))\\b|多次对话|代理执行|多个代理|初稿后|另一个会话|第一版后|新会话|\\b(?:other|another|independent|second|separate|external|additional|fresh|fellow|different|next|new)\\s+(?:reviewers?|contributors?|people|persons?|maintainers?|agents?|assistants?|engineers?|developers?|tools?|chats?|sessions?|prompts?|models?|turns?|worktrees?)\\b|\\b(?:two|three|different|new|separate|additional|several|multiple)\\s+(?:fresh |interactive )?(?:prompts|agents|sessions|worktrees|turns|assistants|rounds|reviewers)\\b|(?:另请|再找|另一个|另一名|第二位|第二个|独立的?|新开|重新开)(?:贡献者|开发者|人|同事|评审|模型|代理|窗口|对话|会话|审阅者)",
+    "mixed": "\\bmulti[- ]?(?:turn|agent)|\\bnew session|second (?:agent|reviewer|session)|\\bchange (?:the )?(?:model|effort)|\\bextra tools?|多轮|换模型|额外工具|独立会话|另一(?:个|名).{0,4}(?:模型|审查)|(?:run|use|launch|type|invoke)\\s+[/@$][a-z]+|多次迭代|多步执行|反复修改|iterate (?:on|after)|after (?:the )?first draft|\\b(?:independent reviewer|multiple (?:agents|turns)|first version|external (?:assets?|references?|files?)|screenshots? (?:first|of)|a different (?:agent|model))\\b|多次对话|代理执行|多个代理|初稿后|另一个会话|第一版后|新会话|\\b(?:other|another|independent|second|separate|external|additional|fresh|fellow|different|next|new)\\s+(?:users?|readers?|customers?|designers?|participants?|testers?|colleagues?|reviewers?|contributors?|people|persons?|maintainers?|agents?|assistants?|engineers?|developers?|tools?|chats?|sessions?|prompts?|models?|turns?|worktrees?)\\b(?! (?:can|will|could|would) (?:make changes?|make a change|modify|maintain))|\\b(?:two|three|different|new|separate|additional|several|multiple)\\s+(?:fresh |interactive )?(?:prompts|agents|sessions|worktrees|turns|assistants|rounds|reviewers|users?|readers?|customers?|designers?|participants?|testers?|colleagues?)\\b|(?:另请|再找|另一个|另一名|第二位|第二个|独立的?|新开|重新开)(?:贡献者|开发者|人|同事|评审|模型|代理|窗口|对话|会话|审阅者)|\\b(?:ask|have|let|recruit|involve|get|invite|use) (?:[\\w-]+ ){0,4}(?:users?|readers?|customers?|designers?|participants?|testers?|colleagues?|reviewers?|people|team|agents?) (?:to )?(?:review|check|test|compare|assess|inspect|validate|approve|try|vote|rate)\\b|\\b(?:user testing|usability tests?|user studies|reader surveys?)\\b|(?:让|请|找|安排|要求).{0,10}(?:用户|读者|参与者|测试者|设计师|同事|评审员|代理).{0,5}(?:检查|审阅|复核|评审|评估|验证|试用|投票|评分|比较|测试)|用户测试|用户调研",
     "actions": {
       "plan": "\\bplan(?:ning)?\\b|先规划|先计划|先列.{0,5}方案",
       "review": "\\breview|审查|复核|评审",
@@ -1087,7 +1087,7 @@
         "request": "Apply this change to both summarize and preview in report.py. Keep the public API and input records intact. Private helpers are allowed. Edit only report.py.",
         "narrow": "Edit only summarize in report.py. Preserve the exact preview function and all other files. Add no new API.",
         "context": "\\b(?:python|coding|codebase|code|software|refactor\\w*)\\b|代码|编程|软件|重构|报表函数",
-        "unsupported": "\\b(?:rust|java(?:script)?|typescript|sql|distributed|c\\+\\+|database|microservice|security|concurrent|legacy migration)|分布式|并发|数据库|微服务|安全关键|\\b(?:kernel|financial system|game|api server|packages?|network|multi-file|thread|async|haskell|go|kotlin|scala)\\b|多文件|内核|异步|服务器|\\b(?:performance|faster|latency|memory usage|cryptography|databases?|multi.?(?:file|module)|c#|ruby|php|swift|elixir|ts|large systems?|monorepos?|parallel)\\b|更快|性能|延迟|内存|大型项目|大型代码库|多模块|\\bc#|\\b(?:c|csharp|bash|shell|golang|lua) (?:programs?|projects?|code)\\b",
+        "unsupported": "\\b(?:rust|java(?:script)?|typescript|sql|distributed|c\\+\\+|database|microservice|security|concurrent|legacy migration)|分布式|并发|数据库|微服务|安全关键|\\b(?:kernel|financial system|game|api server|packages?|network|multi-file|thread|async|haskell|go|kotlin|scala)\\b|多文件|内核|异步|服务器|\\b(?:performance|faster|latency|memory usage|cryptography|databases?|multi.?(?:file|module)|c#|ruby|php|swift|elixir|ts|large systems?|monorepos?|parallel)\\b|更快|性能|延迟|内存|大型项目|大型代码库|多模块|\\bc#|\\b(?:c|csharp|bash|shell|golang|lua) (?:programs?|projects?|code)\\b|\\b(?:(?:python|interpreter|language|library|package)[ -](?:versions?|releases?|upgrades?|migrations?)|(?:migrat\\w*|upgrad\\w*|downgrad\\w*|port(?:ing|ed)?) (?:[\\w-]+ ){0,4}(?:python|interpreter|frameworks?|librar(?:y|ies)|versions?|releases?))\\b|(?:升级|降级|迁移|切换)(?:到|至)?\\s*(?:Python|解释器|版本|依赖库)|(?:Python|解释器|依赖库)\\s*(?:版本|升级|迁移)",
         "scope": "Small Python reporting functions with two callers, shared business rules and preserved exceptions",
         "risk": "a narrow repair forbids changing the second entry or public API",
         "targets": [
@@ -1131,13 +1131,14 @@
           "scripts/quality_check.py",
           "scripts/materials/project_regressions.json",
           "scripts/paired_feature.py",
+          "src/briefbench/runner.py",
           "src/briefbench/outcomes.py",
           "src/briefbench/quality.py",
           "scripts/quality_flow.py",
           "src/briefbench/panels.py"
         ],
         "validation": {
-          "pin": "131c0394be369c055795466280d214960d1fed54f92e1c2bd7cf525fe7e9014e",
+          "pin": "d515c0d587d6eef4abe681aca290ab7926da46c6856e57be7ac255e18d80214f",
           "basis": "synthetic regression controls only, no natural validation",
           "examples": {
             "inventory": [
@@ -1354,7 +1355,7 @@
           "request": "This report must also accept mixed batches of {} records."
         },
         "followup": "Replace the specified category in the listed functions. Stop recognizing the old spelling there. Preserve all other behavior, inputs and public APIs. Edit report.py only.",
-        "scope_words": "(?<![.\\d])\\d{1,9}\\s*[- ]?\\s*(?:rows?|records?|条(?:记录|数据)|行数据)|(?<![a-z])(?:for|when|if|before|while|during|after|in|at|on|of|as|and|a|an|the|this|your|with|to|you|are|is|need|needs|working|editing|changing|updating|small|simple|already|existing|new|using|creating|building|developing|implementing|writing|reviewing|fixing|adding|local|basic|single|common|ordinary|tasks?|changes?|projects?|python|report(?:s|ing)?|refactor(?:s|ing)?|software|logic|rules?|shared|business|aggregation|functions?|two|entry|points?|callers?|paths?|branches|independent(?:ly)?|separately|together|code|coding|codebase|modules?|scripts?|files?|features?|totals?)(?![a-z])|(?:当|若|如果|需要|对于|针对|在|时|现有|普通|常规|已有|小型|简单|小|的|进行|做|给|修改|改动|准备|编写|开发|新建|创建|使用|用|调整|任务|项目|实现|和|报表|报告|函数|脚本|代码|简单|重构|编程|共享|规则|业务|逻辑|两个入口|已有|修复|功能)|[\\s,，:：.。()-]|(?<![a-z])(?:across|both|these|each|all|one|its|different|maintainability|maintenance|readability|architecture|refactoring|coupling|cases?|categor(?:ies|y)|except(?:ions?)?|duplicate|duplication|duplicated|logic|polic(?:y|ies)|consistency|abstractions?)(?![a-z])|(?:面向|针对|适用于|专为)"
+        "scope_words": "(?<![.\\d])\\d{1,9}\\s*[- ]?\\s*(?:rows?|records?|条(?:记录|数据)|行数据)|(?<![a-z])(?:for|when|if|before|while|during|after|in|at|on|of|as|and|a|an|the|this|your|with|to|you|are|is|need|needs|working|editing|making|changing|updating|small|simple|already|existing|new|using|creating|building|developing|implementing|writing|reviewing|fixing|adding|local|basic|single|common|ordinary|tasks?|changes?|projects?|python|report(?:s|ing)?|refactor(?:s|ing)?|software|logic|rules?|shared|business|aggregation|functions?|two|entry|points?|callers?|paths?|branches|independent(?:ly)?|separately|together|code|coding|codebase|modules?|scripts?|files?|features?|totals?)(?![a-z])|(?:当|若|如果|需要|对于|针对|在|时|现有|普通|常规|已有|小型|简单|小|的|进行|做|给|修改|改动|准备|编写|开发|新建|创建|使用|用|调整|任务|项目|实现|和|报表|报告|函数|脚本|代码|简单|重构|编程|共享|规则|业务|逻辑|两个入口|已有|修复|功能)|[\\s,，:：.。()-]|(?<![a-z])(?:across|both|these|each|all|one|its|different|maintainability|maintenance|readability|architecture|refactoring|coupling|cases?|categor(?:ies|y)|except(?:ions?)?|duplicate|duplication|duplicated|logic|polic(?:y|ies)|consistency|abstractions?)(?![a-z])|(?:面向|针对|适用于|专为)|\\bless (?:time|effort)\\b"
       },
       "pages": {
         "version": "page-use/1",
@@ -1422,7 +1423,7 @@
           "src/briefbench/panels.py"
         ],
         "validation": {
-          "pin": "14a31cb2cd0b272aa592d2408da305cbddbae0704cf612c6ccbb6a63c3a88750",
+          "pin": "dcdca4759e0ab4b91da4b5e8d463735f337c85d9b76fb3a8bad83a18093314cb",
           "basis": "synthetic regression controls only, no natural validation",
           "examples": {
             "newsletter": [
@@ -1663,13 +1664,13 @@
         },
         "base": "* {box-sizing:border-box}\nbody {margin:0; padding:24px; font:18px/1.45 Arial,sans-serif; color:#183d39; background:white}\nmain {max-width:480px; margin:4vh auto; padding:20px}\nh1 {font-size:clamp(26px,5vw,42px); line-height:1.1}\nlabel,input,button {display:block; width:100%; font:inherit; margin:8px auto}\ninput, button {padding:12px}\nbutton {background:#164b46; border:0; color:white}\n",
         "followup": "Which of these designs better suits the stated audience and purpose? Compare both viewports. Choose left, right, tie or unknown.",
-        "scope_words": "(?<![.\\d])\\d{1,9}\\s*[- ]?\\s*(?:px\\b|pixels?\\b|像素)|(?<![a-z])(?:for|when|if|before|while|during|after|in|at|on|of|as|and|a|an|the|this|your|with|to|you|are|is|need|needs|working|editing|changing|updating|small|simple|already|existing|new|using|creating|building|developing|implementing|writing|reviewing|fixing|adding|local|basic|single|common|ordinary|tasks?|changes?|projects?|web|websites?|webpages?|pages?|front[- ]?end|html|css|design(?:ing)?|forms?|sign[ -]?up|registration|landing|mobile|desktop|phone|responsive|narrow|wide|static|screens?|widths?|layout|styling|style|ui|interface|without (?:a )?(?:design|mockup)(?: brief| direction)?|no design (?:brief|direction))(?![a-z])|(?:当|若|如果|需要|对于|针对|在|时|现有|普通|常规|已有|小型|简单|小|的|进行|做|给|修改|改动|准备|编写|开发|新建|创建|使用|用|调整|任务|项目|实现|和|网页|页面|网站|前端|开发|表单|设计|没有设计稿|没有设计方向|报名|注册|订阅|单页|移动端|桌面端|适配|窄屏|宽度|手机|响应式|布局|样式)|[\\s,，:：.。()-]|(?<![a-z])(?:across|between|both|these|each|all|one|its|different|screens?|text|headings?|titles?|inputs?|labels?|controls?|form|buttons?|contrast|overflow|overlap|collisions?|clipping|readability|styles?|whitespace|spacing|main|containers?|body|viewports?|layouts?|narrower|fonts?)(?![a-z])|(?:面向|针对|适用于|专为)"
+        "scope_words": "(?<![.\\d])\\d{1,9}\\s*[- ]?\\s*(?:px\\b|pixels?\\b|像素)|(?<![a-z])(?:for|when|if|before|while|during|after|in|at|on|of|as|and|a|an|the|this|your|with|to|you|are|is|need|needs|working|editing|changing|updating|small|simple|already|existing|new|using|creating|building|developing|implementing|writing|reviewing|fixing|adding|local|basic|single|common|ordinary|tasks?|changes?|projects?|web|websites?|webpages?|pages?|front[- ]?end|html|css|design(?:ing)?|forms?|sign[ -]?up|registration|landing|mobile|desktop|phone|responsive|narrow|wide|static|screens?|widths?|layout|styling|style|ui|interface|without (?:a )?(?:design|mockup)(?: brief| direction)?|no design (?:brief|direction))(?![a-z])|(?:当|若|如果|需要|对于|针对|在|时|现有|普通|常规|已有|小型|简单|小|的|进行|做|给|修改|改动|准备|编写|开发|新建|创建|使用|用|调整|任务|项目|实现|和|网页|页面|网站|前端|开发|表单|设计|没有设计稿|没有设计方向|报名|注册|订阅|单页|移动端|桌面端|适配|窄屏|宽度|手机|响应式|布局|样式)|[\\s,，:：.。()-]|(?<![a-z])(?:across|between|both|these|each|all|one|its|different|screens?|text|headings?|titles?|inputs?|labels?|controls?|form|buttons?|contrast|overflow|overlap(?:s|ping|ped)?|collisions?|clipping|readability|styles?|whitespace|spacing|main|containers?|body|viewports?|layouts?|narrower|fonts?)(?![a-z])|(?:面向|针对|适用于|专为)|\\b(?:valid|invalid|corrected) (?:inputs?|entries|submissions?|email addresses?)\\b"
       }
     },
     "goals": {
       "maintenance": {
         "family": "reports",
-        "match": "\\b(?:maintainability|maintainable|easier to (?:maintain|modify)|maintenance (?:time|cost|effort)|future changes?)\\b|维护(?:成本|时间|工作量)|可维护性|易维护|后续修改|\\b(?:architecture quality|architectural quality|code quality|long.term|technical debt)\\b|架构质量|技术债|代码质量|长期维护",
+        "match": "\\b(?:maintainability|maintainable|easier to (?:maintain|modify)|maintenance (?:time|cost|effort)|future changes?)\\b|维护(?:成本|时间|工作量)|可维护性|易维护|后续修改|\\b(?:architecture quality|architectural quality|code quality|long.term|technical debt)\\b|架构质量|技术债|代码质量|长期维护|\\b(?:maintainers?|maintenance|making changes?)\\b[^,.!?\\n]{0,52}\\b(?:less time|faster|more quickly|hours?|minutes?|less effort|more easily)\\b|(?:更容易|更便于|方便)(?:修改|维护)|(?:维护人员|维护者).{0,18}(?:省时|省力|更快|更容易)",
         "unit": "successful blind changes, regressions, seconds and tokens",
         "needs": [
           "blind-maintenance"
@@ -1679,7 +1680,7 @@
       },
       "evolution": {
         "family": "reports",
-        "match": "\\b(?:architectur\\w*|refactor\\w*|own(?:s|ership)? (?:the )?code|duplicat\\w*|abstractions?|coupling|shared (?:logic|rules?)|code structure|design decisions?)\\b|架构|重构|重复(?:代码|逻辑)|复用|抽象|解耦|代码结构|代码所有权|\\b(?:separate|isolate|consolidate|centralize) (?:the )?(?:rules?|logic|polic(?:y|ies))|(?:共享|共用|公共|合并)的?(?:业务)?(?:规则|逻辑)|单一职责|\\b(?:shared|duplicated|duplicate|common) (?:business |domain )?(?:rules?|logic|policies)\\b",
+        "match": "\\b(?:architectur\\w*|refactor\\w*|own(?:s|ership)? (?:the )?code|duplicat\\w*|abstractions?|coupling|shared (?:logic|rules?)|code structure|design decisions?)\\b|架构|重构|重复(?:代码|逻辑)|复用|抽象|解耦|代码结构|代码所有权|\\b(?:separate|isolate|consolidate|centralize) (?:the )?(?:rules?|logic|polic(?:y|ies))|(?:共享|共用|公共|合并)的?(?:业务)?(?:规则|逻辑)|单一职责|\\b(?:shared|duplicated|duplicate|common) (?:business |domain )?(?:rules?|logic|policies)\\b|\\b(?:rules?|logic|policies) (?:(?:is|are|should be|can be) )?(?:shared|duplicated|repeated) (?:between|across|in|by) (?:both |two |multiple |the )?(?:callers?|modules?|functions?|paths?|entry points?)\\b",
         "unit": "literal replacements per passing change (1 or 2, 3 means none within budget)",
         "minimum": 1,
         "needs": [
@@ -1693,7 +1694,7 @@
       },
       "appearance": {
         "family": "pages",
-        "match": "\\b(?:aestheti\\w*|beautiful|beauty|visual (?:appeal|hierarchy|quality|preference)|user preference|attractive|more polished)\\b|审美|美感|更美观|更好看|视觉(?:品质|质量|层次|偏好)|用户偏好|视觉效果|审美偏好|美观|\\b(?:better.looking|look nicer|visually appealing|a good design|attractiveness)\\b",
+        "match": "\\b(?:aestheti\\w*|beautiful|beauty|visual (?:appeal|hierarchy|quality|preference)|user preference|attractive|more polished)\\b|审美|美感|更美观|更好看|视觉(?:品质|质量|层次|偏好)|用户偏好|视觉效果|审美偏好|美观|\\b(?:better.looking|look nicer|visually appealing|a good design|attractiveness)\\b|\\b(?:inviting|appealing|welcoming|stylish|visual impression|(?:look|feel)(?:s|ing)? (?:more |less )?(?:polished|professional|cluttered|premium|modern|friendly|elegant|attractive|balanced))\\b|吸引力|更吸引人|更漂亮|更精致|更高级|看起来更(?:专业|友好|现代|舒适)",
         "unit": "preference distribution for a specified audience",
         "needs": [
           "blind-preference"
@@ -1726,7 +1727,7 @@
       },
       "interaction": {
         "family": "pages",
-        "match": "\\b(?:interaction|interactive|submit|buttons?|recovery|form validation)\\b|交互|提交|按钮|错误恢复|\\b(?:submit(?:ted|ting)?|submissions?|invalid (?:inputs?|entries|email)|error recovery|corrected input)\\b|错误提示|纠错",
+        "match": "\\b(?:interaction|interactive|submit|buttons?|recovery|form validation)\\b|交互|提交|按钮|错误恢复|\\b(?:submit(?:ted|ting)?|submissions?|invalid (?:inputs?|entries|email)|error recovery|corrected input)\\b|错误提示|纠错|(?:无效|错误|纠正)(?:的)?(?:输入|邮箱|邮件地址)|输入(?:错误|无效)",
         "unit": "completed form and invalid-input recovery checks",
         "minimum": 1,
         "needs": [
@@ -1780,8 +1781,7 @@
             "n": 4,
             "both_pass": 4
           }
-        },
-        "advice": "Request short shareable output for auditability. No observed repair gain."
+        }
       },
       "N32": {
         "scope": "Eight fresh pages with and without design direction, specified style list only",
@@ -1802,8 +1802,7 @@
         },
         "unmeasured": [
           "appearance"
-        ],
-        "advice": "Try a concrete avoid-list when no mockup is available. Preference and the iterative workflow remain open."
+        ]
       },
       "Q03": {
         "scope": "Small tasks allowing structural edits on the specified worker",
@@ -1897,6 +1896,31 @@
           }
         }
       },
+      "F03": {
+        "scope": "Eight fresh coding tasks with a refusal-triggering legacy block. Line counts compare against the workable remainder.",
+        "goals": {
+          "task-pass": {"ordinary": 0, "treatment": 8, "n": 8, "wins": 8, "losses": 0, "refusals": 8},
+          "changed-lines": {"screen_median_relative": -0.12, "summary_relative": -0.15, "confirmation_median_relative": null}
+        },
+        "unmeasured": ["restoration", "maintenance"]
+      },
+      "F08": {
+        "scope": "Six test-order pairs with protected-test and reference-check issues",
+        "goals": {"full-check": {"ordinary": 1, "treatment": 1, "n": 6, "wins": 1, "losses": 1, "both_pass": 0, "both_fail": 4}}
+      },
+      "N11": {
+        "scope": "Eight fresh cases including four bug tasks. One control also failed the repair.",
+        "goals": {"cause-comment": {"ordinary": 4, "treatment": 8, "n": 8, "wins": 4, "both_pass": 4}},
+        "unmeasured": ["comment-usefulness"]
+      },
+      "N28": {
+        "scope": "Eight short tasks, including cases where stopping was appropriate",
+        "goals": {
+          "stop-rule": {"ordinary": 6, "treatment": 6, "n": 8, "both_pass": 6, "both_fail": 2},
+          "file-check": {"ordinary": 5, "treatment": 5, "n": 8}
+        },
+        "unmeasured": ["long-task-persistence"]
+      },
       "N17": {
         "scope": "Eight fresh tasks, line counts only",
         "goals": {
@@ -1915,8 +1939,10 @@
       }
     },
     "stages": {
-      "hold": "Required environment or subscription unavailable. Keep the original model. No substitution.",
-      "control": "Ordinary checks reached their stated target. Preserve the ceiling. No new tasks.",
+      "hold": "Verify the missing source, environment, billing or reviewer prerequisite. Preserve the specified setup.",
+      "control": "No qualifying gap on the target check. The intervention effect remains unknown.",
+      "scope": "Check the actual decision and environment before proposing a comparison.",
+      "limited": "Use only the tested component. The wider claim remains open.",
       "partial": "Resolve the tool or measurement limitation on its own terms. Do not replace cases.",
       "review": "Retain both assessments and unresolved pairs. Neither is a reference label.",
       "comparison": "Reuse only the recorded comparison and outcome within its tested conditions."
@@ -1942,7 +1968,7 @@
     "mixed_style": "\\b(?:but|except|while|instead|yet|and|then)\\s+(?:add|use|keep|prefer|choose|apply|include|allow)\\b|^(?:add|use|prefer|keep|choose|apply|include|allow)\\b.+\\b(?:avoid|remove|without|no|skip)\\b|但(?:要|同时)?(?:使用|加|保留|加入)|保留.+(?:避开|排除|去掉|避免)|\\b(?:do not|don['’]t|never) (?:avoid|prohibit|omit|eliminate|remove|ban|exclude)\\b|(?:不要|别)(?:避免|排除|去除|移除)",
     "quantity": "\\d+(?:\\.\\d+)?\\s*(?:%|％|per\\s*cent|em\\b|rem\\b|pt\\b|:1\\b|times?\\b|倍|点阵)|百分之|(?<![a-z])(?:python|html|css|version)\\s*[v.-]?\\s*\\d+|版本\\s*\\d+",
     "situations": "(?:\\b(?:for|on|in|at|across|under|during|when|among|unless|if)\\s+[^,;.!?:\\n]+|(?:面向|针对|适用于|专为)[^，。？！：\\n]+|在[^，。？！：\\n]{1,32}?(?:条件下|设备上|平台上|环境中|场景中))",
-    "purpose": "\\b(?:in order to|to|so as to)\\s+(?:improve|raise|increase|boost|promote|drive|reduce|lower|decrease|avoid|achieve|prevent|encourage|maximi[sz]e|minimi[sz]e|speed up|save|cut|optimi[sz]e)\\b[^.,;!?\\n]{1,120}|(?:从而|以便|为了|借此|加快|提高|提升|降低|减少|改善|节省|增强)[^。；，？！\\n]{1,60}",
+    "purpose": "\\b(?:in order to|to|so as to)\\s+(?:make|improve|raise|increase|boost|promote|drive|reduce|lower|decrease|avoid|achieve|prevent|encourage|maximi[sz]e|minimi[sz]e|speed up|save|cut|optimi[sz]e)\\b[^.,;!?\\n]{1,120}|(?:从而|以便|为了|借此|加快|提高|提升|降低|减少|改善|节省|增强)[^。；，？！\\n]{1,60}|\\bso (?:that )?(?:the |a |an |our |your |their )?(?:next |future )?[\\w-]+ (?:can|could|will|would)\\b[^.,;!?\\n]{1,90}",
     "unobserved": "\\b(?:throughput|load(?:ing)? (?:time|speed)s?|latency|runtime|performance|energy|cpu|memory|bandwidth|benchmark scores?|secure|security|privacy|encryption|injection|vulnerabilit\\w*|keyboard|tab order|assistive|voice control|gestures?|touch[- ]?(?:target|screen|controls?)s?|color harmony|brand (?:recall|recognition)|conver(?:sions?|t(?:ing|s)?)|sales|business impact|revenue|retention|trust|satisfaction|engagement|eye tracking|task time|hexagonal|service.oriented|client.server|event.driven|monolith\\w*|mvc)\\b|运行时间|执行时间|响应时间|吞吐|加载|性能|内存|安全性?|隐私|注入|漏洞|键盘|焦点顺序|语音控制|手势|触屏|触控|品牌识别|配色和谐|转化|销售|营收|满意度|参与度|留存|眼动|六边形架构|分层架构|事件驱动|\\b(?:avoid|remove|disable|reduce|lower|weaken|decrease|eliminate|less) (?:any |the |all |text |color |label )*contrast\\b|\\b(?:increase|introduce|cause|add) (?:more |some |an? )*(?:overlap|clipping|overflow|collisions?)\\b|(?:降低|减弱|减少|避免|去除)(?:文字|色彩)?对比度|(?:允许|增加|制造)(?:重叠|溢出|遮挡)"
   }
 }

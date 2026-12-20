@@ -46,5 +46,11 @@ deliverable to a request requires the user's direction.
 
 ## Status
 
-Development comparison only. Real controls and treatments require separate
-approval. briefbench evidence: none yet.
+Development record [N16](../bench/2026-12-18-findings.md#earlier-comparisons-reviewed-on-18-december).
+On four short synthetic projects, exact final command and output rose
+from 0/4 to 4/4. Four wins, no losses or ties on that requirement.
+Both arms checked and repaired all four projects. The shared N15 controls
+used 134,208 processed tokens. The four additional assignments used
+145,391. This supports requesting short, shareable evidence for an audit.
+Repair quality, long transcripts and gains over Brief remain unestablished.
+The extra reporting duty stays outside daily Brief.

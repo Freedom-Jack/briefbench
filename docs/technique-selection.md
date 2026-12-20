@@ -702,6 +702,28 @@ treatment minus ordinary time and tokens. It excludes constructing the
 benchmark and independent review. A comparison with daily Brief needs
 a separate arm. No result here adopts a rule.
 
+### Checking a grading environment
+
+The installed method fingerprint binds the adapters, fixtures and
+reference cases. `quality check FAMILY --json` runs constructed cases,
+their reversals and anchor repeats. Inspect both `passed` and `pinned`.
+The family must report exactly one runtime fingerprint. A successful,
+pinned local check leaves a private proof for that method and runtime.
+The code adapter fingerprints the interpreter and isolation executable.
+For pages the identity includes browser version, platform and viewport
+geometry. Matching these does not guarantee identical fonts or hardware.
+
+For a development import the first score in a runtime requires that
+reference check. A compatible local proof is reused. Verification on
+later reads includes the observation, receipt, assigned packet, cost,
+proof and any image digest. An incompatible batch, including one that
+changes browsers between otherwise consistent cases, cannot advance to
+blind review. It retains individual readings and usage. A different
+runtime during a follow-up leaves that check unavailable. No check or
+report launches a worker. Historical packets stay with their original
+revision. In particular use `56ea13c` to read plans frozen at that
+checkpoint. Never replace earlier measurements to refresh a pin.
+
 ### What each check can see
 
 | Protocol | Evidence and limits |
@@ -712,7 +734,10 @@ a separate arm. No result here adopts a rule.
 **Code.** The Python check uses the existing read-only
 [report boundary](../scripts/paired_feature.py) and a restricted AST subset.
 It requires the macOS sandbox or Linux with a working bubblewrap installation
-and socat. It runs the read-only preflight before testing an answer.
+and system Python 3. The [shared sandbox](../src/briefbench/runner.py)
+checks the read-only boundary before testing an answer. The two local
+graders communicate through subprocess pipes. They have no socket relay
+and no dependency on an unrelated relay binary.
 Check support locally with `bench quality check reports --json`.
 Imports, classes, overly large trees and other unsupported constructions
 can remain unassessed. Restrict use to authorized local materials.
@@ -849,7 +874,8 @@ alone cannot establish novelty.
    capability inventory supply the predictions. The work stratum uses
    existing report IDs and reads results without running any answers.
    The returned `freeze` ID locks all predictions. A change to the
-   extraction, diagnostic or audit code, rules or public evidence
+   extraction, diagnosis, measurement or audit code, scoring materials,
+   rules or public evidence
    requires the original version to finish an earlier audit. Overlapping protected
    groups cannot be spent again in a different freeze in this home.
 3. Reveal the original labels and run `bench quality audit FILE --json`
@@ -976,6 +1002,14 @@ from token counts. Record the actual platform, plan, model, time window,
 limits, concurrent activity and observed changes. A zero-cost lookup
 says nothing about the cost of using an intervention every day.
 
+A [public cost reconciliation](../bench/2026-12-18-findings.md#checking-shared-costs)
+shows why joining by ID alone double counts work. It cannot estimate
+the saving at equal reliability. The five checks below validate the
+bench. They do not test a rewrite of Brief or automatically adopt any
+advice. A useful first step is the independent source audit without
+generating answers. Use later checks only for the questions it leaves
+open.
+
 **Proposed independent verification, all currently unapproved.**
 
 | Question | Small first check | Additional effort if no eligible work exists |
@@ -989,7 +1023,10 @@ says nothing about the cost of using an intervention every day.
 Together the cold pilot would require up to 50 one-turn assignments
 if the maintenance work used model workers. That is 7.5M processed
 tokens and 15,000 cumulative seconds under the planning assumptions.
-With eligible controls the corresponding maximum is 34 assignments.
+With eligible controls the corresponding maximum is 34 assignments
+or 5.1M processed tokens and 10,200 cumulative seconds under the same
+assumptions. If all eligible artifacts and independent evidence already
+exist, plan zero new assignments and verify provenance first.
 The reading and image-rating assumptions add up to 272 person-minutes,
 before adjudication, selection and setup. Actual weekly and short-window
 usage remain unknown. A stop on the first step can avoid later work.
@@ -1014,6 +1051,69 @@ regrading or expansion of an expired approval. Public claims, a
 daily-Brief comparison and adoption have separate requirements.
 
 ### Offline verification record
+
+**20 December 2026, follow-up review.** The [evidence reconciliation](../bench/2026-12-18-findings.md#reconciliation-on-20-december)
+links 97 identifiers to all 126 historical table rows. The other 25
+identifiers have no row in that table. Later findings remain separate.
+The 126 rows include plans and source reviews. Their environment
+descriptions specify a host version on 55 rows, omit one on 44,
+omit the host or model on 26, and describe an offline analysis on one.
+A version alone cannot establish control compatibility. Each of the
+122 read-only CLI lookups matched its history card. The empty data
+directory stayed empty. The public and local pages showed the same
+21, 6 and 13 entries in the three guidance categories at 390 and 1,312
+pixels. No personal answers were read or graded.
+
+Two additional sets of 24 short synthetic notes had their expected
+actions, conditions and outcomes sealed before the first pass on each.
+Both sets came from the development process. The second followed fixes
+based on the first. All actions and conditions were found in both sets.
+
+| First pass on each set | Directly measurable and correctly routed | Out of scope but called measurable | Needs independent evidence but called measurable |
+| --- | ---: | ---: | ---: |
+| A | 2/4 | 2/17 | 1/3 |
+| B | 3/6 | 0/15 | 0/3 |
+
+Set A exposed interpreter changes, external reviewers and an aesthetic
+goal misread as a spacing check. Set B exposed missed descriptions of
+shared rules, collisions and recovery from incorrect input. After both
+rounds the same examples yielded ten direct checks, six requests for
+independent outcomes and 32 out-of-scope decisions. Separately, the
+15 retired articles from 19 December first reproduced the three extra
+narrative sentences. After improving sentence boundaries and handling
+descriptions of past results, the replay recovered 23/23 with no extras.
+The original precision remains 23/26. All these examples are now
+regression material. Fresh sources and independent labels are still
+needed for the proposed reliability targets.
+
+A final mixed set used 14 further short articles, including two with no
+advice. Its reference was sealed before prediction. Four verbatim
+recommendations in new passages matched their historical records. The
+eight in-scope claims yielded six direct checks and two requests for
+independent evidence. None of the six out-of-scope claims from four
+articles was called measurable. The first pass recovered all 18 actions
+and conditions and added three accounts of past events. This gives
+18/21 precision and 18/18 recall. Both no-advice articles contributed
+a false positive. None of the extras generated a job. The parser now
+shares past-tense handling across grammatical subjects, separates
+adjacent directives and preserves explanations. Replaying the retired
+set returned 18/18 with no extras. The two first-pass precision results
+remain below the proposed 95%. The samples come from the same development
+process and do not measure accuracy on independent authors.
+
+The intake, maintenance and quality test suites passed 163 checks together.
+Both reference suites passed with the revised pins, including the
+eight repeated anchors. Audit identity now includes the actual scoring
+files and materials. The local execution checks ran on macOS. Linux
+command construction and isolation checks were exercised with test
+doubles. A real Linux scoring run remains unverified.
+
+During one run alongside other tests, reference checks took 4.56 seconds
+for code and 18.05 for pages. Import and planning together took 0.25
+seconds. Grading 16 supplied artifacts per family took 1.43 and 5.86
+seconds, respectively. Identical artifacts shared a measurement. Both
+reports reopened in under 0.1 seconds apiece. These local times exclude
+answer generation, engineering work and independent human assessment.
 
 **19 December 2026, local development.** The source checkout used Python
 3.11.17. No evaluation model, paid API or private historical answers were

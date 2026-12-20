@@ -15,7 +15,7 @@ def read(path):
 
 def public_history(data, query, labels):
     """Keep the recommendation's direction separate from the shared experiment and usage."""
-    terms = set(query.casefold().replace(",", " ").split())
+    terms = set(query.casefold().replace(",", " ").replace("，"," ").split())
     by_id = terms and all(re.fullmatch(r"[a-z]\d\d", t) for t in terms)
     matches, comparisons, usage = [], {}, {}
     for article in data["articles"]:
@@ -34,13 +34,14 @@ def public_history(data, query, labels):
                 if group := c["usage_id"]:
                     usage[group] = data["usage"][group]
     missing = terms - {e["id"].lower() for e in matches} if by_id else set()
-    sources = ()
-    with suppress(PermissionError):  # Discovery workers have access to the public snapshot only.
-        sources = coverage_bank()["sources"] if missing else ()
-    plans = {key:dict(url=url,effect=effect) for key,url,_,effect in sources if key.lower() in missing}
-    require(len(plans)==len(missing), "Unknown public ID. Check the screening log or open the full checkout for plans.")
+    plans,updates = {},data.get("updates",{})
+    if missing:
+        with suppress(PermissionError):  # Discovery workers have access to the public snapshot only.
+            plans = {k:dict(url=url,effect=effect) for k,url,_,effect in coverage_bank()["sources"] if k.lower() in missing}
+    current = {k:v for k,v in updates.get("entries",{}).items() if by_id and k.lower() in terms}
+    require({t.upper() for t in missing} <= plans.keys() | current.keys(), "Unknown public ID. Check the screening log or open the full checkout for plans.")
     return dict(matches=matches, comparisons=comparisons, usage_groups=usage, planning_sources=plans,
-                brief_version=data["brief_version"], as_of=data["date"])
+                findings=current, findings_date=updates.get("date"), brief_version=data["brief_version"], as_of=data["date"])
 
 def display(value):
     if isinstance(value, dict):
@@ -59,8 +60,8 @@ def read_input(path, *, binary=False):
     except (ValueError, OSError, RecursionError):
         raise UsageError("Use a nonempty regular file up to 1 MiB and unique fields for JSON.") from None
 
-def lookup(args, root, labels):
-    data = read(root / "bench/public-evidence.json")
+def lookup(args, root, labels, data=None):
+    data = data or read(root / "bench/public-evidence.json")
     query = (args.subject or "").strip()
     if args.skill or args.prompt_file:
         require(not (query or args.history), "Keep private materials separate from public searches.")
@@ -82,11 +83,12 @@ def lookup(args, root, labels):
         return {**history, "target": "public advice" if query or history else None, "related": [{"id": r["id"], "path": r["path"]} for r in hits],
                 "control": args.against, "measure": args.measure, "tasks": "not selected", "reuse": "unverified",
                 "decision": "Verify the original advice and select an exact record. Similar wording is not equivalence."}
-    article, entry = item
+    (article, entry), updates = item, data.get("updates",{})
     require(not (args.against or args.measure), "A registered comparison has a fixed control and measure. Use --history.")
     c = data["comparisons"][entry["comparison_id"]]
     stage, outcome = labels(c, entry.get("advice_arm", "treatment"))
     return {"target": entry["id"] + " " + entry["advice"], "sources": article["sources"],
+            "findings_date":updates.get("date"), "findings":{key:updates["entries"][key]} if key in updates.get("entries",{}) else {},
             "comparison_id":entry["comparison_id"], "advice_arm":entry.get("advice_arm","treatment"), "comparison":c, "as_of":data["date"],
             "condition":entry["condition"], "skill_inclusion":entry["skill_inclusion"], "brief_version":data["brief_version"],
             "control": c.get("control_pool_id") or "no matched control recorded", "measure": c["primary_metric"],
@@ -132,7 +134,7 @@ def preview(args, root, labels):
             return daily(root, args.json)
         except (OSError, UnicodeError, RuntimeError):
             raise ConfigError("Cannot read the selected Brief safely. Check the installation and approval.") from None
-    result = lookup(args, root, labels)
+    result = lookup(args,root,labels)
     if path := args.coverage:
         require(args.history and args.subject and not (args.measure or args.against),
                 "Use preview ID --history --coverage FILE for read-only lookup.")
@@ -185,6 +187,8 @@ def preview(args, root, labels):
     if isinstance(target,dict):
         target = f"{target['kind']} · SHA-256 {target['sha256']}"
     print(f"{result['mode'].title()} · {target} · 0 model calls")
+    for key,entry in result.get("findings",{}).items():
+        print(result["findings_date"],"·",key,"·",entry["stage"],"·",entry["note"][0],"· briefbench test",key)
     if local := result.get("local_return"):
         print("Local development record ·", local["id"], local["advice_brief"], "·", local["disposition"])
         print("Compare in Leaderboard ·", local["canonical_comparison"], "· no adoption or reuse authority")
@@ -198,8 +202,7 @@ def preview(args, root, labels):
         for e in result["matches"]:
             c = result["comparisons"][e["comparison_id"]]
             print("{id} · {advice} · {outcome} · {comparison_id}".format(**e), "·", c["task_scope"], "· adopted",display(e["adopted"]))
-        if result["matches"]:
-            print("Use uv run briefbench bench preview ID --history for conditions, grades and costs.")
+
         plans = defaultdict(list)
         for key, source in result["planning_sources"].items():
             plans[source["url"]].append(key+" "+source["effect"])
@@ -207,7 +210,7 @@ def preview(args, root, labels):
             print("Planning only ·", ", ".join(topics), "· uv run briefbench bench article", url)
         return 0
     if result.get("finding"):
-        print(f"Public history · {result['stage']} · {result['outcome']} · {result['finding']}")
+        print(f"Public history · {result['as_of']} · {result['stage']} · {result['outcome']} · {result['finding']}")
         if args.history:
             c, cost = result["comparison"], result["historical_usage"]
             print("When ·",result["condition"],"·",result["intervention"])
@@ -1343,7 +1346,7 @@ def session(args, root, recipe, spec, directory):
             study.manifest["revision"] = runpy.run_path(str(root/"scripts/exchange.py"))["revision"](root)
             study.manifest["interviewer"] = cli._template(agent, executable, "task-interviewer", worker["model"], worker["effort"], **options)
         study.log_path = ledger
-        assets = [__file__, budget.__file__, log.__file__, root/"scripts/materials/bank.py", root/"scripts/materials/inventory_latency.py",
+        assets = [__file__, budget.__file__, log.__file__, cli.runner.__file__, root/"scripts/materials/bank.py", root/"scripts/materials/inventory_latency.py",
                   root/"scripts/materials/window_queries.py", root/"AGENTS.md", root/"bench/brief-growth.md"]
         if mode=="reports":
             assets.extend(root/("scripts/materials/project_regressions."+ext) for ext in ("py","json"))

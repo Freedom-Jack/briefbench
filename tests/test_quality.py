@@ -140,14 +140,14 @@ def standin(monkeypatch):
             key = hashlib.sha256(reply.encode()).hexdigest()
             assert log.keep(args[0]/(key+".png"),reply.encode(),True)
             extra = dict(screenshot=key)
-        return dict(hard=dict(scope=reply!="regression"),metrics=metrics,runtime="fixture",**extra)
+        return dict(hard=dict(scope=reply!="regression"),metrics=metrics,runtime="changed" if reply=="drift" else "fixture",**extra)
 
     def adapter(*args,**kwargs):
         result = initial(*args,**kwargs)
         if str(args[0]).endswith("/quality_check.py"):
             def validate(config,family,bank):
                 calls.append((family,bank["id"]))
-                return dict(pin=bank["pin"],examples={"fixture":True},passed=not bank["id"].endswith("@310"))
+                return dict(pin=bank["pin"],examples={"fixture":True},runtimes=["fixture"],passed=not bank["id"].endswith("@310"))
             result.update(report=grade,page=grade,validate=validate)
         return result
     monkeypatch.setattr(runpy,"run_path",adapter)
@@ -739,17 +739,18 @@ def test_distinct_promised_outcomes_do_not_duplicate_shared_work(invoke,standin)
     assert audit["metrics"]["all"]["recall"]["numerator"]==2
 
 
-def test_blind_grader_failure_keeps_attempt_and_never_substitutes_a_win(invoke,standin):
+@pytest.mark.parametrize("reply,why",[("error","grader failed"),("drift","mismatched runtime")])
+def test_blind_grader_failure_keeps_attempt_and_never_substitutes_a_win(invoke,standin,reply,why):
     _,request=working_set(invoke,1)
     bid,plan=batch(invoke,request)
     invoke("bench quality grade",fill(plan,["shared"]))
     tasks=invoke("bench quality blind",dict(batch=bid,reviewers=["a","b"],audience="maintainers",settings="local"))["template"]
     for row in tasks["returns"].values():
-        row.update(answer="error",calls=1,tokens=51,seconds=4,human_minutes=0)
+        row.update(answer=reply,calls=1,tokens=51,seconds=4,human_minutes=0)
     reviewed=invoke("bench quality review",tasks)
     assert reviewed["cost"]["tokens"]==12*51
     checks=[record for pair in reviewed["pairs"].values() if "joint" in pair for record in pair["joint"]["checks"]]
-    assert len(checks)==6 and all(r=={"unavailable":"grader failed"} for r in checks)
+    assert len(checks)==6 and all(r=={"unavailable":why} for r in checks)
     assert invoke("bench quality review",tasks,fail=True)
 
 
@@ -786,3 +787,140 @@ def test_an_object_name_cannot_replace_the_requested_outcome_or_its_direction(in
               "Use a palette to improve contrast.", "检查字体大小。","避免重叠。"]
     qs=[dict(condition="For web sign-up forms",instruction=i) for i in positive]
     assert all(r["state"]=="comparable" for r in invoke("maintenance --diagnose",dict(questions=qs))["questions"])
+
+
+def test_each_pair_can_be_consistent_while_batch_mixes_runtimes(invoke, standin):
+    _, request = working_set(invoke, 1)
+    bid, plan = batch(invoke, request)
+    data = fill(plan, ["shared"])
+    one = next(iter(plan["tasks"].values()))
+    for key in [*one["controls"], *one["arms"].values()]:
+        data["returns"][key]["answer"] = "drift"
+    result = invoke("bench quality grade", data)
+    study, = result["studies"].values()
+    assert result["runtimes"] == ["changed", "fixture"]
+    assert study["decisions"] == {"unknown": 4}
+    assert study["requirements"] == {"mismatched runtime": 4}
+    assert study["advice"] == "incomplete or unstable evidence" and study["paired_cost_n"] == 0
+    assert result["cost"]["calls"] == 12 and result["cost"]["failed_or_unknown"]["calls"] == 0
+    assert len(result["stops"]) == len(batch(invoke, request)[1]["stops"]) == 12
+    assert invoke("bench quality blind", dict(batch=bid, reviewers=["one","two"], audience="team", settings="same"), fail=True)
+
+
+def test_calibration_and_receipts_are_verified_on_every_reuse(invoke, standin):
+    _, request = working_set(invoke, 1)
+    request["kind"] = "development"
+    bid, plan = batch(invoke, request)
+    data = fill(plan, ["shared"])
+    key, first = data["returns"].popitem()
+    result = invoke("bench quality grade", data | dict(returns={key:first}))
+    assert result["cost"]["missing"] == 11
+    completed = invoke("bench quality grade", data)
+    assert not completed["stops"] and completed["cost"]["tokens"] == 1400
+    assert sum(k=="reports" for k,_ in standin) == 1
+    proof, = {s["calibration"] for s in completed["records"].values()}
+    home = log.data_dir(os.environ)/"quality"
+    assert quality.load(home,"proof",proof)["runtimes"] == ["fixture"]
+    assert invoke("bench quality report "+bid) == completed
+    assert batch(invoke, request)[1]["reused"] == 12
+    (home/("proof-"+proof+".json")).write_text("{}")
+    assert "hash changed" in invoke("bench quality report "+bid, fail=True)
+    assert "hash changed" in invoke("bench quality plan",request,fail=True)
+    assert sum(k=="reports" for k,_ in standin) == 1
+
+
+def test_matching_but_uncalibrated_runtime_preserves_cost_and_refuses_decision(invoke, standin):
+    _, request = working_set(invoke, 1)
+    bid, plan = batch(invoke, request | dict(kind="development"))
+    data = fill(plan, ["drift"])
+    for row in data["returns"].values():
+        row["answer"] = "drift"
+    result = invoke("bench quality grade", data)
+    assert len(result["stops"]) == 12 and result["cost"]["failed_or_unknown"]["tokens"] == 1400
+    assert all(r["unavailable"] == "runtime calibration failed" and "metrics" in r for r in result["records"].values())
+    assert invoke("bench quality report "+bid) == result
+    assert next(iter(result["studies"].values()))["decisions"] == {"unknown":4}
+    assert sum(k=="reports" for k,_ in standin) == 1
+
+
+def test_distinguish_a_new_environment_or_real_observers_from_local_checks(invoke):
+    items=[("For Python reports","Measure duplicate logic after migrating to a different Python version."),
+           ("For Python reports","Check coupling before the interpreter upgrade."),
+           ("对于 Python 报表","升级 Python 后检查重复逻辑。"),
+           ("For web signup pages","Have two different users review the contrast before publishing."),
+           ("For web signup pages","Invite readers to check the spacing."),
+           ("对于网页","请两位设计师复核对比度。")]
+    rows=invoke("maintenance --diagnose",dict(questions=[dict(condition=c,instruction=i) for c,i in items]))["questions"]
+    assert all(r["execution"]=="blocked" and r["state"]=="unsupported" and not r["price"] for r in rows)
+    assert [r["next"] for r in rows]==["unsupported population"]*3+["separate workflow"]*3
+
+
+def test_goals_preserve_downstream_effects_and_supported_conditions(invoke):
+    items=[("For web signup pages","Prefer generous spacing to make the form feel more inviting."),
+           ("对于网页","调整对比度以提升视觉吸引力。"),
+           ("For Python reports","Simplify the code so the next maintainer can make a change in less time."),
+           ("For web signup pages","Use generous spacing to make the product famous."),
+           ("For small Python reporting modules","Look for duplicated rules before making code changes."),
+           ("For web signup forms","Verify that error feedback is visible on invalid input."),
+           ("For mobile sign-up forms","Look for overlapping labels."),
+           ("对于网页表单","测试无效输入后能否恢复。"),
+           ("For Python reporting functions","Review how a new rule is shared between two callers.")]
+    rows=invoke("maintenance --diagnose",dict(questions=[dict(condition=c,instruction=i) for c,i in items]))["questions"]
+    assert [r["primary"] for r in rows[:3]]==["appearance","appearance","maintenance"]
+    assert all(r["state"]=="partial" for r in rows[:3])
+    assert rows[3]["execution"]=="blocked"
+    assert [r["primary"] for r in rows[4:]]==["evolution","interaction","layout","interaction","evolution"]
+    assert all(r["state"]=="comparable" for r in rows[4:])
+
+
+def test_descriptive_results_supply_context_without_becoming_instructions(invoke):
+    from briefbench import intake
+    text=("# For responsive web forms\nThe narrow view worked as expected. Each button had enough space.\n"
+          "All versions passed the same check. Every form should show errors on invalid input.\n"
+          "The design should have enough contrast.\n"
+          "# 对于 Python 报表\n三个入口的处理结果不一致。两种方案都通过了。两个入口需要保持一致。请检查共享规则。")
+    rows=intake.extract(text)
+    assert [c["instruction"] for c in rows]==["Every form should show errors on invalid input.",
+        "The design should have enough contrast.", "两个入口需要保持一致。", "请检查共享规则。"]
+    assert any("两个入口" in v["text"] for v in rows[2]["context"])
+    assert any("两种方案都通过" in v["text"] for v in rows[2]["context"])
+    out=invoke("bench article",dict(url="https://example.org/observations",text=text))
+    assert len(out["candidates"])==4
+
+
+def test_holdout_protocol_includes_the_actual_measurement_assets(tmp_path):
+    from briefbench import audit
+    paths={file for group in SPEC["families"].values() for file in group["assets"]}
+    paths.update(f"src/briefbench/{k}.py" for k in ("audit","diagnostics","intake","stats"))
+    for name in paths:
+        dst=tmp_path/name
+        dst.parent.mkdir(parents=True,exist_ok=True)
+        dst.write_bytes((ROOT/name).read_bytes())
+    current=audit.protocol(ROOT,SETTINGS,{})
+    assert current==audit.protocol(tmp_path,SETTINGS,{})
+    file=tmp_path/"scripts/quality_page.html"
+    file.write_bytes(file.read_bytes()+b"<!-- layout changed -->")
+    assert current!=audit.protocol(tmp_path,SETTINGS,{})
+
+
+def test_past_results_and_recommendations_do_not_require_a_line_break(invoke):
+    from briefbench import intake
+    cases=[
+        ("We lost the old data layout. The developers spent a day on the migration.", []),
+        ("The client chose the second version. Each participant selected a different page.", []),
+        ("这次我们比较了两份报告。两种方案看起来差不多。", []),
+        ("We tried both implementations. We suggest looking for duplicated logic.",
+         ["We suggest looking for duplicated logic."]),
+        ("The report took ten seconds. I recommended separating the business rules.",
+         ["I recommended separating the business rules."]),
+        ("The engineers kept the old interface. Assess duplicated code.",
+         ["Assess duplicated code."]),
+        ("上次我们做了两轮测试。两种方案应当有不同的出错提示。",
+         ["两种方案应当有不同的出错提示。"]),
+        ("For Python reports, address duplicated logic before refactoring.",
+         ["address duplicated logic before refactoring."])]
+    for text,want in cases:
+        assert [c["instruction"] for c in intake.extract(text)]==want
+    doc=dict(url="https://example.org/history",text="# For Python reports\n"+"\n".join(s for s,want in cases[:3]))
+    res=invoke("bench article",doc)
+    assert not res["candidates"] and not res["intake"]["quality"]["estimates"]

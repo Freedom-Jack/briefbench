@@ -1,5 +1,7 @@
 # Prompt Advice Screening Log
 
+**Snapshot of 2026-12-09.** These historical grades retain their original samples. Check the [later findings](2026-12-18-findings.md) or run `briefbench test ID` for subsequent comparisons and practical advice.
+
 Tier 1 screens typically use 2–10 tasks. Formal confirmation requires Tier 2. The hand-written 0.2.1 baseline already overlaps some advice. 0 posted tricks have been adopted via Tier 2. Usage groups can overlap across rows.
 
 [Methodology and label guide](../docs/METHODOLOGY.md) · [Public evidence](public-evidence.json) · [December follow-up](2026-12-02-follow-up.md)

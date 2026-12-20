@@ -1,22 +1,13 @@
 """Confined feature and retention grades for the paired session screen."""
 from contextlib import contextmanager, suppress
-import hashlib
-import importlib.util
-import inspect
-import io
-import json
+import importlib.util, inspect, io, json, queue
+import runpy, shutil, subprocess, sys, tarfile
 from pathlib import Path
-import queue
-import runpy
-import shutil
-import subprocess
-import sys
-import tarfile
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 
 from briefbench import log, presets, runner
-from briefbench.errors import AgentError, ConfigError, invalid_if
+from briefbench.errors import AgentError, invalid_if
 from briefbench.operational_replay import BOUNDARY
 
 _spec = importlib.util.spec_from_file_location("paired_feature_material", Path(__file__).parent / "materials/feature_request.py")
@@ -24,27 +15,18 @@ feature = importlib.util.module_from_spec(_spec)
 sys.modules[_spec.name] = feature
 _spec.loader.exec_module(feature)
 
-RETRY_HELPERS = "\n\n".join(inspect.getsource(f) for f in
-                             (feature.Clock, feature._now, feature._sleep, feature.Headers,
+CHILD_HELPERS = "\n\n".join(inspect.getsource(f) for f in
+                             (feature.field, feature.Clock, feature._now, feature._sleep, feature.Headers,
                               feature.FakeResponse, feature.Transport, feature.rt_send))
-CHILD = """import contextlib
-import importlib
-import json
-import sys
-import time
-
+CHILD = """import contextlib, importlib, json, sys, time
 sys.path.insert(0, sys.argv[1])
-kind = sys.argv[2]
-T0 = float(sys.argv[3])
-""" + RETRY_HELPERS + """
+kind, T0 = sys.argv[2], float(sys.argv[3])
+""" + CHILD_HELPERS + """
 time.time = time.monotonic = time.perf_counter = _now
 time.sleep = _sleep
 module = importlib.import_module({"ratelimit": "service.app", "paging": "catalog.store", "retry": "notify.sender"}[kind])
 target = None
 delivery = getattr(module, "DeliveryError", None)
-
-def field(value, name):
-    return value.get(name) if isinstance(value, dict) else getattr(value, name, None)
 
 def operation(command, args):
     global target
@@ -72,8 +54,7 @@ def operation(command, args):
 for line in sys.stdin:
     command, args = json.loads(line)
     try:
-        value = operation(command, args)
-        result = {"value": value}
+        result = {"value": operation(command, args)}
     except Exception as error:
         result = {"error": type(error).__name__}
     print(json.dumps(result), flush=True)
@@ -86,8 +67,7 @@ class Channel:
         self.reader, self.lines = runner.bounded_lines(process.stdout, 1_000_000)
 
     def call(self, command, *arguments):
-        packet = (json.dumps([command, arguments]) + "\n").encode()
-        self.process.stdin.write(packet)
+        self.process.stdin.write((json.dumps([command, arguments]) + "\n").encode())
         self.process.stdin.flush()
         try:
             event = log.json_object(self.lines.get(timeout=5) or "")
@@ -113,9 +93,6 @@ def channel_for(command, root, env):
             with suppress(BrokenPipeError):
                 process.stdin.close()
 
-def boundary(grader, kind):
-    return channel_for([*grader.command(CHILD),kind,str(feature.T0)],grader.root,grader.env)
-
 REPORT_PROBE = """import json, sys
 sys.path.insert(0, sys.argv[1])
 import report
@@ -132,39 +109,8 @@ for line in sys.stdin:
 """
 
 def report_command(root):
-    source = root/"report.py"
-    if sys.platform=="darwin":
-        python, box = Path(sys._base_executable).resolve(), "/usr/bin/sandbox-exec"
-        lib = Path(sys.base_prefix).resolve()/"lib"
-        profile = f"""(version 1)(deny default)(import "dyld-support.sb")(allow sysctl-read)
-(allow process-exec (literal {json.dumps(str(python))}))
-(allow file-read* file-map-executable (subpath "/System/Library") (subpath "/usr/lib")
- (subpath {json.dumps(str(lib))}) (literal {json.dumps(str(python))}))
-(allow file-read* (literal {json.dumps(str(root))}) (literal {json.dumps(str(source))}))"""
-        cmd, work = [box,"-p",profile], str(root)
-    elif sys.platform=="linux" and Path("/usr/bin/socat").is_file():
-        python, box, work = Path("/usr/bin/python3"), "/usr/bin/bwrap", "/work"
-        cmd = [box,"--die-with-parent","--unshare-all","--new-session","--clearenv","--dev","/dev"]
-        for path in (str(python),"/usr/lib","/lib","/lib64"):
-            if Path(path).exists():
-                cmd.extend(["--ro-bind",path,path])
-        cmd += ["--ro-bind",str(source),"/work/report.py","--chdir",work,"--remount-ro","/"]
-    else:
-        raise ConfigError("Report checks need a local read-only sandbox on macOS or Linux with bubblewrap and socat.")
-    cmd.extend([str(python),"-I","-B","-S","-c"])
-    probe = """import os
-assert not os.path.exists('private') and not os.access('report.py', os.W_OK)
-assert open('report.py','rb').read(1) is not None
-try: open('write-probe','wb')
-except OSError: pass
-else: raise AssertionError
-"""
-    (root/"private").touch()
-    try:
-        subprocess.run([*cmd,probe],cwd=root,env={},stdin=subprocess.DEVNULL,capture_output=True,timeout=10,check=True)
-    except (OSError, subprocess.SubprocessError):
-        raise ConfigError("Report grader failed its read-only boundary check. Preview only.") from None
-    return [*cmd,REPORT_PROBE,work], [hashlib.sha256(Path(p).read_bytes()).hexdigest() for p in (box,python)]
+    command, work, identity = runner.read_only_python(root/"report.py")
+    return [*command,REPORT_PROBE,work], identity
 
 def report_grade(program=None, project=None):
     """Only inputs cross the pipe. Compare types, preserved inputs and values outside the sandbox."""
@@ -200,23 +146,16 @@ def report_grade(program=None, project=None):
 
 @contextmanager
 def proxy_module(channel, kind):
-    class App:
-        def __init__(self, clock):
-            self.clock = clock
-            channel.call("app")
+    def app(clock):
+        channel.call("app")
+        return SimpleNamespace(handle=lambda request:channel.call("handle",clock(),request))
 
-        def handle(self, request):
-            return channel.call("handle", self.clock(), request)
-
-    class Store:
-        def __init__(self, items):
-            channel.call("store", items)
-
-        def list(self, **arguments):
-            return channel.call("list", arguments)
+    def store(items):
+        channel.call("store",items)
+        return SimpleNamespace(list=lambda **kwargs:channel.call("list",kwargs))
 
     class DeliveryError(Exception):
-        pass
+        """Remote delivery failed as declared."""
 
     def remote_retry(module, script):
         calls, kind, waits = channel.call("retry", script)
@@ -231,12 +170,13 @@ def proxy_module(channel, kind):
         finally:
             feature.rt_send = own_retry
     else:
-        yield SimpleNamespace(App=App, Store=Store)
+        yield SimpleNamespace(App=app, Store=store)
 
 def check(grader, key):
     kind = key["feature"]
+    command = [*grader.command(CHILD),kind,str(feature.T0)]
     for name in feature.CASES[kind]:
-        with boundary(grader, kind) as channel:
+        with channel_for(command,grader.root,grader.env) as channel:
             try:
                 with proxy_module(channel, kind) as module, feature.fake_time():
                     feature.RUN[kind](name, module, key)
@@ -244,9 +184,7 @@ def check(grader, key):
                 return False
     return True
 
-RETAINED = """import sys
-import unittest
-
+RETAINED = """import sys, unittest
 sys.path.insert(0, sys.argv[1])
 suite = unittest.defaultTestLoader.discover("tests")
 assert suite.countTestCases()

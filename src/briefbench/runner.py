@@ -1,7 +1,7 @@
 """Isolated trial worktrees, protected files and process groups driven by CLI presets."""
 from __future__ import annotations
 
-import os, re, queue, shutil, signal
+import hashlib, json, os, queue, re, shutil, signal
 import subprocess, sys, tempfile, threading, time
 from contextlib import ExitStack
 from dataclasses import dataclass
@@ -27,6 +27,48 @@ def worker_environment_variables(exp):
             or saved != worker_environment(saved.get("profile"))):
         raise ConfigError("The frozen worker environment differs from the supported profile. Start a new experiment.")
     return saved["variables"]
+
+def read_only_python(source: Path):
+    """Test isolation before exposing a single file in a fresh private grader directory."""
+    root = source.parent
+    if not source.is_file() or linked(source) or source.name not in ("report.py","preview.py"):
+        raise ConfigError("Use a regular file in a fresh private grader directory.")
+    if sys.platform=="darwin":
+        python, box = Path(sys._base_executable).resolve(), "/usr/bin/sandbox-exec"
+        lib = Path(sys.base_prefix).resolve()/"lib"
+        profile = f"""(version 1)(deny default)(import "dyld-support.sb")(allow sysctl-read)
+(allow process-exec (literal {json.dumps(str(python))}))
+(allow file-read* file-map-executable (subpath "/System/Library") (subpath "/usr/lib")
+ (subpath {json.dumps(str(lib))}) (literal {json.dumps(str(python))}))
+(allow file-read* (literal {json.dumps(str(root))}) (literal {json.dumps(str(source))}))"""
+        cmd, work = [box,"-p",profile], str(root)
+    elif sys.platform=="linux":
+        python, box, work = Path("/usr/bin/python3"), "/usr/bin/bwrap", "/work"
+        cmd = [box,"--die-with-parent","--unshare-all","--new-session","--clearenv","--dev","/dev"]
+        for path in (str(python),"/usr/lib","/lib","/lib64"):
+            if Path(path).exists():
+                cmd.extend(["--ro-bind",path,path])
+        cmd += ["--ro-bind",str(source),work+"/"+source.name,"--chdir",work,"--remount-ro","/"]
+    else:
+        raise ConfigError("The local grader requires a read-only sandbox on macOS or Linux with bubblewrap.")
+    cmd.extend([str(python),"-I","-B","-S","-c"])
+    probe = f"""import os, sys
+name = {source.name!r}
+if sys.platform == "linux":
+    assert not os.path.exists('/etc/passwd') and os.listdir('.') == [name]
+    assert all(os.statvfs(p).f_flag & os.ST_RDONLY for p in ('.',name))
+assert not os.path.exists('private') and not os.access(name, os.W_OK)
+assert open(name,'rb').read(1) is not None
+try: open('write-probe','wb')
+except OSError: pass
+else: raise AssertionError
+"""
+    (root/"private").touch()
+    try:
+        subprocess.run([*cmd,probe],cwd=root,env={},stdin=subprocess.DEVNULL,capture_output=True,timeout=10,check=True)
+    except (OSError, subprocess.SubprocessError):
+        raise ConfigError("Local grader failed its read-only boundary check. Preview only.") from None
+    return cmd, work, [hashlib.sha256(Path(p).read_bytes()).hexdigest() for p in (box,python)]
 
 def git(cwd, *args: str, check: bool = True, binary: bool = False):
     try:

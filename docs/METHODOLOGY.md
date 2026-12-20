@@ -41,6 +41,33 @@ questions. Constructed checks establish sensitivity to those examples.
 The sealed audit on unseen sources and work measures generalization when
 independent references are available. The rules below still apply.
 
+### Reading the current index
+
+The [20 December reconciliation](../bench/2026-12-18-findings.md#reconciliation-on-20-december)
+covers 122 source and proposal IDs. These overlap the original 60 entries.
+Use `briefbench test ID` for the latest scoped result and any earlier
+snapshot. `bench preview --history "F03 N16 Q09"` returns later findings
+separately from historical comparisons, usage groups and planning sources.
+An earlier statement that a comparison had yet to run is dated. For example,
+F03 later had a removal comparison, F08 had six test-first pairs and R07
+had six pressure pairs. Keep those populations separate.
+
+A practical recommendation answers what a person might try in a specified
+situation. It can concern a useful deliverable or a tool outside the prompt
+editor. N16 changed evidence delivery from 0/4 to 4/4 with all repairs
+passing in both arms. Q09's mechanical and blind directions disagree.
+Neither justifies a default change to Brief. The practical filters
+(21 to consider, six to skip, 13 already covered) count identifiers.
+The other 82 stay visible without a recommendation. None of the 122
+has a measured increment against 0.2.1 in this record.
+
+A development signal on an article must have an eligible intervention
+and a verified frozen candidate before the incremental comparison can be
+planned. Check the primary outcome, losses and independence separately.
+A missing candidate, a check with no room left and an effect of zero
+answer different questions. A private preference cannot fill an evidence
+gap or satisfy any public gate.
+
 ## 1. The Two-Tier Funnel
 
 **Read the source and the intervention separately.** For navigation, a
@@ -66,7 +93,7 @@ against the first ordinary execution chosen in advance.
 | **Controls & design** | Two plain-prompt baseline runs per task cached and reused across comparisons; treatment runs once per task; default 10-task screen flags *Worth a full test* at ≥3 net source-kind gains and *It hurt* at ≥2 losses | Separate plain-prompt calibration (`--aa`) → `plan_trials.py` → dated plan + `drand` beacon seed → paired trials (1 run/arm, hidden check, OS confinement, no peeking) |
 | **Inference & evidence stage** | `development_observation` (or `source_claim` if unrun). **Development data, never adoption evidence.** Cannot establish statistical significance or equivalence | Exact two-sided McNemar + Tango 95% CI per stratum, Berger IUT harm bound, exact order-statistic cost CIs, and **Held (2023) Two-Trials replication** (`≤ K / 1,600` expected false wins) |
 
-The public ledger covers **60 entries from 15 source groups** (14 external groups and the maintainer proposals). F01/F13 and H01/I01 each share a record, giving **58 distinct comparison records**. Some records also reuse the same workers. [Public evidence](../bench/public-evidence.json) · [Screening log](../bench/campaign.md)
+The **9 December snapshot** covers **60 entries from 15 source groups** (14 external groups and the maintainer proposals). F01/F13 and H01/I01 each share a record, giving **58 distinct comparison records**. Some records also reuse the same workers. [Public evidence](../bench/public-evidence.json) · [Screening log](../bench/campaign.md)
 
 - **32 records** ran a treatment, probe or replay. These include 23 comparative screens, 3 activation probes, 1 single-arm defect probe, 2 offline replays, 1 adviser study using archived workers and 2 interrupted comparisons. D01 counts among the comparative screens because both fixed settings ran.
 - **14 records** stopped at a baseline ceiling. Every named baseline check passed on the relevant cases and the treatment was skipped.

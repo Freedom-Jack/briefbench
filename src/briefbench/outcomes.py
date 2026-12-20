@@ -13,6 +13,9 @@ def stopped(row):
     return bool(row.keys() & {"failed","excluded","unavailable"} or any(row.get(k) is None for k in COST[:3]) or
                 row.get("hard",{}).get("scope") is False)
 
+def runtimes(records):
+    return {r["runtime"] for r in records if r.get("runtime")}
+
 def effect(rows, goal, rule, focus=()):
     readings = [r.get("metrics",{}).get(goal,{}) for r in rows]
     parts = {}
@@ -41,7 +44,7 @@ def pair(rows, goals, config, focus=None):
     a,_,b = rows
     flags = [all(s["hard"].values()) if s.get("hard") else None for s in rows]
     stop = next((k for k in ("failed","excluded","unavailable","absent") if any(k in s for s in rows)),None)
-    if len({s["runtime"] for s in rows if "runtime" in s})>1:
+    if len(runtimes(rows))>1:
         stop = "mismatched runtime"
     check = stop or (("both pass" if flags[0] else "both fail") if flags[0]==flags[2] else "loss" if flags[0] else "win")
     harm = [k for k,v in b.get("hard",{}).items() if not v and a.get("hard",{}).get(k,flags[0])]
@@ -59,12 +62,16 @@ def pair(rows, goals, config, focus=None):
 
 def summarize(config, plan, records):
     rows, studies = plan["tasks"],{}
+    environments = runtimes(records.values())
+    mixed = len(environments)>1
     missing = dict(absent=True)
     for claim,c in plan["claims"].items():
         pairs = {}
         for name,s in rows.items():
             keys = [*s["controls"],s["arms"][claim]]
             pairs[name] = dict(role=s["role"],records=keys,**pair([records.get(i,missing) for i in keys],c["goals"],config,c.get("focus")))
+            if mixed:
+                pairs[name].update(decision="unknown",check="mismatched runtime")
         decisions = Counter(v["decision"] for v in pairs.values())
         targets = [v["decision"] for v in pairs.values() if v["role"]=="target"]
         eligible = [p["extra_per_use"] for p in pairs.values() if p["check"] in ("both pass","win","loss","both fail")]
@@ -80,7 +87,8 @@ def summarize(config, plan, records):
             targets=targets,advice=advice,extra_per_use=extra,median_extra_tokens=extra["tokens"],paired_cost_n=len(deltas["tokens"]))
     stops = [k for k,r in records.items() if stopped(r)]
     return dict(**BOUNDARY,kind=plan["kind"],basis="supplied artifacts, unverified provenance",scope=plan["scope"],
-                protocol=plan["protocol"],studies=studies,records=records,stops=stops,decision_ready=False,
+                protocol=plan["protocol"],studies=studies,records=records,stops=list(records) if mixed else stops,
+                runtimes=sorted(environments),decision_ready=False,
                 reason="Four assignments include only two targets. No population inference or adoption.",
                 cost=dict(**(UNKNOWN|costs(records.values())),failed_or_unknown=costs(records[k] for k in stops),
                           missing=len(plan["jobs"])-len(records),construction="separate",independent_review="separate"))

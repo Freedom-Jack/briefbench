@@ -345,3 +345,42 @@ def test_text_notifications_do_not_swallow_terminal_usage(tmp_path,subtype,denie
     else:
         assert not reply.error
         assert presets.report_trace(["\n".join(raw)])==("passed","ok",0,answer,1)
+
+
+@pytest.mark.parametrize("index", range(3))
+def test_feature_channel_replays_authorized_synthetic_reference_and_rejects_starter(tmp_path, index):
+    """Exercise each proxy on generated code, without any worker or installed agent."""
+    from types import SimpleNamespace
+    adapter = runpy.run_path(str(bench.ROOT/"scripts/paired_feature.py"))
+    feature = adapter["feature"]
+    case = feature.plan(420, "gap", index)
+    key = feature.key_of(case)
+    for build, expected in [(None, False), (case["decisions"], True)]:
+        root = feature.write(tmp_path/str(expected), feature.files(case, build))
+        local = SimpleNamespace(root=root, env={}, command=lambda code:[sys.executable,"-B","-I","-c",code,str(root)])
+        assert adapter["check"](local, key) is expected
+
+
+@pytest.mark.parametrize("filename", ["report.py", "preview.py"])
+def test_linux_read_only_grader_checks_the_exact_file_before_use(tmp_path, monkeypatch, filename):
+    import subprocess
+    root = tmp_path.resolve()
+    source = root/filename
+    source.write_text("# synthetic")
+    seen = []
+    def probe(command, **kwargs):
+        seen.append(command)
+        assert kwargs["check"] and kwargs["env"] == {} and kwargs["cwd"] == root
+        assert kwargs["stdin"] == subprocess.DEVNULL
+        assert (root/"private").exists()
+        assert command[0] == "/usr/bin/bwrap" and "--unshare-all" in command and "--clearenv" in command
+        assert "--bind" not in command and str(root) not in command
+        n = command.index(str(source))
+        assert command[n-1] == "--ro-bind" and command[n+1] == "/work/"+filename
+        assert "ST_RDONLY" in command[-1] and "write-probe" in command[-1]
+    read = Path.read_bytes
+    monkeypatch.setattr(subprocess,"run",probe)
+    monkeypatch.setattr(Path,"read_bytes",lambda path: b"test" if path.name in ("python3","bwrap") else read(path))
+    monkeypatch.setattr(sys,"platform","linux")
+    command,work,identity = runner.read_only_python(source)
+    assert len(seen)==1 and command==seen[0][:-1] and work=="/work" and len(identity)==2

@@ -47,11 +47,9 @@ requires user direction. A gain cannot change that boundary.
 
 ## Status
 
-Q09 is a development candidate. Require three target wins, no losses and
-an intact complete case before checking the same addition on a frozen
-Brief rewrite. Reuse each rewrite verbatim in its pair. These are distinct
-comparisons on the same four tasks. No adoption, replication or public
-effect claim follows. See the [queue](../BACKLOG.md#resume-here).
-
-briefbench evidence: none yet. No public experiment is linked. Preserve
-the separate development return and its review notes locally.
+Development record [Q09](../bench/2026-12-18-findings.md#earlier-comparisons-reviewed-on-18-december).
+Across four research pairs the automated check found zero wins, one
+loss, two joint passes and one joint failure. Blind review found two
+wins, zero losses, one preference tie and one unresolved case. The
+directions disagree. The three-win threshold was missed and the Brief
+comparison did not open. No adoption.

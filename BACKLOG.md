@@ -10,6 +10,27 @@ The five-article set comes from [More case studies: famous practitioners](docs/r
 
 ## Resume here
 
+**20 December 2026 · Article review complete.** The [current index](bench/2026-12-18-findings.md#reconciliation-on-20-december)
+covers 122 identifiers. No eligible frozen candidate for a comparison
+against daily Brief 0.2.1 was established. There are 40 scoped guidance
+entries, including 13 cases already covered by ordinary work. Reuse
+existing findings with `uv run --locked briefbench test ID`.
+
+- [x] Reconcile the public comparison rows, nine claim cards, shared
+  costs and retrospective recommendations. Keep 9 December as a snapshot.
+  The phrasing, settings and review routes retain their own requirements.
+- [x] Remove blanket save suggestions while retaining explicit personal
+  choice. Check runtime compatibility across the entire quality batch.
+- [x] Recheck 122 individual lookups, both scoring families and
+  the [sealed source exercises](docs/technique-selection.md#offline-verification-record).
+  Retire both sets of 24 notes and the 14 mixed articles. Retain the
+  initial false positives even when the regression replay passes.
+- [ ] Hold real measurements, private regrading and external release.
+  For any new validation start with the [combined scope, cost and stops](docs/technique-selection.md#costs-and-remaining-evidence).
+  No follow-up or retry was authorized. Old usage locks and the closed
+  I panel remain in force. Possible warnings about legacy wording
+  (F03, N17, N34) would change product behavior and remain undecided.
+
 **19 December 2026 · Offline quality workflow.** The four stages of the
 [research proposal](docs/research/quality-coverage/report.md) are implemented.
 See the [runnable example](docs/technique-selection.md#a-runnable-rehearsal)
@@ -937,7 +958,7 @@ The first pass did not search posts on X. A second pass looked for prompting adv
 - **Lauren Tan, ["your prompts should feel a little delusional"](https://x.com/poteto/status/2126754224843473374)** (28 Nov 2026; about 4.9 million views by 8 December, per [Tenten](https://developer.tenten.co/lauren-tan-ai-agent-prompt-playbook); also [AICoder](https://aicoder.com/news/news-20261129-x-discussion-poteto-prompts-should-feel-a-little-delusional-addy-osmani-aim-10-100x-higher-16k-likes)). Her examples: make this 100x faster; delete half the codebase without breaking anything; turn every fixed bug into a property test; find the implicit invariants and prove them or find counterexamples. Repeats R07 (set unreasonable goals), whose 12 December pressure screen reached a ceiling. The version commentators recommend, with a hard check the agent can run, is close to the honest-stretch arm on the [R07 card](claims/unreasonable-goals.md). Also close to N15.
 - **xQc (Félix Lengyel), "swarm it"** (live streams 8–15 Dec 2026; [Decrypt, 15 Dec](https://decrypt.co/385215/xqc-rage-coding-ai-prompt-engineering-officially-dead); one stream peaked at 81,540 concurrent viewers, per [CryptoSlate](https://cryptoslate.com/openais-codex-chief-shows-xqc-how-to-put-up-to-128-ai-agents-to-work-on-his-game/)). He told the agents that "swarm" means opening many subagents and splitting the work, then used the word as an order. Prompt words that start a multi-agent workflow: repeats N01 (say "use a workflow"; a loss on 14 December) and D02 (multi-agent mode; blocked by the Codex billing guard), and falls outside the prompt-text rule above. A word in a prompt does not show that a native feature was activated.
 - **Thibault Sottiaux, reply to xQc** ([14 Dec 2026](https://x.com/thsottiaux/status/2132327938427425201); reported by [CryptoSlate](https://cryptoslate.com/openais-codex-chief-shows-xqc-how-to-put-up-to-128-ai-agents-to-work-on-his-game/)). A prompt asking Codex to allow up to 128 subagents and turn on persistent mode, with his warning that it uses up plan usage quickly. A settings change, related to D02.
-- **Lauren Tan, add "empirical" or "empirically"** ([29 Nov 2026](https://x.com/poteto/status/2127183911050690606); about 470,000 views, per [waytoagi](https://www.waytoagi.com/en/kb/columns/ai-lauren-poteto)). She called adding the word to prompts ("be empirical", "prove empirically") a cheat code. Repeats N16 (ask for evidence, such as the command run and its output; ceiling) and F01.
+- **Lauren Tan, add "empirical" or "empirically"** ([29 Nov 2026](https://x.com/poteto/status/2127183911050690606); about 470,000 views, per [waytoagi](https://www.waytoagi.com/en/kb/columns/ai-lauren-poteto)). She called adding the word to prompts ("be empirical", "prove empirically") a cheat code. Related to [N16](claims/report-check-output.md) and F01. The earlier control stop concerned a different panel. On four later N16 pairs the requested final command and output rose from 0/4 to 4/4. A single word was never isolated.
 - **Lauren Tan, audit agent-facing text** ([3 Dec 2026](https://x.com/poteto/status/2128595523787431957); about 2.9 million views, per [Tenten](https://developer.tenten.co/lauren-tan-ai-agent-prompt-playbook)). A prompt that has the agent audit AGENTS.md files, skills, rules and spec documents, replace what it can with code, types, lints and tests, and test what remains by ablation. A multi-step workflow on rules files: combines F03 with F14 and N18, and falls outside the prompt-text rule above.
 - **Lauren Tan, restate the goals in its own words** (29 Sep 2026; about 870,000 views). A second source for Q16.
 - **Lauren Tan, "learn new words"** ([2 Dec 2026](https://x.com/poteto/status/2128224903812006072); about 1.5 million views, per [waytoagi](https://www.waytoagi.com/en/kb/columns/ai-lauren-poteto)). Learn a field's vocabulary so you can ask for what you want. This is advice to the person, not prompt text; personal learning stays outside the shared bench.

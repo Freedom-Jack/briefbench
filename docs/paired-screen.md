@@ -622,8 +622,32 @@ would be a separate experiment.
 Run `uv run briefbench test ID` for a card, or pass a source URL to find
 IDs. A clean checkout reads the public `updates` index as well as the
 historical grades. Use `uv run briefbench test "Q02 Q16"` to look up a
-group. A summary cannot authorize a new screen or change the verdict
-that `--keep` records. To join existing handoffs,
+group. A current finding and any conditional advice appear first.
+The historical section retains its own verdict and counts. The public
+[reconciliation](../bench/2026-12-18-findings.md#reconciliation-on-20-december)
+lists corrected classifications and limitations. `bench preview --history`
+accepts explicit IDs and returns a separate `findings` map. Multiple IDs
+can point to one usage group. A lookup has no execution authority.
+
+The default next step is inspection. A user may explicitly choose personal
+wording even when a source comparison was unfavorable. Review the exact
+condition, fit, risks and user requirements. Never propose saving a model
+setting, native command, workflow, extra deliverable or goal change as a
+prompt-editing rule. Put one UTF-8 line of at most 2,048 characters in a
+private file outside Git, with a nonempty condition and instruction.
+
+```text
+Only when this condition holds (<condition>), apply this advice. <instruction>
+```
+
+After agreement use `briefbench test --keep ID --rule FILE --yes`.
+The tool checks structure and leaves semantic fit to the explicit
+choice. It records the source verdict separately from the untested
+wording. `briefbench test --undo ID --yes` removes that rule. Neither
+action adopts it into the distributed skill. The read-only `--page FILE`
+view can filter by practical advice and search several exact IDs together.
+
+To join existing handoffs,
 keep an optional `history-index.json` in your private BriefBench home,
 outside Git. Map uppercase IDs to objects with a `notes` object of short
 string labels and values, and optionally a `source` URL. Each note is

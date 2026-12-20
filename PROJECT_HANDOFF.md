@@ -1,5 +1,13 @@
 # BriefBench 开发交接
 
+**2026-12-20 · 文章回传已复核**　从 `quality-coverage` 的 `56ea13c` 接续。122 个编号里没有具备资格且有可核验冻结候选的日用版增益比较。没有任何一条因此正式采纳，日用 0.2.1 保持原样。可查 [40 条场景建议](bench/2026-12-18-findings.md#reconciliation-on-20-december)，其中 21 条适合有条件尝试，6 条提醒省去额外开销或规避风险，13 条普通请求已经做到。按编号计，可能复用同一比较。
+
+**从这里查**　`uv run --locked briefbench test N16` 同时列结果、实用条件、共享费用和采纳状态。`uv run --locked briefbench bench preview --history "F03 N16 Q09"` 的 `findings` 与早期快照分开。`bench campaign --offline FILE` 导出可筛选的公开页面。私人规则只在本人明确选择并确认原文后保存，措辞仍属未测。F03、N17、N34 的提示块外标注没有加入产品。
+
+**复用边界**　新协议把校验记录与评分环境一起核对，整批混用环境会停止判断。旧版本的计划留在原提交读取。只核查公开汇总及合成样例，没有重新评分私人答卷。本轮没有新增评测调用。待解决的是[独立验证](docs/technique-selection.md#costs-and-remaining-evidence)和真实订阅用量核算，尚未授权。优先检查未见文章分流是否可靠，按问题决定是否值得收集真实作品。不要重跑旧队列。
+
+**离线复查**　[验收记录](docs/technique-selection.md#offline-verification-record)保留修正前后数字。先前 15 篇短文的首次查准率仍为 23/26。针对误收的叙述句修正后，同一材料回放为 23/23。另两组 48 条合成建议在修正后分为可测 10 条、需独立证据 6 条、范围外 32 条。另一次 14 篇混合短文检查，首轮查准率 18/21、召回率 18/18，出现 3 句历史叙述误报。调整后回放 18/18。两批混合短文的首次查准率均低于候选目标 95%。所有材料均已用于开发，下次验收需另留作者、文章和场景。
+
 **2026-12-19 · 质量评测**　以 `e3cf887` 为基线完成[研究提案](docs/research/quality-coverage/report.md)的四阶段离线实现。从[完整示例](docs/technique-selection.md#a-runnable-rehearsal)或 `uv run --locked briefbench bench article FILE --save --json` 开始。用保存的 `revision` 做 `bench quality plan`，从本地答卷走到分项判断、盲评和封存验收。用 `quality grow` 验证共享变体。只对两类窄场景提供开发判断，两份合格作品仍可比较。人群审美、真实维护负担、自然文章准确率和节省额度尚待独立验证。未使用真实评测模型或重评私人答卷。旧实验保持关闭，日用 Brief 0.2.1 未改。
 
 [本轮核验](docs/technique-selection.md#offline-verification-record)与[后续验证预算](docs/technique-selection.md#costs-and-remaining-evidence)分开。继续开发时先检查登记状态、两个 `quality check` 与完整回归。受代码预算约束，四个已结项专用启动脚本按[版本和校验值](docs/article-run.md#december-development-comparisons)归档。原结果保留。历史材料的哈希失配时用原版本核对，不能授权新实测或替换旧对照。

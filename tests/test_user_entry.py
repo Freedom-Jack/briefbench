@@ -355,3 +355,34 @@ def test_private_history_handles_missing_legacy_keys_without_losing_other_cards(
     assert "Receipt only" in entry["source_notes"](screen,"paired-1",hit)
     hit["simulated"]=True
     assert not entry["returns"](screen)
+
+
+def test_history_and_lookup_distinguish_current_advice_snapshot_and_adoption(tmp_path, agents):
+    path = tmp_path / "index.html"
+    assert run("--page", str(path))[0] == 0
+    text = path.read_text(encoding="utf-8")
+    data = json.loads(text.split('<script id="data" type="application/json">')[1].split("</script>")[0])
+    items = {r["subject"]:r for r in data["results"]}
+    assert len(items) == 122 and sum("Practical advice" in lines(r) for r in items.values()) == 40
+    assert "keep it in my Brief" not in text and "keep it in my Brief" not in run("--guide")[1]
+    assert all("unmeasured" in lines(r)["Daily Brief"] and "not adopted" in lines(r)["Daily Brief"] for r in items.values())
+    for key in ("N16", "F03", "R07", "X02", "Q09"):
+        assert items[key] == card(key)
+    assert "279,599" in lines(items["N16"])["Group usage"]
+    assert lines(items["N16"])["Group usage"] == lines(items["N15"])["Group usage"]
+    assert "85,248" in lines(items["Q09"])["Group usage"] and "101,699" in lines(items["Q10"])["Group usage"]
+    assert sum(items[k]["quality"]["historical_usage"]["review_tokens"] for k in ("Q09","Q10")) == 186947
+    assert lines(items["F03"])["Snapshot"].startswith("2026-12-09")
+    assert items["F03"]["quality"]["stage"] == "comparison"
+    assert not agents() and not (log.data_dir(os.environ)/"brief").exists()
+
+
+@pytest.mark.parametrize("rule", [
+    "Only when this condition holds (), apply this advice. Try it.",
+    "Only when this condition holds (reporting), apply this advice. ",
+    "Only when this condition holds (reporting), try this.",
+    "Only when this condition holds (reporting), apply this advice. " + "x"*2048,
+])
+def test_personal_rule_must_have_a_condition_and_an_instruction(tmp_path, rule):
+    assert keep_one(tmp_path, rule)[0] != 0
+    assert not (log.data_dir(os.environ)/"brief").exists()

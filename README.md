@@ -44,15 +44,29 @@ groups two research questions under one four-task control estimate.
 Use the printed plan to check local progress before budgeting any work.
 For a mix of published records and planned studies, try
 `uv run briefbench bench preview --history "F19 N10 N15 N16"`.
-The three research entries point to two sources and add no historical runs.
+The three later IDs point to two sources. Their dated findings are separate
+from the old plans. To see the N16 result, its shared cost and the limit
+on what it means, run `uv run briefbench test N16`.
 [Browse all results offline](#how-the-two-parts-fit) · [Read a comparison](docs/paired-screen.md#try-it-without-a-model) · [Review two saved answers](docs/paired-screen.md#review-existing-answers)
 
 **What the bench has found so far**
 
+The [current index](bench/2026-12-18-findings.md#reconciliation-on-20-december)
+covers 122 identifiers. Filter **All findings** by practical advice for
+21 cases to consider, six reasons to skip extra work and 13 cases where
+ordinary requests already met the observed requirement. Some IDs share a
+comparison. No entry establishes an improvement over daily Brief 0.2.1.
+
+To start from an unfamiliar article, use the [offline workflow](docs/technique-selection.md#quality-workflow).
+Supply a local copy of the text. The bench records the proposed change,
+identifies the measurable outcomes and quotes the work still needed.
+The [runnable example](docs/technique-selection.md#a-runnable-rehearsal)
+compares two CSS techniques on the same forms with no model calls.
+
 - **A pre-registered test caught a regression.** Round 1 compared the skill's own question section (0.2.0) with the plain prompt on 121 paired generated tasks, with Claude Code and `claude-opus-5-5`. Where the request left out a fact, it gained 77 points (0 of 52 passed, then 40 of 52). Where the request was complete, it lost 16 points (69 of 69, then 58 of 69; 95% CI −26 to −9; p = 0.0010). The verdict was *worse*, and the section was not adopted. Round 2, a one-sentence change written after reading round 1's losses, ran all 121 planned trials on 14 and 15 Nov 2026 and is not scored yet: its [plan](claims/plans/questions-first-2.md) has the maintainer read both runs' final answers in every decided pair before the verdict, and that reading is still to do. [Round 1 report](claims/results/questions-first.md#round-1-worse)
 - **The small development screens are triage, not proof.** The 57 source entries and 3 maintainer proposals map to 58 comparison records. In 14, ordinary work passed all the checks selected for that claim. The advice's effect on those tasks remains unknown. The 32 that ran a treatment, probe or replay used small samples, typically 2 to 10 tasks, and their readings are development observations, not significance tests. Another 11 have no scored comparison, and 1 is incomplete. On 8 Dec 2026 the ordinary Opus 5.5 control also resolved all four tasks of the interactive pilot. [Methodology](docs/METHODOLOGY.md) · [Screening log](bench/campaign.md)
 
-The **[screening log](bench/campaign.md)** groups 60 entries by source. Each row shows what happened when the advice was tried, when the ordinary setup already handled the task, or what evidence is still missing. It also shows whether the behavior is in `brief` 0.2.1. Run `uv run briefbench bench campaign --view comparisons` for the deduplicated view. Both views use the [audited public evidence](bench/public-evidence.json). The [December follow-up](bench/2026-12-02-follow-up.md) shows what scripted users, blind reviewers and automatic checks measured, with two comparisons you can replay locally.
+The **[9 December screening log](bench/campaign.md)** groups 60 historical entries by source. Each row shows what happened when the advice was tried, when the ordinary setup already handled the task, or what evidence is still missing. It also shows whether the behavior is in `brief` 0.2.1. Run `uv run briefbench bench campaign --view comparisons` for the deduplicated view. Both views use the [audited public evidence](bench/public-evidence.json). The [December follow-up](bench/2026-12-02-follow-up.md) shows what scripted users, blind reviewers and automatic checks measured, with two comparisons you can replay locally.
 
 **[Browse the local page](docs/paired-screen.md#browse-the-public-evidence)** or [search the public findings](https://freedom-jack.github.io/briefbench/). Use `uv run briefbench test Q08` to look up a later observation by ID. The [9 December log](bench/campaign.md) remains a dated snapshot. The [Methodology](docs/METHODOLOGY.md) explains the two tiers and why an open adoption decision leaves the author's broader claim open.
 
@@ -177,8 +191,10 @@ The skill alone does not install the backend. See
 fixed card with a plain verdict, and `uv run briefbench test` alone shows
 your Brief, kept rules and local results. It also takes search words, a link,
 a skill folder, a file or pasted text (`-`) and says what it detected, with
-no model calls. With your yes, `--keep ID --rule FILE --yes` adds a rule to
-your private Brief whatever its verdict, and `--undo ID --yes` removes it.
+no model calls. Cards leave Brief unchanged. Only when you choose a
+[personal rule](docs/paired-screen.md#private-history),
+`--keep ID --rule FILE --yes` adds it to your private Brief regardless of
+the source verdict. Use `--undo ID --yes` to remove it.
 The source result and your untested personal wording appear separately.
 `/brief --bench` will lead here once the
 [0.2.3 candidate](variants/bench-entry/brief/SKILL.md) passes its check.

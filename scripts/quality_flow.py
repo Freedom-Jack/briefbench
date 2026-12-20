@@ -2,7 +2,7 @@
 import argparse, hashlib, json, os, runpy, subprocess
 from pathlib import Path
 
-from briefbench import audit, log, maintenance, outcomes, quality
+from briefbench import audit, cli, log, maintenance, outcomes, quality
 from briefbench.errors import ConfigError, UsageError, require
 from briefbench.paired_session import digest
 from briefbench.quality import load
@@ -16,24 +16,34 @@ settings = json.loads((ROOT/"bench/intake-rules.json").read_bytes())
 config = settings["quality"]
 
 def save(home, prefix, value):
-    body = json.dumps(value,sort_keys=True,ensure_ascii=False)
-    key = digest(value)
+    key,body = digest(value),json.dumps(value,sort_keys=True,ensure_ascii=False)
     require(scrub(body,secret_values(os.environ))==body and log.keep(home/f"{prefix}-{key}.json",body.encode(),True),
             "Use immutable private files without credentials outside Git.")
     return key
 
-def saved(home, key):
-    path = home/("score-"+key)
-    require(not log.linked(path),"Refusing a linked result.")
-    if path.exists():
-        score = load(home,"observation",path.read_text(encoding="ascii"))
+def checked(home, key, pin, runtime):
+    proof = load(home,"proof",key)
+    require(proof["passed"] is True and proof["pin"]==pin and proof["runtimes"]==[runtime],"Wrong runtime check.")
+    return proof
+
+def saved(home, group):
+    records = {}
+    for key,job in group["jobs"].items():
+        path = home/("score-"+key)
+        require(not log.linked(path),"Refusing a linked result.")
+        if not path.exists():
+            continue
+        score = records[key] = load(home,"observation",path.read_text(encoding="ascii"))
         receipt = load(home,"receipt",score["receipt"])
-        load(home,"packet",receipt["packet"])
-        require(score["job"]==key and all(receipt[k]==score[k] for k in outcomes.COST),"Wrong observation.")
+        load(home,"packet",job["packet"])
+        require(score["job"]==key and receipt["packet"]==job["packet"] and
+                all(receipt[k]==score[k] for k in outcomes.COST),"Wrong observation.")
+        if group["kind"]=="development" and score.get("runtime") and not score.get("unavailable"):
+            checked(home,score["calibration"],group["protocol"],score["runtime"])
         if image:=score.get("screenshot"):
             png = home/(image+".png")
             require(not log.linked(png) and hashlib.sha256(png.read_bytes()).hexdigest()==image,"Missing or changed capture.")
-        return score
+    return records
 
 def bank(home, family, size):
     key = (family,size) if size else family
@@ -45,14 +55,26 @@ def observed(kind,*args):
     except (RuntimeError,ValueError,subprocess.SubprocessError,OSError,ConfigError):
         return dict(unavailable="grader failed",**({"passed":False} if kind=="validate" else {}))
 
+def calibration(home, family, bank, runtime=None):
+    """Cache only successful reference checks under the actual adapter and runtime."""
+    def marker(env):
+        return home/("calibrated-"+digest([bank["pin"],env]))
+    if runtime and (slot:=marker(runtime)).is_file():
+        require(not log.linked(slot),"Check the local calibration record.")
+        return checked(home,slot.read_text(encoding="ascii"),bank["pin"],runtime)
+    proof = observed("validate",config,family,bank)
+    if proof["passed"] and bank["base"] and proof["pin"]==bank["pin"]:
+        env, = proof["runtimes"]
+        require(log.keep(marker(env),save(home,"proof",proof).encode(),True),"Calibration changed in the same environment.")
+    return proof
+
 def grow(home):
     verified = {}
     queue = maintenance.catalog(os.environ,root=ROOT).get("quality",{}).get("expand",{})
     for pin,draft in sorted(queue.items(),key=lambda item:-len(item[1]["claims"])):
-        family = draft["family"]
-        b = bank(home,family,draft["size"])
+        b = bank(home,draft["family"],draft["size"])
         require(b["pin"]==pin,"Recheck the proposed extension.")
-        result = observed("validate",config,family,b)
+        result = calibration(home,draft["family"],b)
         verified[pin] = dict(**draft,validation=save(home,"proof",result),passed=result["passed"])
         if result["passed"]:
             require(log.keep(home/("verified-"+pin),verified[pin]["validation"].encode(),True),"Cannot preserve the variant check.")
@@ -103,19 +125,14 @@ def plan(home, data):
                 group["tasks"][name] = dict(role=case["role"],controls=[assign(i) for i in range(2)],arms={})
             group["tasks"][name]["arms"][key] = assign(q["condition"],True)
     batches = {}
-    for family,g in groups.items():
-        bid = save(home,"plan",g)
-        todo, stopped, prior = {},[],[]
-        for job,row in g["jobs"].items():
-            if not (r:=saved(home,job)):
-                todo[job] = dict(packet=row["packet"],answer=None,calls=None,tokens=None,seconds=None,human_minutes=None,outside=None)
-            else:
-                prior.append(r)
-                if outcomes.stopped(r):
-                    stopped.append(job)
+    for g in groups.values():
+        bid,prior = save(home,"plan",g),saved(home,g)
+        todo = {k:dict(packet=row["packet"],answer=None,outside=None,**dict.fromkeys(outcomes.COST))
+                for k,row in g["jobs"].items() if k not in prior}
+        stopped = list(prior) if len(outcomes.runtimes(prior.values()))>1 else [k for k,r in prior.items() if outcomes.stopped(r)]
         unit = settings["probe"]["unit"]
-        batches[bid] = dict(family=g["family"],claims=list(g["claims"]),tasks=g["tasks"],reused=len(g["jobs"])-len(todo),stops=stopped,
-            historical=outcomes.costs(prior),remaining=dict(**quality.UNKNOWN,calls=len(todo),**{k:v*len(todo) for k,v in unit.items()}),
+        batches[bid] = dict(family=g["family"],claims=list(g["claims"]),tasks=g["tasks"],reused=len(prior),stops=stopped,
+            historical=outcomes.costs(prior.values()),remaining=dict(**quality.UNKNOWN,calls=len(todo),**{k:v*len(todo) for k,v in unit.items()}),
             template=dict(batch=bid,settings=digest(context),returns=todo))
     return dict(**quality.BOUNDARY,batches=batches,held=held,notice="Local packets only. Never send the plan, hidden tests or other answers to workers.")
 
@@ -123,8 +140,8 @@ def valid_cost(record):
     return (all(record[k] is None or type(record[k]) in (int,float) and 0<=record[k]<=10**12 for k in outcomes.COST)
             and all(record[k] is None or type(record[k]) is int for k in ("tokens","calls")))
 
-def evaluate(home, group, key, record, memo, spec):
-    family = group["family"]
+def evaluate(home, group, key, record, memo, bank):
+    family,spec = group["family"],bank["spec"]
     job = group["jobs"][key]
     require(record["packet"]==job["packet"] and set(record)=={"packet","answer","outside",*outcomes.COST}
         and valid_cost(record) and type(record["outside"]) is bool, "Supply a matching packet, usage and scope declaration.")
@@ -138,11 +155,16 @@ def evaluate(home, group, key, record, memo, spec):
         grade = dict(hard=dict(scope=False),metrics={})
     else:
         require(isinstance(reply,str) and len(reply.encode())<=32768, "Use one UTF-8 file up to 32 KiB.")
-        name = job["case"]
-        marker = digest([name,reply])
+        name,marker = job["case"],(job["case"],reply)
         if marker not in memo:
             memo[marker] = observed("report",name,reply,spec) if family=="reports" else observed("page",name,reply,spec,home)
         grade = memo[marker]
+        if group["kind"]=="development" and (env:=grade.get("runtime")):
+            if env not in memo:
+                proof = calibration(home,family,bank,env)
+                memo[env] = (dict(calibration=digest(proof)) if proof["passed"] and proof["runtimes"]==[env]
+                             else dict(unavailable="runtime calibration failed"))
+            grade = grade | memo[env]
     return dict(**grade,job=key,receipt=save(home,"receipt",record),**{k:record[k] for k in outcomes.COST})
 
 def measure(home, batch, data=None):
@@ -150,24 +172,22 @@ def measure(home, batch, data=None):
     current = bank(home,plan["family"],plan["variant"])
     require(current.get("validated") and current["pin"]==plan["protocol"] and current["plan"]["panel"]["lock"]==plan["panel"],
             "The current method differs from the frozen one. Use the original version.")
-    records = {k:r for k in plan["jobs"] if (r:=saved(home,k))}
+    records = saved(home,plan)
     if data is not None:
         require(set(data)=={"settings","batch","returns"} and data["settings"]==digest(plan["settings"]) and
                 data["returns"] and data["returns"].keys()<=plan["jobs"].keys()-records.keys(),"Check the job IDs, settings and prior returns. No replacement.")
         memo = {}
-        pending = {k:evaluate(home,plan,k,v,memo,current["spec"]) for k,v in data["returns"].items()}
+        pending = {k:evaluate(home,plan,k,v,memo,current) for k,v in data["returns"].items()}
         for k,v in pending.items():
             require(log.keep(home/("score-"+k),save(home,"observation",v).encode(),True),"Conflicting frozen result.")
         records.update(pending)
     return dict(batch=batch,**outcomes.summarize(config,plan,records))
 
-
 def blind(home, data):
     """Prepare anonymous follow-ups or counterbalanced image ballots. The private map never travels."""
     import secrets
     batch, people = data["batch"],data["reviewers"]
-    result = measure(home,batch)
-    plan = load(home,"plan",batch)
+    result,plan = measure(home,batch),load(home,"plan",batch)
     code = plan["family"]=="reports"
     spec = bank(home,plan["family"],plan["variant"])["spec"]
     require(set(data)=={"batch","reviewers","audience","settings"} and data["audience"].strip() and data["settings"].strip() and
@@ -181,8 +201,7 @@ def blind(home, data):
     def add(ident, packet, worker):
         if ident not in links:
             links[ident] = key = secrets.token_hex(16)
-            jobs[key] = dict(packet=save(home,"anonymous",packet),reviewer=digest(worker),answer=None,
-                             calls=None,tokens=None,seconds=None,human_minutes=None)
+            jobs[key] = dict(packet=save(home,"anonymous",packet),reviewer=digest(worker),answer=None,**dict.fromkeys(outcomes.COST))
         return links[ident]
     for claim,study in result["studies"].items():
         for name,p in study["pairs"].items():
@@ -221,7 +240,7 @@ def review(home, data):
     key, records = data["review"],data["returns"]
     mapping = load(home,"mapping",key)
     plan = load(home,"plan",mapping["batch"])
-    measure(home,mapping["batch"])
+    runtimes = measure(home,mapping["batch"])["runtimes"]
     spec = bank(home,plan["family"],plan["variant"])["spec"]
     path = home/("closed-"+key)
     require(not path.exists() and not log.linked(path) and mapping["jobs"].keys()==records.keys() and mapping["settings"]==data["settings"],
@@ -244,6 +263,8 @@ def review(home, data):
                         answer = records[j]["answer"]
                         require(answer is None or isinstance(answer,str) and len(answer.encode())<=32768,"Use a follow-up program or null for failure.")
                         scores[j] = observed("report",name,answer,spec,packets[j]["change"]) if answer else dict(failed=True)
+                        if "runtime" in scores[j] and scores[j]["runtime"] not in runtimes:
+                            scores[j] = dict(unavailable="mismatched runtime")
                 a,b = jobs
                 pairs[ref][change] = dict(jobs=jobs,checks=[scores[j] for j in jobs],
                     delta={k:records[b][k]-records[a][k] if None not in (records[b][k],records[a][k]) else None for k in outcomes.COST})
@@ -260,8 +281,8 @@ def review(home, data):
     return result
 
 def holdout(home, op, data):
+    public = json.loads((ROOT/"bench/public-evidence.json").read_bytes())
     if op=="freeze":
-        public = json.loads((ROOT/"bench/public-evidence.json").read_bytes())
         frozen = audit.freeze(data,settings,ROOT,home,public,lambda bid:measure(home,bid))
         key = digest(frozen)
         paths = [home/("seen-"+v) for v in frozen["exposures"]]
@@ -271,46 +292,39 @@ def holdout(home, op, data):
         for path in paths:
             require(log.keep(path,key.encode(),True),"Cannot reserve the holdout.")
         return dict(freeze=key,**frozen)
-    key = data["freeze"]
-    frozen = load(home,"predictions",key)
-    require(frozen["protocol"]==audit.protocol(ROOT,settings,json.loads((ROOT/"bench/public-evidence.json").read_bytes())),"Use the frozen review protocol.")
+    frozen = load(home,"predictions",key:=data["freeze"])
+    require(frozen["protocol"]==audit.protocol(ROOT,settings,public),"Use the frozen review protocol.")
     result = audit.audit(frozen,data["labels"],config["targets"])
     require(log.keep(home/("audited-"+key),save(home,"audit",result).encode(),True),"The previous audit is immutable.")
     return dict(freeze=key,**result)
 
 def main(argv):
     parser = argparse.ArgumentParser(prog="briefbench bench quality",description=__doc__,allow_abbrev=False)
-    parser.add_argument("operation",choices=("plan","grade","report","check","grow","freeze","audit","seal","blind","review"))
-    parser.add_argument("input",nargs="?",help="private JSON file, batch ID for report, or family for check")
-    parser.add_argument("--json",action="store_true")
+    cli.arguments(parser,"quality")
     args = parser.parse_args(argv)
     try:
         op = args.operation
         require((op=="grow")==(args.input is None),"Specify a quality input except with grow.")
         home = log.data_dir(os.environ)/"quality"
         require(not any(log.linked(p) or (p/".git").exists() for p in (home,*home.parents)), "Use a private home outside Git without links.")
-        if op=="check":
-            require(args.input in config["families"],"Specify a known family.")
-            result = adapter["validate"](config,args.input)
-        else:
-            if op not in ("report","grow"):
-                path = Path(args.input)
-                require(not any((p/".git").exists() for p in path.resolve().parents),"Keep private inputs outside Git.")
-                data = read(path)
-            home.mkdir(parents=True,exist_ok=True,mode=0o700)
-            with log.exclusive(home/"lock"):
-                if op=="seal":
-                    result = dict(**quality.BOUNDARY,commitment=digest(data))
-                elif op in ("freeze","audit"):
-                    result = holdout(home,op,data)
-                elif op in ("plan","blind","review"):
-                    result = {"plan":plan,"blind":blind,"review":review}[op](home,data)
-                elif op=="grow":
-                    result = grow(home)
-                elif op=="report":
-                    result = measure(home,args.input)
-                else:
-                    result = measure(home,data["batch"],data)
+        if op not in ("report","grow","check"):
+            path = Path(args.input)
+            require(not any((p/".git").exists() for p in path.resolve().parents),"Keep private inputs outside Git.")
+            data = read(path)
+        home.mkdir(parents=True,exist_ok=True,mode=0o700)
+        with log.exclusive(home/"lock"):
+            if op=="check":
+                require(args.input in config["families"],"Specify a known family.")
+                result = calibration(home,args.input,bank(home,args.input,None))
+            elif op in ("freeze","audit"):
+                result = holdout(home,op,data)
+            elif op=="grow":
+                result = grow(home)
+            elif op in ("grade","report"):
+                result = measure(home,args.input) if op=="report" else measure(home,data["batch"],data)
+            else:
+                action = {"plan":plan,"blind":blind,"review":review,"seal":lambda _,r:dict(**quality.BOUNDARY,commitment=digest(r))}
+                result = action[op](home,data)
         if args.json or op not in ("grade","report"):
             print(json.dumps(result,ensure_ascii=False,indent=2,sort_keys=True))
         else:

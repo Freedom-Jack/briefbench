@@ -6,7 +6,6 @@ from . import diagnostics, log, quality
 from .errors import ConfigError, require
 
 NEGATIVE = re.compile(r"(?i)\b(?:never|avoid|do not|don['’]t|without|must not|should not|no)\s+(?!(?:matter|longer)\b)|不要|不得|别问|禁止|无需")
-
 CONDITION = r"(?:when\b|if\b|unless\b|for\b|before\b|after\b|during\b|where\b|given\b|with\b|当|若|如果|对于|在|面对|遇到|需要|只要|除非|针对|每当|假如|一旦|为|要是|要做|想知道)"
 ASK = re.compile(r"(?i)^ask[.!]?$|\b(?:ask (?:me|if|when|whether|about|the (?:user|client)|for clarification)|interview|clarify|questions?)\b|澄清|追问|询问|先问|访谈|问清")
 
@@ -14,21 +13,22 @@ EXAMPLE = re.compile(r"(?i)^(?:for (?:example|instance)\b|example\b|case study\b
 GAP = re.compile(r"(?i)\b(?:ambiguous|unclear|missing|unknown|undefined|incomplete|conflicting|unspecified)\b|不明确|不清|模糊|不确定|缺少|缺失|未定义|不完整|冲突|分散")
 SITUATION = re.compile(r"(?i)^(?:the (?:issue|problem|challenge|risk)\b|(?:users?|customers?|teams?) (?:often|sometimes|rarely)\b|(?:context|scenario|background)[:：]|问题是|有时|(?:用户|客户)(?:经常|常常)|(?:背景|场景|问题)[:：])")
 
-OBSERVATION = (r"(?:(?:we|i|they) (?!suggested|recommended|proposed|advised)(?:[a-z]{3,}ed|tried|used|set up|found|saw|built|made|spent|ran|did|took|had|got)\b|"
-               r"(?:this article|our results?|the results?|this (?:reduced|increased|improved|saved)|(?:last|this) (?:week|month|year)|yesterday|previously|thanks? for|thank you for)\b|"
-               r"(?![^.!?;]{0,90}\b(?:must|ought|should|recommend|please)\b)"
-               r"(?:(?!(?:my|the|our|a) (?:advice|recommendation|tip|prompt|trick|suggestion)\b)(?:the|a|an|both|these|our|my|this|those|its|their)(?: [\w'-]+){1,6}|[a-z]+s|it|there) (?:was|were|is|are|has|have|had|did|can lead|took|broke|prefers?|went|reduced|increased|failed|looked|cost)\b|"
-               r"(?![^。？！]{0,60}(?:请|建议|推荐|不妨|应该|务必|先做|要让|要求))(?:本文|实验结果|结果显示|作者在|这是|谢谢(?:大家|阅读)|感谢阅读|"
-               r"(?:之前|去年|昨天|上周|上(?:个)?月|上一次|曾经|[新旧老][版的]|原来的|最初|最开始|起初|(?:这|那|本)(?:一|个)?(?:页|屏|段|例|版本|项目|网站|表单)|(?:我|他)们|问题|读者)[^。！？]{0,36}(?:很|是|了|太|曾|有|过|观察到|实测|发现|反馈)))")
+DIRECTIVE = r"(?:[^.!?;。？！]{0,90}\b(?:must|ought|should|recommend(?:s|ed)?|suggest(?:s|ed)?|propose[ds]?|advise[ds]?|please|needs? to|has to|have to)\b|[^。？！.!?;]{0,60}(?:请|建议|推荐|不妨|应该|应当|务必|先做|要让|要求|必须|需要|不要|不得|禁止))"
+PAST = r"(?:[a-z]{3,}ed|used|set up|found|saw|built|made|spent|ran|did|took|had|got|broke|became|went|won|lost|came|chose|wrote|gave|kept|felt|fell|grew|rose|left|met|paid|led|told|forgot|sent|held)"
+OBSERVATION = (r"(?:(?:this article|our results?|the results?|this (?:reduced|increased|improved|saved)|(?:last|this) (?:week|month|year)|yesterday|previously|thanks? for|thank you for)\b|"
+               rf"(?!{DIRECTIVE})(?:(?:we|i|they) {PAST}\b|"
+               r"(?:(?!(?:my|the|our|a) (?:advice|recommendation|tip|prompt|trick|suggestion)\b)(?:the|a|an|both|each|every|all|these|our|my|this|those|its|their)(?: [\w'-]+){1,6}|[a-z]+(?<!s)s|it|there) "
+               rf"(?:{PAST}|was|were|is|are|has|have|can lead|prefers?|cost)\b)|"
+               rf"(?!{DIRECTIVE})(?:本文|实验结果|结果显示|作者在|这是|谢谢(?:大家|阅读)|感谢阅读|"
+               r"(?:两|三|每|多个|各|这些|那些)(?:个|种|条|组|份|张)?(?:版本|页面|表单|入口|函数|测试|按钮|方案|结果|方法)[^。！？]{0,22}(?:不一致|一致|不一样|一样|相同|不同|相似|相近|差不多|没有差别|都成功|都失败|都通过|都正常)(?:了)?(?=[。！？]|$)|"
+               r"(?:之前|此前|当时|最近|去年|昨天|上周|上(?:个)?月|(?:上|本|这|那)一?次|曾经|[新旧老][版的]|原来的|最初|最开始|起初|(?:这|那|本)(?:一|个)?(?:页|屏|段|例|版本|项目|网站|表单)|(?:我|他)们|问题|读者)[^。！？]{0,36}(?:很|是|了|太|曾|有|过|看起来|观察到|实测|发现|反馈)))")
 EXPLANATION = r"(?:this (?:avoids|helps|means|prevents)|because\b|原因|因为|这(?:样)?可以|这是为了|这意味着)"
 EXCLUSION = r"(?:not (?:for|when)|except (?:when|for)|does not apply|(?:do not|don't) use (?:it|this) (?:for|when)|不适用|不建议用于|例外)"
 def _passages(text):
     """Keep line numbers in the original, including front matter. Fenced prompts are inert excerpts."""
-    header = re.match(r"(?ms)\A---\r?\n.*?^---[ \t]*\r?$",text)
-    skip = header[0].count("\n")+1 if header else 0
+    skip = header[0].count("\n")+1 if (header:=re.match(r"(?ms)\A---\r?\n.*?^---[ \t]*\r?$",text)) else 0
     fence,lines = None,text.splitlines()
-    for n,line in enumerate(lines,1):
-        line = line.strip()
+    for n,line in enumerate(map(str.strip,lines),1):
         if not line or n<=skip:
             continue
         if marker := re.match(r"(```+|~~~+)",line):
@@ -45,7 +45,7 @@ def _passages(text):
             yield n,1 if lines[n].startswith("=") else 2,line,False
             continue
         content = re.sub(r"^(?:>\s*)*(?:(?:[-*+•]|\d+[.)])\s+|\d+、\s*)?","",line)
-        for part in re.split(rf"(?i)(?<=[.!?。！？])\s*(?={CONDITION}|{OBSERVATION}|{EXPLANATION}|{EXCLUSION}|(?:ask|plan|tell|review|avoid|use|check|compare|prefer|keep|test|specify|choose|name|list|write|verify|set|improve|try|design|isolate|separate|never|do not|don['’]t|request|define|consider|remove|identify|ensure|show|provide|give|examine|state|explain|include|let|start|add)\b|请|先|再让|要求|建议|优先|避免|审查|检查|让模型|列出|不要|注意|选择|排除|明确)",content):
+        for part in re.split(rf"(?i)(?<=[.!?。！？])\s*(?={CONDITION}|{DIRECTIVE}|{OBSERVATION}|{EXPLANATION}|{EXCLUSION}|(?:ask|plan|tell|review|avoid|use|check|compare|assess|address|discuss|inspect|audit|trace|validate|measure|record|prefer|keep|test|specify|choose|name|list|write|verify|set|improve|try|design|isolate|separate|never|do not|don['’]t|request|define|consider|remove|identify|ensure|show|provide|give|examine|state|explain|include|let|start|add)\b|请|先|再让|要求|建议|优先|避免|审查|检查|让模型|列出|不要|注意|选择|排除|明确)",content):
             if part.strip():
                 yield n,0,part.strip(),bool(fence or line!=content and not line.endswith((":", "：")))
 
@@ -78,7 +78,7 @@ def extract(text, entries=()):
             frame["explanation"] = span("explanation",match[2]),None
             previous = None
             continue
-        role = "exclusion" if exclusion else "observation" if re.match(OBSERVATION,match[2] if match else body,re.I) else "explanation" if re.match(EXPLANATION,body,re.I) else None
+        role = "exclusion" if exclusion else "explanation" if re.match(EXPLANATION,body,re.I) else "observation" if re.match(OBSERVATION,match[2] if match else body,re.I) else None
         situation = SITUATION.match(body) or GAP.search(body) and re.search(r"(?i)\b(?:is|are|was|were)\b|(?:不明确|不清楚?|模糊|不完整|未定义)$",body)
         if role and (match or not (role=="observation" and not isolated and i+1<len(passages) and (example or situation))):
             if previous:

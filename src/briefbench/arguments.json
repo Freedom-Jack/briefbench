@@ -293,6 +293,11 @@
     "--tokens": {"type": "int", "help": "lower pool ceiling, retained across resumes"},
     "--limit": {"type": "int", "help": "pause after this many new assignments"}
   },
+  "quality": {
+    "operation": {"choices": ["plan", "grade", "report", "check", "grow", "freeze", "audit", "seal", "blind", "review"]},
+    "input": {"nargs": "?", "help": "private JSON file, batch ID for report, or family for check"},
+    "--json": {"action": "store_true"}
+  },
   "test": {
     "subject": {"nargs": "?", "help": "an ID such as R07, search words, a link, a skill folder, a file, - for text on stdin, or a local experiment"},
     "--json": {"action": "store_true", "help": "machine-readable card"},
@@ -300,7 +305,7 @@
     "--source-url": {"help": "the public original of an article file"},
     "--against": {"type": "strip", "help": "the comparator for a private prompt or skill"},
     "--measure": {"type": "strip", "help": "the success check for a private prompt or skill"},
-    "--keep": {"metavar": "ID", "help": "keep this result's rule in your private Brief, whatever its verdict"},
+    "--keep": {"metavar": "ID", "help": "save your own untested conditional rule by explicit choice, regardless of the source verdict"},
     "--rule": {"type": "Path", "help": "a file with the agreed rule, starting 'Only when this condition holds ('"},
     "--undo": {"metavar": "ID", "help": "remove a kept rule from your private Brief"},
     "--rebase": {"action": "store_true", "help": "reapply kept rules to this checkout's Brief"},

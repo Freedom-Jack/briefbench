@@ -19,7 +19,7 @@
   dt.key, dd.key { background: var(--key); padding: .15rem .4rem; border-radius: 4px; } dd.key { font-weight: 600; }
   .bar { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: 0 0 .75rem; }
   .bar input { flex: 1 1 12rem; min-width: 0; font: inherit; padding: .45rem .6rem; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--fg); }
-  .bar button { font: inherit; padding: .45rem .8rem; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--fg); cursor: pointer; }
+  .bar button, .bar select { font: inherit; padding: .45rem .8rem; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--fg); cursor: pointer; }
   #count { color: var(--mute); font-size: .9rem; flex-basis: 100%; }
   :focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
   #list { display: grid; gap: .5rem; }
@@ -36,12 +36,19 @@
 </head>
 <body>
 <h1>BriefBench history</h1>
-<p class="note">A read-only copy of your local records. It holds private results, so keep it private. To change anything, use <code>briefbench test</code> in your agent.</p>
+<p class="note">Keep this read-only copy private. Each public summary uses the latest finding. Open it for earlier counts and local notes. Guidance does not change your Brief.</p>
 <section class="box" id="status" aria-labelledby="status-h"><h2 id="status-h">Status</h2></section>
 <main>
   <div class="bar" role="search">
     <label for="q" class="t">Search</label>
     <input id="q" type="search" placeholder="Words or IDs" autocomplete="off" spellcheck="false">
+    <select id="guidance" aria-label="Practical guidance">
+      <option value="">All results</option>
+      <option value="practice">Practical advice</option>
+      <option value="try">When to try it</option>
+      <option value="avoid">When to skip it</option>
+      <option value="ordinary">Already covered</option>
+    </select>
     <button id="clear" type="button">Clear</button>
     <span id="count" aria-live="polite"></span>
   </div>
@@ -57,7 +64,7 @@
   let data = {};
   try { data = JSON.parse($("data").textContent) || {}; } catch (e) { data = {}; }
   const lines = (item) => (item && Array.isArray(item.lines) ? item.lines : []).filter(Array.isArray).map(([k, v]) => [String(k ?? ""), String(v ?? "")]);
-  const KEY = new Set(["verdict", "counts", "limits", "usage", "signal"]);
+  const KEY = new Set(["practical advice", "daily brief", "group usage", "signal"]);
   const VERDICT = { helped: "win", win: "win", better: "win", loss: "loss", worse: "loss", same: "same", tie: "same" };
   const fill = (dl, rows) => { for (const [k, v] of rows) { const c = KEY.has(k.toLowerCase()) ? "key" : ""; el(dl, "dt", c, k); el(dl, "dd", c, v); } };
 
@@ -69,32 +76,43 @@
     const rows = lines(item), get = (name) => (rows.find(([k]) => k.toLowerCase() === name) || [])[1];
     const d = el($("list"), "details");
     const s = el(d, "summary");
-    el(s, "span", "t", [item.subject, get("local · title")].filter(Boolean).join(" · ") || "Untitled result");
-    const vKey = typeof item.verdict === "string" ? VERDICT[item.verdict.toLowerCase()] : undefined;
-    const vText = get("verdict") || get("status") || (typeof item.card === "string" ? item.card : "");
+    const latest = item.quality, action = latest?.practice?.action;
+    const title = get("local · title") || (latest && get(latest.date + " · advice"));
+    el(s, "span", "t", [item.subject, title].filter(Boolean).join(" · ") || "Untitled result");
+    const vKey = !latest && typeof item.verdict === "string" ? VERDICT[item.verdict.toLowerCase()] : undefined;
+    const vText = latest ? latest.date + " · " + latest.stage : get("verdict") || get("status") || item.card;
     if (vText) el(s, "span", "badge" + (vKey ? " " + vKey : ""), vText);
-    const counts = get("blind review") || get("counts") || get("local · status");
-    if (counts) el(s, "span", "s", counts);
+    const counts = latest?.finding || get("blind review") || get("counts") || get("local · status");
+    const detail = el(s, "span", "s", counts);
     fill(el(d, "dl"), rows);
     if (i === 0) d.open = true;
     const hay = [item.subject, item.card, item.verdict].concat(rows.flat()).filter((x) => x != null).join(" \n ").toLowerCase();
-    return { d, hay };
+    return { d, hay, action, detail, counts, tip: latest?.advice, id: String(item.subject).toLowerCase() };
   });
 
-  const q = $("q"), count = $("count"), empty = $("empty");
+  const q = $("q"), guidance = $("guidance"), count = $("count"), empty = $("empty");
   const apply = () => {
-    const terms = q.value.toLowerCase().split(/\s+/).filter(Boolean);
+    const terms = q.value.toLowerCase().split(/[\s,，]+/).filter(Boolean);
+    const ids = terms.length && terms.every(t => /^[a-z]\d\d$/.test(t));
+    const filter = guidance.value;
     let shown = 0;
-    for (const c of cards) { const ok = terms.every((t) => c.hay.includes(t)); c.d.hidden = !ok; if (ok) shown++; }
+    for (const c of cards) {
+      const matches = ids ? terms.includes(c.id) : terms.every(t => c.hay.includes(t));
+      const ok = matches && (!filter || (filter === "practice" ? c.action : filter === c.action));
+      c.d.hidden = !ok;
+      c.detail.textContent = (filter ? c.tip : c.counts) || "";
+      if (ok) shown++;
+    }
     const total = cards.length, noun = total === 1 ? "result" : "results";
-    count.textContent = terms.length ? shown + " of " + total + " " + noun + " match" : total + " " + noun;
-    empty.hidden = !(total && terms.length && !shown);
+    count.textContent = terms.length || filter ? shown + " of " + total + " " + noun + " match" : total + " " + noun;
+    empty.hidden = !(total && !shown);
     if (!total) { empty.hidden = false; empty.textContent = "No results recorded yet."; }
-    $("clear").disabled = !q.value;
+    $("clear").disabled = !q.value && !filter;
   };
   q.addEventListener("input", apply);
+  guidance.addEventListener("change", apply);
   q.addEventListener("keydown", (e) => { if (e.key === "Escape" && q.value) { q.value = ""; apply(); } });
-  $("clear").addEventListener("click", () => { q.value = ""; apply(); q.focus(); });
+  $("clear").addEventListener("click", () => { q.value = guidance.value = ""; apply(); q.focus(); });
   apply();
 })();
 </script>

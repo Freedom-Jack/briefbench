@@ -2522,10 +2522,28 @@ function buildBriefView(initial) {
 
 
 // Keep later summaries separate from the dated snapshot and its classifier.
-function buildFindings({ date, prior, worker, panels, entries }) {
+const inBatch = e => ["A", "B", "C"].includes(e.batch);
+
+export function filterFindings(all, query, scope, stage, labels) {
+  const words = query.trim().toLowerCase().split(/[\s,，]+/);
+  const byID = words.every(w => /^[a-z]\d\d$/.test(w));
+  return all.filter(([id, e]) => {
+    if (stage && e.stage !== stage) return false;
+    if (scope === "batch" || scope === "earlier") {
+      if (inBatch(e) !== (scope === "batch")) return false;
+    } else if (scope && (scope === "practice" ? !e.practice : scope !== e.practice?.action)) return false;
+    if (byID) return words.includes(id.toLowerCase());
+    const text = [id, e.group, e.source, ...e.sources || [], e.related, ...e.topic,
+      ...e.note, ...e.practice?.text || [], labels[e.stage]].join(" ").toLowerCase();
+    return words.every(word => text.includes(word));
+  });
+}
+
+function buildFindings({ date, prior, worker, panels, entries, reconciled }) {
   const t = caption, fmt = n => n.toLocaleString("en-US");
   const root = document.getElementById("results-view");
   const archive = `${REPO}/blob/${prior}/orders/briefbench-all-advice`;
+  const findings = `${REPO}/blob/e91a2f64bd789abe96d3d7b7f24d8c7adfd44b13/bench/2026-12-18-findings.md`;
   const labels = {
     comparison: t("Compared", "已比较"), review: t("Review pending", "有待裁定"),
     control: t("Controls only", "仅普通组"), partial: t("Partial controls", "部分覆盖"),
@@ -2535,7 +2553,8 @@ function buildFindings({ date, prior, worker, panels, entries }) {
   const latest = Object.values(panels).filter(p => !p.earlier);
   const sum = field => fmt(latest.reduce((s, p) => s + p[field], 0));
   const all = Object.entries(entries);
-  const inBatch = e => ["A", "B", "C"].includes(e.batch);
+  const actions = {try:t("When to try it","适合尝试"), avoid:t("When to skip it","建议省去"),
+    ordinary:t("Already covered","普通请求已做到")};
   const featured = ["N16","Q09","Q10","Q08","Q15","Q07","Q01","Q02","Q16","N10","N31","N15","I03","R11"];
   const order = id => featured.includes(id) ? featured.indexOf(id) : featured.length + (inBatch(entries[id]) ? 0 : 1);
   all.sort(([a],[b]) => order(a) - order(b) || a.localeCompare(b, "en"));
@@ -2554,8 +2573,8 @@ function buildFindings({ date, prior, worker, panels, entries }) {
       h("div", {class:"board-stats"}, stat(batches.length,t("candidates","项候选")),
         stat(batches.filter(([,e]) => e.run).length,t("with controls","项做了对照")),
         stat(batches.filter(([,e]) => !e.run).length,t("blocked","项受阻"))),
-      h("p", {}, t("The ordinary requests showed no errors these tips could address. We stopped before testing the extra instructions. Brief stays at 0.2.1.",
-        "普通组没有出现适合用这些技巧补救的错误，未启动新增指令组。效果仍未知。Brief 保持 0.2.1。")),
+      h("p", {}, t("Completed controls left no eligible gap. Two tool failures limited Q02 and Q16. No added instructions ran. Brief stays at 0.2.1.",
+        "已完成的对照未留下符合条件的缺口。两次工具失败限制了 Q02 和 Q16 的覆盖。未运行新增指令组，Brief 保持 0.2.1。")),
       h("details", {}, h("summary", {}, sum("turns"), t(" role turns · "," 个角色回合 · "), sum("tokens"), " tokens"),
         h("p", {}, worker),
         h("p", {}, t("Ordinary requests on synthetic tasks. Two tool failures, zero retries, exclusions or missing usage. Q02 and Q16 share one group. Earlier results are excluded from this total.",
@@ -2565,6 +2584,8 @@ function buildFindings({ date, prior, worker, panels, entries }) {
     "aria-label":t("Search findings","搜索结果")});
   const scope = h("select", {"aria-label":t("Collection","范围")},
     h("option",{value:""}, t("All findings","全部结果")),
+    h("option",{value:"practice"}, t("Practical advice","实用建议")),
+    Object.entries(actions).map(([value, name]) => h("option", {value},name)),
     h("option",{value:"batch"}, t("Latest batch","最近一批")),
     h("option",{value:"earlier"}, t("Earlier records","以往记录")));
   const stage = h("select", {"aria-label":t("Evidence","证据")},
@@ -2575,14 +2596,19 @@ function buildFindings({ date, prior, worker, panels, entries }) {
   const earlierIDs = new Set(model.entries.map(e => e.id));
   function row([id, e]) {
     const p = panels[e.run];
+    const showTip = e.practice && ["practice", ...Object.keys(actions)].includes(scope.value);
+    const tip = e.practice && h("div", {class:"finding-tip"},
+      h("strong", {}, actions[e.practice.action]), " · ", t(...e.practice.text));
     const origin = [...new Set([e.source, e.related, ...e.sources || []].filter(Boolean))];
     const details = h("details", {class:"finding-row", id:"finding-"+id},
       h("summary", {},
         h("span", {class:"finding-key"}, id),
         h("span", {class:"finding-name"}, h("strong",{},t(...e.topic)), h("small",{},e.group)),
         h("span", {class:"finding-status", "data-stage":e.stage}, labels[e.stage]),
-        h("span", {class:"finding-answer"}, t(...e.note))),
+        h("span", {class:"finding-answer"}, showTip ?
+          [h("strong",{},actions[e.practice.action])," · ",t(...e.practice.text)] : t(...e.note))),
       h("div", {class:"finding-foot"},
+        showTip ? h("div", {class:"finding-tip"},h("strong",{},t("Evidence","实测记录"))," · ",t(...e.note)) : tip,
         p && h("div",{},p.worker || worker," · ",p.turns && (p.turns + t(" role turns · "," 个角色回合 · ")),
           fmt(p.tokens)," tokens · ", t("failed / excluded ","失败 / 排除 "),p.failed," / 0"),
         p?.detail && h("div",{},t(...p.detail)),
@@ -2597,17 +2623,16 @@ function buildFindings({ date, prior, worker, panels, entries }) {
           "近期来源也建议缺少资料时先问，示例放在结尾。原计划保留早期来源的前置位置。")),
         h("div", {class:"finding-links"},
           origin.map((u, i) => link(u,(i ? t("Related","相关") : t("Source","原文"))+" · "+host(u))),
+          (p || inBatch(e)) && link(findings + (inBatch(e) ? "#latest-batch" : "#earlier-comparisons-reviewed-on-18-december"),
+            t("18 Dec findings", "12 月 18 日结果")),
           e.coverage && link(archive+"/artifacts/coverage.csv#L"+e.coverage,t("14 Dec record","12 月 14 日记录")),
+          e.comparison_lines?.map(n => link(archive+"/artifacts/comparisons.csv#L"+n,t("Comparison row ","比较表第 ")+n+t(""," 行"))),
           earlierIDs.has(id) && link("#"+id.toLowerCase(),t("9 Dec log","12 月 9 日快照")),
           link("#results-"+id.toLowerCase(), t("Link to this entry","本条链接")))));
     return details;
   }
   function draw() {
-    const words = query.value.trim().toLowerCase().split(/[\s,，]+/);
-    const byID = words.every(w => /^[a-z]\d\d$/.test(w));
-    const shown = all.filter(([id,e]) => (!scope.value || inBatch(e) === (scope.value === "batch")) &&
-      (!stage.value || e.stage===stage.value) && (byID ? words.includes(id.toLowerCase()) : words.every(w =>
-        [id,e.group,e.source,...(e.sources || []),e.related,...e.topic,...e.note,labels[e.stage]].join(" ").toLowerCase().includes(w))));
+    const shown = filterFindings(all, query.value, scope.value, stage.value, labels);
     count.textContent = shown.length+" / "+all.length;
     rows.replaceChildren(...shown.map(row));
     if (!shown.length) rows.append(h("p",{},t("No matches. Try another ID or clear the filters.","没有匹配项。试试其他编号或清空筛选。")));
@@ -2618,6 +2643,8 @@ function buildFindings({ date, prior, worker, panels, entries }) {
   root.append(summary,h("div",{class:"board-controls"},
     query,scope,stage,count,h("button",{class:"text-button",type:"button",onclick:reset},t("Reset","清空"))),
     h("p",{class:"finding-guide"},
+      reconciled && t(`Advice reviewed ${reconciled}. No measured increment over Brief 0.2.1 or formal adoption. `,
+        `建议复核于 ${reconciled}。相对 Brief 0.2.1 的增益未测，均未正式采纳。`),
       t("IDs track sources. Shared tasks count once. Browse the earlier ","按出处保留编号，共享任务只计一次。查看较早的"),
       link(archive+"/RESULT.md", t("summary","汇总")), " · ",
       link(archive+"/artifacts/comparisons.csv", t("counts, graders and costs","逐项计数、评判与用量"))),

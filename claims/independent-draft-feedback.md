@@ -74,4 +74,6 @@ uv run briefbench bench --bench bench/article-retail-1-codex.json run independen
 
 Retail task board (local only)
 
-briefbench evidence: none yet.
+Development record [R10](../bench/2026-12-18-findings.md#reconciliation-on-20-december).
+Four ordinary runs passed on two tasks on a later host. The feedback
+instruction did not run. Its incremental effect remains unmeasured.

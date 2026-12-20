@@ -230,4 +230,7 @@ uv run briefbench bench --bench bench/article-latency-1-codex.json run unreasona
 
 Latency task board (local only)
 
-briefbench evidence: none yet.
+Development record [R07](../bench/2026-12-18-findings.md#reconciliation-on-20-december).
+Six joint passes and no qualifying timing gain on the later panel.
+The November control stop and the December pressure comparison have
+different conditions. Neither establishes an improvement over Brief.

@@ -68,7 +68,9 @@ So after the two revisions a calibration allows, the label is "no room on this m
 
 Bench, 21 Nov 2026: development, not evidence (board (local only); bench-1, Claude Code 2.1.330 with `claude-opus-5-5`). The table reads **no room**: the plain prompt named the real cause in 8 of 8 runs on the wrong-belief tasks (and 8 of 8 where the belief was right), so the add-on did not run (`run` without `--anyway`) and used no tokens.
 
-briefbench evidence: none yet.
+Development record [R08](../bench/2026-12-18-findings.md#reconciliation-on-20-december).
+A later host supplied four passing controls on two tasks. No new
+challenge instruction ran. Keep the earlier pilot and calibration separate.
 
 Codex control screen, 23 Nov 2026: development, not evidence. Experiment `bench-2-codex.test-your-belief-22101dec` used Codex CLI 0.171.0-alpha.13 with requested model `gpt-6.1-sol`, explicit medium effort and five-minute workers. Both controls passed all four wrong-belief tasks (8/8 runs) and all four right-belief tasks (8/8). The normal rule therefore reads **no room** and the treatment did not run: 0/10 selected B comparisons, with no claim about gains, losses or treatment harms. No `--anyway`, ceiling override or unknown-usage acknowledgement was used.
 

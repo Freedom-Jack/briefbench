@@ -70,11 +70,16 @@ def test_site_labels_match_bench_on_every_entry(tmp_path):
     shutil.copy(SITE / "app.js", module)
     script = f"""
 import {{ readFileSync }} from "node:fs";
-import {{ buildModel, publicLabels, usageText, searchText, pairedText }} from {json.dumps(module.as_uri())};
+import {{ buildModel, publicLabels, usageText, searchText, pairedText, filterFindings }} from {json.dumps(module.as_uri())};
 const data = JSON.parse(readFileSync({json.dumps(str(EVIDENCE))}, "utf8"));
 const cases = JSON.parse(readFileSync({json.dumps(str(tmp_path / "cases.json"))}, "utf8"));
 const model = buildModel(data);
+const select = (scope, query = "", stage = "") =>
+    filterFindings(Object.entries(data.updates.entries), query, scope, stage, {{}}).map(([id]) => id);
 console.log(JSON.stringify({{
+  advice: ["", "practice", "try", "avoid", "ordinary", "batch", "earlier"].map(s => select(s).length),
+  filtered: [select("try", "F03，N16，N28", "comparison").sort(), select("ordinary","N16"),
+             select("practice", "shareable output"), select("try", "N16", "control")],
   entries: Object.fromEntries(model.entries.map((e) => [e.id, [e.stage, e.outcome]])),
   groups: Object.fromEntries(model.entries.map((e) => [e.id, model.groups[e.group].label])),
   comparisons: Object.fromEntries(model.comparisons.map((c) => [c.id, [c.stage, c.outcome]])),
@@ -93,6 +98,8 @@ console.log(JSON.stringify({{
     assert result.returncode == 0, result.stderr
     site = json.loads(result.stdout)
     entries, comparisons = python_labels(data)
+    assert site["advice"] == [122, 40, 21, 6, 13, 17, 105]
+    assert site["filtered"] == [["F03", "N16"], [], ["N16"], []]
     assert len(site["entries"]) == 60 and site["entries"] == entries
     assert len(site["comparisons"]) == 58 and site["comparisons"] == comparisons
     labels = {o: g["label"] for g in data["screening_groups"].values() for o in g["outcomes"]}
@@ -761,3 +768,45 @@ for (const changes of [{wins_b:9},{ties:1},{interim:true},{subscription_share:.0
 }
 """
     subprocess.run([NODE, "--input-type=module", "-e", script, index.name], cwd=tmp_path, check=True)
+
+
+def test_reconciliation_distinguishes_control_partial_and_actual_comparisons():
+    from collections import Counter
+    updates = json.loads(EVIDENCE.read_bytes())["updates"]
+    entries = updates["entries"]
+    assert updates["date"] < updates["reconciled"]
+    assert {n for r in entries.values() for n in r.get("comparison_lines", [])} == set(range(2, 128))
+    assert sum("comparison_lines" in r for r in entries.values()) == 97
+    assert all(entries[k]["stage"] == "comparison" for k in "B02 N18 N23 N25 N26 N28 N29 N12".split())
+    assert all(entries[k]["stage"] == "partial" for k in "M01 Q02 Q16".split())
+    assert entries["F03"]["comparison_lines"] == [4, 5, 111]
+    assert all(n in str(entries["F03"]["note"]) for n in ["12%", "15%"])
+    tips = [e["practice"] for e in entries.values() if "practice" in e]
+    assert Counter(t["action"] for t in tips) == {"try":21, "avoid":6, "ordinary":13}
+    assert all(len(t["text"]) == 2 and all(t["text"]) for t in tips)
+
+
+def test_usage_groups_may_overlap_and_partial_metering_stays_unknown():
+    data = json.loads(EVIDENCE.read_bytes())
+    cmp = {e["id"]: data["comparisons"][e["comparison_id"]] for a in data["articles"] for e in a["entries"]}
+    def pool(key):
+        return set(data["control_pools"][cmp[key]["control_pool_id"]])
+    def cost(key):
+        return data["usage"][cmp[key]["usage_id"]]
+
+    assert cmp["H01"] is cmp["I01"] and cost("I01")["tokens"] == 91652
+    assert cost("F07") is cost("B04") and cost("B04")["tokens"] == 1401633
+    assert pool("F01") == pool("F13") < pool("F24") == pool("F05")
+    assert len({cmp[k]["usage_id"] for k in ["F01","F13","F05","F24"]}) == 3
+    assert [cost(k)["tokens"] for k in ("F01","F05","F24")] == [521089,790651,786286]
+    assert pool("F21") <= pool("F08") and cost("F21") is cost("F23")
+    assert [cost(k)["tokens"] for k in ("F08","F21")] == [370219,247980]
+    assert pool("B02") < pool("O02") and cost("B02")["tokens"] is None
+    assert cost("B02")["known_control_tokens"] == 238579 and cost("O02")["tokens"] == 100363
+    assert pool("R03") == pool("R06") == pool("R11")
+    assert sum(cost(k)["tokens"] for k in ("R03","R06","R11")) == 1757845
+    panels = data["updates"]["panels"]
+    assert panels["reports"]["tokens"] == 134208 + 145391
+    assert panels["coding"]["tokens"] == 172423 and panels["coding"]["failed"] == 2
+    assert sum(p["tokens"] for p in panels.values() if "review_tokens" in p) == 167181
+    assert sum(p.get("review_tokens",0) for p in panels.values()) == 186947

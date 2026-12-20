@@ -33,7 +33,10 @@ The same prompt in both arms, on Claude Code: A on Opus 5.5 at xhigh, B on Fable
 
 deferred: it needs settings arms ([build plan](../docs/build-plan.md), P2), hard coding tasks with hidden tests, and a calibration on Opus 5.5. Fable runs may use more of the plan.
 
-briefbench evidence: none yet.
+Development record [M01](../bench/2026-12-18-findings.md#reconciliation-on-20-december).
+The frozen control result was 1/2. An extra assertion covered behavior
+outside the contract. Diagnostic replay without it cannot replace the
+frozen score. The effort escalation did not run.
 
 **24 November source review.** The historical wording is absent from the currently linked model guide. [Claude Academy’s current tutorial](https://academy.claude.com/tutorials/choosing-the-right-effort-level-in-claude-code) repeats the ordered adjustment and describes starting at the new model's default after a switch. Preserve the dated record. A valid comparison requires the same initially observed failure and a metered retry policy. Record under-effort and capability failures separately so the advice is assessed under its stated conditions.
 

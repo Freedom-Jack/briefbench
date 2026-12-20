@@ -25,7 +25,7 @@ def published(spec, updates, ref, goal=None):
         return {}
     facts = spec["observations"].get(ref,{})
     stage, run = entry["stage"], entry.get("run")
-    measures = facts.get("goals",{})
+    measures, practice = facts.get("goals",{}), entry.get("practice")
     goals = [goal] if goal else [*measures,*facts.get("unmeasured",[])]
     def reading(name):
         measured = measures.get(name)
@@ -34,7 +34,9 @@ def published(spec, updates, ref, goal=None):
         return dict(state=state,observation=measured,next=rule.get("next") if not measured else None)
     return dict(**BOUNDARY,record=ref,stage=stage,date=updates["date"],source=entry["source"],usage_group=run,
                 historical_usage=updates["panels"].get(run),scope=facts.get("scope",entry["topic"][0]),
-                author_claim=facts.get("author_only"),finding=entry["note"][0],advice=facts.get("advice"),
+                author_claim=facts.get("author_only"),finding=entry["note"][0],practice=practice,
+                advice=practice["text"][0] if practice and (not goal or goal in measures) else None,
+                reconciled=updates.get("reconciled"),comparison_lines=entry.get("comparison_lines",[]),
                 execution="blocked" if stage=="hold" else "closed", incremental_calls=0,
                 next=spec["stages"].get(stage,"Check the original comparison, population and prerequisite."),
                 goals={k:reading(k) for k in goals})

@@ -197,7 +197,7 @@ Five sections, in this order:
 2. `## Outside evidence`: what the research found, with each study's link and model era as the report gives them. Say when the evidence comes only from vendors or practitioners, or only from older models.
 3. `## Fit with the brief skill`: whether the claim could belong in the skill, and what the skill does today.
 4. `## Proposed comparison`: use the three prompts below when planning a new screen.
-5. `## Status`: why the card has its status, then `briefbench evidence: none yet` until an experiment is linked.
+5. `## Status` explains triage and any evidence. Use `briefbench evidence: none yet` when no result is available. For a published development screen without a named experiment, start its paragraph with a link such as `Development record [N16](../bench/2026-12-18-findings.md#earlier-comparisons-reviewed-on-18-december)`. Set the corresponding entry's `claim_card` in the public index. State the control or comparison, limits and decision. Keep `experiments: []` and the triage status until there is a completed named experiment.
 
 Once a result leads to a decision about the skill, a sixth section follows: `## Decision` (see "Linking experiments").
 

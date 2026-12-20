@@ -109,15 +109,24 @@ def returns(screen, only=None):
             found.setdefault(key,card("search",key,[("Next",TEXT["plan"])]))
         item = found.setdefault(key,card("history",key,[("Status","Development record · no adoption")]))
         if update := screen.get("updates",{}).get(key):
-            item["lines"][:0] = [[screen["as_of"]+" · "+k," · ".join(update[f])] for k,f in (("advice","topic"),(update["stage"],"note"))]
-            item["lines"].append(["Source",update["source"]])
+            q = item["quality"] = quality.published(screen["quality"],screen["ledger"]["updates"],key)
+            lines = [[q["date"]+" · "+k," · ".join(update[f])] for k,f in (("advice","topic"),(q["stage"],"note"))]
+            if tip:=q["practice"]:
+                lines.append(["Practical advice"," · ".join(tip["text"])])
+            if cost:=q["historical_usage"]:
+                fees = f"{cost['tokens']:,} worker tokens" + (f" + {cost['review_tokens']:,} review" if "review_tokens" in cost else "")
+                lines.append(["Group usage",f"{q['usage_group']} · {fees} · {cost['failed']} failed · count once"])
+                if cost.get("detail"):
+                    lines.append(["Shared cost"," · ".join(cost["detail"])])
+            lines.extend([["Quality",q["next"]],["Daily Brief","Increment unmeasured · not adopted"],["Source",update["source"]]])
+            item["lines"][:0] = lines
         item["lines"].extend([["Local · "+k,v] for k,v in row["notes"].items()])
         item["lines"].extend(linked_review(screen,row["review"]) if "review" in row else [])
     return found
 
 def public(subject, screen, labels):
     ns = argparse.Namespace(subject=subject, history=True, skill=None, prompt_file=None, against=None, measure=None, coverage=None)
-    r, show, want = screen["lookup"](ns, ROOT, labels), screen["display"], subject.upper()
+    r, show, want = screen["lookup"](ns, ROOT, labels, screen.get("ledger")), screen["display"], subject.upper()
     if "finding" not in r:
         found = {e["id"] for e in r.get("matches", [])}
         rows = [(e["id"], e["advice"] + " · " + verdict(TEXT["outcomes"].get(e["outcome"], "open"), e["outcome"])) for e in r.get("matches", [])]
@@ -133,13 +142,13 @@ def public(subject, screen, labels):
     level = TEXT["stages"].get(r["stage"], r["stage"])
     lost = [f"{show(c[k])} {k}" for k in ("failed", "excluded") if k in c] or [f"{show(u['excluded'])} excluded" for u in [usage] if u and "excluded" in u]
     return card("result", ident, [
-        ("Result", r["target"]), ("Verdict", verdict(key, r["outcome"])), ("Counts", tally(c["counts"], show) or "not measured"),
+        ("Snapshot",r["as_of"]+" · historical comparison"), ("Result", r["target"]), ("Verdict", verdict(key, r["outcome"])), ("Counts", tally(c["counts"], show) or "not measured"),
         ("Failed and excluded", " · ".join(lost) or "not recorded in the public summary"),
         ("Usage", f"{show(usage and usage['tokens'])} tokens · {usage['scope'] if usage else 'scope unknown'}"),
         ("Where", f"{show(c['host'])} · {show(c['model'])} · {show(c['effort'])} · snapshot {r['as_of']}"),
         ("Evidence", level), ("Applies when", r["condition"]), ("Limits", r["decision"]),
-        ("Public Brief", "adopted" if r["adopted"] else "not adopted"),
-        ("Next", f"keep it in my Brief · don't keep it · test further: briefbench bench preview {ident} (zero calls)")],
+        ("Brief fit",r["fit"]), ("Public Brief", "adopted" if r["adopted"] else "not adopted"),
+        ("Next", f"Inspect this snapshot with briefbench bench preview {ident} (zero calls)")],
         verdict=key, evidence=level)
 
 def local(name, entries=None):
@@ -157,12 +166,12 @@ def local(name, entries=None):
         ("Extra cost", cost and f"median {cost} against your {s['cap_percent']:g}% cap"),
         ("Where", " · ".join(str(s["worker"].get(k) or "unknown") for k in ("agent", "model", "version")) + f" · from {exp.get('created', '')[:10]}"),
         ("Evidence", level), ("Limits", "; ".join(s["verdict"]["blocked_by"]) or key == "same" and "No large effect was found, which is not proof that there is none."),
-        ("Next", f"keep it in my Brief · don't keep it · test further: briefbench score {name}")],
+        ("Next", f"Inspect the frozen decision with briefbench score {name}")],
         verdict=key, evidence=level)
 
 def material(args, screen, labels, skill=None, prompt=None):
     ns = argparse.Namespace(subject=None, history=False, skill=skill, prompt_file=prompt, against=args.against, measure=args.measure, coverage=None)
-    r = screen["lookup"](ns, ROOT, labels)
+    r = screen["lookup"](ns, ROOT, labels, screen.get("ledger"))
     target, spec = r["target"], f"skill:{skill}" if skill else f"snippet:{prompt}"
     missing = [] if r["measure"] else ["success check"]
     step = ("Freeze the requested comparator first." if args.against and args.against not in ("original","original request")
@@ -185,20 +194,18 @@ def article(subject, url, screen):
     args = [subject, *(["--source-url", url] if url else [])]
     info = screen["screen"](argparse.ArgumentParser(allow_abbrev=False), args, ROOT, from_article=True, inspect=True)
     rows = [(k, "public record · briefbench test " + k) for k in info.get("registered", {})]
-    plans = dict.fromkeys(info.get("coverage") or ())
-    plans.update((k,None) for k,v in screen["history_index"].items() if v.get("source")==info["origin"])
-    rows += [(k,record_hint(screen,k)) for k in plans if k not in info["registered"]]
+    same = [k for k,v in screen["history_index"].items() if v.get("source")==info["origin"]]
+    rows += [(k,record_hint(screen,k)) for k in dict.fromkeys([*(info.get("coverage") or ()),*same]) if k not in info["registered"]]
     rows += [("Related receipt",r["sha256"]+" · check wording and scope") for r in info.get("returned",[]) if not r["simulated"]]
     rows += [(f"Candidate {c['pick']}", c.get("quality") or f"{c['kind']} · {c['disposition']}") for c in info.get("candidates", [])]
     step = info["next"] if url else "Check matching IDs first. For a new passage use a private file outside Git · briefbench test FILE --source-url " + shlex.quote(subject)
     return card("test", url or subject, [("Detected", "article"), *rows, ("Next", step), ASK])
 
 def compose(screen, base, rules):
-    files = base
     for r in rules:
-        files = screen["increment"](files, r["rule"], r["id"], "kept")
-        require(files, f"Cannot add {r['id']}: a duplicate, a layout mismatch or the 150-line limit.")
-    return files
+        base = screen["increment"](base, r["rule"], r["id"], "kept")
+        require(base, f"Cannot add {r['id']}: a duplicate, a layout mismatch or the 150-line limit.")
+    return base
 
 def kept(screen, home):
     path = home/"brief-kept.json"
@@ -256,7 +263,9 @@ def change(args, screen, labels):
         require(args.rule, "--keep needs --rule FILE with the rule the user agreed to.")
         text = screen["read_input"](args.rule, binary=True).decode(errors="replace").strip()
         require("�" not in text and len(text.splitlines())==1 and "\0" not in text, "Use one UTF-8 line for a kept rule.")
-        require(text.startswith(RULE) and "\n" not in text and len(text) <= 2048, f"Write the rule as one line starting '{RULE}'.")
+        condition, _, instruction = text.removeprefix(RULE).partition("), apply this advice. ")
+        require(text.startswith(RULE) and condition.strip() and instruction.strip() and len(text)<=2048,
+                f"Write one conditional rule as '{RULE}condition), apply this advice. Instruction'.")
         require(all(r["id"] != args.keep for r in rules), f"{args.keep} is already kept.")
         level = standing(args.keep, screen, labels)
         rules = rules + [dict(id=args.keep, rule=text, verdict=level[0], evidence=level[1], kept=date.today().isoformat())]
@@ -269,6 +278,8 @@ def change(args, screen, labels):
     key = treatments.files_sha256(files)
     treatments.keep_daily(ROOT, os.environ, current, files, dict(format=1, base={k: v.decode() for k, v in base.items()}, rules=rules, candidate=key))
     print(f"Private Brief · {len(rules)} kept · SHA-256 {key[:12]} · {home/'brief'}")
+    if args.keep:
+        print(f"Personal wording untested · source {args.keep} · {TEXT['verdicts'][level[0]]} · {level[1]} · no adoption")
     print("One Brief · with the user's yes, point the host's personal Brief at that folder and remove any plugin copy.")
     return 0
 
@@ -332,13 +343,11 @@ def main(argv=None) -> int:
             and all(isinstance(v,str) for v in row["notes"].values()) for key,row in index.items()), "Invalid private history index.")
     data = screen["read"](ROOT/"bench/public-evidence.json")
     catalog = {k:dict(source=v["source"],notes={}) for k,v in data["updates"]["entries"].items()}
-    screen.update(history_index=catalog|index, private=index.keys(), updates=data["updates"]["entries"], labels=labels, as_of=data["updates"]["date"],
+    screen.update(history_index=catalog|index, private=index.keys(), updates=data["updates"]["entries"], labels=labels,
+                  ledger=data,quality=screen["read"](ROOT/"bench/intake-rules.json")["quality"],
                   published={e["id"] for a in data["articles"] for e in a["entries"]})
     if args.page:
         return page(args.page, screen)
     c = status(screen) if args.subject is None else describe(args, screen, labels)
-    if c["subject"] in data["updates"]["entries"]:
-        q = c["quality"] = quality.published(screen["read"](ROOT/"bench/intake-rules.json")["quality"],data["updates"],c["subject"])
-        c["lines"] += [["Quality",q["advice"] or q["next"]],["Daily Brief","Increment unmeasured · not adopted"]]
     print(json.dumps(c, ensure_ascii=False) if args.json else "\n".join(f"{k} · {v}" for k, v in c["lines"]))
     return 0

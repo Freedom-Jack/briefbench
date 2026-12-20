@@ -62,4 +62,8 @@ with F21. A future comparison needs independent new-work justification,
 room on behavior and equal file-edit rules in both arms. No adoption.
 Outcomes, action audit and costs (local only)
 
-briefbench evidence: none yet for the treatment.
+Development record [F08](../bench/2026-12-18-findings.md#reconciliation-on-20-december).
+A later six-pair test-first comparison produced 1/6 passes in each arm,
+one win, one loss and four joint failures. Existing tests were edited and
+some new checks rejected the correct reference. These data do not isolate
+test order. The November control stop above applies to the earlier panel.

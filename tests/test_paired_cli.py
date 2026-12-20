@@ -744,3 +744,21 @@ def test_descriptive_speed_tracks_both_goals_without_changing_the_frozen_signal(
     ab["pressure"]["verification"]="contradicted"
     delta = contrast()["delivery"]["desk"]
     assert delta["flagged"] and delta["saved_ms"] is None
+
+
+def test_explicit_history_includes_later_comparisons_beside_the_dated_snapshot(backend):
+    call, calls, _ = backend
+    single = call("preview", "F03", "--history")
+    assert single["stage"] == "source_claim"
+    assert single["as_of"] < single["findings_date"]
+    assert single["findings"]["F03"]["stage"] == "comparison"
+    ids = "F03，N16, N28 Q10 N16"
+    group = call("preview", "--history", ids)
+    assert set(group["findings"]) == set("F03 N16 N28 Q10".split())
+    assert "0/4 to 4/4" in group["findings"]["N16"]["note"][0]
+    assert group["findings"]["N28"]["stage"] == "comparison"
+    assert group["findings"]["Q10"]["stage"] == "review"
+    assert len(group["comparisons"]) == len(group["matches"]) == 1
+    assert not call("preview","--history","F03 and something")["findings"]
+    assert call("preview","R07")["findings"]["R07"]["stage"] == "comparison"
+    assert not calls()

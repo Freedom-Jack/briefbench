@@ -51,9 +51,8 @@ duty when requested. Keep the technique out of the daily default.
 
 ## Status
 
-The Q10 development screen is closed. The [private return](../BACKLOG.md#resume-here)
-keeps the original assessment, evidence checks and costs. Preserve the
-open disagreements if individual labels are needed. Any new screen needs
-its own scope and approval. No release or adoption follows.
-
-briefbench evidence: none yet. No public experiment is linked.
+Development record [Q10](../bench/2026-12-18-findings.md#earlier-comparisons-reviewed-on-18-december).
+Both arms found all nine contradictions across three reports. A fourth
+report was clean. Blind review gave one win, one loss, no ties and two
+unresolved pairs. There was no recall gain. Preserve the open judgments.
+The screen is closed with no Brief comparison or adoption.

@@ -3,6 +3,7 @@
 A passing check means a card is well formed. It says nothing about whether the card's claim is true.
 """
 import datetime
+import json
 import re
 from pathlib import Path
 
@@ -19,6 +20,8 @@ FITS = {"yes", "no", "conditional"}
 NEVER_IN_SKILL = {"domain-method", "workflow"}  # execution remains downstream; recommendations are separate claims
 SECTIONS = ["Claim", "Outside evidence", "Fit with the brief skill", "Proposed comparison", "Status"]
 NO_EVIDENCE = "briefbench evidence: none yet"
+INDEX = json.loads((CLAIMS.parent/"bench/public-evidence.json").read_bytes())["updates"]["entries"]
+DEVELOPMENT = re.compile(r"^Development record \[([A-Z]\d{2})\]\(\.\./bench/([0-9-]+-findings\.md)#([a-z0-9-]+)\)\.",re.M)
 
 FIELD = re.compile(r"([a-z_]+): (\S.*)")
 ID = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
@@ -110,8 +113,17 @@ def problems(name: str, text: str) -> list[str]:
         bad.append(f"the sections must be {SECTIONS}, each once and in that order, not {order}")
     bad += [f"the {title} section is empty" for title, words in found if title in SECTIONS and not words]
     status = "\n".join(words for title, words in found if title == "Status")
-    if experiments == [] and NO_EVIDENCE not in status:
-        bad.append(f"a card with no experiments must say {NO_EVIDENCE!r} under Status")
+    records = DEVELOPMENT.findall(status)
+    for key, filename, anchor in records:
+        row = INDEX.get(key, {})
+        report = CLAIMS.parent/"bench"/filename
+        if (row.get("claim_card") != value_of("id") or row.get("stage") not in ("control","comparison","partial","review")
+                or row["source"].rstrip("/") != (value_of("url") or "").split("#")[0].rstrip("/")
+                or not report.is_file() or not any(line.lower().replace(" ","-")==anchor for line in
+                        re.findall(r"^## (.+)$",report.read_text(encoding="utf-8"),re.M))):
+            bad.append("development record needs the matching public ID, source and report section")
+    if experiments == [] and not records and NO_EVIDENCE not in status:
+        bad.append(f"give a published development record or say {NO_EVIDENCE!r} under Status")
     return bad
 
 
@@ -216,3 +228,17 @@ def test_broken_cards_are_caught(old, new, expected):
     assert broken != GOOD
     found = problems("example.md", broken)
     assert any(expected in p for p in found), found
+
+def test_published_development_records_do_not_promote_or_overwrite_claims():
+    linked = {key:r["claim_card"] for key,r in INDEX.items() if "claim_card" in r}
+    for key,stem in linked.items():
+        path = CLAIMS / (stem+".md")
+        text = path.read_text(encoding="utf-8")
+        assert key in {k for k,_,_ in DEVELOPMENT.findall(text)}
+        assert NO_EVIDENCE not in text
+        assert problems(path.name,text.replace("Development record ["+key+"]", "Development record [Z99]"))
+        assert problems(path.name,text.replace("-findings.md#", "-findings.md#wrong-"))
+    n16 = (CLAIMS/"report-check-output.md").read_text(encoding="utf-8")
+    assert "0/4 to 4/4" in n16
+    assert problems("report-check-output.md", n16.replace("record [N16]", "record [N15]"))
+    assert problems("report-check-output.md", n16.replace("status: candidate", "status: tested"))

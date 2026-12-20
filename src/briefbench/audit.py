@@ -19,7 +19,8 @@ def identity(instruction,condition):
     return digest([normalized(instruction),normalized(condition)])
 
 def protocol(root, settings, public):
-    return digest([settings,public,*((root/"src/briefbench"/(k+".py")).read_text(encoding="utf-8") for k in ("audit","diagnostics","intake","stats"))])
+    checks = {f:quality.protocol(root,settings["quality"],f) for f in settings["quality"]["families"]}
+    return digest([settings,public,checks,*((root/"src/briefbench"/(k+".py")).read_text(encoding="utf-8") for k in ("audit","diagnostics","intake","stats"))])
 
 def freeze(doc, settings, root, home, public, reports):
     """Use the same parser, coverage and artifact outcomes as normal work. Gold is absent."""
@@ -97,8 +98,7 @@ def freeze(doc, settings, root, home, public, reports):
                 commitment=doc["commitment"],articles=results,protocol=protocol(root,settings,public),exposures=sorted(fingerprints))
 
 def rate(values):
-    n = len(values)
-    hit = sum(v for g,v in values)
+    hit,n = sum(v for _,v in values),len(values)
     groups = len({g for g,v in values})
     return dict(numerator=hit,denominator=n,groups=groups,value=hit/n if n else None,
                 interval95=stats.interval(hit,n) if n and n==groups else None)

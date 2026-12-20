@@ -46,5 +46,8 @@ changing model effort would require separate authority.
 
 ## Status
 
-Development comparison only. Real controls and treatments require separate
-approval. briefbench evidence: none yet.
+Development record [N15](../bench/2026-12-18-findings.md#earlier-comparisons-reviewed-on-18-december).
+Three ordinary requests delivered the applicable extension. The fourth
+respected the narrow scope. No qualifying miss remained for the added
+instruction, so its effect is unmeasured. The four controls cost 134,208
+processed tokens and are shared with N16. No Brief comparison or adoption.

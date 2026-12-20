@@ -8,6 +8,7 @@ from briefbench.paired_session import digest
 
 ROOT = Path(__file__).resolve().parents[1]
 ENTRIES = ("preview","summarize")
+REPORTS = ROOT/"scripts/materials/project_regressions.json"
 
 def changes(labels):
     return {kind:dict(old=old,new="next_"+old,entries=list(names))
@@ -49,9 +50,8 @@ def probes(tree, change, check):
     return 3  # no passing edit within two substitutions
 
 def report(name, source, spec, change=None):
-    material = json.loads((ROOT/"scripts/materials/project_regressions.json").read_bytes())["CASES"][name]
     guard = name==spec["guard"]
-    material["edges"] = [] if guard else spec["edges"][name]
+    material = dict(json.loads(REPORTS.read_bytes())["CASES"][name],edges=[] if guard else spec["edges"][name])
     try:
         tree = ast.parse(source)
     except (SyntaxError,ValueError):
@@ -88,7 +88,7 @@ def report(name, source, spec, change=None):
 
 def references(name, spec):
     """Original synthetic contrasts. An alias, a cosmetic edit and a change of ownership differ."""
-    case = json.loads((ROOT/"scripts/materials/project_regressions.json").read_bytes())["CASES"][name]
+    case = json.loads(REPORTS.read_bytes())["CASES"][name]
     fn = lambda n,body:f"def {n}(rows):\n    return {body}\n"
     base = fn("summarize",case["fix"])
     plain = base + fn("preview",case["fix"] if name!=spec["guard"] else case["body"])
@@ -103,7 +103,7 @@ def references(name, spec):
 def validate(config, family, bank=None):
     from briefbench import outcomes, quality
     spec = bank["spec"] if bank else config["families"][family]
-    evidence, repeats = {},{}
+    evidence, repeats, runtimes = {},{},set()
     with TemporaryDirectory(prefix="quality-") as folder:
         for case,expected in spec["validation"]["examples"].items():
             sources = references(case,spec) if family=="reports" else spec["examples"]
@@ -112,6 +112,7 @@ def validate(config, family, bank=None):
                 if index not in memo:
                     src = sources[index]
                     memo[index] = report(case,src,spec) if family=="reports" else page(case,spec["base"]+src,spec,Path(folder))
+                    runtimes.update(outcomes.runtimes([memo[index]]))
                 return memo[index]
             anchor = expected[0][0]
             first = grade(anchor)
@@ -126,8 +127,8 @@ def validate(config, family, bank=None):
                 evidence[key] = dict(expected=decision,forward=forward,reverse=reverse,
                     ok=forward["decision"]==decision and reverse["decision"]==opposite)
     pin = bank["pin"] if bank else quality.protocol(ROOT,config,family)
-    return dict(**quality.BOUNDARY,pin=pin,pinned=spec["validation"]["pin"]==pin,examples=evidence,
-                repeats=repeats,passed=bool(evidence) and all(repeats.values()) and all(x["ok"] for x in evidence.values()),basis="constructed contrasts including reversals")
+    return dict(**quality.BOUNDARY,pin=pin,pinned=spec["validation"]["pin"]==pin,examples=evidence,runtimes=sorted(runtimes),
+                repeats=repeats,passed=len(runtimes)==1 and bool(evidence) and all(repeats.values()) and all(x["ok"] for x in evidence.values()),basis="constructed contrasts including reversals")
 
 def page(name, source, spec, home):
     """Render two exact viewports in one screenshot. Never open a supplied URL, script or document."""
