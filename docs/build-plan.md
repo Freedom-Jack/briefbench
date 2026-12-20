@@ -471,4 +471,4 @@ These are planning ranges, not promises; the pilot replaces them.
 
 ## 11. Next session
 
-Resume the first authorized item in [the standing queue](../BACKLOG.md#resume-here) under the [current phase map](#1-phase-map). At the Phase 0 handoff, review the branch diff and the offline baseline before proceeding to Phase 1. The November run proposals above retain their historical scope.
+Stage 1 closed on 20 December 2026. Start from [the handoff](../PROJECT_HANDOFF.md) and [the standing queue](../BACKLOG.md#resume-here) when a new article or task arrives. Stage 2 describes this next round of work. The [phase map](#1-phase-map) governs the separate product and release gates. Historical budgets and proposed studies remain inactive.

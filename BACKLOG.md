@@ -1,6 +1,6 @@
 # Candidate queue
 
-Updated 19 Dec 2026. **This is the standing work queue for upcoming bench candidates.** It holds the five practitioner articles the repository names, three maintainer proposals and the other suggestions recorded elsewhere. Bench work resumes from this list. The sources are recorded here once.
+Updated 20 Dec 2026. **This is the standing work queue for upcoming bench candidates.** It holds the five practitioner articles the repository names, three maintainer proposals and the other suggestions recorded elsewhere. Bench work resumes from this list. The sources are recorded here once.
 
 There are **24 suggestions from the five practitioner case studies, three maintainer proposals, and 33 additional source entries** below. These are **60 source-attributed entries, not 60 independent tricks**: repeated advice retains its source, and some existing claim cards combine more than one entry. This inventory does not filter items out because of age, present skill fit or missing evaluation support. Those remain separate decisions under [the design](docs/design.md). The [new-source intake](#new-source-intake-18-december-2026) holds 16 newer prompting candidates. See the [18 December review](bench/2026-12-18-findings.md) for the status of all 16.
 
@@ -9,6 +9,23 @@ The five-article set comes from [More case studies: famous practitioners](docs/r
 **What is public here.** Entries link public evidence: the [screening log](bench/campaign.md), its [audited evidence](bench/public-evidence.json), claim cards and dated reports. Per-run logs, boards, task-level tables and working records stay on the maintainer's machine. An entry names such a record in plain text, marked "(local only)", and links the matching screening-log entry where there is one. Before 8 December the screening log was called the leaderboard.
 
 ## Resume here
+
+**20 December 2026 · Stage 1 closed.** The [handoff](PROJECT_HANDOFF.md)
+records the integrated work on `main`. Daily Brief stays at 0.2.1. There is
+no pending implementation assignment or authorized experiment. Stage 2
+starts from the next article or task supplied by the maintainer. Leave the
+old queue, validation proposals and stopped runs closed unless specifically
+reopened. The dated entries below preserve their original status.
+
+For a new article, follow the [standard procedure](#standard-continuation-procedure)
+and reuse compatible results first. Lead with a concrete recommendation for
+the author's stated goal, the measured change and the cost. Report missing
+comparisons separately. If a baseline leaves fewer possible wins than the
+frozen rule requires, disclose that limit and retain the original result.
+Do not retune the rule or repeat a completed batch to manufacture a signal.
+This checkpoint grants no live usage, publication or adoption approval.
+
+### Stage 1 record
 
 **20 December 2026 · Article review complete.** The [current index](bench/2026-12-18-findings.md#reconciliation-on-20-december)
 covers 122 identifiers. No eligible frozen candidate for a comparison
@@ -118,7 +135,7 @@ preview listed four A1 assignments, 720,000 estimated processed tokens
 and at most 16 worker turns. It made zero model calls. The estimate
 does not establish available subscription capacity or a treatment effect.
 
-**18 December 2026 · [Round handoff](https://github.com/Freedom-Jack/briefbench/blob/round-2026-12-handoff/ROUND_HANDOFF.md).** Start new work from
+**18 December 2026 · [Round handoff](https://github.com/Freedom-Jack/briefbench/blob/b5864e9732689833fc27aa1d152bdf47b42f641f/ROUND_HANDOFF.md).** Start new work from
 `main`. Keep the daily package at 0.2.1. The stopped report pool stays locked. Check the
 current plan and its own authorization before any live work. The
 [early stopping study](docs/research/anytime-valid-stopping/report.md)

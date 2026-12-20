@@ -4,6 +4,8 @@ Guidance for AI coding agents working in this repository, such as Claude Code, C
 
 ## Start here
 
+Stage 1 closed on 20 December 2026. Start Stage 2 on `main` with the next requested article or task. Read the [handoff](PROJECT_HANDOFF.md) and [current queue](BACKLOG.md#resume-here). A fresh checkout or chat is no reason to repeat completed checks, dispatch old work or start an experiment.
+
 For a new machine, new account or a general request to continue development, start with [PROJECT_HANDOFF.md](PROJECT_HANDOFF.md). It records the product goals, current decisions, one-line startup instructions and outstanding work. Check the live queue against its dated snapshot. Prioritize actual Brief outcomes, shared task coverage and evidence-backed increments. Hold new assignments and extensions until the maintainer requests them. A specific work order keeps its pinned scope.
 
 Read [docs/design.md](docs/design.md) before changing anything, then the relevant work package in [docs/build-plan.md](docs/build-plan.md). The project is going public: a portable `brief` skill, and a small bench that tests prompting claims against it on the user's own tasks. [docs/design-review.md](docs/design-review.md) explains why the design is what it is.
