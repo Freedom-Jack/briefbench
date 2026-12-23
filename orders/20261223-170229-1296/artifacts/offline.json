@@ -1,0 +1,126 @@
+{
+  "order": "20261223-170229-1296",
+  "executor": "Computer B (Mac)",
+  "date": "2026-12-23",
+  "input": {
+    "bundle_sha256": "a32f470e9ca0af2a9e62964ae37ff89d3b1a582765051fc8ec141bfb6296bb9d",
+    "bundle_source": "attached in this order's inputs folder (dispatch commit b56f10a)",
+    "bundle_verify": "ok; one branch head; requires the public pin 2f235383e1afb319c64f2d3ad171f943fb771fed",
+    "commit": "cd45a6a1433fd9f259ae9ae72923fa7769ea132b",
+    "tree": "8398cd2465d4a3457025dffd170b07f4544f934d",
+    "prerequisite": "2f235383e1afb319c64f2d3ad171f943fb771fed (clone source only; no tests on main)",
+    "checks": {
+      "bundle_hash": "match",
+      "fetched_commit": "match",
+      "checked_out_tree": "match",
+      "worktree_clean_before_tests": true,
+      "tracked_files_clean_after_tests": true,
+      "tracked_files_clean_after_quality_checks": true
+    }
+  },
+  "interpreter": "CPython 3.15.3 (uv-managed, already installed; nothing downloaded or installed)",
+  "environment": {
+    "sync": "uv sync --locked --python 3.15 --offline --no-python-downloads",
+    "variables": "UV_PROJECT_ENVIRONMENT=<temporary box>/env UV_OFFLINE=1 UV_PYTHON_DOWNLOADS=never PYTHONDONTWRITEBYTECODE=1",
+    "sync_result": "ok; 7 packages resolved, 6 installed",
+    "isolation": "separate private clone in a temporary folder outside Git; ordinary checkout untouched; no earlier result reused"
+  },
+  "first_run": {
+    "command": "uv run --locked --python 3.15 python -m pytest -q -rs --tb=short --durations=15 --basetemp <temporary box>/first",
+    "exit": 0,
+    "collected": 1868,
+    "passed": 1856,
+    "failed": 0,
+    "errors": 0,
+    "skipped": 2,
+    "deselected": 10,
+    "warnings": 0,
+    "seconds": 1094.50,
+    "skip_reasons": [
+      {"count": 2, "module": "tests/test_platform.py", "reason": "Native Windows share modes"}
+    ],
+    "deselected_reason": "default configuration (live-marked tests are not collected without -m live)",
+    "slowest": [
+      {"seconds": 55.75, "phase": "setup", "module": "tests/test_failing_import.py"},
+      {"seconds": 37.03, "phase": "call", "module": "tests/test_coverage_materials.py"},
+      {"seconds": 31.70, "phase": "call", "module": "tests/test_failing_import.py"},
+      {"seconds": 27.53, "phase": "call", "module": "tests/test_failing_import.py"},
+      {"seconds": 26.40, "phase": "call", "module": "tests/test_failing_import.py"},
+      {"seconds": 23.68, "phase": "call", "module": "tests/test_paired_cli.py"},
+      {"seconds": 20.08, "phase": "call", "module": "tests/test_bench_script.py"},
+      {"seconds": 17.64, "phase": "call", "module": "tests/test_article_exchange.py"},
+      {"seconds": 15.88, "phase": "call", "module": "tests/test_failing_import.py"},
+      {"seconds": 15.32, "phase": "call", "module": "tests/test_bench_script.py"},
+      {"seconds": 14.96, "phase": "call", "module": "tests/test_missing_fact.py"},
+      {"seconds": 13.93, "phase": "call", "module": "tests/test_bench_script.py"},
+      {"seconds": 13.80, "phase": "call", "module": "tests/test_failing_import.py"},
+      {"seconds": 13.74, "phase": "call", "module": "tests/test_tasks.py"},
+      {"seconds": 13.69, "phase": "call", "module": "tests/test_bench_script.py"}
+    ]
+  },
+  "focus_coverage": {
+    "method": "counts from collection only; outcomes from the single full run (no failures anywhere, so every collected test below passed)",
+    "previous_mac_card_failures": {"tests": 3, "result": "all passed (fixed on this pin)"},
+    "evaluation_module": {"collected": 22, "passed": 22, "covers": "result cards and supplied outcomes"},
+    "technique_outcomes_module": {"collected": 29, "passed": 29, "covers": "supplied artifacts, including unmatched answers"},
+    "host_reading_module": {"collected": 14, "passed": 14},
+    "combined_journals_module": {"collected": 1, "passed": 1, "covers": "journal grading with a simulated slow probe and a nested timeout, which must give no false component score"},
+    "staged_workflow_module": {"collected": 5, "passed": 5, "covers": "staged accounting; the transient Windows failure did not occur here"},
+    "user_entry_module": {"collected": 35, "passed": 35}
+  },
+  "retries": {
+    "failing_groups": 0,
+    "targeted_reruns": 0,
+    "full_suite_reruns": 0
+  },
+  "modified_run": {"made": false, "reason": "no failures, so no local fix and no modified copy"},
+  "quality_checks": {
+    "settings": "the order's block as written: uv run --locked --python 3.15 briefbench bench quality check FAMILY --json with an empty private BRIEFBENCH_HOME outside Git; real home unchanged; 280 s alarm each",
+    "reports": {
+      "exit": 0,
+      "seconds": 5,
+      "passed": true,
+      "pinned": true,
+      "pin": "75849be83a933bfa0de4973c9e5a52f3d8bad0e3809e9c3c099c1f8e1ad805aa",
+      "examples_ok": "17/17",
+      "repeats": "4/4 (billing, duration, inventory, routine)",
+      "runtimes": 1,
+      "model_calls": 0,
+      "unavailable": null,
+      "adoption": "not adopted",
+      "approved": false,
+      "basis": "constructed contrasts including reversals",
+      "brief_increment": "unmeasured"
+    },
+    "pages": {
+      "exit": 0,
+      "seconds": 17,
+      "passed": true,
+      "pinned": true,
+      "pin": "3d45a2b3fe7153cd07dd2a2c7585f6675cc36020c3bda857c6193c261d290d21",
+      "examples_ok": "30/30",
+      "repeats": "4/4 (brand, clinic, newsletter, workshop)",
+      "runtimes": 1,
+      "model_calls": 0,
+      "unavailable": null,
+      "adoption": "not adopted",
+      "approved": false,
+      "basis": "constructed contrasts including reversals",
+      "brief_increment": "unmeasured",
+      "browser": "installed local Chrome 159, headless, temporary profile"
+    }
+  },
+  "correction_to_previous_return": {
+    "order": "20261223-061402-1772",
+    "previous_statement": "pages check unavailable because headless Chrome 159 exits 2 at teardown on this Mac",
+    "finding": "a minimal headless page exits 0 with the real home folder and exits 2 (teardown watchdog) only when the home folder is replaced by a temporary one; Computer B had replaced it in that order, beyond what the order asked",
+    "conclusion": "the earlier pages result was an invocation artifact on Computer B, not a Mac platform gap or a candidate defect"
+  },
+  "blockers": [],
+  "limitations": [
+    "one full run on one interpreter (CPython 3.15.3) on one Mac",
+    "no Windows-only checks on the Mac",
+    "no live tests, model calls, API calls, nested agents, downloads or installation",
+    "the transient Windows staged-accounting failure cannot be reproduced or ruled out from a Mac run"
+  ]
+}
