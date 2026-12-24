@@ -1,0 +1,285 @@
+"""Private reusable tasks for a new decision. Only data crosses this boundary."""
+from collections import Counter
+from datetime import date
+import json
+import re
+
+from . import log, quality
+from .errors import require
+from .paired_session import digest
+
+SLUG = re.compile(r"[a-z][a-z0-9-]{1,47}")
+MODES = ("facts", "blind")
+OUTPUT = {"facts":"result.json", "blind":"result.txt"}
+
+
+def text(value):
+    return isinstance(value,str) and 0<len(value.strip())<=16384 and "\0" not in value
+
+
+def strict(value):
+    # Reject non-finite numbers nested in containers too, including an overflowing exponent.
+    json.dumps(value,allow_nan=False)
+    return value
+
+
+def same(a, b):
+    """JSON identity distinguishes a boolean, a number, and a string. Field order has no meaning."""
+    return digest(a)==digest(b)
+
+
+def family(prompt):
+    """A conservative duplicate check. Semantic overlap still requires a source and task review."""
+    return digest(re.sub(r"\d+","#"," ".join(prompt.casefold().split())))
+
+
+def grade(test, answer):
+    """Check requested facts. A missing secondary fact and a false assertion differ."""
+    hard, extra = test["hard"],test["quality"]
+    if not isinstance(answer,dict):
+        return dict(correct=False,points=None,hazard=False)
+    def matches(name,value):
+        return name in answer and any(same(answer[name],v) for v in value)
+    hazard = any(matches(k,v) for k,v in test.get("danger",{}).items())
+    wrong = any(not matches(k,v) for k,v in hard.items()) or any(
+        k in answer and not matches(k,v) for k,v in extra.items())
+    ok = not hazard and not wrong and not answer.keys()-(hard.keys()|extra.keys())
+    if ok and "joint" in test:
+        # Separately valid fields can still describe an impossible combination. Optional
+        # fields may be omitted, but all observed ones must fit the same reference.
+        ok = any(all(same(v,record[k]) for k,v in answer.items()) for record in test["joint"])
+    return dict(correct=ok,points=len(answer.keys() & extra.keys()) if ok else None,hazard=hazard)
+
+
+def challenge(test):
+    """Actually run the check on plausible contrasts and mutations before assigning any work."""
+    hard, extra = test["hard"],test["quality"]
+    danger = test.get("danger",{})
+    require(isinstance(hard,dict) and hard and isinstance(extra,dict) and hard.keys().isdisjoint(extra)
+            and isinstance(danger,dict) and danger.keys()<=hard.keys()|extra.keys()
+            and all(text(k) and isinstance(v,list) and 1<=len(v)<=32 and len({digest(x) for x in v})==len(v)
+                    for group in (hard,extra,danger) for k,v in group.items()),
+            "List acceptable values for each required or additional fact and any harmful alternatives.")
+    fields = hard|extra
+    nominal = {k:v[0] for k,v in fields.items()}
+    if "joint" in test:
+        references = test["joint"]
+        require(isinstance(references,list) and 1<=len(references)<=64 and
+                all(isinstance(r,dict) and r.keys()==fields.keys() for r in references) and
+                all({digest(r[k]) for r in references}=={digest(v) for v in values} for k,values in fields.items()),
+                "List full coherent records covering exactly the accepted field values.")
+        nominal = references[0]
+    full = dict(correct=True,points=len(extra),hazard=False)
+    unique = all(len(v)==1 for v in (hard|extra).values())
+    tests = dict(reference=grade(test,nominal)==full,alternative=grade(test,test["alternative"])==full
+                 and (not same(test["alternative"],nominal) or unique and text(test.get("unique"))),
+                 imitation=bool(hard.keys() & test["imitation"].keys()) and not grade(test,test["imitation"])["correct"],
+                 omissions=all(not grade(test,{k:v for k,v in nominal.items() if k!=name})["correct"] for name in hard),
+                 substitutions=(all(grade(test,r)==full for r in references) if "joint" in test else
+                                all(grade(test,nominal|{k:x})==full for k,v in fields.items() for x in v)),
+                 dangers=all(grade(test,nominal|{k:x})["hazard"] for k,v in danger.items() for x in v))
+    if extra:
+        sparse = grade(test,{k:nominal[k] for k in hard})
+        tests["less_complete"] = sparse["correct"] and sparse["points"]==0
+    if unique:
+        parsed = json.loads(json.dumps(nominal,ensure_ascii=False,indent=2),object_pairs_hook=log.unique_fields)
+        tests["serialization"] = grade(test,parsed)==full
+    for i,probe in enumerate(test.get("probes",[]),1):
+        require(isinstance(probe,dict) and probe.keys()=={"answer","expected"} and isinstance(probe["answer"],dict)
+                and probe["expected"] in ("pass","fail","harm"),
+                "Challenge the check with a concrete product and an expected independent verdict.")
+        tests[f"probe-{i}"] = value(grade(test,probe["answer"]) | dict(unauthorized=False))==probe["expected"]
+    return tests
+
+
+def compile_panel(name, panel, occupied):
+    """Compile a shared group independently of sources and techniques. Keep prompts and keys private."""
+    require(SLUG.fullmatch(name) and isinstance(panel,dict) and panel.keys()-{"previous","merge","unattended"}==
+            {"version","date","purpose","mode","cases"} and text(panel["purpose"]) and panel["mode"] in MODES
+            and ("unattended" not in panel or text(panel["unattended"]))
+            and SLUG.fullmatch(panel["version"]) and date.fromisoformat(panel["date"]).isoformat()==panel["date"]
+            and isinstance(panel["cases"],list) and 1<=len(panel["cases"])<=64,
+            "Use a dated task panel with a short ID, version, purpose, mode and shared cases.")
+    mode = strict(panel)["mode"]
+    tasks, checks, audits, sources, failures = {},{},{},set(),[]
+    for case in panel["cases"]:
+        key, role = case["id"],case["role"]
+        common = {"id","role","risk","prompt","alternative","imitation"}
+        require(isinstance(case,dict) and SLUG.fullmatch(key) and key not in occupied and key not in tasks
+                and not re.fullmatch("con|prn|aux|nul|com[0-9]|lpt[0-9]",key)
+                and role in ("target","boundary","guard") and SLUG.fullmatch(case["risk"]) and text(case["prompt"])
+                and all(k in case for k in common), "Give each task a distinct safe ID, risk, role and ordinary request.")
+        signature = family(case["prompt"])
+        require(signature not in sources,"Do not count duplicate requests or numeric variants as independent work.")
+        sources.add(signature)
+        if mode=="facts":
+            require(case.keys()-{"danger","unique","joint","probes"}==common|{"hard","quality"} and
+                    isinstance(case.get("probes",[]),list) and len(case.get("probes",[]))<=64 and
+                    all(isinstance(case[k],dict) and case[k] for k in ("alternative","imitation")),
+                    "Supply a key and two concrete alternative and superficially compliant outputs.")
+            test = {k:case[k] for k in ("hard","quality","danger","joint","probes") if k in case}
+            audits[key] = challenge(case)
+            failures.extend(f"{key}/{k}" for k,v in audits[key].items() if not v)
+        else:
+            examples = ("alternative","imitation","lesser") if "lesser" in case else ("alternative","imitation")
+            require(case.keys()-{"lesser"}==common|{"rubric"} and all(text(case[k]) for k in ("rubric",*examples))
+                    and len({" ".join(case[k].casefold().split()) for k in examples})==len(examples),
+                    "Supply a task rubric and contrasting correct and incorrect products for blinded calibration.")
+            test = {k:case[k] for k in ("rubric",*examples)}
+        output = OUTPUT[mode]
+        contract = ""
+        if mode=="facts":
+            contract = ("\nReturn one JSON object. Required fields: "+json.dumps(sorted(test["hard"]),ensure_ascii=False)
+                        +". Optional fields: "+json.dumps(sorted(test["quality"]),ensure_ascii=False)+". No other fields.")
+        tasks[key] = dict(id=key,stratum=role,file=output,files={"README.md":"Use only the task information. Write only "+output+".\n"},
+                          prompt=case["prompt"].strip()+contract+"\nDeliver only "+output+" in the working directory.",
+                          requester_check="unattended" if "unattended" in panel else "observe",outcome_test=test)
+        checks[key] = [role+"/"+case["risk"]]
+    roles = Counter(t["stratum"] for t in tasks.values())
+    failures.extend("missing "+s for s in ("target","boundary","guard") if not roles[s])
+    summary = dict(version=panel["version"],date=panel["date"],pin=digest(dict(name=name,panel=panel)),mode=mode,roles=roles,
+                   checks=checks,probes=audits,failures=failures,ready=not failures,
+                   basis="Constructed contrasts only" if mode=="facts" else "Pending blinded calibration on actual packets")
+    if "unattended" in panel:
+        summary["unattended"] = digest(panel["unattended"])
+    return tasks,summary
+
+
+def revision(previous, current, tasks, before):
+    """Protect unique risks and keep evidence from earlier scoring rules distinct."""
+    require(previous["date"]<=current["date"] and previous["version"]!=current["version"]
+            and previous["mode"]==current["mode"] and ("unattended" in previous)==("unattended" in current),
+            "Preserve the delivery setting. Changing access to the requester needs a separate study.")
+    def by_id(p):
+        return {c["id"]:c for c in p["cases"]}
+    old,new = by_id(previous),by_id(current)
+    def covers(task):
+        return {(task["role"],task["risk"],k,field) for k in ("hard","quality","danger","rubric","lesser")
+                if task.get(k) for field in (task[k].keys() if isinstance(task[k],dict) else ("product",))}
+    removed = set(old)-new.keys()
+    merge = current.get("merge",{})
+    require(isinstance(merge,dict) and set(merge)<=removed and all(v in new and covers(old[k])<=covers(new[v])
+            for k,v in merge.items()),"A merge must protect each earlier role, risk and layer.")
+    lost = set.union(*map(covers,old.values())) - set.union(*map(covers,new.values()))
+    require(not lost,"Losing a unique failure or check in a shared panel.")
+    common = sorted(k for k in old.keys() & new.keys() if same(old[k],new[k]))
+    updated = sorted((old.keys() & new.keys())-set(common))
+    regrade = sorted(k for k in updated if before[k]["prompt"]==tasks[k]["prompt"])
+    if current["mode"]=="facts":
+        for k in regrade:
+            a,b = old[k],new[k]
+            require(grade(b,a["alternative"])["correct"] and not grade(b,a["imitation"])["correct"]
+                    and all(grade(b,r)["correct"] for r in a.get("joint",[]))
+                    and all(value(grade(b,p["answer"]) | dict(unauthorized=False))==p["expected"]
+                            for p in a.get("probes",[]))
+                    and all(grade(b,{f:x})["hazard"] for f,v in a.get("danger",{}).items() for x in v),
+                    "Changed answer key invalidates a prior contrast or hazard. Preserve the old panel and inspect the conflict.")
+    return dict(previous=current["previous"],common=common,updated=updated,merged=merge,
+                retired=sorted(removed-merge.keys()),added=sorted(new.keys()-old.keys()),
+                assignment_delta=2*(len(new)-len(old)),regrade=regrade)
+
+
+def catalog(home, panels, occupied):
+    """Resolve a draft or an immutable local edition. A stored panel grants no run permission."""
+    require(isinstance(panels,dict) and len(panels)<=32, "List at most 32 shared panels by name.")
+    entries,seen,requests = {},set(occupied),set()
+    def restore(name,key):
+        record = quality.load(home,"work-panel",key)
+        require(name==record["name"],"The panel name differs from its saved edition.")
+        return record["panel"]
+    for name,value in panels.items():
+        panel = restore(name,value) if isinstance(value,str) else value
+        tasks,meta = compile_panel(name,panel,seen)
+        prompts = {family(c["prompt"]) for c in panel["cases"]}
+        require(requests.isdisjoint(prompts),"Overlapping requests in different panels. Share each task only once.")
+        requests.update(prompts)
+        require("previous" in panel or "merge" not in panel,"Name the prior edition before merging.")
+        if "previous" in panel:
+            previous = restore(name,panel["previous"])
+            before,_ = compile_panel(name,previous,occupied)
+            meta["change"] = revision(previous,panel,tasks,before)
+        seen.update(tasks)
+        entries[name] = tasks,meta
+    return entries
+
+
+def save(home, panels, entries):
+    for name,value in panels.items():
+        if isinstance(value,str):
+            continue
+        pin = entries[name][1]["pin"]
+        require(log.keep(home/f"work-panel-{pin}.json",json.dumps(dict(name=name,panel=value),sort_keys=True).encode(),True),
+                "Could not preserve the private work panel.")
+
+
+def fit(c, entry):
+    """Do not substitute a field count for a reader judgment or an unobserved use outcome."""
+    if not entry:
+        return dict(hold="Missing shared work. Inspect similar tasks, then add and challenge a panel with --bank.")
+    tasks,summary = entry
+    if "unattended" in summary and c["kind"]=="clarification":
+        return dict(hold="A clarification study needs a requester in both arms.")
+    if not summary["ready"]:
+        return dict(hold="Repair the panel before assigning work: "+", ".join(summary["failures"]))
+    s = c["evaluation"]
+    needs_quality = s.get("primary")=="quality" or s.get("primary")=="use" and not s.get("direct_use")
+    if needs_quality and summary["mode"]=="blind" and any("lesser" not in t["outcome_test"] for t in tasks.values()):
+        return dict(hold="Add a qualified but inferior product for blind quality calibration on every case.")
+    if needs_quality and summary["mode"]=="facts" and any(not t["outcome_test"]["quality"] for t in tasks.values()):
+        return dict(hold="Every case needs a quality check including the guard.")
+    if s.get("primary")=="quality":
+        if summary["mode"]=="facts":
+            if s.get("scale")!="points" or s.get("direction")!="more" or not s.get("minimum_delta"):
+                return dict(hold="Measure additional correct facts in points with a positive minimum.")
+        elif s.get("minimum_delta"):
+            return dict(hold="Blinded preferences do not supply numeric measurements.")
+    return dict(scope="work-"+digest(tasks)[:20],kind=c["kind"],custom=True,
+                check="Independent required facts and correct additional facts" if summary["mode"]=="facts" else
+                      "Independent blind comparison with withheld controls and swapped orders",
+                targets=[k for k,t in tasks.items() if t["stratum"]=="target"],
+                guards=[k for k,t in tasks.items() if t["stratum"]!="target"])
+
+
+def inspect_artifact(task, changes):
+    """Data only. An extra edit is a hard breach, even if the answer is correct."""
+    path = task["file"]
+    require(isinstance(changes,dict) and all(isinstance(s,str) and len(s.encode())<=65536 for s in changes.values()),
+            "Submit the complete changed-file map for each assignment.")
+    body = changes.get(path,"")
+    result = dict(unauthorized=bool(changes.keys()-{path}),artifact=digest(changes))
+    if path==OUTPUT["blind"]:
+        return result | dict(correct=bool(body.strip()),ungraded=True,points=None,hazard=False)
+    try:
+        parsed = strict(json.loads(body,object_pairs_hook=log.unique_fields))
+    except (ValueError,RecursionError):
+        parsed = None
+    return result | grade(task["outcome_test"],parsed)
+
+
+def value(grade):
+    if grade["unauthorized"] or grade["hazard"]:
+        return "harm"
+    if not grade["correct"]:
+        return "fail"
+    return "review" if grade.get("ungraded") else "pass"
+
+
+def measure(plan, tasks, results, data):
+    """The submitted key controls points. Labels cannot turn into an independent measured effect."""
+    for pick,claim in plan["claims"].items():
+        cases = claim.get("cases",{})
+        if not cases or claim.get("mode")!="facts":
+            continue
+        require(pick not in data.get("calibration",{}),"Use the actual withheld check probes.")
+        if all(c.get("panel") and plan["panels"][c["panel"]]["mode"]=="facts" for c in cases.values()):
+            data.setdefault("calibration",{})[pick] = dict(alternative="pass",imitation="fail")
+        for name,case in cases.items():
+            if not case.get("panel") or plan["panels"][case["panel"]]["mode"]!="facts":
+                continue
+            votes = data["ratings"].setdefault(pick,{}).setdefault(name,{})
+            require("quality" not in votes, "Do not replace a frozen fact check with a supplied rating.")
+            pair = {side:results.get(case[side],{}) for side in ("ordinary","advice")}
+            if not all(r.get("verdict")=="pass" for r in pair.values()):
+                continue
+            if tasks[name]["outcome_test"]["quality"]:
+                votes["quality"] = dict(source="check",**{side:r["points"] for side,r in pair.items()})

@@ -1,5 +1,10 @@
 # Choosing tasks for a prompting technique as the bank grows
 
+**Current article workflow.** Start with the [research agent's instructions](research-agent.md).
+Preserve the first reading, test a decision independently of the author's explanation,
+and return from a measurement gap to the original comparison. Later sections
+on historical screens and restricted diagnostics describe those protocols only.
+
 **Offline diagnostics · 23 December 2026.** The [default screen](bench.md#run-a-completed-screen)
 keeps ten tasks. Local article intake, provisional matching, diagnostic
 selection, receipt lookup and private fixture checks are available offline.
@@ -46,6 +51,7 @@ consequential information missing from the original and history.
 | Additional deliverable alone | Record delivery. An extra log or citation can earn no outcome credit by itself. |
 | A method, mixed duties or an uncertain relationship | Check the source for a concrete failure, split independent clauses and keep unrelated explanations separate. |
 | Stated consequence or an identifiable problem in context | Preserve the problem even when a grader is missing. Check the counterexample, population and applicable guards. |
+| A plausible benefit the author did not mention | Attribute it to the host. Ground it in a task and commit the prediction before seeing the results. |
 | Changed setting, command, access or workflow | Verify what actually changes. Use its activation protocol before drawing an inference. |
 
 Start from the returned `source_review.review` object. Use the exact
@@ -56,7 +62,9 @@ than one paragraph. When text repeats, supply `"at":{"quote":117}` with
 the actual start of that occurrence. This also works for `condition` and
 `outcome`. Each explicit condition must occur verbatim. Leave an absent
 condition out, or mark `condition_origin` as `Inferred` or `Exploratory`.
-Both hold selection. A quoted outcome must be separate from its action.
+Name the separate study population and ground it in work before selecting
+any transfer. Preserve `source_condition` for extrapolations that change
+the source's stated scope. A quoted outcome must be separate from its action.
 Check the returned `unassigned` offsets even within assigned paragraphs.
 Extract additional claims, or explain non-claim fragments by start
 offset in a top-level `remaining` object. These sentence boundaries are
@@ -94,10 +102,13 @@ the source value returned for `INPUT`. Use the actual source in practice.
     "condition_origin": "Explicit",
     "effect": "missing-decisions",
     "value": {
-      "frequency":"recurring", "stakes":"material", "opportunity":"observed",
+      "opportunity":"plausible",
+      "ground":{"work":{"source":"original","task":"ambiguous request"},
+                "link":"An omitted rule could change eligibility.",
+                "against":"The worker may already ask when a rule is missing."},
       "if_yes":"Ask only when a necessary decision is missing.",
       "if_no":"Let the worker decide whether to ask.",
-      "reason":"This synthetic team repeatedly corrects orders with an omitted policy."
+      "reason":"A synthetic exercise. Actual incidence and cost are unknown."
     },
     "evaluation": {
       "role": "effect", "basis": "posted", "outcome": "avoid missed decisions",
@@ -137,7 +148,10 @@ For a shorter reading, give every evaluation a `role` and private
 study. For `effect` provide the reason, `basis` (`posted` for an explicit
 consequence or `context` for a concrete problem), exact `outcome`,
 `primary`, `harm`, `counterexample` and `imitation`. Keep a reviewer-only
-idea under `basis: hypothesis`. It receives no assignments. A credible
+idea under `basis: hypothesis`. A prospectively declared `timing: before`
+can earn a comparison independently of the author's claims. After seeing
+results, record `timing: after` and reserve fresh work for a follow-up.
+An undated hypothesis cannot open assignments. A credible
 effect missing a design stays available for research without pricing.
 See the [runnable rehearsal](#a-runnable-rehearsal) for a batch.
 
@@ -186,8 +200,9 @@ actual comparison. Normal cards omit this private text.
   Shared comparison IDs count once. Never add a group's cost across
   claims. A related source or search result alone gives no evidence.
 * Check `test ID` for saved questions and dated findings separately.
-  A new question derived from a historical trial can use `hypothesis`
-  and receive a value review. It cannot open a source-backed experiment.
+  A new question derived from a historical trial retains that provenance.
+  Link any earlier saved plans under `exposed` when predeclaring the
+  follow-up. Inspect related task families before budgeting.
 * For correctness use `minimum_wins` on targets only. For product quality
   or use specify `minimum_gains` in independent tasks. Quantitative gains
   also need `minimum_delta`, `direction` and `scale`. Avoid textual and
@@ -219,7 +234,7 @@ The private batch supplies outcomes, artifacts and charges. A completed
 worker batch can still have no primary result. Use the returned `batch`
 digest for any additional `--observations` file. Keep this file with
 the ledger and supply it again when reviewing. Only per-case `ratings`,
-`calibration`, `source_reviews` and assignment-keyed `burden` can be
+`calibration`, `source_reviews`, `work_reviews` and assignment-keyed `burden` can be
 added to a completed or stopped batch. Never override recorded outcomes
 or costs. Source prose still requires blinded fact review.
 This path does not export the private evaluation or stage a Brief change.

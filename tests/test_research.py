@@ -9,7 +9,8 @@ from test_article_exchange import panel, BASE, ALLOW, SOURCES, SIDE
 
 
 def worth(**changes):
-    return dict(frequency="recurring",stakes="material",opportunity="observed",if_yes="apply to missing rules",
+    return dict(ground=dict(work="owner-feedback",link="Unresolved decisions can change the result.",
+                            against="The missing facts may already be available."),opportunity="plausible",if_yes="apply to missing rules",
                 if_no="keep ordinary wording",reason="PRIVATE_A recurring decision has failed") | changes
 
 
@@ -21,8 +22,8 @@ def question(**changes):
 
 
 @pytest.mark.parametrize("change,decision", [
-    ({},"investigate"), (dict(stakes="small"),"deprioritize"), (dict(frequency="rare"),"deprioritize"),
-    (dict(opportunity="saturated"),"hold"), (dict(if_yes="keep ordinary wording"),"leave out"),
+    ({},"investigate"), (dict(stakes="small"),"investigate"), (dict(frequency="rare"),"investigate"),
+    (dict(opportunity="saturated"),"review"), (dict(if_yes="keep ordinary wording"),"leave out"),
     (dict(frequency="rare",stakes="severe"),"investigate"),(dict(opportunity="unknown"),"review")])
 def test_value_changes_without_changing_the_panel(invoke,tmp_path,change,decision):
     doc,item = question(**change)

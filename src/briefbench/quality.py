@@ -44,10 +44,22 @@ def published(spec, updates, ref, goal=None):
                 goals={k:reading(k) for k in goals})
 
 def protocol(root, config, family):
-    """A change of assessor, material or claimed sensitivity invalidates its calibration."""
+    """The wider comparison lock also covers selection and interpretation, even for the same scorer."""
     group = config["families"][family]
     assets = {file:hashlib.sha256((root/file).read_bytes().replace(b"\r\n",b"\n")).hexdigest() if (root/file).is_file() else None for file in group["assets"]}
     return digest([admission.RULES, *(Path(p).read_text(encoding="utf-8") for p in (admission.__file__,Path(__file__).with_name("evaluation.py"))), config["version"],{k:v for k,v in group.items() if k!="validation"},assets,group["validation"].get("examples"),
+                   {k:v for k,v in config["goals"].items() if v["family"]==family}])
+
+def assessor(root, config, family):
+    """The constructed checks concern the grading code, task products and declared contrasts only.
+
+    A separate runtime proof still has to match the full protocol and the current environment.
+    """
+    group = config["families"][family]
+    assets = {file:hashlib.sha256((root/file).read_bytes().replace(b"\r\n",b"\n")).hexdigest()
+              for file in group["assets"] if file!="src/briefbench/quality.py"}
+    return digest([assets,config["version"],{k:v for k,v in group.items() if k!="validation"},
+                   {k:material(root,family,group,k) for k in group["cases"]},group["validation"].get("examples"),
                    {k:v for k,v in config["goals"].items() if v["family"]==family}])
 
 def plan(settings, group, tasks, version):
@@ -89,9 +101,9 @@ def library(root, settings, variants=(), home=None):
     for family,size in [*((f,None) for f in config["families"]),*sorted(set(variants))]:
         spec = config["families"][family]
         version = protocol(root,config,family)
-        base = validated = version==spec["validation"]["pin"]
         if not all((root/f).is_file() for f in spec["assets"]):
             continue
+        base = validated = assessor(root,config,family)==spec["validation"]["pin"]
         if size:
             spec = extend(spec,size)
             version = digest([version,spec["version"],spec])
@@ -218,7 +230,7 @@ def reviewed(root, settings, home, banks, c, reading):
             "This panel observes only elapsed seconds through usable delivery. Keep other usage outcomes separate.")
     reason = ("Review design: "+", ".join(reading["issues"]) if reading.get("issues") else
               "An explicit applicable condition and complete specialist comparison are required."
-              if c["condition_origin"]!="Explicit" or not set(FIELDS)<=spec.keys() or spec.get("scope")!="specialist" else
+                if (c["condition_origin"]!="Explicit" and not reading.get("transfer")) or not set(FIELDS)<=spec.keys() or spec.get("scope")!="specialist" else
               "Select the stated size or review the material gap." if size is None and variant(config,family,c["condition"]) else
               "A maintenance comparison counts successful subsequent changes in both directions."
               if name=="maintenance" and (spec["primary"]!="quality" or spec.get("scale")!="tasks" or spec["direction"]!="more"
@@ -278,7 +290,7 @@ def enrich(root, settings, claims, docs, home):
             if local!=c["quote"]:
                 c = c | dict(context=[dict(kind="explanation",text=local.replace(c["quote"],"",1))])
         a,bank = resolve(c,row["diagnosis"],row["admission"])
-        if (d:=row.get("research")) and "value" in c and (d["value"]!="investigate" or d["review_history"]):
+        if (d:=row.get("research")) and ("value" in c or c["host"]["role"]=="prediction") and (d["value"]!="investigate" or d["review_history"]):
             a.update(execution="blocked",next=d["why"])
         row["quality"] = a
         family,size = a["family"],a["variant"]

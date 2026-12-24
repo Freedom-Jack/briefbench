@@ -299,6 +299,14 @@ def collect(root, directory, digest, search, incoming=None, save=False, admit=No
             basis = [instruction,condition,c["kind"],effect,c.get("match"),key,unknown,contrast]
             if "host" in c:
                 basis.append([c["evaluation"],c.get("diagnostic")])
+                if c.get("panel") or c.get("source_condition"):
+                    basis.append([c.get("panel"),c.get("source_condition")])
+                if c.get("core") or c.get("borrow"):
+                    basis.append([c.get("core"),c.get("borrow")])
+                if c.keys() & {"operation","placement","rendering"}:
+                    basis.append([c.get(k) for k in ("operation","placement","rendering")])
+                if "exposed" in c:
+                    basis.append(c["exposed"])
                 if "value" in c or c["host"].get("issues"):
                     basis.extend((c.get("value"),c["host"].get("issues")))
             basis.extend(p["hash"] for p in context if p["kind"]=="explanation")
@@ -460,7 +468,7 @@ def collect(root, directory, digest, search, incoming=None, save=False, admit=No
             action,reason = "execution","Verify the real activation and separate protocol."
         elif c.get("diagnostic"):
             reason = q["next"]
-        elif c.get("effect"):
+        elif c.get("effect") or c.get("panel"):
             action,reason = "comparison","Inspect the frozen comparison, applicable cases and open checks."
         row["diagnosis"].update(action=action,reason=reason)
         pending[identity] = dict(action=action,gap=reason,references=row["sources"],primary=c["evaluation"]["primary"])

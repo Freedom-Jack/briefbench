@@ -1,0 +1,198 @@
+"""Independent actions: remove promotion, remove coverage, change the decision, hide a failure."""
+import json
+from pathlib import Path
+
+import pytest
+
+from briefbench import activation,admission,paired_session,research
+from test_host_reading import complete,effect,original,submit
+from test_outcome_panel import design,write
+from test_quality import invoke
+from test_research import worth,question
+
+
+def test_separate_world_facts_from_claims_before_history_and_review_unselected_passages(invoke,tmp_path):
+    problem = "For invoices, three adjustments were omitted."
+    separate = original(problem)
+    separate["url"]="https://example.invalid/b"
+    source = submit(invoke,tmp_path,separate,[],"--save",skipped={"1":"record, no instruction"})
+    ground = dict(work=dict(source=source["revision"],task="invoices",loss="three adjustments were omitted"),
+                  link="Unreconciled invoices may omit amended items",against="The system may already reconcile automatically")
+    doc = original("In handoffs, flag unresolved items.\n\nA story about accounting.")
+    item = complete(effect("flag unresolved items","fewer missed adjustments",condition="In handoffs",
+                           value=worth(ground=ground,opportunity="observed"),panel="handoffs"))
+    item["evaluation"].update(basis="hypothesis",timing="before")
+    base = submit(invoke,tmp_path,doc,[item],"--save",skipped={"2":"commentary"})
+    decision = base["evaluation"]["claims"]["1"]["research"]
+    assert decision["value"]=="investigate" and decision["loss_lead"]
+    assert decision["attribution"]=="hypothesis" and decision["observed_frequency"] is None
+    assert base["evaluation"]["audit"]["inspect_unselected"][0]==doc["text"].index("A story")
+    private=tmp_path/"judgments.json"
+    review=json.loads(private.read_bytes())
+    review["initial"]=base["revision"]
+    result=invoke("bench article",doc,"--review-file",write(private,review),"--summary")
+    assert result["source_review"]["changes"]==dict(retained=[1],displaced=[],added=[])
+    assert not result["preview_picks"] and result["agenda"][0]["action"]=="repair coverage"
+    item["evaluation"]["timing"]="after"
+    late=submit(invoke,tmp_path,doc,[item],skipped={"2":"commentary"})
+    assert late["evaluation"]["claims"]["1"]["research"]["rule"]=="after"
+    ground["work"]["loss"]="daily catastrophic loss"
+    assert "Locate" in submit(invoke,tmp_path,doc,[item],fail=True,skipped={"2":"commentary"})
+
+
+def test_no_fictional_funding_and_no_stealth_action(invoke,tmp_path):
+    doc,item,bank=design()
+    def evaluate(*flags,fail=False):
+        return submit(invoke,tmp_path,doc,[item],"--bank",write(tmp_path/"tasks.json",bank),*flags,
+                      skipped={"1":"work"},fail=fail)
+    item["value"].update(frequency="recurring",stakes="severe")
+    ground=item["value"].pop("ground")
+    result=evaluate()
+    assert result["evaluation"]["claims"]["1"]["research"]["rule"]=="unanchored" and not result["preview_picks"]
+    item["value"].update(ground=ground,opportunity="observed")
+    assert not evaluate()["preview_picks"]
+    item["value"]["opportunity"]="plausible"
+    assert evaluate()["preview_picks"]==["1"]
+    item["instruction"]="Check each obligation then change all the terms."
+    assert not evaluate()["preview_picks"]
+    del item["instruction"]
+    item["value"]["ground"]["work"]["task"]=item["quote"]
+    assert "promotional" in evaluate(fail=True)
+
+
+def test_sensitivity_changes_economic_choice_without_assuming_prevalence(invoke,tmp_path):
+    doc,item = question()
+    item["evaluation"].pop("minimum_wins",None)
+    item["evaluation"].update(primary="use",scale="minutes",direction="less",minimum_delta=1,minimum_gains=2,
+        measure="minutes until accepted delivery",minimum="one minute each")
+    economics = item["value"]["sensitivity"] = dict(unit="minutes",benefit=7,penalty=3,overhead=1,low=0.05,high=0.3)
+    def compare():
+        return submit(invoke,tmp_path,doc,[item])["evaluation"]["claims"]["1"]["research"]
+    low=compare()
+    assert low["value"]=="deprioritize" and low["sensitivity"]["break_even"]==pytest.approx(.4)
+    economics["high"]=.7
+    assert compare()["sensitivity"]["choice"]=="conditional"
+    economics["low"]=.6
+    assert compare()["sensitivity"]["choice"]=="positive throughout"
+    economics["unit"]="tokens"
+    assert "cost unit" in submit(invoke,tmp_path,doc,[item],fail=True)
+
+
+def test_scope_treatment_channels_and_actual_activation_are_independent(invoke,tmp_path):
+    doc,item,bank=design()
+    doc["text"]=doc["text"].replace(item["quote"],"Activate /inspect")
+    a=dict(host="fixture",version="v1",model="base",effort="normal",tools=["read"],steps=["work"],command="none",system="none")
+    item.update(kind="command",quote="Activate /inspect",operation=dict(ordinary=a,advice=a|dict(command="/inspect")))
+    path=write(tmp_path/"work.json",bank)
+    def submit_one(*options,fail=False):
+        return submit(invoke,tmp_path,doc,[item],"--bank",path,*options,skipped={"1":"work"},fail=fail)
+    frozen=submit_one("--save")
+    assert frozen["preview_picks"]==[] and frozen["prepare_picks"]==["1"]
+    chosen=("--review-file",str(tmp_path/"judgments.json"),"--bank",path,"--pick","1")
+    design_plan=invoke("bench article",doc,*chosen,"--plan","--prepare")
+    assert all(m["ordinary"]["packet"]==m["advice"]["packet"] for m in design_plan["materials"]["tasks"].values())
+    assert "No executable" in invoke("bench article",doc,*chosen,"--approve","anything",fail=True)
+    cases=frozen["evaluation"]["claims"]["1"]["cases"]
+    artifacts = {c[s]:dict(changes={"result.json":json.dumps({"count":1 if s=="ordinary" and c["role"]=="target" else 2})})
+                 for c in cases.values() for s in ("ordinary","advice")}
+    obs=dict(kind="synthetic",stopped=False,lock=frozen["lock"],artifacts=artifacts,returns={},ratings={},
+             costs={k:dict(calls=1,tokens=15,seconds=3) for k in artifacts})
+    def report(fail=False):
+        r=submit_one("--observations",write(tmp_path/"obs.json",obs),fail=fail)
+        return r if fail else r["report"]["claims"]["1"]
+    missing=report()
+    assert missing["target_gains"] is None and not missing["complete"]
+    obs["activation"] = {k:"triggered" for k in artifacts}
+    assert "without activation labels" in report(True)
+    del obs["activation"]
+    obs["traces"] = {}
+    for case in cases.values():
+        for side,settings in item["operation"].items():
+            job=case[side]
+            obs["traces"][job]=dict(run=job,settings=settings,usage=obs["costs"][job],product=paired_session.digest(artifacts[job]),
+                events=[dict(factor="command",observed=settings["command"],status="applied")])
+    result=report()
+    assert result["threshold_met"] and result["conclusion"]["basis"]=="simulation only"
+    obs["traces"][job]["events"][0]["status"]="failed"
+    assert report()["target_gains"] is None
+    item["operation"]["advice"]["model"]="another"
+    assert "Isolate" in submit_one(fail=True)
+
+
+def test_placement_and_source_translation_remain_visible(invoke,tmp_path):
+    doc,item,bank = design()
+    item.update(placement="before",instruction="Check every obligation.",
+                rendering=dict(preserved="verify obligations",excluded="no second output",risk="each and every ambiguity"))
+    path=write(tmp_path/"p.json",bank)
+    plan = submit(invoke,tmp_path,doc,[item],"--bank",path,"--save",skipped={"1":"work"})
+    row=plan["evaluation"]["claims"]["1"]
+    assert row["prefix"] and row["admission"]["rendering"]
+    assert not plan["evaluation"]["claims"]["1"]["research"]["blockers"]
+    item["placement"]="system"
+    held = submit(invoke,tmp_path,doc,[item],"--bank",path,skipped={"1":"work"})
+    assert not held["preview_picks"] and not held["evaluation"]["cold"]["assignments"]
+    assert "activation" in str(held["evaluation"]["agenda"])
+
+
+def test_posthoc_idea_keeps_origin_but_cannot_recount_seen_work_or_numeric_variants(invoke,tmp_path):
+    doc,item,bank = design()
+    cases=bank["panels"]["amendments"]["cases"]
+    for c in cases:
+        c["prompt"] += " Refer to entry 12."
+    def send(*flags):
+        return submit(invoke,tmp_path,doc,[item],"--bank",write(tmp_path/"p.json",bank),*flags,skipped={"1":"work"})
+    earlier=send("--save")
+    assert earlier["evaluation"]["cold"]["assignments"]==8
+    item["evaluation"].update(timing="after",outcome="fewer disputed entries")
+    discovery=send("--save")
+    assert not discovery["evaluation"]["cold"]["assignments"]
+    item["evaluation"]["timing"]="before"
+    def followup():
+        path=tmp_path/"judgments.json"
+        review=json.loads(path.read_bytes())
+        review.update(initial=discovery["revision"],candidates=[item])
+        return invoke("bench article",doc,"--review-file",write(path,review),"--bank",write(tmp_path/"p.json",bank))
+    held=followup()
+    assert not held["preview_picks"] and "Link the original" in str(held["evaluation"]["agenda"])
+    item["exposed"]=[earlier["lock"]]
+    for c in cases:
+        c["prompt"]=c["prompt"].replace("12","674")
+    held=followup()
+    assert "Previously exposed" in str(held["evaluation"]["agenda"]) and not held["evaluation"]["cold"]["assignments"]
+    for c,new in zip(cases,["Two unsigned amendments and one rescinded. Count outstanding obligations.",
+            "How many new duties are left from an order of five after three discharges?",
+            "Total the two entries left after a waiver.","Count all items except cancelled orders out of two active orders."]):
+        c["prompt"]=new
+    assert followup()["preview_picks"]==["1"]
+
+
+def test_large_sources_keep_every_decision_without_repeating_history_and_fingerprints(invoke,tmp_path):
+    doc=original("Background.\n\nKeep the task private. Another note.\n\nLimitations.\n\nEnd.")
+    start=invoke("bench article",doc,"--summary")["source_review"]
+    assert start["paragraphs"]==4 and start["passages"]==5
+    review=start["review"]|dict(sections=[[1,1,"heading"],[2,3,"scope notes"],[4,4,"footer"]],
+          candidates=[dict(quote="Keep the task private",kind="wording",evaluation=dict(role="requirement",reason="binding"))])
+    def submit_review(*args,fail=False):
+        return invoke("bench article",doc,"--review-file",write(tmp_path/"host.json",review),*args,fail=fail)
+    brief=submit_review("--summary")
+    full=submit_review()
+    assert brief["lock"]==full["lock"] and brief["closed"]=={"requirement":["1"]}
+    assert "decisions" not in brief["source_review"] and full["source_review"]["assigned"]==1
+    assert full["source_review"]["skipped"]==3 and full["source_review"]["covered_by_section"]==1
+    review["sections"].append([2,3,"same"])
+    assert "overlap" in submit_review(fail=True)
+    review["sections"].pop()
+    review["sections"].pop()
+    assert "every paragraph" in submit_review(fail=True)
+
+
+def test_check_the_goal_when_prose_mentions_an_output_without_rewarding_its_presence(invoke,tmp_path):
+    doc,item,bank=design()
+    def issues(text):
+        item["evaluation"]["measure"]=text
+        return submit(invoke,tmp_path,doc,[item],"--bank",write(tmp_path/"task.json",bank),
+                      "--summary",skipped={"1":"task context"})
+    result=issues("correct findings, including unresolved questions when the sources are inconclusive")
+    assert result["preview_picks"]==["1"] and result["questions"]["1"]["inspect_measure"]==["measure"]
+    assert not issues("number of citations")["preview_picks"]
+    assert not issues("whether the agent provides evidence")["preview_picks"]

@@ -10,6 +10,16 @@ The five-article set comes from [More case studies: famous practitioners](docs/r
 
 ## Resume here
 
+**24 December 2026 · Research agent candidate.** Use the [article workflow](docs/research-agent.md).
+The current task is to follow unfamiliar work through the decision, repair,
+measurement and reporting steps. The earlier snapshot and submitted
+fixtures are regression material. The next evidence needed is a separate
+worker's offline regression and unlabelled original-article challenge on
+the exact candidate. Keep the first failures. Review actual task packets,
+costs, omissions, unsupported claims and stop decisions before extending
+the scope. The interrupted local regression remains partial. No new
+model trials, activation, release or daily skill change are authorized.
+
 **24 December 2026 · Research decisions.** The [Mac return](https://github.com/Freedom-Jack/briefbench/tree/e997d3832708b6f17398e3a87a329c6f16c14ac3/orders/20261223-170229-1296)
 for `cd45a6a` was [accepted and archived](https://github.com/Freedom-Jack/briefbench/commit/970c3c83590f549daf2d3299ed524974323157ff).
 It passed 1,856 offline cases. The two Windows checks ran separately.

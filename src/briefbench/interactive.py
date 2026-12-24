@@ -247,7 +247,8 @@ class Study(paired_session.Study):
                 stats["trigger"] = reply["trigger"]
                 if check := task.get("requester_check"):
                     stats["retrieved"] = any(1 in ids for ids in stats.get("fact_ids", []))
-                    stats["resolved"] &= stats["retrieved"] if check=="recover" else not stats["questions"]
+                    if check!="observe":
+                        stats["resolved"] &= stats["retrieved"] if check=="recover" else not stats["questions"]
                 if text and (task.get("transfer") or reply["action"] == "handoff"):
                     try:
                         handoff(reply, allowed)

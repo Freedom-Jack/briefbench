@@ -230,6 +230,8 @@ def explain_lines(pick, detail):
     rows = [(f"Question {pick}",detail["quote"]),("Worth testing",d["value"]+" · "+d["why"]),("Reading",detail["host_reason"]),
             ("Decision basis",why.get("reason")),("If it helps",why.get("if_yes")),("Otherwise",why.get("if_no")),
             ("Stage",d["status"]+" · planning supplied no new results")]
+    if ground:=why.get("ground"):
+        rows += [("Why this work",ground["link"]),("What could go wrong",ground["against"])]
     for ref,r in d["history"].items():
         if r.get("finding"):
             rows.append((f"Earlier comparison {ref}",r["finding"]))
@@ -237,7 +239,8 @@ def explain_lines(pick, detail):
             rows.append((f"Record {ref} · "+r["date"]," · ".join(r["latest"])))
         rows.append(("What carries over",why.get("history",{}).get(ref,{}).get("reason") or "Check historical scope first."))
     if d["proposal"]:
-        rows.extend([("Source condition",detail["condition"] if detail["condition"]!="unspecified" else "Unspecified"),
+        rows.extend([("Source condition",detail.get("source_condition") or ("Unspecified" if d.get("new_population") else detail["condition"])),
+                     ("Proposed extrapolation",detail["condition"] if detail["condition"]!="unspecified" and d.get("new_population") else None),
                      ("Source basis",spec.get("basis")),("Primary measure",spec.get("primary")),("Outcome",spec.get("outcome")),("Proposed change",detail["instruction"])])
         for key,label in (("ordinary","Ordinary comparison"),("population","Where"),("signal","When"),("unit","Count once per"),
                           ("until","Endpoint"),("measure","How to judge"),("observer","Who checks"),("minimum","Meaningful gain"),
@@ -288,6 +291,17 @@ def article(subject, url, screen, *options):
         else:
             rows.append((f"Candidate {c['pick']}", " · ".join(dict.fromkeys(note_text))))
         if d:=decision.get("research"):
+            if d.get("attribution")=="hypothesis":
+                rows.append(("Attribution","Reviewer prediction only. The source supplied the action."))
+            if d.get("new_population") and d["proposal"]:
+                rows.append(("Scope","Exploratory population. Do not attribute this setting to the author."))
+            if w:=d.get("ground"):
+                rows.append(("Work example"," · ".join(v for v in (w["work"],w.get("task"),w.get("metric"),w["evidence"],"frequency unknown") if v)))
+                rows.append(("Limit",w.get("limit")))
+            if s:=d.get("sensitivity"):
+                rows.append(("Hypothetical only",f"{s['choice']} · break-even share {s['break_even']:.1%} · net {s['net']} {s['unit']}"))
+            if d.get("next"):
+                rows.append(("Next step",d["next"]))
             if not detail:
                 rows.extend([("Worth testing",d["value"]+" · "+d["why"]),("Stage",d["status"]+" · planning supplied no new results"),
                              ("Proposed method"," ".join(d["proposal"])),("Before spending"," · ".join(d["blockers"]))])
@@ -296,11 +310,28 @@ def article(subject, url, screen, *options):
                                  r.get("finding")," ".join(r.get("latest",()))) if s)))
             if decision.get("cases"):
                 rows.append(("What the panel checks",d["check"]))
+                if d.get("delivery"):
+                    rows.append(("Requester",d["delivery"]))
+                if u:=d.get("controls_only"):
+                    rows.append(("Ordinary first",f"{u['assignments']} assignments · up to {u['max_new_calls']} turns · "
+                                 f"{u['new_tokens']:,} reserved tokens before control reuse"))
+                if load:=d.get("review_load"):
+                    rows.append(("Reading budget",f"{load['qualification']} for qualification + {load['final']} final "
+                                 +load["unit"]+" · time unknown"))
+                for issue in d.get("budget_risks",[]):
+                    rows.append(("Budget",issue))
+                if cost:=d.get("startup"):
+                    rows.append(("Full control pool",f"{len(d['extra_controls'])} additional ordinary tasks · "
+                                 f"{cost['new_tokens']:,} estimated tokens with the treatment if starting cold"))
                 if n:=decision.get("readers_per_answer"):
                     rows.append(("Reader work",f"{2*n*len(decision['cases'])} readings · {n} per answer · time and review calls extra"))
                 rows += [("Targets",", ".join(d["targets"])),("Guards",", ".join(d["guards"]))]
                 if not d["blockers"]:
                     rows.append(("Batch",f"After --save, append --pick {c['pick']} --plan to the same bench article review."))
+                if decision.get("assemble"):
+                    rows.append(("Full batch",f"After --save, append --pick {c['pick']} --plan --prepare to build all inputs locally."))
+                if decision.get("mode")=="blind":
+                    rows.append(("Review","Two readers in opposite orders. Qualify the ordinary side first. Reading cost is separate."))
     for panel,estimate in info.get("diagnostic_estimates",{}).items():
         rows.append(("Diagnostic "+panel,quality.estimate_note(estimate)))
     if plan := info.get("evaluation"):
@@ -311,6 +342,9 @@ def article(subject, url, screen, *options):
             rows.append(("Evidence", f"{report['kind']} · {report['reported']}/{report['assignments']} assignments reported · effectiveness unassessed · Brief increment unmeasured"))
             if missing:=report.get("missing_artifacts"):
                 rows.append(("Missing artifacts",f"{len(missing)} labels held · replace those returns with source answers or project files"))
+            if w:=report.get("work_review"):
+                rows.append(("Product readings",f"{w['tickets']} tickets · {w['controls']} checks · {w['conflicts']} conflicts · "
+                             f"{w['minutes'] if w['minutes'] is not None else 'unknown'} reader minutes"))
             if audit:=report.get("review_audit"):
                 if report["review_pending"]:
                     next_step = ("inspect the recorded disagreements and checks" if audit["readers"] else
@@ -328,6 +362,8 @@ def article(subject, url, screen, *options):
                              f" · {report['review_minutes']} review minutes"))
             rows.append(("Shared cost", " · ".join(f"{v if v is not None else 'unknown'} {k}" for k,v in report["cost"].items())))
         for pick, result in info.get("report",{}).get("claims",{}).items():
+            if c:=result.get("conclusion"):
+                rows.append(("Decision "+pick,c["basis"]+" · "+c["action"]))
             rows.append(("Result " + pick, "{assessed}/{planned} assessed · complete {complete} · {advice} · inclusion {inclusion}".format(**result)))
             gains = result["target_gains"]
             rows.append(("Primary", f"{result['primary']} · target observations {result['target_observations']}/{result['target_planned']} · "
@@ -337,6 +373,8 @@ def article(subject, url, screen, *options):
                 rows.append((arm.title(), tally(counts, str)))
             rows.append(("Quality", tally(result["quality"], str)))
             rows.append(("Use", tally(result["use"], str)))
+            for group,s in result.get("strata",{}).items():
+                rows.append((group,f"{s['assessed']}/{s['planned']} assessed · "+tally(s[result["primary"]],str)))
             if result["use_checks"]:
                 rows.append(("Use thresholds",tally(result["use_checks"], str)))
             if gaps := [k for k,r in result["cases"].items() if not r["assessed"]]:

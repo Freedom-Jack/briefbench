@@ -70,7 +70,7 @@ def admit(candidate, text, item):
     spec = candidate["evaluation"]
     host = candidate.get("host")
     if host:
-        spec = {k:v for k,v in spec.items() if k not in ("reason","imitation")}
+        spec = {k:v for k,v in spec.items() if k not in ("reason","imitation","timing")}
     require(isinstance(spec, dict) and spec.get("role") in ROLES
             and not spec.keys() - {"role", "affected", "scale", "minimum_delta", "caps", "use_guard", "minimum_wins", "minimum_gains", "direct_use", "readers_per_answer", *FIELDS}
             and all(isinstance(v, str) and 0 < len(v.strip()) <= 2048
@@ -130,8 +130,10 @@ def admit(candidate, text, item):
         return dict(row, decision="needs outcome review", missing=missing)
     reading = row["admission"] = host or admission.review(candidate,text,spec)
     if host:
-        if host["activation_required"]:
+        if host["activation_required"] and not host.get("operation"):
             return dict(row,decision="retain for study",gap="Verify real activation in the separate protocol.")
+        if host.get("operation"):
+            row["operation"] = host["operation"]
         if "diagnostic" in candidate:
             return dict(row,decision="review diagnostic",diagnostic=digest(candidate["diagnostic"]))
     if not reading["eligible"]:
@@ -140,7 +142,7 @@ def admit(candidate, text, item):
     fit = item["coverage"]
     if item["disposition"].startswith("duplicate"):
         return dict(row,decision=item["disposition"])
-    elif candidate.get("condition_origin") != "Explicit":
+    elif candidate.get("condition_origin") != "Explicit" and not (host and host.get("transfer")):
         row["gap"] = "Check source condition before selecting work."
     elif not fit or fit.get("hold"):
         row["gap"] = fit.get("hold", item["disposition"])
@@ -266,11 +268,11 @@ def review_pair(case, claim, jobs, ratings):
         else:
             require(quality.keys()-{"repeat"}=={"source","ordinary","advice"} and quality["source"]=="check"
                     and all(magnitude(v) for k,v in quality.items() if k!="source")
-                    and claim["primary"]=="quality" and claim.get("minimum_delta"),
+                    and (claim["primary"]=="quality" and claim.get("minimum_delta") or claim.get("mode")=="facts"),
                     "A measured quality difference needs a frozen unit, direction and minimum.")
-            delta = (quality["advice"]-quality["ordinary"])*(1 if claim["direction"]=="more" else -1)
+            delta = (quality["advice"]-quality["ordinary"])*(1 if claim["direction"]=="more" or claim.get("mode")=="facts" else -1)
             spread = abs(quality["ordinary"]-quality.get("repeat",quality["ordinary"]))
-            minimum = claim["minimum_delta"]
+            minimum = claim["minimum_delta"] if claim["primary"]=="quality" else 1
             quality = ("variable" if max(spread,abs(delta))>=minimum and spread>=abs(delta) else "tie" if abs(delta)<minimum
                        else ("clear " if abs(delta)>=2*minimum else "slight ")+("gain" if delta>0 else "loss"))
     require(ratings.keys() <= {"quality", "use"} and quality in RATINGS + (absent, "disputed","missing"),
@@ -370,8 +372,9 @@ def interpret(claim, rows, stopped, calibration, kind, routes, unmetered=False, 
             complete = False
     harmful = any(r["harm"] for r in rows.values())
     inactive = any("activation failed" in r.get("activation",{}).values() for r in rows.values())
+    trace_gap = bool(claim.get("operation")) and any(set(r.get("activation",{}).values())!={"triggered"} for r in rows.values())
     no_exposure = bool(targets) and all(r.get("activation",{}).get("advice")=="not triggered" for r in targets)
-    if inactive or no_exposure:
+    if inactive or no_exposure or trace_gap:
         gains = None
     witnessed = calibration == {"alternative": "pass", "imitation": "fail"}
     if calibration is not None:
@@ -385,6 +388,7 @@ def interpret(claim, rows, stopped, calibration, kind, routes, unmetered=False, 
         (over, "stop at resource cap"),
         (unmetered, "stop for missing usage"),
         (inactive, "check failed activation"),
+        (trace_gap, "missing or mismatched effective runtime evidence"),
         (no_exposure, "intervention not observed"),
         (mixed, "separate simulated and user outcomes"),
         (noisy, "change within ordinary variation"),
@@ -419,7 +423,7 @@ def interpret(claim, rows, stopped, calibration, kind, routes, unmetered=False, 
     inclusion = "exclude" if harmful else "defer"
     if not reasons and witnessed and kind == "supplied" and not any(r["use"] == "simulation" for r in rows.values()):
         inclusion = "independent review required"
-    enough = complete and not (mixed or unmetered or over or inactive or no_exposure)
+    enough = complete and not (mixed or unmetered or over or inactive or no_exposure or trace_gap)
     return dict(complete=enough, correctness_ceiling=ceiling, primary=primary,
                 deliveries_accounted=bool(rows) and all(r["correctness"]!="unknown" for r in rows.values()),
                 primary_complete=bool(targets) and not incomplete_primary and not mixed,
@@ -583,9 +587,16 @@ def reconcile(plan, observations):
             return Counter(r[field] for r in rows.values() if role is None or r["role"] == role)
         effort_by_arm = {k:burden(effort,{c[k] for c in cases.values()},jobs,cost(v),claim.get("readers_per_answer",1))
                          for k,v in groups.items()}
+        strata = {}
+        for group in sorted({(c["group"],c.get("stratum",c["role"])) for c in cases.values() if "group" in c}):
+            members = [k for k,c in cases.items() if (c["group"],c.get("stratum",c["role"]))==group]
+            strata["/".join(group)] = dict(planned=len(members),assessed=sum(rows[k]["assessed"] for k in members),
+                harm=[k for k in members if rows[k]["harm"]],cost=cost({cases[k][s] for k in members for s in groups}),
+                **{field:Counter(rows[k][field] for k in members) for field in LAYERS})
         report["claims"][pick] = dict(
             planned=len(rows), cost=spent, arm_costs={k:cost(v) for k,v in groups.items()},
             burden=effort_by_arm,tradeoff=resource_tradeoff(effort_by_arm),
+            strata=strata,missing_jobs=sorted({c[s] for c in cases.values() for s in groups}-jobs.keys()),
             activation={k:Counter(r["activation"][k] for r in rows.values()) for k in groups}, assessed=sum(r["assessed"] for r in rows.values()), cases=rows,
             correctness=count("correctness"), quality=count("quality"), use=count("use"),
             by_role={k:count("correctness", k) for k in ("target", "guard")},

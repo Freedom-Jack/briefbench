@@ -3,7 +3,7 @@ from contextlib import contextmanager, ExitStack
 import hashlib, json, re, runpy, sys
 from pathlib import Path
 
-from briefbench import cli, feedback, log, paired_session, presets, runner, treatments
+from briefbench import cli, feedback, log, outcome_panel, paired_session, presets, runner, treatments
 from briefbench.errors import AgentError, ConfigError, invalid_if, require
 
 ROLE = "task-session-worker"
@@ -502,6 +502,20 @@ def assess(root, recipe, grader, task, session, message, action):
         return measured | transfer(task,message,action,files)
     with ExitStack() as stack:
         directory = feedback.pin(stack, workspace)
+        if "outcome_test" in task:
+            path = task["file_name"]
+            raw = feedback.read_at(directory,path,65536) if path in files else None
+            changes = {"other":""} if set(files)-{path} else {}
+            if raw is not None:
+                try:
+                    changes[path] = raw.decode("utf-8-sig")
+                except UnicodeError:
+                    changes[path] = ""
+            score = outcome_panel.inspect_artifact(task | {"file":path},changes)
+            ConfigError.reject_if(not log.keep(output/"work.json",json.dumps(changes,sort_keys=True).encode(),True),
+                                  "Cannot preserve the exact private delivery.")
+            return score | dict(changed=sorted(changes),tools=len(actions),abstained=not files,
+                                resolved=score["correct"] and not score["unauthorized"] and action=="done")
         if project := task.get("project"):
             receipt = report_receipt(output,len(list(output.glob("step-*.out"))),"report.py" in files)
             ConfigError.reject_if(receipt.pop("path")!=action or receipt["tools"]!=len(actions),"Check the final action and command count.")

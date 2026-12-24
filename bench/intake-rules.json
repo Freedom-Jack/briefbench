@@ -1138,7 +1138,7 @@
           "src/briefbench/panels.py"
         ],
         "validation": {
-          "pin": "75849be83a933bfa0de4973c9e5a52f3d8bad0e3809e9c3c099c1f8e1ad805aa",
+          "pin": "e49105b451228ce352bbe543a3f2bf7161970e49584de7c353066fcfef8a25bc",
           "basis": "synthetic regression controls only, no natural validation",
           "examples": {
             "inventory": [
@@ -1423,7 +1423,7 @@
           "src/briefbench/panels.py"
         ],
         "validation": {
-          "pin": "3d45a2b3fe7153cd07dd2a2c7585f6675cc36020c3bda857c6193c261d290d21",
+          "pin": "2b55cce4e4f1a5053bd74a76505483c28f81dda57fb39b1fea86aa38443d911a",
           "basis": "synthetic regression controls only, no natural validation",
           "examples": {
             "newsletter": [

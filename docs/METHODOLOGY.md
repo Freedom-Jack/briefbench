@@ -19,7 +19,7 @@ An intervention can produce a smaller benefit on a continuous scale,
 with a cost or a risk elsewhere. Predeclare the primary change and harm
 rule. Report exploratory replays with their original task count.
 
-Start with a [host reading](technique-selection.md#read-the-source-before-selecting-tasks).
+Start with an [independent host reading](research-agent.md).
 Keep author evidence separate from reviewer hypotheses. The host
 checks intent and consequences. Programmatic checks bind the reading
 to the source and keep assignments, observations and costs consistent.
@@ -27,6 +27,17 @@ Challenge the proposed measure with an alternative success and a
 surface-compliant failure. Separate readers can share blind spots.
 Preserve disagreements and test decisions against observable facts,
 unseen cases and subsequent tasks.
+
+Test practical value before paying for coverage. Freeze a decision and an
+observable consequence that could reverse it. Hold obligations and natural
+opportunities to solve the task constant. A host can predeclare a
+benefit missing from the original. Ground it in independent work and
+look for the same problem from the failure side. Findings inspired by
+observations remain exploratory until tested on fresh work. Report
+why claims were dropped, retained or blocked separately from how
+far the software could take them. A passing scheduler check is evidence
+only of the particular path exercised. An unseen article study must
+also verify what the host discovered, missed and chose to fund.
 
 The [bounded selection design](technique-selection.md) gives a
 low-cost way to check applicability. Review the condition and use

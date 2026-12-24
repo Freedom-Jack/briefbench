@@ -1,8 +1,10 @@
 # BriefBench 开发交接
 
+**2026-12-24 · 研究 Agent 候选版。** 本轮从完整原文到实际任务、资源修订、结果与代价一并复核。按[当前队列](BACKLOG.md#resume-here)执行。全部测试、独立验收和复测交给另一台电脑的 Claude Code。本机负责设计、核心研发、修复和回传复核。下方旧版通过记录和工作分配限于当时版本。保留主动中断的本机记录。仅按本轮工单公开经审阅的源码、测试与脱敏回传。没有新增真实实验、计费或发布权限。
+
 **2026-12-24 · 研究价值、历史复用和批次预览。** 先核对当前分支和[队列](BACKLOG.md#resume-here)。日用 Brief 保持 0.2.1。文章评测和 Skill 采纳分别验收。旧工单和旧回执保留原范围。
 
-用 `uv run --locked briefbench test INPUT --evaluation --json` 获取本地 `url` 和 `text` 原文的段落位置。主持 Agent 通读原文，另存逐条判断，追加 `--review-file REVIEW` 看去留和计划。只在本机需要原文和研究理由时加 `--explain`。先独立保留原文判断，再结合历史记录，写清什么结果会让人换做法、发生频率、后果与改善空间。`--inventory` 仅供复查旧提取器。逐条核对误放、漏掉的建议和宿主能力。偏好、现有义务、额外交付和评审者猜测分别处理。原文明示结果或交代了可识别的问题时，即使暂缺判分器也保留。详见[准入](docs/technique-selection.md#read-the-source-before-selecting-tasks)。
+收到一篇文章时，先按[研究 Agent 指南](docs/research-agent.md)读完整原文，独立保留初判，再查历史。用 `uv run --locked briefbench test INPUT --evaluation --json` 获取本地 `url` 和 `text` 的原文位置。主持 Agent 自行准备私有判断、查任务、补测法和核实成品。原作者没写出的收益也能作为事前研究问题。频率缺证时保留未知。只在私有终端需要原文和理由时加 `--explain`。用 `bench article` 的 `--summary` 看接下来能做什么。`--inventory` 仅供复查旧提取器。
 
 用已有的 `bench quality plan / grade / report` 比较成品。分开看基本正确性、成品质量、拿到可用结果的实际负担。先看损害、未知项和重复波动，再看收益、成本与可复用对照。四题诊断的范围有限。通用建议和 Brief 增量各用[完整范围](docs/technique-selection.md#full-regression)，保留所有适用专项和核心防退化题。新来源和旧结论不能因同名自动互认。
 
@@ -24,7 +26,7 @@ uv run --locked briefbench test "$SOURCE_FILE" --source-url "$PUBLIC_URL" --revi
 
 第一行查询已有结果。第二行预览本地原文，两个变量分别指向原文文件和出处。第三行用对应的私有复核文件看比较范围。三条命令都不调用评测模型。[文章导入](docs/technique-selection.md#start-from-a-new-source) · [评测方法](docs/METHODOLOGY.md#what-to-conclude-from-an-article) · [执行约束](AGENTS.md#natural-requests)
 
-在允许本地留存时，用 `bench article` 加相同来源和复核参数并追加 `--save --json`。查看 `preview_picks`。对列出的专项问题，把 `--save` 换成 `--pick N --plan`，沿用同一份原文、复核和锁定方案。预览会检查普通组、题目、实际测量层、预算与所需读者。空白私人目录无法证明旧对照不存在，先查原账本。详见[复用和批次](docs/technique-selection.md#decision-value-and-batch-preview)。
+在允许本地留存时，用 `bench article` 加相同来源和复核参数并追加 `--save --json`。查看 `preview_picks` 和 `prepare_picks`。前者可把 `--save` 换成 `--pick N --plan` 检查调度器。后者可用 `--pick N --plan --prepare` 实际构建完整任务。补题用私有 `--bank` 接回原问题，有兼容成品时用 `--regrade`。空白私人目录无法证明旧对照不存在，先查原账本。没有运行就直接说明。详见[复用和批次](docs/technique-selection.md#decision-value-and-batch-preview)。
 
 ### 文章要回答什么
 

@@ -127,7 +127,8 @@ def validate(config, family, bank=None):
                 evidence[key] = dict(expected=decision,forward=forward,reverse=reverse,
                     ok=forward["decision"]==decision and reverse["decision"]==opposite)
     pin = bank["pin"] if bank else quality.protocol(ROOT,config,family)
-    return dict(**quality.BOUNDARY,pin=pin,pinned=spec["validation"]["pin"]==pin,examples=evidence,runtimes=sorted(runtimes),
+    scorer = quality.assessor(ROOT,config,family)
+    return dict(**quality.BOUNDARY,pin=pin,assessor=scorer,pinned=spec["validation"]["pin"]==scorer,examples=evidence,runtimes=sorted(runtimes),
                 repeats=repeats,passed=len(runtimes)==1 and bool(evidence) and all(repeats.values()) and all(x["ok"] for x in evidence.values()),basis="constructed contrasts including reversals")
 
 def page(name, source, spec, home):
