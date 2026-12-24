@@ -1,0 +1,96 @@
+{
+ "order": "20261224-232811-1041",
+ "commit": "4a81cedbaf4784b1f34e641c9a399d102e8fb732",
+ "tree": "1902fdcb1294dd32679e6bc13ead5a32e391c79e",
+ "tree_verified": true,
+ "clean": true,
+ "os_family": "macOS (arm64)",
+ "python": "CPython 3.15.3",
+ "pytest": "9.2.0",
+ "uv": "0.14.0",
+ "invocations": 1,
+ "command": "the order's focused invocation, run as given (offline flags, fresh temporary basetemp outside the checkout)",
+ "start": "2026-12-24T23:31:33Z",
+ "pytest_start": "2026-12-24T23:31:33Z",
+ "end": "2026-12-24T23:31:51Z",
+ "exit_code": 0,
+ "elapsed_seconds": 18,
+ "pytest_reported_seconds": 17.28,
+ "totals": {
+  "collected": 9,
+  "passed": 9,
+  "failed": 0,
+  "errors": 0,
+  "skipped": 0,
+  "deselected": 0
+ },
+ "checks": [
+  {
+   "node": "tests/test_outcome_panel.py::test_private_results_are_recomputed_and_costed_even_on_unknowns",
+   "status": "passed",
+   "decision": "grading and cost recomputation on supplied results for a named quality endpoint (the path that failed in the previous full run)"
+  },
+  {
+   "node": "tests/test_research_decisions.py::test_one_second_look_keeps_an_unexamined_method_and_bulk_omissions_visible",
+   "status": "passed",
+   "decision": "bounded review of omitted actions: an unexamined method and bulk omissions stay visible after a second look"
+  },
+  {
+   "node": "tests/test_research_decisions.py::test_preparation_offers_a_private_open_response_without_changing_or_approving_the_comparison",
+   "status": "passed",
+   "decision": "worker setup: a private open response is offered without changing or approving the comparison"
+  },
+  {
+   "node": "tests/test_autonomy.py::test_large_sources_keep_every_decision_without_repeating_history_and_fingerprints",
+   "status": "passed",
+   "decision": "large sources keep every decision without repeated history or fingerprints"
+  },
+  {
+   "node": "tests/test_autonomy.py::test_check_the_goal_when_prose_mentions_an_output_without_rewarding_its_presence",
+   "status": "passed",
+   "decision": "presence versus correctness: an output mentioned in prose is not rewarded for being present"
+  },
+  {
+   "node": "tests/test_autonomy.py::test_blind_comparison_needs_a_criterion_and_a_working_contrast",
+   "status": "passed",
+   "decision": "blind comparison guard: needs a criterion and a working contrast"
+  },
+  {
+   "node": "tests/test_outcome_panel.py::test_real_planner_repairs_then_uses_only_private_receipts",
+   "status": "passed",
+   "decision": "receipt compatibility: repair, then only private receipts are used"
+  },
+  {
+   "node": "tests/test_research_decisions.py::test_ordinary_controls_saturate_only_the_named_measure",
+   "status": "passed",
+   "decision": "control packets: ordinary controls saturate only the named measure"
+  },
+  {
+   "node": "tests/test_research_decisions.py::test_saved_work_can_suggest_a_method_before_any_cases_and_a_recheck_after_repair",
+   "status": "passed",
+   "decision": "saved work suggests a method before any cases and a recheck after repair"
+  }
+ ],
+ "unexecuted": [],
+ "failures": [],
+ "model_calls": {
+  "real": 0,
+  "stand_in": "only the repository's fake workers inside the named tests"
+ },
+ "study": {
+  "real_study": false,
+  "note": "No study, article reading or model call; host effort was one offline test invocation plus this report."
+ },
+ "limits": [
+  "A passing subset does not establish better research quality, savings or a clean full suite.",
+  "The previous full run (d0241ad) recorded one failure and remains the latest full-suite result."
+ ],
+ "sync": "uv sync --locked offline succeeded from the local cache (fresh virtual environment, 7 packages); no downloads",
+ "previous_outcome_preserved": {
+  "order": "20261224-223104-552",
+  "return_commit": "d0241ad6a036606cf9d3c6165ca797cbbd54c35c",
+  "tested": "72b390548ba0f785ecd09223e5b331dd09c7fc27",
+  "full_run": "1 failed, 1917 passed, 2 skipped, 10 deselected; exit 1",
+  "failed": "tests/test_outcome_panel.py::test_private_results_are_recomputed_and_costed_even_on_unknowns (KeyError 'cases', line 193)"
+ }
+}
