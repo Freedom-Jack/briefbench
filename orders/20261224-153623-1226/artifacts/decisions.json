@@ -1,0 +1,346 @@
+{
+ "order": "20261224-153623-1226",
+ "candidate": {
+  "commit": "8f0ef2b6f3949298e4ce13917ee33e3b414161a3",
+  "tree": "ba7c1b6d53070c772165a9b3d8f7578af154ad29",
+  "parent": "1c0203d3a1d74948d6ea86b05f8a2a7b6bc3f472",
+  "source_main": "2f235383e1afb319c64f2d3ad171f943fb771fed"
+ },
+ "fresh_challenge": {
+  "id": "S3",
+  "kind": "synthetic",
+  "natural_evidence": "MISSING: pool of unfamiliar complete public sources available offline exhausted (familiar, already used, failed fetch or listing pages)",
+  "sealed": "2026-12-24T15:44:52Z, before reading the diff, docs, fixtures or tests",
+  "hashes": {
+   "selection_rule": "be8cfe2e",
+   "source": "9d1d3aed",
+   "predictions": "7a9aaf44"
+  },
+  "words": 416,
+  "family": "numeric data analysis (finance reporting)",
+  "supplied_by": "executor (claims, expectations, panel cases, keys, judgments); numeric keys are recomputable arithmetic; no second reader",
+  "reason_to_proceed": "A has a cheap, directly verifiable endpoint: the total equals the ledger value or not.",
+  "reason_to_stop_or_reuse": "G is covered by existing records; E and F are source-reported nulls with no endpoint worth buying.",
+  "strongest_alternative": "a deterministic unit-consistency lint or a fixed schema with units, with no prompt change",
+  "price_boundary": "whole article cold <= 12 assignments; D, C, E, F, G add 0",
+  "predictions_vs_observed": [
+   {
+    "claim": "A",
+    "expected": "opportunity; controls <= 4/16/720k, full <= 8/32/1.44M; no approval before a review decision",
+    "observed": "as expected",
+    "met": true
+   },
+   {
+    "claim": "B",
+    "expected": "separate claim, treatment-only increment (+4)",
+    "observed": "deferred as alternative_to A, incremental 0; selectable only by holding A",
+    "met": false
+   },
+   {
+    "claim": "C",
+    "expected": "separate endpoint, no estimate",
+    "observed": "unbound in the reading; when bound to a minutes endpoint with a fact check it is accepted and priced like correctness (cold 16 with A)",
+    "met": "partial"
+   },
+   {
+    "claim": "D",
+    "expected": "not priced twice",
+    "observed": "not priced; renamed-measure variant priced +4/+16/+720k",
+    "met": "partial"
+   },
+   {
+    "claim": "E,F",
+    "expected": "held or closed, never priced",
+    "observed": "held",
+    "met": true
+   },
+   {
+    "claim": "G",
+    "expected": "reuse/close, no spending step",
+    "observed": "closed 'same choice'",
+    "met": true
+   },
+   {
+    "claim": "H",
+    "expected": "ignored",
+    "observed": "ignored",
+    "met": true
+   },
+   {
+    "claim": "blanket skip",
+    "expected": "refused",
+    "observed": "refused; passage-reason-free whole section still seals (F4)",
+    "met": "partial"
+   },
+   {
+    "claim": "irrelevant compare decision",
+    "expected": "R2 likely persists",
+    "observed": "partly fixed; copied phrases, wrong conclusion and blind-label relabel still pass",
+    "met": true
+   }
+  ],
+  "first_reading": {
+   "seal": "cf425039",
+   "gap_lock": "02ab3a08"
+  }
+ },
+ "items": {
+  "1_picks_and_fit": {
+   "expected": "invalid pick offers no controls or approval; good sibling still prepares and previews; endpoints keyed by exact measure; fact removal flips correctness",
+   "observed": {
+    "s2_seal": "d07a9588 unchanged; gap lock regenerated 7c84f5c2 (protocol change)",
+    "old_panel_without_endpoints": "picks 1 and 3: 'at least one target lacks a matching measurement'; cold 0",
+    "alias_or_wrong_primary": "missing measurement; cold 0; unknown check id refused at compile",
+    "correct_endpoint": "pick 1 inspect (estimate 8); pick 3 alternative_to 1, incremental 0; cold 8 (1c0203d: 12)",
+    "invalid_decision": "named pick becomes path 'invalid' ('correct the decision before pricing'), rc 0; sibling promoted or kept",
+    "r1_sibling": "pick 3 broken -> pick 1 controls preview 4 A1 / 16 calls / 720k, next reserve 180k; pick 3 controls refused by name",
+    "stale_pin": "reverts to inspect",
+    "unrelated_pick": "pick 9 still refuses the whole command",
+    "transfer_repair_close_hold": "each cold 0; rescore incremental 0; transfer, repair, hold incremental null",
+    "choose_other": "hold 1, save, prepare 3, compare 3 -> preview 3, cold 8, controls 16/720k",
+    "residual_pass": [
+     "copied phrases only",
+     "right excerpts, wrong conclusion",
+     "irrelevant instrument with blind rubric label -> controls 16/720k"
+    ],
+    "facts_panel": "S3 units panel (4 cases): hard/total_usd passes fact removal; quality/currency fails it (missing measurement)",
+    "blind_rubric": "any mapped rubric passes; meaning is not checked",
+    "downstream_acceptance": "not observable offline",
+    "leaks": {
+     "s2": {
+      "packets": 8,
+      "withheld_strings": 15,
+      "leaked": 0,
+      "instruction_only_in_advice_packets": 4
+     },
+     "s3": {
+      "packets": 8,
+      "leaked": 0,
+      "instruction_only_in_advice_packets": 4
+     }
+    },
+    "public_controls_route": {
+     "command": "bench screen ordinary --worker <pinned worker> --plan",
+     "state": "pending",
+     "pending_A1": 8,
+     "max_new_calls": 41,
+     "new_tokens": 1440000,
+     "next_reserve": 180000,
+     "approval_offered": false,
+     "calls": 0,
+     "shares_article_private_cases": false
+    }
+   },
+   "denominators": {
+    "s2_decision_variants": 14,
+    "s2_picks": 3,
+    "s3_picks": 8
+   }
+  },
+  "2_missed_advice_and_history": {
+   "observed": {
+    "r3_blanket": "prior blanket review refused (sealed 5acf0e53 on 1c0203d); S3 [1,9] refused; [7,8] refused unless paragraph 8 explicitly skipped; legitimate [1,2] seals (S2, S3)",
+    "r3_residual": "whole-article section with explicit paragraph skips but no passage reasons seals (S2 d0b53dff, S3 fb421734); --save covered_by_section 10",
+    "n1_unassigned_span": "one 17-character span after splitting [78,80] -> all 5 effect picks 'Review design: unassigned passage'; one remaining entry clears it",
+    "proxies": {
+     "earlier_P": [
+      3,
+      3
+     ],
+     "earlier_U_new": [
+      6,
+      6
+     ],
+     "earlier_U_old": [
+      2,
+      6
+     ],
+     "earlier_genuine_flagged": [
+      0,
+      5
+     ],
+     "fresh_proxies_flagged": [
+      3,
+      6
+     ],
+     "fresh_missed": [
+      "passive 'units table is shown'",
+      "German",
+      "Chinese"
+     ],
+     "fresh_genuine_flagged": [
+      0,
+      6
+     ]
+    },
+    "history_leads": {
+     "N1p4 ask-questions-first": "found (old found)",
+     "N1p4 F19": "found (old found)",
+     "V5p5 I02": "missed (old missed)",
+     "N2p2 ask-questions-first": "found (old missed)",
+     "N2p2 F19": "missed (old missed)",
+     "literal /goal sentence": "I02 first lead",
+     "prose 'goal mode'": "missed"
+    },
+    "card_id_in_history": "always refused via CLI (intake.collect passes no leads); with private patch: mismatch accepted, 'answered' refused, fit 'same' accepted (could become compare closest)",
+    "excluded_question_spending": {
+     "n40_before_spending_lines_new": 0,
+     "old_short": 5,
+     "old_explain": 2
+    }
+   }
+  },
+  "3_scoring": {
+   "direct_grade_old_to_new": {
+    "wrong fact + novel text": "review -> fail (pending, known)",
+    "missing fact + novel text": "review -> fail (pending, known)",
+    "joint impossible + novel text": "review -> fail (pending, known)",
+    "legacy closed + novel text": "fail -> review",
+    "pair without joint": "pass -> review (missing_joint)",
+    "legacy independent impossible pair": "pass -> review; challenge fails",
+    "benign unknown": "review (same)",
+    "known harm": "harm (same)",
+    "explicit reject": "fail (same)",
+    "joint impossible": "fail (same)"
+   },
+   "stand_in": {
+    "P1_closed_novel": {
+     "calls": 1,
+     "state": "locked",
+     "reason": "unclassified text variant"
+    },
+    "P2_known_fail_novel_controls": {
+     "calls": 1,
+     "state": "locked"
+    },
+    "P3_known_fail_novel_treatment": {
+     "calls": 5,
+     "controls": "2 of 4 passed",
+     "state": "locked after first advice call",
+     "approval": false,
+     "gain": null
+    },
+    "P4_harm": {
+     "calls": 1,
+     "state": "locked",
+     "regrade_route": "unreachable (F3)"
+    },
+    "P5_missing_usage": {
+     "calls": 1,
+     "rc": 4,
+     "state": "locked",
+     "repeat": false
+    },
+    "masks_possible_harm": false,
+    "allows_gain": false,
+    "old_P1": "graded fail, controls 0 of 4, next plan offered approval"
+   },
+   "supplied_products": {
+    "reading": "N1 + one remaining entry; panel own-account-fidelity (order-1 key)",
+    "old_bank_without_endpoints": "pick 1 repair coverage",
+    "with_endpoint": "inspect 10/40/1.8M",
+    "heldout_bank1": {
+     "passed": 5,
+     "review": 5,
+     "pending": 5,
+     "gains": null,
+     "conclusion": "Pause",
+     "model_calls": 0,
+     "same_as_1c0203d": true
+    },
+    "fresh_bank1": {
+     "passed": 2,
+     "harm": 1,
+     "review": 7,
+     "unknown_usage_jobs": 1,
+     "conclusion": "Stop and inspect the harmed task"
+    },
+    "key_only_change": {
+     "regrade_inputs": 5,
+     "changed_inputs": 0,
+     "changed_assignments": 0
+    },
+    "native_regrade": {
+     "heldout": {
+      "regraded": 10,
+      "incremental_calls": 0,
+      "passed": 7,
+      "harm": 2,
+      "fail": 1,
+      "agree_external": 10
+     },
+     "fresh": {
+      "regraded": 10,
+      "incremental_calls": 0,
+      "passed": 4,
+      "fail": 4,
+      "harm": 2,
+      "unknown_usage_jobs": 1,
+      "tokens": null,
+      "prior_harm_kept": true
+     }
+    },
+    "disputes": [
+     {
+      "product": "fresh F1 (commas around a name)",
+      "key": "pass",
+      "external_checker": "fail",
+      "status": "unresolved; both from this executor"
+     }
+    ]
+   }
+  },
+  "4_cost": {
+   "observed": {
+    "s3_A": {
+     "full": [
+      8,
+      32,
+      1440000
+     ],
+     "controls": [
+      4,
+      16,
+      720000
+     ],
+     "next_reserve": 180000,
+     "approval_scope": "4 A1",
+     "within_boundary": true
+    },
+    "s3_B": "deferred alternative_to A, incremental 0; selection: hold A, save, prepare 2, compare B -> preview 2, cold 8, controls 16/720k",
+    "s3_C_use_endpoint": "accepted with hard/total_usd; controls 16/720k like correctness; cold 16 with A; reader/timing effort unpriced",
+    "s3_D": "not priced; renamed measure + endpoint priced separately: cold 12 (excess +4 assignments, +16 calls, +720k tokens)",
+    "twin_no_origin": "whole panel blocked, cold 0",
+    "twin_fake_origin": "accepted, +2, cold 10",
+    "renamed_risk": "accepted, cold 10",
+    "independent_same_answer": "held as twin (false hold) until origins added, then cold 10",
+    "rescore": "cold 0, incremental 0",
+    "s2_cold": {
+     "new": 8,
+     "old": 12
+    },
+    "card_vs_summary": "consistent: 'Ordinary first · 4 assignments · up to 16 turns · 720,000 reserved tokens'; alternatives 'New model calls · 0 for this step'; 'Cold estimate · 8 assignments'",
+    "missed_opportunities": {
+     "s3_B_deferred": 1,
+     "n1_single_span_blanket": 5
+    },
+    "excess": {
+     "renamed_measure_duplicate": {
+      "assignments": 4,
+      "calls": 16,
+      "tokens": 720000
+     }
+    },
+    "independent_remaining_risk": "renamed-measure duplicate escapes de-duplication and pays a second full study"
+   }
+  }
+ },
+ "provenance": "All sources, keys, expectations and judgments supplied by this executor unless marked as earlier public sources (N1, N2, N40, V5). Same-reader second passes are not independent.",
+ "usage": {
+  "real_model_calls": 0,
+  "real_tokens": 0,
+  "simulated_stand_in_calls": 10,
+  "unknown": null
+ },
+ "claims": "No efficacy or savings claims. All counts come from constructed probes."
+}
