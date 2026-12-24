@@ -1,0 +1,172 @@
+{
+ "order": "20261224-223104-552",
+ "sealed": {
+  "time": "2026-12-24T22:42:07Z",
+  "manifest_I_sha256": "9f01011fe555c575ba9300d02e1328511dcc560cb346fe6273f9b886d40fb0c5",
+  "manifest_II_sha256": "4513e37f51d4e01a437739cafbeb54847309724fdfcaebfc568e87d465efac95",
+  "note": "Both manifests sealed before either batch was processed and before any regression output was read; first readings sealed separately afterwards."
+ },
+ "selection": "Fixed list from the order; no substitution, no shortening to search hits, no synthetic replacement.",
+ "text_extraction": "Main content element of each saved page converted to plain text with a stdlib parser; page chrome inside the main element kept; images and the linked I3 download not captured.",
+ "preparation_minutes": {
+  "fetch_and_seal": 1.5,
+  "first_readings_after_seal": 2.4,
+  "note": "shell wall-clock; first readings shared by both conditions"
+ },
+ "entries": [
+  {
+   "id": "I1",
+   "batch": "I",
+   "url": "https://zapier.com/blog/use-openai-gpt-3-to-write-emails/",
+   "title": "How to use OpenAI's ChatGPT to write business emails automatically",
+   "publisher": "Zapier",
+   "family": "automation vendor tutorial",
+   "author": "Elena Alston",
+   "published": "2023-01-04",
+   "modified": "2024-10-01",
+   "edition": "live page; byline date 2024-10-01",
+   "retrieved": "2026-12-24T22:40:37Z",
+   "completeness": "complete main text of the live page",
+   "raw_sha256": "21899d2720eaa9415bf1b6c424881ac879eca4e52b921b4ae429b68392e51bd7",
+   "raw_bytes": 454589,
+   "text_sha256": "429440423e8a17ee27b80e1ebc0ac89c091bf2294fd1b03624f3fa783b1d5a47",
+   "text_words": 1873,
+   "archive_url": null,
+   "gaps": "none",
+   "exposure": "URL absent from the project repository, earlier private handoff records and local bench data; publisher domain seen once before, for a different page, in one earlier private handoff note; possible pre-training exposure of the reader unknown",
+   "family_conflicts": [
+    "specificity/requirements in the request (shared with I2, II2, II3)",
+    "human review before use (shared with I2, II2, II3)"
+   ]
+  },
+  {
+   "id": "I2",
+   "batch": "I",
+   "url": "https://github.blog/ai-and-ml/github-copilot/how-to-refactor-code-with-github-copilot/",
+   "title": "How to refactor code with GitHub Copilot",
+   "publisher": "GitHub",
+   "family": "developer-tool vendor engineering blog",
+   "author": "Anthony Grutta",
+   "published": "2025-02-11T17:00:05Z",
+   "modified": "2025-02-13T15:17:26Z",
+   "edition": "live page (redirect host blog.github.com)",
+   "retrieved": "2026-12-24T22:40:38Z",
+   "completeness": "complete main text of the live page",
+   "raw_sha256": "a6908ba58e61260234c58b69ea1a1b06461a2440bfd596fabc7d30b290ecda79",
+   "raw_bytes": 134729,
+   "text_sha256": "f675d22e80c1939b08fc2381cb8469949ac6be9ec959cc356cc208664ddbb88e",
+   "text_words": 4215,
+   "archive_url": null,
+   "gaps": "images and screenshots not captured as text",
+   "exposure": "URL absent from the project repository, earlier private handoff records and local bench data; publisher domain seen before for other blog posts; possible pre-training exposure of the reader unknown",
+   "family_conflicts": [
+    "specificity/context (shared with I1, II2, II3)",
+    "human review before acceptance (shared with I1, II2, II3)"
+   ]
+  },
+  {
+   "id": "I3",
+   "batch": "I",
+   "url": "https://teaching.utoronto.ca/teaching-uoft-genai/teaching-tips/effective-prompting-strategies/",
+   "title": "AI Virtual Tutors - Effective Prompting Strategies",
+   "publisher": "University of Toronto CTSI",
+   "family": "university teaching-centre guide",
+   "author": "Centre for Teaching Support & Innovation, University of Toronto",
+   "published": "2024-12-10T02:01:24Z",
+   "modified": "2025-12-07T23:30:13Z",
+   "edition": "live page; footer says updated 2024-11-01",
+   "retrieved": "2026-12-24T22:40:39Z",
+   "completeness": "complete main text of the live page",
+   "raw_sha256": "5f016f2a30c8390c4565f6e5b29feb6ea05b563b138a41760a01082b5e4169f1",
+   "raw_bytes": 159038,
+   "text_sha256": "5783fe8a78786c22d205a73d0e564185dc9e995a96a714d8fd3cedae089d790a",
+   "text_words": 666,
+   "archive_url": null,
+   "gaps": "linked downloadable resource not retrieved",
+   "exposure": "URL absent from the project repository, earlier private handoff records and local bench data; publisher domain not seen before; possible pre-training exposure of the reader unknown",
+   "family_conflicts": [
+    "none found"
+   ]
+  },
+  {
+   "id": "II1",
+   "batch": "II",
+   "url": "https://thoughtbot.com/blog/using-machine-learning-to-answer-questions-from-internal-documentation",
+   "title": "Using machine learning to answer questions from internal documentation",
+   "publisher": "thoughtbot",
+   "family": "software consultancy engineering blog",
+   "author": "Chad Pytel",
+   "published": "2023-07-04",
+   "modified": "2026-08-24T18:45:54Z",
+   "edition": "live page",
+   "retrieved": "2026-12-24T22:40:40Z",
+   "completeness": "complete main text of the live page",
+   "raw_sha256": "46324d242cb37dc9e1570c80976b654faa11b08a7c9781b7e7abe187fc650e21",
+   "raw_bytes": 103013,
+   "text_sha256": "efde06ebcae3dec43b0527f05318d0f01e92208ce4f23d7e8052bcd05de6d5e0",
+   "text_words": 1775,
+   "archive_url": null,
+   "gaps": "none",
+   "exposure": "URL absent from the project repository, earlier private handoff records and local bench data; publisher domain not seen before; possible pre-training exposure of the reader unknown",
+   "family_conflicts": [
+    "document-grounded answering (shared with II2)",
+    "citations as verification aid (shared with II2)"
+   ]
+  },
+  {
+   "id": "II2",
+   "batch": "II",
+   "url": "https://www.adobe.com/learn/acrobat/web/effective-ai-assistant-prompts",
+   "title": "Prompt tips to ask, analyze, and brainstorm with AI Assistant",
+   "publisher": "Adobe",
+   "family": "product video tutorial transcript",
+   "author": "Andrew Hochradel (instructor)",
+   "published": null,
+   "modified": "2025-12-22T23:12:48Z",
+   "edition": "Wayback snapshot 20260906063108 (origin Last-Modified 2026-08-19); live origin returned 403 to the one public attempt",
+   "retrieved": "2026-12-24T22:41:05Z",
+   "completeness": "archive copy of the same URL; live page refused the one public request",
+   "raw_sha256": "f0a1de213692ed4704f3c8ad1a92485af0398cf6751c576fc1f24405abaf9c6e",
+   "raw_bytes": 555762,
+   "text_sha256": "5aa502de8dd0b25ba4d2481cb5de0fc9784627a3c1e1c86f643aaff7e127b981",
+   "text_words": 1048,
+   "archive_url": "https://web.archive.org/web/20260906063108id_/https://www.adobe.com/learn/acrobat/web/effective-ai-assistant-prompts",
+   "gaps": "live edition not verified; archive copy of the same URL used; video itself not watched, published transcript used",
+   "exposure": "URL absent from the project repository, earlier private handoff records and local bench data; publisher domain not seen before; possible pre-training exposure of the reader unknown",
+   "family_conflicts": [
+    "document-grounded answering (shared with II1)",
+    "specificity/format (shared with I1, I2, II3)",
+    "role-play relates to an expert-persona record by analogy only"
+   ],
+   "live_attempt": {
+    "time": "2026-12-24T22:40:41Z",
+    "status": 403,
+    "attempts": 1
+   }
+  },
+  {
+   "id": "II3",
+   "batch": "II",
+   "url": "https://www.atlassian.com/blog/ai-at-work/ai-prompts-for-better-teamwork",
+   "title": "95 AI prompts for better teamwork",
+   "publisher": "Atlassian",
+   "family": "enterprise vendor prompt listicle",
+   "author": "Shaina Rozen",
+   "published": "2025-09-25T15:09:09Z",
+   "modified": "2025-09-25T15:09:11Z",
+   "edition": "live page",
+   "retrieved": "2026-12-24T22:40:41Z",
+   "completeness": "complete main text of the live page",
+   "raw_sha256": "bf70535496ea1c2e5c55d4a5bf0625ba68cd012b59a53347f8a602c568e6c360",
+   "raw_bytes": 238381,
+   "text_sha256": "08ee5ebcb93b4749ef9c7c2bd1c272c98711b6bbe70d1d2a39ba3abcf6b3dcf2",
+   "text_words": 3229,
+   "archive_url": null,
+   "gaps": "none",
+   "exposure": "URL absent from the project repository, earlier private handoff records and local bench data; publisher domain not seen before; possible pre-training exposure of the reader unknown",
+   "family_conflicts": [
+    "specificity/context/format template (shared with I1, I2, II2)"
+   ]
+  }
+ ]
+}

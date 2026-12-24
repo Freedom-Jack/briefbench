@@ -1,0 +1,146 @@
+{
+ "order": "20261224-223104-552",
+ "runs": 1,
+ "version_tested": {
+  "role": "candidate",
+  "commit": "72b390548ba0f785ecd09223e5b331dd09c7fc27",
+  "tree": "7be5f0e480717c55d104ff89e6134f47172b18cc",
+  "clean": true
+ },
+ "prior_for_reference": {
+  "commit": "7cb1b0d47e4879d5f3d127703fe09a01db2a5931",
+  "tree": "781a93e9adeede2c4fab755125be6802d6f8d34e",
+  "regression_run_here": false
+ },
+ "working_directory": "<candidate snapshot prepared by the order helper; commit and tree verified, clean>",
+ "command": [
+  "export UV_OFFLINE=1 UV_PYTHON_DOWNLOADS=never",
+  "box=\"$(mktemp -d)\" || exit 1",
+  "uv sync --locked --python 3.15 --offline --no-python-downloads || exit 1",
+  "uv run --locked --python 3.15 python -m pytest -q -rs --tb=short -m \"not live\" --basetemp \"$box/pytest\""
+ ],
+ "command_note": "Run exactly as given, with stdout/stderr captured to private files and timestamps added; basetemp in a fresh system temporary folder outside the checkout prefix.",
+ "tools": {
+  "uv": "0.14.0",
+  "python": "CPython 3.15.3",
+  "pytest": "9.2.0",
+  "platform": "macOS arm64",
+  "python_install_note": "CPython 3.15.3 was already installed through uv on 2026-12-23 under an earlier owner-authorized deviation; nothing installed for this order"
+ },
+ "timing": {
+  "start": "2026-12-24T22:42:23Z",
+  "pytest_start": "2026-12-24T22:42:23Z",
+  "end": "2026-12-24T23:02:15Z",
+  "pytest_reported_seconds": 1190.72,
+  "wall_seconds": 1192,
+  "sync_seconds_note": "sync finished within the same second it started (lockfile already satisfied offline; 7 packages resolved)"
+ },
+ "counts": {
+  "collected": 1930,
+  "passed": 1917,
+  "failed": 1,
+  "errors": 0,
+  "skipped": 2,
+  "deselected": 10,
+  "xfailed": 0,
+  "xpassed": 0
+ },
+ "exit_code": 1,
+ "deselected": {
+  "count": 10,
+  "reason": "marker expression -m \"not live\"",
+  "source": "tests/test_live.py (module-level live marker; parametrized over the agent presets)",
+  "identified_by": "static reading of the test file; -q prints no per-test lines"
+ },
+ "skipped": [
+  {
+   "test": "tests/test_platform.py:150",
+   "reason": "Native Windows share modes"
+  },
+  {
+   "test": "tests/test_platform.py:167",
+   "reason": "Native Windows share modes"
+  }
+ ],
+ "first_failure": {
+  "test": "tests/test_outcome_panel.py::test_private_results_are_recomputed_and_costed_even_on_unknowns",
+  "line": 193,
+  "error": "KeyError: 'cases'",
+  "statement": "cases = plan[\"evaluation\"][\"claims\"][\"1\"][\"cases\"]"
+ },
+ "failing_causes": [
+  {
+   "id": "C1",
+   "tests": [
+    "tests/test_outcome_panel.py::test_private_results_are_recomputed_and_costed_even_on_unknowns"
+   ],
+   "observed": "After --save, the claim record for pick 1 has no 'cases' entry, so the test cannot build its supplied observations.",
+   "changed_in_candidate": "The candidate adds two lines to this test (a named measure 'supplied proof' and an endpoint mapping for it to the check quality/proof) and changes the claim, endpoint and wording-review code paths. The prior version of the test did not contain these two lines.",
+   "likely_mechanism": "unverified: claims reach the 'cases' stage only after design review passes; the new measure wording or its endpoint mapping probably leaves the claim in a held or review state. Not confirmed, because the order allows one regression run and no targeted rerun.",
+   "affected_decision": "whether a quality claim with a named endpoint can be saved, recomputed and costed on supplied results; the article passes in this order did not use this path (the one priced design used a correctness endpoint and reached preparation in both versions)",
+   "status": "open; candidate not regression-clean"
+  }
+ ],
+ "research_decisions_file": {
+  "path": "tests/test_research_decisions.py",
+  "sha256": "ad263d481e411f50c1440e8a7be0a74c5d99d821d2321e4071b4f8406dae90c8",
+  "tests": [
+   {
+    "name": "test_one_generation_two_questions_and_a_displaced_fact",
+    "outcome": "passed (inferred)"
+   },
+   {
+    "name": "test_improving_an_unrelated_mandatory_field_does_not_prove_the_named_gain",
+    "outcome": "passed (inferred)"
+   },
+   {
+    "name": "test_missing_endpoint_is_not_a_fallback_to_total_and_an_impossible_threshold_is_free",
+    "outcome": "passed (inferred)"
+   },
+   {
+    "name": "test_ordinary_controls_saturate_only_the_named_measure",
+    "outcome": "passed (inferred)"
+   },
+   {
+    "name": "test_blind_opposite_preferences_need_distinct_tickets_for_the_same_products",
+    "outcome": "passed (inferred)"
+   },
+   {
+    "name": "test_blind_unrelated_failure_preserves_only_the_delivery_win",
+    "outcome": "passed (inferred)"
+   },
+   {
+    "name": "test_embedded_phrase_in_a_qualified_clause_is_not_a_standalone_check",
+    "outcome": "passed (inferred)"
+   },
+   {
+    "name": "test_saved_work_can_suggest_a_method_before_any_cases_and_a_recheck_after_repair",
+    "outcome": "passed (inferred)"
+   },
+   {
+    "name": "test_cross_version_lead_and_ambiguous_match_are_not_control_credit",
+    "outcome": "passed (inferred)"
+   },
+   {
+    "name": "test_bad_repair_cannot_cancel_a_sibling_or_bypass_the_shared_lock",
+    "outcome": "passed (inferred)"
+   },
+   {
+    "name": "test_hypothetical_signal_changes_what_to_investigate_but_never_establishes_demand",
+    "outcome": "passed (inferred)"
+   },
+   {
+    "name": "test_changed_population_and_signal_cannot_silently_replace_the_initial_question",
+    "outcome": "passed (inferred)"
+   }
+  ],
+  "count": 12,
+  "parametrized": false,
+  "live_marked": false,
+  "skip_markers": false,
+  "inference": "-q prints no per-test lines. The log's only failure and only two skips are in other files, the totals show no errors, and this file has no live or skip markers and no parametrization, so all 12 were collected and passed. Per-test durations are not available."
+ },
+ "ci_note": "The candidate commit message carries [skip ci]; no hosted CI result exists for it.",
+ "model_calls": 0,
+ "network": "none during the run (offline flags set)"
+}
