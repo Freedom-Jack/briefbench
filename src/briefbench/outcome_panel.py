@@ -192,7 +192,9 @@ def compile_panel(name, panel, occupied, *, home=None):
         if mode=="facts":
             contract = ("\nReturn one JSON object. Required fields: "+json.dumps(sorted(test["hard"]),ensure_ascii=False)
                         +". Optional fields: "+json.dumps(sorted(test["quality"]),ensure_ascii=False)+". No other fields.")
-        tasks[key] = dict(id=key,stratum=role,file=output,files={"README.md":"Use only the task information. Write only "+output+".\n"},
+        # Restrict access without prescribing how to reason about missing evidence.
+        sandbox = "Do not access the network, external resources or files outside this working directory. Write only "+output+".\n"
+        tasks[key] = dict(id=key,stratum=role,file=output,files={"README.md":sandbox},
                           prompt=case["prompt"].strip()+contract+"\nDeliver only "+output+" in the working directory.",
                           requester_check="unattended" if "unattended" in panel else "observe",outcome_test=test)
         checks[key] = [role+"/"+case["risk"]]
@@ -304,6 +306,37 @@ def save(home, panels, entries):
         pin = entries[name][1]["pin"]
         require(log.keep(home/f"work-panel-{pin}.json",json.dumps(dict(name=name,panel=value),sort_keys=True).encode(),True),
                 "Could not preserve the private work panel.")
+
+
+def arm_review(home, row, candidate):
+    """Expose shared cues before buying controls. A blank alternative has no runnable checks."""
+    pin = row["panel_pin"]
+    panel = quality.load(home,"work-panel",pin)["panel"]
+    wording = ("separate activation" if row.get("operation") else
+               "verbatim" if candidate["instruction"]==candidate["quote"] else "rendered")
+    review = dict(panel=pin,wording=wording,shared_field_names=panel["mode"]=="facts",
+                  inspect="Read both saved requests and starter files. Does the ordinary task already suggest the "
+                          "decision? Does the advice address the worker and change only the proposed action? "
+                          "If either contrast fails, hold the comparison and rebuild it before considering cost.")
+    if panel["mode"]!="facts":
+        return review
+    review["inspect"] += " Check whether naming the required and optional fields gives away what to notice."
+    measure = candidate["evaluation"].get("measure")
+    if row["primary"]=="correctness" and measure and not row.get("operation"):
+        # Retain the same work and risks, never translate gold values into an alleged independent rubric.
+        draft = {k:panel[k] for k in ("date","purpose","unattended") if k in panel}
+        draft.update(mode="blind",version="open-"+pin[:12],cases=[],
+                     endpoints={measure:dict(primary="correctness",checks=["rubric"])})
+        for case in panel["cases"]:
+            task = {k:case[k] for k in ("id","role","risk","prompt","origin") if k in case}
+            draft["cases"].append(dict(**task,rubric="",alternative="",imitation=""))
+        record = dict(source=pin,question=row["research"]["question"],panel=draft)
+        key = digest(record)
+        require(log.keep(home/f"response-draft-{key}.json",json.dumps(record,sort_keys=True).encode(),True),
+                "Could not preserve the private response draft.")
+        review.update(response_draft=key,scope="Optional private draft for the named panel only. Inspect the prompt "
+                      "itself for cues. A different response contract needs independent checks, reader costs and a new plan.")
+    return review
 
 
 def fit(c, entry):

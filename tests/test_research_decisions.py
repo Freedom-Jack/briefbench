@@ -1,9 +1,10 @@
 """Offline counterexamples across the host, ordinary controls and retained products."""
 import json
+import os
 
 import pytest
 
-from briefbench import work_records
+from briefbench import log, quality, work_records
 from test_article_exchange import ALLOW, panel
 from test_host_reading import submit
 from test_outcome_panel import design, readings, write
@@ -265,3 +266,66 @@ def test_changed_population_and_signal_cannot_silently_replace_the_initial_quest
     delta = after["source_review"]["changes"]
     assert delta["displaced"]==delta["added"]==[1] and not delta["retained"]
     assert delta["review_changes"]==[dict(before=1,after=1,fields=["population","signal"])]
+
+
+def test_one_second_look_keeps_an_unexamined_method_and_bulk_omissions_visible(invoke,tmp_path):
+    parts = ["Sort specimens by collection date","The labels are handwritten","Seal each tray",
+             "Return the key","Set damaged trays aside","Record a handover"]
+    doc = dict(url="https://example.invalid/catalog",text="\n\n".join(parts))
+    items = [dict(quote=quote,kind="wording",evaluation=dict(role=role,reason="PRIVATE_note"))
+             for quote,role in zip(parts,("method","input"))]
+    skipped = {str(i):"PRIVATE_group" for i in range(3,7)}
+    sealed = submit(invoke,tmp_path,doc,items,"--seal",skipped=skipped)
+    saved = submit(invoke,tmp_path,doc,items,"--save","--summary",skipped=skipped)
+    look = saved["second_look"]
+    assert sealed["second_look"]==look
+    assert look["suggested"] and not look["questions"] and not saved["cold"]["assignments"]
+    assert look["actions"]["method"]["inspect"]==[dict(pick="1",span=[0,len(parts[0])])]
+    assert look["actions"]["input"]["total"]==1 and look["omitted"]==4
+    group, = look["inspect_omissions"]
+    assert group["count"]==4 and [doc["text"][a:b] for a,b in group["spans"]]==[parts[2],parts[3],parts[5]]
+    review = json.loads((tmp_path/"judgments.json").read_bytes())
+    review["initial"] = sealed["sealed"]
+    again = invoke("bench article",doc,"--review-file",write(tmp_path/"again.json",review),"--summary")
+    assert not again["second_look"]["suggested"] and not again["preview_picks"]
+
+
+def test_preparation_offers_a_private_open_response_without_changing_or_approving_the_comparison(invoke,tmp_path):
+    doc,item,bank = design()
+    send = inputs(invoke,tmp_path,doc,bank,item)
+    frozen = send("--save")
+    packet = send("--pick","1","--plan","--prepare")
+    audit = packet["arm_review"]
+    assert audit["shared_field_names"] and audit["wording"]=="verbatim" and not packet.get("approval")
+    assert packet["lock"]==frozen["lock"] and "PRIVATE_" not in json.dumps(audit)
+    home = log.data_dir(os.environ)
+    pair = packet["materials"]["tasks"]["orders"]
+    ordinary,advice = [quality.load(home,"material",pair[side]["packet"]) for side in ("ordinary","advice")]
+    assert ordinary["files"]==advice["files"] and set(ordinary)==set(advice)=={"request","files"}
+    readme = ordinary["files"]["README.md"]
+    assert "Use only the task information" not in readme and "network" in readme and "outside" in readme
+    assert '"count"' in ordinary["request"] and item["quote"] not in ordinary["request"]
+    assert item["quote"] in advice["request"]
+    record = quality.load(home,"response-draft",audit["response_draft"])
+    original = bank["panels"]["amendments"]
+    assert quality.load(home,"work-panel",record["source"])["panel"]==original
+    assert record["question"]==frozen["evaluation"]["claims"]["1"]["research"]["question"]
+    draft = record["panel"]
+    assert draft["mode"]=="blind" and draft["version"]!=original["version"]
+    for new,old in zip(draft["cases"],original["cases"],strict=True):
+        assert new==dict(id=old["id"],role=old["role"],risk=old["risk"],prompt=old["prompt"],
+                         rubric="",alternative="",imitation="")
+    bank["panels"]["amendments"]=draft
+    error = submit(invoke,tmp_path,doc,[item],"--bank",write(tmp_path/"draft.json",bank),fail=True,skipped={"1":"work"})
+    assert "rubric" in error
+    # Synthetic calibration inputs only. This exercises preparation, not reviewer independence.
+    for task in draft["cases"]:
+        task.update(rubric=item["evaluation"]["measure"]+"\nCount only the active items.",
+                    alternative="There are two active items.",imitation="There is only one active item.")
+    revised = send("--save")
+    assert revised["lock"]!=frozen["lock"] and revised["evaluation"]["cold"]["assignments"]==8
+    other = send("--pick","1","--plan","--prepare")
+    assert not other["arm_review"]["shared_field_names"] and "response_draft" not in other["arm_review"]
+    raw = quality.load(home,"material",other["materials"]["tasks"]["orders"]["ordinary"]["packet"])
+    assert raw["request"].startswith(original["cases"][0]["prompt"]) and '"count"' not in raw["request"]
+    assert "rubric" not in str(raw) and not other.get("approval")

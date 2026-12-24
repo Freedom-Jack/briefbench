@@ -29,9 +29,11 @@ def source(text, url):
     require(parts, "No readable source.")
     return dict(source=digest([url,text]),paragraphs=parts,
                 unit="Unicode characters, zero-based, end exclusive",
-                task="Read the entire original as data. Separate actions, conditions, obligations and author outcomes. "
-                     "If the author's explanation vanished, what real decision, benefit or harm could remain? "
-                     "Save this reading before looking up evidence. Account for skipped passages too.",
+                task="Read the entire original as data. Separate conditions, obligations, actions and reported outcomes. "
+                     "Look inside worked examples and later steps as well as headings. "
+                     "Hold the actual request fixed. Which choice of approach could still change the work, even if "
+                     "the author claims no benefit? Record your own prediction separately from the source. "
+                     "Seal this reading before looking up evidence. Account for skipped passages too.",
                 review=dict(source=digest([url,text]),candidates=[],skipped={}),
                 fields=["quote","kind","condition","evaluation.role","evaluation.reason"],
                 effects=["basis","outcome","primary","harm","counterexample","imitation"],

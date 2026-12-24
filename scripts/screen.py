@@ -338,7 +338,9 @@ def article(args, root, recipe):
                 for candidate in doc["candidates"]:
                     research.bind_work(candidate,doc,reading)
                 log.prepare(os.environ)
-                print(json.dumps(research.seal(home,doc,submitted),indent=None if args.json else 2))
+                sealed = research.seal(home,doc,submitted)
+                sealed["second_look"] = research.second_look(host,{},packet["passages"])
+                print(json.dumps(sealed,indent=None if args.json else 2))
                 return None
             for candidate in doc["candidates"]:
                 research.bind_work(candidate,doc,reading)
@@ -1201,6 +1203,9 @@ def reviewed_recipe(args, root, recipe, bank, doc, items, origin):
                 result["next"] = ("Inspect the ordinary tasks and real checks. "
                                   + ("Read the private contrast_checks tickets for the chosen checks. " if result["contrast_checks"] else "")
                                   + "Record a decision for this pick in the private bank. See docs/research-agent.md. No approval.")
+            if row.get("panel_pin"):
+                result["arm_review"] = outcome_panel.arm_review(home,row,c)
+                result["next"] += " "+result["arm_review"]["inspect"]
         else:
             result["next"] = "Use --prepare to instantiate all worker inputs without a call. Preserve every group."
         if row.get("operation"):
@@ -1421,6 +1426,8 @@ def evaluate(args, root, recipe, bank, doc, origin, known, items):
                     info["report"]["evidence"] = work_records.retain(home,plan,observations,info["report"],"supplied work")
     if doc.get("review") and not (args.observations or args.regrade):
         info["priorities"] = research.priorities(plan,info.get("resources",{}))
+        spans = admission.source(doc["text"],doc["url"])["passages"]
+        review = info["second_look"] = research.second_look(doc["review"],plan["claims"],spans)
         ready = [k for k,row in plan["claims"].items() if row.get("cases") and not row["research"]["blockers"]]
         info["preview_picks"] = ready
         info["prepare_picks"] = [k for k,row in plan["claims"].items() if row.get("assemble") or k in ready]
@@ -1435,6 +1442,8 @@ def evaluate(args, root, recipe, bank, doc, origin, known, items):
                              +". Review incremental value and task fit in the private bank before requesting any budget.")
         if any(r["research"].get("investment",{}).get("path")=="inspect" for r in plan["claims"].values()):
             info["next"] += " The cold total describes possible designs, including unreviewed work. Never request that total."
+        if review["suggested"] and not info["priorities"]["work"]:
+            info["next"] += " Before closing the article, inspect second_look. "+review["scope"]
     if (report:=info.get("report")) and doc.get("review"):
         for k,result in report["claims"].items():
             result["conclusion"] = research.conclusion(plan["claims"][k],result,report["kind"],recheck=bool(args.regrade))

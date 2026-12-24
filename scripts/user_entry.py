@@ -275,6 +275,14 @@ def article(subject, url, screen, *options):
             for step in priorities["work"]:
                 if step["pick"] in priorities["first"]:
                     rows.append(("Investigate "+step["pick"],step["inspect"]))
+        if (look:=info.get("second_look")) and look["suggested"]:
+            picks = [p["pick"] for group in look["actions"].values() for p in group["inspect"]]
+            omitted = [f"{a}–{b}" for group in look["inspect_omissions"] for a,b in group["spans"]]
+            rows.append(("Before closing",look["scope"]+" "+look["next"]))
+            if picks:
+                rows.append(("Other possible actions","Review picks "+", ".join(picks)))
+            if omitted:
+                rows.append(("Skipped material","Read the source at "+", ".join(omitted)))
         for change in review.get("changes",{}).get("review_changes",[]):
             rows.append(("Question changed",f"Earlier {change['before']} to current {change['after']} · "
                          +", ".join(change["fields"])+". Keep the earlier question open unless separately settled."))

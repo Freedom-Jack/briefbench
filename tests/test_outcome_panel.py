@@ -181,18 +181,28 @@ def test_private_results_are_recomputed_and_costed_even_on_unknowns(invoke,tmp_p
     doc,item,bank = design()
     item["evaluation"].pop("minimum_wins")
     item["evaluation"].update(primary="quality",minimum_gains=2,minimum="one point",minimum_delta=1,scale="points")
+    # Preserve the rejected proxy as a negative control. Merely supplying
+    # proof cannot establish that the content of that proof is correct.
     item["evaluation"]["measure"]="supplied proof"
-    bank["panels"]["amendments"]["endpoints"]={"supplied proof":dict(primary="quality",checks=["quality/proof"])}
+    blocked = submit(invoke,tmp_path,doc,[item],skipped={"1":"work"})["evaluation"]
+    assert "action or format used as outcome" in blocked["claims"]["1"]["design_issues"]
+    assert not blocked["cold"]["assignments"]
+    measure = "accurate count of excluded items"
+    item["evaluation"].update(measure=measure,outcome="fewer errors in reporting exclusions")
+    bank["panels"]["amendments"]["endpoints"]={measure:dict(primary="quality",checks=["quality/excluded"])}
+    excluded = {"orders":1,"tally":1,"closed":1,"intact":0}
     for case in bank["panels"]["amendments"]["cases"]:
-        case["quality"]={"proof":[True]}
-        case["alternative"].update(proof=True)
+        number = excluded[case["id"]]
+        case["quality"]={"excluded":[number]}
+        case["alternative"].update(excluded=number)
     args = ("--bank",write(tmp_path/"bank.json",bank))
     def send(*flags,fail=False):
         return submit(invoke,tmp_path,doc,[item],*args,*flags,skipped={"1":"work"},fail=fail)
     plan = send("--save")
     cases = plan["evaluation"]["claims"]["1"]["cases"]
-    artifacts = {c[s]:dict(changes={"result.json":json.dumps({"count":2} if s=="ordinary" else {"count":2,"proof":True})})
-                 for c in cases.values() for s in ("ordinary","advice")}
+    artifacts = {c[s]:dict(changes={"result.json":json.dumps({"count":2} if s=="ordinary" else
+                                                            {"count":2,"excluded":excluded[name]})})
+                 for name,c in cases.items() for s in ("ordinary","advice")}
     obs = dict(kind="supplied",lock=plan["lock"],stopped=False,artifacts=artifacts,ratings={},returns={},
                costs={k:dict(calls=1,tokens=100,seconds=4) for k in artifacts})
     def report(fail=False):
@@ -208,7 +218,8 @@ def test_private_results_are_recomputed_and_costed_even_on_unknowns(invoke,tmp_p
     assert not report()["complete"] and report()["cost"]["tokens"]==800
     obs["returns"].clear()
     artifacts[key]=removed
-    for raw in ('{"count":true}','{"count":NaN}','{"count":1,"count":2}','{"count":2,"proof":1}'):
+    for raw in ('{"count":true}','{"count":NaN}','{"count":1,"count":2}',
+                '{"count":2,"proof":1}','{"count":2,"excluded":true}','{"count":2,"excluded":0}'):
         artifacts[key]["changes"]["result.json"]=raw
         assert report()["cases"]["orders"]["advice"]=="fail"
     artifacts[key]["changes"]["result.json"]='{"count":0}'

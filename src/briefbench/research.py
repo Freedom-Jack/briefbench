@@ -850,6 +850,37 @@ def agenda(plan):
     return queue
 
 
+def second_look(review, claims, passages):
+    """Put discarded approaches and bulk omissions back in view without assigning them an effect."""
+    examined = {tuple(d["spans"]["quote"]) for d in review["decisions"] if d["eligible"]}
+    alternatives = {}
+    same = [k for k,row in claims.items() if row["research"]["rule"]=="same choice"]
+    for d in review["decisions"]:
+        span = d["spans"]["quote"]
+        if d["role"] in ("method","input","delivery") and tuple(span) not in examined:
+            alternatives.setdefault(d["role"],[]).append(dict(pick=str(d["claim"]),span=span))
+    # One rationale can hide an entire section. Sample within the largest
+    # groups across the source, independently of the existing uniform audit.
+    omissions = {}
+    for start,reason in review["omissions"].items():
+        omissions.setdefault(reason,[]).append(passages[start])
+    def spread(items,limit):
+        n = min(len(items),limit)
+        return [items[i*(len(items)-1)//max(1,n-1)] for i in range(n)]
+    groups = sorted(omissions.values(),key=lambda spans:(-len(spans),spans[0]))
+    return dict(
+        suggested=not review.get("initial") and bool(alternatives or groups or same),
+        actions={role:dict(total=len(items),inspect=spread(items,4)) for role,items in alternatives.items()},
+        omitted=sum(map(len,groups)),rationales=len(groups),
+        inspect_omissions=[dict(count=len(group),spans=spread(group,3)) for group in groups[:3]],
+        same_choice=same,questions=sum(d["eligible"] for d in review["decisions"]),
+        scope="Decisions apply to individual questions. An empty agenda cannot establish that the article has no value.",
+        next="Inspect once for a different action inside an example. Keep the goal, facts and permissions fixed. "
+             "What could the recipient lose under one approach? Check an ordinary success and a plausible failure. "
+             "Add a supported prediction to a follow-up reading using initial, or explain the scoped stop. "
+             "These offsets provide no evidence of demand, benefit or permission.")
+
+
 def priorities(plan, resources):
     """Offer falsifiable next observations, never spend or choose a winner on a host's assumed stakes."""
     private = resources.get("private_work",{})
@@ -951,7 +982,7 @@ def conclusion(row,result,kind,*,recheck=False):
 
 def digest_view(info):
     """A small host handoff. Do not repeat the entire bank and its historical estimates at each step."""
-    keep = ("source_review","approved","model_calls","next","lock","revision","preview_picks","prepare_picks","priorities")
+    keep = ("source_review","approved","model_calls","next","lock","revision","preview_picks","prepare_picks","priorities","second_look")
     view = {k:info[k] for k in keep if k in info}
     plan = info["evaluation"]
     view["source_review"] = {k:v for k,v in info["source_review"].items() if k not in ("decisions","omissions")}

@@ -10,6 +10,15 @@ The five-article set comes from [More case studies: famous practitioners](docs/r
 
 ## Resume here
 
+**24 December 2026 · Bounded acceptance.** The [single regression and two batches](https://github.com/Freedom-Jack/briefbench/blob/d0241ad6a036606cf9d3c6165ca797cbbd54c35c/orders/20261224-223104-552/RESULT.md)
+on `72b3905` found one failure and no difference in the six final decisions.
+The prior version reused the host's readings. Unassisted discovery, benefits
+and savings remain unproven. The one repair covers a proxy in a scoring
+fixture, missed alternatives and shared cues in prepared comparisons.
+Use only the authorized focused return for these paths. End this round
+after that return even if blocked. No more regression, replacement sources,
+live study or release. The entries below describe earlier checkpoints.
+
 **24 December 2026 · Research decisions and evidence reuse.** The
 [return on the previous candidate](https://github.com/Freedom-Jack/briefbench/blob/bf9db38c27e02b3ffcc3968e9c6bdab5be926381/orders/20261224-181926-676/RESULT.md)
 covered 209 passing offline checks on `7cb1b0d`. One synthetic article

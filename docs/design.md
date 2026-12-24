@@ -504,6 +504,9 @@ Everything stays under `~/.briefbench/`, created at mode 0700, which keeps every
 ### Agent walkthrough
 
 For unfamiliar advice, start with [the research decision](research-agent.md#choose-the-next-observation).
+`research.second_look` samples overlooked approaches and grouped omissions before
+closing a source. For a prepared private panel, `outcome_panel.arm_review`
+identifies shared response cues and can stage a separate blank blind draft.
 `research.question_id` and `revisit` preserve scope changes. `priorities` can use
 `work_records.leads` before a new panel exists. `work_records.match` permits
 retrospective regrading on uniquely matched deliveries. Execution and approval
