@@ -1,6 +1,12 @@
 # BriefBench 开发交接
 
-**2026-12-20 · Stage 1 已收尾。** 从 `main` 开新会话即可。日用 Brief 保持 0.2.1。没有待接的开发工单，也没有自动续跑的实验。下一项工作由维护者提供的新文章或明确指定的任务决定。
+**2026-12-24 · 研究价值、历史复用和批次预览。** 先核对当前分支和[队列](BACKLOG.md#resume-here)。日用 Brief 保持 0.2.1。文章评测和 Skill 采纳分别验收。旧工单和旧回执保留原范围。
+
+用 `uv run --locked briefbench test INPUT --evaluation --json` 获取本地 `url` 和 `text` 原文的段落位置。主持 Agent 通读原文，另存逐条判断，追加 `--review-file REVIEW` 看去留和计划。只在本机需要原文和研究理由时加 `--explain`。先独立保留原文判断，再结合历史记录，写清什么结果会让人换做法、发生频率、后果与改善空间。`--inventory` 仅供复查旧提取器。逐条核对误放、漏掉的建议和宿主能力。偏好、现有义务、额外交付和评审者猜测分别处理。原文明示结果或交代了可识别的问题时，即使暂缺判分器也保留。详见[准入](docs/technique-selection.md#read-the-source-before-selecting-tasks)。
+
+用已有的 `bench quality plan / grade / report` 比较成品。分开看基本正确性、成品质量、拿到可用结果的实际负担。先看损害、未知项和重复波动，再看收益、成本与可复用对照。四题诊断的范围有限。通用建议和 Brief 增量各用[完整范围](docs/technique-selection.md#full-regression)，保留所有适用专项和核心防退化题。新来源和旧结论不能因同名自动互认。
+
+复核历史材料时，把原始段落、项目整理的标题、后续网页版本分开。只有摘要时标明来源缺口，保留历史判断。[工单记录](BACKLOG.md#resume-here)已归档，各版校准和评分记录留在其原始版本。同一批次允许只停一条主张，其他已完成的比较可以继续独立复核。Mac 完整离线回归已在 `cd45a6a` 通过。本次只对验收中发现的问题做定向验证，未给修改后的版本补记全量通过。检查回传的提交、文件树、跳过项和原始失败。只交胜负标签的资料题、失去校准对照的成品和超时的双日志检查都不能形成新的实测胜负。下一篇新材料由维护者选择。
 
 ## Stage 2 从一篇新文章开始
 
@@ -13,15 +19,18 @@
 ```sh
 uv run --locked briefbench test N16
 uv run --locked briefbench bench article "$SOURCE_FILE" --source-url "$PUBLIC_URL" --json
+uv run --locked briefbench test "$SOURCE_FILE" --source-url "$PUBLIC_URL" --review-file "$REVIEW"
 ```
 
-第一行查询已有结果。第二行预览本地原文，两个变量分别指向原文文件和出处。两条命令都不调用评测模型。[文章导入](docs/technique-selection.md#start-from-a-new-source) · [评测方法](docs/METHODOLOGY.md#what-to-conclude-from-an-article) · [执行约束](AGENTS.md#natural-requests)
+第一行查询已有结果。第二行预览本地原文，两个变量分别指向原文文件和出处。第三行用对应的私有复核文件看比较范围。三条命令都不调用评测模型。[文章导入](docs/technique-selection.md#start-from-a-new-source) · [评测方法](docs/METHODOLOGY.md#what-to-conclude-from-an-article) · [执行约束](AGENTS.md#natural-requests)
+
+在允许本地留存时，用 `bench article` 加相同来源和复核参数并追加 `--save --json`。查看 `preview_picks`。对列出的专项问题，把 `--save` 换成 `--pick N --plan`，沿用同一份原文、复核和锁定方案。预览会检查普通组、题目、实际测量层、预算与所需读者。空白私人目录无法证明旧对照不存在，先查原账本。详见[复用和批次](docs/technique-selection.md#decision-value-and-batch-preview)。
 
 ### 文章要回答什么
 
 **先说值不值得用，再给证据。** 每条正文先写清具体目标下「用」或「省去」，再列比较双方的结果、成本和关键风险。把建议和实测效果分开。普通组已满足需求时可以建议省去额外步骤。只有普通组时，额外步骤的效果仍未测。未执行、超出范围和确实无法判方向的条目单列原因，保留完整分母。
 
-- **需要交付简短、可分享的审计记录时，用 N16。** 提供最后一次检查命令及原始输出的比例由 0/4 到 4/4。双方均修好 4/4，收益在证据交付。
+- **N16 说明如何看待额外交付。** 附上最后一次检查命令及原始输出的比例由 0/4 到 4/4。两组都修好 4/4，复核用时和识别误报的收益仍未知。用户要求日志时，两组都要交付。
 - **检查判据能否区分结果。** [N35 复测](https://github.com/Freedom-Jack/briefbench/blob/e6827b3a07c66887a8ca1ff2b98eb4893964fbd6/orders/briefbench-all-advice/artifacts/comparisons.csv#L116)的四道密集图题中，普通组已通过三道，最多只能多赢一道，达不到预设的两道净胜。保留原判和整组 3.7 倍的用量，说明判据上限。不能据此断言技巧无效，也不事后降低门槛或挑题。
 - 已比较的项目保留任务数、胜负、平局类型、执行失败、排除、评分方法及共享成本。只把观察到的变化归给实际比较的改动。是否写入 Brief 另按[采纳流程](docs/paired-screen.md#review-a-brief-candidate)处理。
 
@@ -58,7 +67,7 @@ uv run --locked briefbench bench article "$SOURCE_FILE" --source-url "$PUBLIC_UR
    git clone -b main https://github.com/Freedom-Jack/briefbench.git briefbench-claude
    ```
 
-2. 在 Codex 副本核对 Git、uv、Python 3.11+。已有开发分支先 `git fetch origin`，仅在分支正确、干净且落后时执行 `git merge --ff-only origin/main`。有分叉、修改或在途任务就保留原状。不要更新正在执行的固定版本。GitHub 写权限、Codex 和 Claude 的登录分别在新机器配置。不要传输凭据。
+2. 在 Codex 副本核对 Git、uv、标准 CPython 3.15。已有开发分支先 `git fetch origin`，仅在分支正确、干净且落后时执行 `git merge --ff-only origin/main`。有分叉、修改或在途任务就保留原状。不要更新正在执行的固定版本。GitHub 写权限、Codex 和 Claude 的登录分别在新机器配置。不要传输凭据。
 
    ```sh
    git ls-remote origin refs/heads/main refs/heads/work-orders

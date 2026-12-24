@@ -1138,7 +1138,7 @@
           "src/briefbench/panels.py"
         ],
         "validation": {
-          "pin": "d515c0d587d6eef4abe681aca290ab7926da46c6856e57be7ac255e18d80214f",
+          "pin": "75849be83a933bfa0de4973c9e5a52f3d8bad0e3809e9c3c099c1f8e1ad805aa",
           "basis": "synthetic regression controls only, no natural validation",
           "examples": {
             "inventory": [
@@ -1423,7 +1423,7 @@
           "src/briefbench/panels.py"
         ],
         "validation": {
-          "pin": "dcdca4759e0ab4b91da4b5e8d463735f337c85d9b76fb3a8bad83a18093314cb",
+          "pin": "3d45a2b3fe7153cd07dd2a2c7585f6675cc36020c3bda857c6193c261d290d21",
           "basis": "synthetic regression controls only, no natural validation",
           "examples": {
             "newsletter": [
@@ -1461,7 +1461,7 @@
                 "decorated",
                 "base",
                 "style",
-                "slight gain"
+                "unknown"
               ],
               [
                 "tight",
@@ -1529,7 +1529,7 @@
                 "ivory",
                 "base",
                 "style",
-                "slight gain"
+                "unknown"
               ],
               [
                 "base",
@@ -1543,7 +1543,7 @@
                 "generic",
                 "base",
                 "style",
-                "slight gain"
+                "unknown"
               ],
               [
                 "base",
@@ -1567,7 +1567,7 @@
                 "corner",
                 "base",
                 "style",
-                "slight gain"
+                "unknown"
               ],
               [
                 "base",
@@ -1663,7 +1663,7 @@
           "fixed": 1280
         },
         "base": "* {box-sizing:border-box}\nbody {margin:0; padding:24px; font:18px/1.45 Arial,sans-serif; color:#183d39; background:white}\nmain {max-width:480px; margin:4vh auto; padding:20px}\nh1 {font-size:clamp(26px,5vw,42px); line-height:1.1}\nlabel,input,button {display:block; width:100%; font:inherit; margin:8px auto}\ninput, button {padding:12px}\nbutton {background:#164b46; border:0; color:white}\n",
-        "followup": "Which of these designs better suits the stated audience and purpose? Compare both viewports. Choose left, right, tie or unknown.",
+        "followup": "Which version makes the instructions and required controls easier to locate and read for this task? Check both widths. Ignore personal style preferences. Choose left, right, tie or unknown.",
         "scope_words": "(?<![.\\d])\\d{1,9}\\s*[- ]?\\s*(?:px\\b|pixels?\\b|像素)|(?<![a-z])(?:for|when|if|before|while|during|after|in|at|on|of|as|and|a|an|the|this|your|with|to|you|are|is|need|needs|working|editing|changing|updating|small|simple|already|existing|new|using|creating|building|developing|implementing|writing|reviewing|fixing|adding|local|basic|single|common|ordinary|tasks?|changes?|projects?|web|websites?|webpages?|pages?|front[- ]?end|html|css|design(?:ing)?|forms?|sign[ -]?up|registration|landing|mobile|desktop|phone|responsive|narrow|wide|static|screens?|widths?|layout|styling|style|ui|interface|without (?:a )?(?:design|mockup)(?: brief| direction)?|no design (?:brief|direction))(?![a-z])|(?:当|若|如果|需要|对于|针对|在|时|现有|普通|常规|已有|小型|简单|小|的|进行|做|给|修改|改动|准备|编写|开发|新建|创建|使用|用|调整|任务|项目|实现|和|网页|页面|网站|前端|开发|表单|设计|没有设计稿|没有设计方向|报名|注册|订阅|单页|移动端|桌面端|适配|窄屏|宽度|手机|响应式|布局|样式)|[\\s,，:：.。()-]|(?<![a-z])(?:across|between|both|these|each|all|one|its|different|screens?|text|headings?|titles?|inputs?|labels?|controls?|form|buttons?|contrast|overflow|overlap(?:s|ping|ped)?|collisions?|clipping|readability|styles?|whitespace|spacing|main|containers?|body|viewports?|layouts?|narrower|fonts?)(?![a-z])|(?:面向|针对|适用于|专为)|\\b(?:valid|invalid|corrected) (?:inputs?|entries|submissions?|email addresses?)\\b"
       }
     },
@@ -1681,6 +1681,7 @@
       "evolution": {
         "family": "reports",
         "match": "\\b(?:architectur\\w*|refactor\\w*|own(?:s|ership)? (?:the )?code|duplicat\\w*|abstractions?|coupling|shared (?:logic|rules?)|code structure|design decisions?)\\b|架构|重构|重复(?:代码|逻辑)|复用|抽象|解耦|代码结构|代码所有权|\\b(?:separate|isolate|consolidate|centralize) (?:the )?(?:rules?|logic|polic(?:y|ies))|(?:共享|共用|公共|合并)的?(?:业务)?(?:规则|逻辑)|单一职责|\\b(?:shared|duplicated|duplicate|common) (?:business |domain )?(?:rules?|logic|policies)\\b|\\b(?:rules?|logic|policies) (?:(?:is|are|should be|can be) )?(?:shared|duplicated|repeated) (?:between|across|in|by) (?:both |two |multiple |the )?(?:callers?|modules?|functions?|paths?|entry points?)\\b",
+        "outcome": "\\b(?:missed|omitted|inconsistent) (?:edits?|changes?)\\b|漏(?:改|修)|遗漏(?:修改|改动)",
         "unit": "literal replacements per passing change (1 or 2, 3 means none within budget)",
         "minimum": 1,
         "needs": [

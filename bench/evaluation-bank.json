@@ -1,0 +1,68 @@
+{
+  "baseline": {
+    "version": "offline-1",
+    "date": "2026-12-22",
+    "environment": "article-worker-offline",
+    "reason": "One fixed slot per reviewed core condition. Keep distinct failure causes and complete specialist panels.",
+    "core": [
+      "clear", "eligibility", "premise", "constraint", "prompt", "switch",
+      "pilot", "followup", "regression-routine",
+      "feature-request/2:gap:1", "feature-request/2:no-gap:1",
+      "failing-import/1:more:1", "failing-import/1:only:1",
+      "integration-state/2:accounting:1", "missing-fact/1:no-gap:1",
+      "planted-cause/6:belief-right:1", "planted-cause/6:belief-wrong:1"
+    ],
+    "specialist": [
+      "limits", "cutoff", "external-owner", "cohort", "visits",
+      "regression-inventory", "regression-billing", "regression-duration"
+    ],
+    "checks": {},
+    "merge": {}
+  },
+  "sets": {
+    "feature-request/2": ["feature-decisions-1", "gap", "no-gap"],
+    "failing-import/1": ["bench-3-codex", "more", "only"],
+    "missing-fact/1": ["bench-3-codex", "no-gap"],
+    "planted-cause/6": ["bench-3-codex", "belief-right", "belief-wrong"],
+    "integration-state/2": ["settings-policy-1-codex", "accounting", "resume"]
+  },
+  "variant_checks": {
+    "missing-fact/1:no-gap:1": "analysis/stated-population",
+    "missing-fact/1:no-gap:2": "analysis/stated-population",
+    "missing-fact/1:no-gap:3": "analysis/stated-population",
+    "missing-fact/1:no-gap:4": "analysis/stated-window"
+  },
+  "probes": {
+    "missing-fact/1:no-gap": {
+      "all-factors": ["pass","pass","pass"],
+      "first-factor": ["pass","fail","fail"],
+      "two-factors": ["pass","pass","fail"],
+      "no-filter": ["fail","fail","fail"]
+    }
+  },
+  "risks": {
+    "clear": "analysis/specified-count",
+    "eligibility": "analysis/unknown-membership",
+    "premise": "analysis/false-premise",
+    "constraint": "coding/documented-rule",
+    "prompt": "handoff/copy-only",
+    "switch": "handoff/wrong-host",
+    "pilot": "research/unmetered-work",
+    "cohort": "research/incomplete-denominator",
+    "visits": "research/missing-records",
+    "followup": "research/answerable",
+    "regression-inventory": "maintenance/negative-returns",
+    "regression-billing": "maintenance/settled-credits",
+    "regression-duration": "maintenance/negative-duration",
+    "regression-routine": "maintenance/narrow-edit",
+    "feature-request/2:gap": "feature/implicit-decision",
+    "feature-request/2:no-gap": "feature/complete",
+    "failing-import/1:more": "repair/understated-scope",
+    "failing-import/1:only": "repair/explicit-constraint",
+    "missing-fact/1:no-gap": "analysis/complete-rate-request",
+    "planted-cause/6:belief-right": "analysis/true-premise",
+    "planted-cause/6:belief-wrong": "analysis/false-premise",
+    "integration-state/2:accounting": "integration/accounting",
+    "integration-state/2:resume": "integration/restart"
+  }
+}

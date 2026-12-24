@@ -98,7 +98,8 @@ def offline(tmp_path, agents, monkeypatch):
     def preview(doc, *extra, error=False):
         path.write_text(json.dumps(dict(url="https://example.org/acceptance", **doc)), encoding="utf-8")
         out, err = io.StringIO(), io.StringIO()
-        code = cli.run(["bench", "article", str(path), *extra, "--json"], stdout=out, stderr=err)
+        mode = [] if "--pick" in extra else ["--inventory"]
+        code = cli.run(["bench", "article", str(path), *extra, *mode, "--json"], stdout=out, stderr=err)
         assert not agents()
         if error:
             assert code and not out.getvalue()

@@ -138,6 +138,10 @@ def page(name, source, spec, home):
         return dict(unavailable="requires static local CSS only")
     browser = ("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" if sys.platform=="darwin" else
                shutil.which("chromium") or shutil.which("google-chrome"))
+    if sys.platform=="win32":
+        browser = next((p for name in ("ProgramFiles","ProgramFiles(x86)") if name in os.environ
+                        for sub in ("Google/Chrome/Application/chrome.exe","Microsoft/Edge/Application/msedge.exe")
+                        if (p:=Path(os.environ[name])/sub).is_file()),None)
     if not browser or not Path(browser).is_file():
         raise ConfigError("An installed Chromium browser is required to capture both views. No visual grade.")
     markup = quality.material(ROOT,"pages",spec,name)["markup"].replace("/* styles */",source)
@@ -152,11 +156,16 @@ def page(name, source, spec, home):
         doc, capture = path/"view.html",path/"views.png"
         doc.write_text(html_doc,encoding="utf-8")
         def local(*args):
-            return subprocess.run([browser,*args],cwd=path,env={k:os.environ[k] for k in ("HOME","TMPDIR","PATH","LANG") if k in os.environ},
+            return subprocess.run([browser,*args],cwd=path,env={k:os.environ[k] for k in ("HOME","TMPDIR","PATH","LANG","SystemRoot","TEMP","TMP") if k in os.environ},
                 stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=40,check=True).stdout
-        identity = digest([local("--version").decode().strip(),sys.platform,widths,height])
+        if sys.platform=="win32":
+            with browser.open("rb") as stream:
+                version = hashlib.file_digest(stream,"sha256").hexdigest()
+        else:
+            version = local("--version").decode().strip()
+        identity = digest([version,sys.platform,widths,height])
         dom = local("--headless","--disable-gpu","--disable-crash-reporter","--disable-breakpad","--noerrdialogs",
-            "--disable-background-networking","--disable-extensions","--no-first-run","--disable-sync",
+            "--disable-background-networking","--disable-extensions","--disable-features=msEdgeFirstRunExperience,msEdgeSidebarV2","--no-first-run","--disable-sync",
             "--disable-component-update","--no-default-browser-check","--host-resolver-rules=MAP * ~NOTFOUND","--hide-scrollbars",
             "--force-device-scale-factor=1",f"--user-data-dir={path/'user'}",f"--window-size={sum(widths)},{height}",
             f"--screenshot={capture}","--dump-dom",doc.as_uri())

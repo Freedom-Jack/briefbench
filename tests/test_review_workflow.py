@@ -24,11 +24,11 @@ class Worker:
         self.calls.append((self.side, self.purpose, phase, prompt, tree, self.session_id))
         path = self.workspace / "app.py"
         if phase == "draft":
-            path.write_text("draft\n")
+            path.write_bytes(b"draft\n")
         if phase == "revision" and (self.side == "b" or self.all_pass):
-            path.write_text("fixed\n")
+            path.write_bytes(b"fixed\n")
         if phase == "review" and self.edit_review:
-            path.write_text("changed in review\n")
+            path.write_bytes(b"changed in review\n")
         findings = ["app.py returns a draft result"] if self.side == "b" and phase == "review" else []
         tokens = None if (self.side, phase) == self.unknown else 10
         return runner.Done(0, 1), presets.Reply(json.dumps({"findings": findings}), tokens, None, None)

@@ -30,7 +30,7 @@ AI-assisted work is welcome. You are accountable for it, so explain it and check
 
 ## Checklist
 
-- [ ] Offline tests pass locally (`uv run pytest`); CI checks Python 3.11 and 3.14
+- [ ] Offline tests pass locally and in CI on Python 3.15 (`uv run --locked pytest`)
 - [ ] If `skills/brief/` changed: `metadata.version` is bumped, `plugin.json` carries the same version, `CHANGELOG.md` has an entry with the new bench hash, and this pull request says it starts a new experiment
 - [ ] No private prompts, outputs, keys or personal data
 - [ ] Docs updated if behavior changed

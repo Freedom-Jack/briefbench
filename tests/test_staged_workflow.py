@@ -17,13 +17,13 @@ class ScriptedWorker:
     def turn(self, phase, prompt):
         self.calls.append((self.side, phase, prompt, runner.head(self.workspace)))
         if phase == "execute" and self.no_room or phase == "step-2-attempt-2":
-            (self.workspace / "first.py").write_text("first fixed\n")
-            (self.workspace / "second.py").write_text("second fixed\n")
+            (self.workspace / "first.py").write_bytes(b"first fixed\n")
+            (self.workspace / "second.py").write_bytes(b"second fixed\n")
         elif phase == "step-1-attempt-1":
-            (self.workspace / "first.py").write_text("first fixed\n")
+            (self.workspace / "first.py").write_bytes(b"first fixed\n")
         elif phase == "step-2-attempt-1":
-            (self.workspace / "first.py").write_text("first regressed\n")
-            (self.workspace / "second.py").write_text("second fixed\n")
+            (self.workspace / "first.py").write_bytes(b"first regressed\n")
+            (self.workspace / "second.py").write_bytes(b"second fixed\n")
         tokens = None if phase == self.unknown else 10
         return runner.Done(0, 1), presets.Reply("done", tokens, None, None)
 
@@ -35,7 +35,7 @@ def case(tmp_path):
     git = runner.git
     git(repo, "init", "-q")
     for name in ("first.py", "second.py", "test_feature.py"):
-        (repo / name).write_text("starter\n")
+        (repo / name).write_bytes(b"starter\n")
     git(repo, "add", "-A")
     git(repo, "-c", "user.name=fixture", "-c", "user.email=fixture@example.test", "commit", "-qm", "Starter")
     start = runner.head(repo)

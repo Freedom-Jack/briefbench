@@ -2553,8 +2553,8 @@ function buildFindings({ date, prior, worker, panels, entries, reconciled }) {
   const latest = Object.values(panels).filter(p => !p.earlier);
   const sum = field => fmt(latest.reduce((s, p) => s + p[field], 0));
   const all = Object.entries(entries);
-  const actions = {try:t("When to try it","适合尝试"), avoid:t("When to skip it","建议省去"),
-    ordinary:t("Already covered","普通请求已做到")};
+  const actions = {try:t("Earlier suggestion","当时建议尝试"), avoid:t("Earlier advice to skip","当时建议省去"),
+    ordinary:t("Already covered in that run","当时普通组已做到")};
   const featured = ["N16","Q09","Q10","Q08","Q15","Q07","Q01","Q02","Q16","N10","N31","N15","I03","R11"];
   const order = id => featured.includes(id) ? featured.indexOf(id) : featured.length + (inBatch(entries[id]) ? 0 : 1);
   all.sort(([a],[b]) => order(a) - order(b) || a.localeCompare(b, "en"));
@@ -2563,10 +2563,10 @@ function buildFindings({ date, prior, worker, panels, entries, reconciled }) {
   const batches = all.filter(([,e]) => inBatch(e));
   const summary = h("section", {class:"finding-intro"},
     h("div", {}, h("p", {class:"finding-date"}, date, t("  /  Development screens", "  /  开发筛查")),
-      h("h2", {}, t("Need a test record? Ask for the command and its output.",
-        "需要核对执行证据时，明确要求附上简短的原始输出。")),
-      h("p", {}, t("N16 improved exact reporting from 0/4 to 4/4. Both groups made all four repairs. Check for sensitive text before sharing.",
-        "N16 把命令和原始输出的完整交付率从 0/4 提高到 4/4。两组都修好四道题。分享前先检查敏感内容。")),
+      h("h2", {}, t("What changed when workers included test output?",
+        "附上测试输出，改变了什么？")),
+      h("p", {}, t("N16 raised exact reporting from 0/4 to 4/4. Both groups made all four repairs. Review time and error detection remain unmeasured. The advice below reflects this dated record.",
+        "N16 的命令和原始输出交付率从 0/4 升至 4/4。两组都修好四道题。尚未测量复核用时和识别误报的效果。下方建议保留当时的判断。")),
       link("#results-n16", t("See the comparison →", "查看这组比较 →"))),
     h("div", {class:"finding-batch"},
       h("h3", {}, t("Latest batch", "最近一批")),
@@ -2584,7 +2584,7 @@ function buildFindings({ date, prior, worker, panels, entries, reconciled }) {
     "aria-label":t("Search findings","搜索结果")});
   const scope = h("select", {"aria-label":t("Collection","范围")},
     h("option",{value:""}, t("All findings","全部结果")),
-    h("option",{value:"practice"}, t("Practical advice","实用建议")),
+    h("option",{value:"practice"}, t("Archived advice","历史建议")),
     Object.entries(actions).map(([value, name]) => h("option", {value},name)),
     h("option",{value:"batch"}, t("Latest batch","最近一批")),
     h("option",{value:"earlier"}, t("Earlier records","以往记录")));

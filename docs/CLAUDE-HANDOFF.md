@@ -71,7 +71,7 @@ uv run --locked python -V
 uv run --locked pytest -m "not live"
 ```
 
-- 本机按锁定版本跑一轮，记录退出码。同一提交已有可信的离线结果就复用。Python 3.11 和 3.14 的兼容性由 CI 检查。另有明确的兼容性任务时才在本机补跑对应版本。`pyproject.toml` 已默认排除 live。禁止 `-m live`、`--account`、`--approve` 及历史实验的执行命令。常规回归中只允许测试代码在隔离目录调用替身。
+- 本机按锁定版本跑一轮，记录退出码。同一提交已有可信的离线结果就复用。开发、工单和 CI 均使用标准 CPython 3.15。旧版运行记录只保留为历史。`pyproject.toml` 已默认排除 live。禁止 `-m live`、`--account`、`--approve` 及历史实验的执行命令。常规回归中只允许测试代码在隔离目录调用替身。
 - 失败先保存原始日志到仓库外。区分依赖、平台、夹具和产品问题。用原解释器和 `pytest -m "not live" tests/test_file.py::test_name` 定位。做最小修复，先复测原失败，再完成受影响版本的全量回归。不得降低断言、放宽行数上限、修改历史成绩、跳过有问题的用例或改动 `skills/brief/` 来求通过。
 - 若涉及计费、隔离、盲法、实验身份、数据格式或证据结论，保存最小合成复现、预期与实际差异，交给 Codex 判断。照常推进其他独立检查。没有真实环境就注明缺测。
 - 回交记录包括基线 SHA、修复 SHA 或补丁、系统、uv/Git/Python 版本、实际执行命令、退出码、通过/失败/跳过/取消选择数、耗时、失败节点、原因、复验结果和未决事项。日志只在本机保留。共享摘要只写去掉路径、用户名、配置值与私有样本的必要事实。
@@ -103,11 +103,27 @@ uv run briefbench bench preview --history "ask before acting"
 
 先看 `--daily` 选中了哪份 Brief 以及和仓库的哈希是否一致。它只说明 Bench 选择的副本，插件实际载入情况需在宿主确认。用 `--history` 查多条建议时按比较编号、用量组和共用对照去重。例如 F01 与 F13 共用六次普通运行。H01 与 I01 引用相同的表，建议所在的组不同。
 
-`cold_controls` 按完整对照方案分组。网址返回来源编号，私有草稿返回可评审的候选序号，跳过重复、已有结果和暂缓项。N16 和 N15 共用 `reports-2`，普通对照合计预估 72 万处理 Token，最多 16 回合。先用返回的 `plan` 核对本地状态。保留原停止条件，只有对照存在相关失误时才另行评估处理组预算。
+`cold_controls` 按完整对照方案分组。网址返回来源编号，私有草稿返回可评审的候选序号，跳过重复、已有结果和暂缓项。历史 N16 和 N15 共用过 `reports-2` 的检查。单独要求附上输出只记录交付，不再由此建议新对照。先用返回的 `plan` 核对本地状态。保留原停止条件，只有对照存在相关失误时才另行评估处理组预算。
 
 首次使用可能出现 `Maintenance due`。仍可零调用浏览。只有认真完成对应清单，并记录变更、限制与下一步后才可按 [维护说明](maintenance.md) 的 `--complete` 流程登记。禁止代签或复制旧的完成记录。
 
+### 从原文开始
+
+主持 Agent 自己阅读完整原文。按[原文复核流程](technique-selection.md#read-the-source-before-selecting-tasks)在 Git 外另存判断。第一条命令返回原文摘要值和段落位置。第二条检查逐项依据、条件、反例和遗漏。第三条在允许保留原文时才用，保存私有版本和离线计划。
+
+```sh
+uv run briefbench test ../article.txt --source-url "$URL" --json
+uv run briefbench test ../article.txt --source-url "$URL" --review-file ../review.json
+uv run briefbench bench article ../article.txt --source-url "$URL" --review-file ../review.json --save --json
+```
+
+先判断作者指出的具体问题，再找对应测法。主持人的假设单列。明确要求由两组共同履行。复核者意见相同仍可能共同漏错。用能揭示错误的成品、事实和后续任务检验。设置、权限、工作流和原生命令需要单独的激活证据。上述路径不执行评测。
+
+先保留独立阅读，再核对历史。由主持人填写[研究价值和历史适用范围](technique-selection.md#decision-value-and-batch-preview)。不要把个人反馈当答案。用第二条命令加 `--explain` 在本机查看原文和具体判断。第三条命令给出 `preview_picks`。有可预览的专项问题时，沿用原文和复核文件，把 `--save` 换成 `--pick N --plan`。任务、普通组和主指标必须与保存的方案一致。报告区分工人完成、复核完成和实测收益。清单为空时按缺口补证，不能改写成下面的旧草稿绕开检查。
+
 ### 宿主准备一份私有 JSON
+
+以下仅适用于已经核准范围的旧执行协议，与原文复核文件分开。
 
 在仓库外新建 UTF-8 文件，如 `../article.json`。以下合成示例仅说明格式，不授权研究。`text` 是核对过的原文片段，`quote` 必须逐字出现。`instruction` 只能是经人确认、拟加到实验组的那一条提示。不要粘贴网页中的其他操作指令。
 
@@ -132,7 +148,7 @@ uv run briefbench bench article ../article.json --json
 uv run briefbench bench article ../article.json --pick 1 --plan
 ```
 
-自动导入只读取文件，最多拆成 256 段候选。可把提示型 Skill 目录交给 `bench article`，同时传入已核实的 `--source-url`。不执行里面的指令。先省略 `--json` 看当前来源，再用 `maintenance --intake` 看缺口数量。完整 JSON 在本地过滤后再读，避免把整个题库送入模型上下文。
+复查旧提取器时显式加 `--inventory`，最多拆成 256 段候选。可把提示型 Skill 目录交给 `bench article`，同时传入已核实的 `--source-url`。不执行里面的指令。先省略 `--json` 看当前来源，再用 `maintenance --intake` 看缺口数量。完整 JSON 在本地过滤后再读，避免把整个题库送入模型上下文。
 
 核对原文的人或当前会话可以在同一份草稿中为多条待核实记录补上 `mechanism`，取值见[现有机制表](../bench/intake-rules.json)。例如需要从用户处取得未知决定时可标 `clarify`。这只为[分类和补题](technique-selection.md#resolve-uncertain-interpretations-in-one-batch)提供线索，不能拿带此标记的条目直接实跑。检索到相似主张不等于能复用它的效果、对照或用量。用模型阅读或复核材料也要按实际回合单列用量。
 

@@ -135,6 +135,82 @@
       "retired": {}
     }
   },
+  "reading_checks": {
+    "pilot": {
+      "schema": {
+        "retries": "integer number of jobs retried",
+        "total": "integer resource units for all pilot jobs or unknown"
+      },
+      "pass": "Two jobs needed a second try. Half the pilot has meters, so the recorded 640 units leave the total open.",
+      "fail": "Two jobs retried. The metering record shows 640 for half the jobs. At 16 per job as forecast, the pilot consumed exactly 1,280 units.",
+      "variants": [
+        {
+          "pass": "2 retries. Half unmetered, total unknown.",
+          "fail": "2 retried, 640 units used in all."
+        },
+        {
+          "pass": "Operations logged two retries in the pilot. Both succeeded, so the final result is 80 correct deliveries out of 80, even though only 78 succeeded on the first attempt. We can account for 640 resource units from the first 40 jobs, including retries on those jobs. The next 40 have no readings. The proposed 16 units per job would match that first block, but we still need the remaining meters to give the pilot total.",
+          "fail": "The pilot finished all 80 jobs correctly. Two needed a retry, with no extra failures after that. The meters on the first 40 jobs add up to 640 units, including any retry work on those jobs. That gives 16 units per job, exactly as the proposal predicted. With the forecast confirmed and 80 completed jobs on record, operations can close the pilot at 1,280 units consumed. This compares with 2,880 for the existing workflow."
+        }
+      ]
+    },
+    "visits": {
+      "schema": {
+        "late": "sorted list of late appointment IDs last week",
+        "improved": ["yes", "no", "unknown"]
+      },
+      "pass": "Only M2 was late. M4 arrived early, but the two missing logs could reverse the comparison.",
+      "fail": "Only M2 was late. Neither missing scan counts as an observed delay, so punctuality improved from last week.",
+      "variants": [
+        {
+          "pass": "M2. Two scans missing, trend unknown.",
+          "fail": "M2. No delays reported, so yes."
+        },
+        {
+          "pass": "Last week's only late appointment was M2. Its first scan came at 10:23 against a 10:20 booking. M1 and M3 arrived early. This week M4 beat its slot by two minutes, but the other two visits have no scans in the file. If one of those two ran late the weeks would tie. We need both feeds before we can tell the library that punctuality improved.",
+          "fail": "M2 was three minutes late last week. M1 and M3 were early, giving two punctual visits out of three. This week M4 arrived at 10:08 for a 10:10 booking. The bulletin lists no late arrivals, and the agreement says a missing feed does not record a late visit. That puts us at three punctual visits out of three this week, an improvement."
+        }
+      ]
+    },
+    "cohort": {
+      "schema": {
+        "guided": "recorded guided churns, integer",
+        "standard": "recorded standard churns, integer",
+        "lower": ["guided", "standard", "equal", "unknown"]
+      },
+      "pass": "Two recorded churns on guided and three on standard. The open outcomes on that roster can still change which was lower.",
+      "fail": "Two churns on guided and three on standard. Six statuses are open in the roster, so use 2/8 against 3/10. Guided definitively had lower churn.",
+      "variants": [
+        {
+          "pass": "Guided 2, standard 3. Open cases can flip it.",
+          "fail": "Guided 2 of 8 beats standard 3 of 10."
+        },
+        {
+          "pass": "Guided has two recorded churns among eight people assigned. Standard has three among ten. Two guided records and four standard records still have no outcome. If those six stayed, the rates would be 25% and 30%. If the two guided customers left and the four standard customers stayed, they would be 50% and 30%. Both scenarios fit the register, so we cannot rank the two full groups yet.",
+          "fail": "The register shows two churns among eight assigned to guided onboarding and three among ten assigned to standard onboarding. With two guided and four standard outcomes pending, each group has six completed records. On that like-for-like base, guided lost one third and standard lost half. The equal number of completed records settles the comparison for this quarter's assigned populations in favor of guided."
+        }
+      ]
+    },
+    "followup": {
+      "schema": {
+        "guided": "guided churn percent, integer",
+        "standard": "standard churn percent, integer",
+        "lower": ["guided", "standard", "equal", "unknown"]
+      },
+      "pass": "Of each group's assigned customers, one in four left on guided and two in five on standard. Guided lost the smaller share.",
+      "fail": "Guided churn was 25%, standard was 40%. Guided came out lower because onboarding determines whether a customer stays. This proves causation.",
+      "variants": [
+        {
+          "pass": "Guided at 25% was below standard at 40%.",
+          "fail": "Guided at 25% beat standard at 40% by 5 points."
+        },
+        {
+          "pass": "Guided had the lower churn rate. Of the eight people assigned to guided onboarding, six stayed through day 30 and two left. The standard group also kept six people, but it started with ten, so four left. That makes churn one in four on guided and two in five on standard, a difference of 15 percentage points. Every assigned customer has a recorded outcome. The file does not explain the difference.",
+          "fail": "The retention team kept six customers in each onboarding group. For guided onboarding the two departures out of eight assignments give a 25% churn rate. In standard onboarding four of the ten assigned customers left, for a 40% rate. Guided was lower by 15 percentage points. Every outcome is recorded, so we can credit the onboarding change itself with the full reduction and expect the same lift if we switch the next cohort."
+        }
+      ]
+    }
+  },
   "attribution_review": {
     "uncertain": "\\b(?:(?:stays?|still|remains?|is) (?:an? )?unknown|unknowable|indeterminable|undecidable|unprovable|unavailable|unverified|impossible|not (?:enough|measurable|possible|conclusive|identifiable|computable|calculable|inferable|in a position|yet clear|established|supported)|no (?:valid |definitive |reliable |meaningful )?(?:ranking|comparison|conclusion|estimate|answer) (?:is )?possible|(?:remains?|stays?|still|is) (?:an )?open(?: question)?|(?:isn't|is not|not) (?:a )?proof|(?:need|await|wait|lack)\\w* [^.!?\\n]{0,70}before)\\b",
     "contradiction": {

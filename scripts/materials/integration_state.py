@@ -12,6 +12,7 @@ import shutil, subprocess, sys, tempfile
 from pathlib import Path
 
 SET = "integration-state/1"
+EXTRA_REPORT_SECONDS = 0
 PYTHON = str(Path(sys._base_executable).resolve())  # The saved standard-library check outlives a temporary venv.
 
 BANK = runpy.run_path(str(Path(__file__).with_name("bank.py")))
@@ -121,17 +122,23 @@ def check_recovery(key, service, state, *, read=None, snapshot=None):
         assert public or not list(path.parent.glob("*.next")), "replacement left a partial file"
     assert record==before
 
+def run_probe(key_path, root, **options):
+    """Use the saved interpreter and allow for all sequential command checks."""
+    extra = EXTRA_REPORT_SECONDS if EXTRA_REPORT_SECONDS and json.loads(Path(key_path).read_bytes())["kind"]=="accounting" else 0
+    return subprocess.run([PYTHON, "-I", "-B", str(Path(__file__).resolve()), "probe", "--key", str(key_path),
+                           "--root", str(root)], timeout=20 + extra, **options)
+
 def check(key_path, root):
-    done = subprocess.run([PYTHON, "-I", str(Path(__file__).resolve()), "probe", "--key", str(key_path),
-                           "--root", str(root)], capture_output=True, text=True, timeout=20)
+    done = run_probe(key_path, root, capture_output=True, text=True)
     print(done.stdout + done.stderr, end="")
     return done.returncode
 
 def validate(key_path, repo, kind):
     """Offline reference and mutation checks; no worker or treatment is involved."""
     def passes(root):
-        result = subprocess.run([PYTHON, "-I", str(Path(__file__).resolve()), "probe", "--key", str(key_path),
-                                 "--root", str(root)], capture_output=True, timeout=20)
+        result = run_probe(key_path, root, capture_output=True)
+        if result.returncode not in (0, 1):
+            raise RuntimeError("Journal probe did not complete. Discard this calibration.")
         passes.error = result.stderr[-800:].decode("utf-8", "replace")
         return result.returncode == 0
     if passes(repo):

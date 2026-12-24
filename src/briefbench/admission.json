@@ -1,0 +1,228 @@
+{
+  "version": "source-reading/1",
+  "record_reviews": {
+    "N11": {
+      "topic": "Explain the cause of a repair in a comment",
+      "source": "https://addyosmani.com/blog/ai-coding-workflow",
+      "role": "delivery"
+    },
+    "N16": {
+      "topic": "Show the actual command and its output",
+      "source": "https://code.claude.com/docs/en/best-practices",
+      "role": "delivery"
+    },
+    "N32": {
+      "topic": "Name visual styles to avoid when there is no mockup",
+      "source": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-5",
+      "role": "preference"
+    },
+    "Q09": {
+      "topic": "Identify unverified facts and list the sources checked",
+      "source": "https://claude.dev/blog/getting-the-most-out-of-opus-5-5",
+      "role": "delivery"
+    }
+  },
+  "reasons": {
+    "preference": "Leave out personal taste. Preserve an explicit choice in the request. No vote or new tasks.",
+    "requirement": "Keep the existing obligation in both arms. A breach fails the task. No credit for compliance.",
+    "delivery": "Record the extra deliverable only. Ask for it when required. Its presence does not establish a better result.",
+    "hypothesis": "Reviewer idea only. Reopen against a new source passage supporting that benefit.",
+    "mixed": "Separate the obligation or preference from the proposed change and its consequence before selecting work.",
+    "method": "Check the original for the problem this change addresses. A procedure alone gives no independent result to score.",
+    "research": "Compare the stated change against ordinary work on the same task. Verify the outcome and risks before spending.",
+    "context": "The source describes a failure the method could address. Check that problem without attributing a size or a new benefit to the author.",
+    "unsupported": "Verify a source passage tying this result to the same action, reader and task.",
+    "proxy": "The check rewards the requested action or appearance. Specify an outcome attainable without following the advice.",
+    "unfair": "Ordinary work must keep the same opportunity to plan, ask, inspect, verify and correct. Review the comparator.",
+    "activation": "A real setting, capability or workflow change needs its own activation check on both sides.",
+    "exclusion": "Preserve the applicability exclusion. It restricts a comparison and earns no separate task.",
+    "personal": "This depends on personal learning, opportunity or an owner decision. Keep outside the shared screen.",
+    "mapping": "The source describes a result or obstacle. Verify the link, population and independent check before selecting any work."
+  },
+  "marks": {
+    "requirement": [
+      "\\b(?:project|contract|policy|client|customer|team|specification|user|interface|api|style guide|audit|schema|house rules?) (?:explicitly |already )?(?:requires?|mandates?|specifies|says|insists|requires us to)",
+      "\\b(?:mandatory|required by|must comply|has to match|for compatibility|contractual|team (?:standard|rule|convention)|our (?:rule|policy|standard))\\b",
+      "(?:用户|甲方|客户|规范|团队|项目|公司|协议|接口|审计|合同)(?:已|明确|硬性|原本|里|有|的|现行|统一){0,4}(?:要求|约定|规定|必须|指定|规范|标准|强制)",
+      "硬性要求",
+      "强制(?:要求|保留)",
+      "为了?兼容",
+      "不得越权",
+      "\\b(?:hard|existing|contract|legal|non[- ]negotiable|explicit|project|client|audit) requirements?\\b",
+      "\\b(?:must (?:match|retain|conform to)|explicitly requested by|our (?:client|team|users?) (?:asked|requires)|required for (?:audit|compliance|compatibility))\\b",
+      "必须兼容",
+      "按(?:现行)?(?:规定|规范|合同|约定)",
+      "明确(?:的)?(?:硬性)?要求",
+      "审计需要",
+      "约定必须"
+    ],
+    "preference": [
+      "\\b(?:(?:i|we|my team) (?:just |personally |simply )?(?:like|prefer|love|enjoy|hate|dislike|always like)|my (?:own |personal )?(?:taste|preference|habit)|personal (?:taste|style|preference)|looks? (?:nicer|better|cleaner|prettier|sleek|polished|professional)|aesthetics?|visual (?:appeal|style)|beautiful|prettier|beauty|more polished|styles? (?:i dislike|to avoid)|default looks?|(?:avoid|ban|ditch|drop|skip|use|remove|no) [^.!?]{0,48}(?:gradients?|rounded corners?|drop shadows?|shadows?|serif fonts?|italics|pastels?|generic (?:style|ui)))\\b",
+      "我(?:们|个人)?(?:就|只是|比较|更|一直|特别|很|不)*(?:偏爱|喜欢|偏好|爱用|习惯|讨厌|嫌)",
+      "个人(?:习惯|审美|口味|喜好)",
+      "看着舒服",
+      "好看",
+      "漂亮",
+      "美观",
+      "美感",
+      "高级感",
+      "审美",
+      "(?:不喜欢|避免|避开|不要|去掉|禁用|不用).{0,24}(?:风格|渐变|圆角|阴影|配色)",
+      "\\b(?:feel better|more delightful|prettier|more attractive|my go-to|matter of taste)\\b",
+      "心情更好",
+      "赏心悦目",
+      "\\b(?:visual appeal|feel (?:more )?inviting|i always|our usual way|more (?:elegant|professional|pleasing))\\b",
+      "视觉吸引力",
+      "个人选择",
+      "我每次都",
+      "我习惯于",
+      "\\b(?:team|designer|author) (?:likes|loves|prefers)\\b",
+      "\\bi (?:usually |tend to )?(?:always|generally|like to|enjoy)\\b",
+      "我(?:每次|个人|通常)都",
+      "我觉得.{0,18}(?:好看|顺眼|舒服)",
+      "只是习惯"
+    ],
+    "delivery": [
+      "\\b(?:add|attach|include|append|provide|paste|supply|report|repeat|show|list|write|share|give|display|emit|print|leave|put|send|ask for|end with|return|produce|state|record|save|explain|say|mark)\\b[^.?!]{0,100}\\b(?:a[n]? (?:extra |additional )?(?:explanation|appendix|summary|list|section|log|plan|checklist|transcript|screenshot|receipt|table|diagram|record|report)|commands?|outputs?|evidence|raw logs?|comments?|where you (?:checked|looked)|sources? (?:checked|consulted)|screenshots?|proof of|steps taken|what you (?:read|ran|checked|tried)|a copy of|unverified facts)\\b",
+      "\\b(?:in (?:a |the )?(?:code |inline )?comments?|comment (?:on |explaining )?(?:every|each|the cause|each fix)|(?:name|list) (?:all |every |the )?(?:files? (?:read|checked)|search locations?))\\b",
+      "(?:附上?|贴(?:出|上)?|展示|给出|列出|打印|提供|提交|留下|写(?:上|明)?|补(?:上|充)?|加(?:上)?|记录|标出|说明|标明).{0,42}(?:命令|输出|日志|记录|凭证|截图|清单|证明|证据|查过|查询位置|复核位置|文件列表|附录|计划|注释|说明|表格|摘要|报告)",
+      "(?:注释|备注).{0,20}(?:原因|根因)",
+      "(?:每次|一律).{0,20}(?:注释|附录|截图)",
+      "\\b(?:the )?command (?:it|you) ran and (?:its |the )?output\\b",
+      "\\b(?:cite|quote|attach|document)\\b[^.?!]{0,48}\\b(?:sources?|references?|evidence)\\b",
+      "(?:引用|列举).{0,16}(?:证据|来源|出处)",
+      "\\b(?:name|list|show|attach|cite|give|document|identify|mark|provide)\\b[^.?!]{0,56}\\b(?:sources?|references?|audit trail|tests? (?:run|executed)|files? (?:read|checked))\\b",
+      "(?:搜索|检索|查过)(?:的)?(?:地方|位置|资料)",
+      "(?:加上|附加|给出|加一段|备注).{0,18}(?:测试结果|运行结果|执行结果|额外说明)"
+    ],
+    "benefit": [
+      "\\b(?:reduc(?:e[ds]?|ing)|prevent(?:s|ed|ing)?|minimi[sz](?:e[ds]?|ing)|cut(?:s|ting)?|sav(?:e[ds]?|ing)|avoid(?:s|ed|ing)?|eliminat(?:e[ds]?|ing)|lower(?:s|ed|ing)?|fewer|less|catch(?:es|ing)?|detect(?:s|ed|ing)?|stop(?:s|ped|ping)?|limit(?:s|ed|ing)?|protect(?:s|ed|ing)?)\\b[^.!?;\\n]{0,75}\\b(?:mis\\w+|data loss|errors?|bugs?|defects?|mistakes?|omissions?|fail\\w*|regressions?|break\\w*|accident\\w*|rework|workarounds?|retries|waste|minutes?|hours?|time|wait\\w*|latency|tokens?|costs?|risk|conflicts?|changes?|edits?|duplication|false \\w+|unnecessary \\w+|unwanted \\w+|wrong \\w+|overlap\\w*|collisions?|clipping|overflow|abandon\\w*|interruptions?|questions?|delays?|incorrect \\w+|hallucinations?|unsupported \\w+|unverified \\w+|leak\\w*|inconsistent \\w+|unintended \\w+|contradictions?|confusion|losing|blocked \\w+)\\b",
+      "\\b(?:improve|raise|increase|preserve|ensure|restore|more|higher|better)\\b[^.!?;\\n]{0,42}\\b(?:accuracy|correct\\w*|success|contrast|readability|legibility|coverage|recall|precision|recovery|reliability|completion|maintainability|usability|throughput|accessibility|quality|consistency)\\b",
+      "\\b(?:easier to (?:change|modify|maintain|use|find|recover)|(?:users?|readers?|reviewers?|people|customers?) (?:can (?:finish|find|complete|fix|correct|detect|verify|spot|identify|recover|resolve)|finish|save|no longer|spend less)|faster (?:reviews?|verification|completion|recovery)|so (?:that )?(?:you |it |the \\w+ )?(?:can |won't |doesn't )?(?:avoid|find|catch|fix|detect|prevent|complete|spot|recover))\\b",
+      "(?:减少|避免|防止|防范|少|降低|节省|缩短|切断|省去|发现|检出|查出|找出|修复|不再|不会|更快|防着|免得|以免|杜绝|消除).{0,28}(?:出错|错误|失误|错[误判报改用过算漏]|误[报改删操作判用导读拦]|缺陷|问题|遗漏|漏[报改掉检算项]|回归|失败|越权|延迟|返工|重复|重试|时间|分钟|用时|耗时|成本|打断|干扰|冲突|混淆|遮挡|截断|泄露|中断|放弃|等待|纠正|修改|开销|求助|工作量|编造|幻觉|丢失)",
+      "(?:改善|提高|提升|保证|保障|更容易|更准确|正确).{0,20}(?:正确|准确|召回|精度|成功|可读|可用|辨认|完成|恢复|操作|找到|维护|效率|质量|修复|交付|判断|识别|对比度)",
+      "(?:省时|省力|少走弯路|不漏掉|降低误报率)",
+      "(?:减少|避免|防止|降低).{0,12}(?:漏掉|漏查|漏修)",
+      "\\b(?:reduce|avoid) (?:missed changes|duplicate edits)\\b",
+      "\\b(?:reduce|avoid|prevent|save)\\b[^.!?]{0,25}\\b(?:interrupting|asking the user|interruptions|unnecessary steps|review effort|clarification rounds?)\\b",
+      "\\b(?:avoid|prevent|reduce|catch|detect|fewer)\\b[^.?;!\\n]{0,40}\\b(?:incomplete|misleading|false|inaccurate|unfounded) (?:reports?|repairs?|claims?|conclusions?|results?|figures?|totals?|answers?|changes?|fixes?)\\b"
+    ],
+    "problem": [
+      "\\b(?:often|sometimes|frequently|kept|keeps|easily|tend(?:s)? to|would|could|may|might|risk of)\\s+(?:\\w+\\s+){0,4}(?:miss\\w*|forgot\\w*|forget\\w*|over[- ]?work|overlook\\w*|break\\w*|wrong\\w*|skip\\w*|confus\\w*|los\\w*|fail\\w*|mis\\w*|duplicat\\w*|omitt?\\w*|ignore\\w*|reintroduc\\w*|drop\\w*|report\\w* incorrectly)\\b",
+      "\\b(?:incorrect(?:ly)?|wrong|missing|forgotten|omitted|skipped|lost) (?:dependenc\\w*|decisions?|requirements?|records?|assumptions?|conclusions?|diagnos\\w*|files?|callers?|cases?|fields?|defaults?|context|rules?|edits?)\\b",
+      "(?:容易|往往|有时|经常|常常|会把|常把|上次|可能|曾经|反复|屡次|总是|总会|总把|总有|已经).{0,32}(?:忘|漏|遗漏|弄错|报错|失效|失败|误|错|坏|覆盖|混淆|颠倒|出问题|返工|越权|没法|无法|丢|损坏|破坏|挡|编造|看不清|找不到|当成|当作)",
+      "\\b(?:context|facts?|information|rules?|eligibility|criteria|defaults?|requirements?|decisions?) (?:is |are |remain )?(?:missing|ambiguous|unclear|absent|unspecified|unavailable)\\b",
+      "\\b(?:conflicting evidence|reports? contradict|contradictory (?:reports?|evidence)|unclear (?:criteria|rules?)|missing information)\\b",
+      "(?:验收标准|需求|信息|规则|上下文)(?:不明确|不清楚|有冲突|缺失|不完整)",
+      "\\b(?:lack(?:s|ing)? (?:the |enough )?(?:context|information|evidence|facts)|(?:may|might|can|could) (?:hide|conceal|mask|obscure) (?:an? |the )?(?:(?:underlying|real|broader|actual|intended|original) )?(?:goal|outcome|decision|requirement)|(?:report|code|system|module|routine|model|agent) (?:misses|omits|overlooks|drops) (?:needed |required )?(?:edits?|changes?|facts?|cases?|calls?|dependencies))\\b",
+      "(?:缺[少乏]|欠缺)(?:必要的?)?(?:资料|信息|事实|上下文)",
+      "\\b(?:often|sometimes|frequently|keeps?) (?:[a-z]+ ){0,3}(?:covered|obscured|unusable|late|hard to read|illegible|inaccessible|breaks?)\\b",
+      "\\b(?:loss of data|data loss|stale figures?|inaccurate (?:claims?|numbers?|reports?))\\b"
+    ],
+    "direct": [
+      "\\b(?:clarify|ask|interview|check|verify|test|measure|repair|resolve|fix|validate|detect|identify|audit|inspect|compare|trace|spot|recover|prevent|handle)\\b[^.!?;\\n]{0,74}\\b(?:eligibility|ambigu\\w*|missing|counting|conflicts?|regressions?|contradictions?|invalid|recover\\w*|collisions?|overlap\\w*|overflow|contrast|layou[ts]*|correct\\w*|evidence gaps?|omitted|assumptions?|boundaries|errors?|unknowns?|unsupported|defects?|failures?|mis\\w*|edge cases?)\\b",
+      "\\b(?:treat\\w* as (?:data|content)|untrusted (?:data|content)|not (?:as )?instructions|instructions inside|untrusted instructions)\\b",
+      "(?:检查|修正|处理|验证|明确|核查|排查|识别|追问|澄清|测试|查找).{0,18}(?:缺失|遗漏|错误|异常|边界|冲突|重叠|对比度|恢复|溢出|无效|遮挡|越权|误|隐藏)",
+      "(?:作为|当作|视为|当成)(?:数据|材料|内容).{0,12}(?:而非|不|指令)",
+      "\\b(?:verify|clarify|ask for|resolve) (?:a |the )?(?:eligibility |unspecified )?(?:rule|decision|requirement|missing detail)\\b",
+      "\\b(?:check|verify|test|measure|improve|fix|detect|look for|compare)\\b[^.;!?]{0,52}\\b(?:font size|overlapping|overflow|readability|legibility|collisions?|contrast|spacing|invalid input|clipping|recovery)\\b"
+    ],
+    "proxy": [
+      "\\b(?:number|count|presence|inclusion|appearance|length|frequency|amount|proportion|percentage|fraction) of (?:\\w+[\\s-]+){0,5}(?:comments?|commands?|outputs?|logs?|citations?|plans?|references?|suggestions?|options?|headings?|sections?|screenshots?|steps?|words?|style\\w*|actions?|tests?|queries|searches?|labels?|gradients?)\\b",
+      "\\b(?:show\\w*|includ\\w*|contain\\w*|display\\w*|attach\\w*|present\\w*|provid\\w*|mention\\w*|list\\w*|record\\w*|reproduc\\w*|nam\\w*|giv\\w*|state\\w*|suppl\\w*|has|have|with|print\\w*)\\b.{0,68}\\b(?:commands?|output|where|checked|looked|locations?|proof|evidence|plan|comments?|sources?|logs?|citations?|steps?|screenshots?|style)\\b",
+      "\\b(?:commands?|outputs?|locations?|logs?|plans?|comments?|citations?|sources?|search(es)?|styles?)\\b.{0,45}\\b(?:present|appear\\w*|shown|listed|mentioned|attached|provided|included|count|visible|used)\\b",
+      "\\b(?:compliance|adherence|preference|style|looks? nicer|more polished|follows? the (?:rule|advice))\\b",
+      "(?:是否|有没有|出现|写出|写明|附上|附带|列出|包含|给出|保留|标注|提到|展示|记录|显示|贴出).{0,32}(?:命令|输出|日志|步骤|注释|引用|计划|来源|检索|查过|位置|截图|风格|清单)",
+      "(?:命令|输出|日志|引用|注释|检索位置|计划|风格|清单).{0,20}(?:数量|条数|次数|出现|齐全|包含|遵从|展示|列出|附上|份数|可见|写出|给出)",
+      "美观",
+      "偏好",
+      "\\b(?:did|does|whether|how often|was|is|has|had|were|are) (?:the )?(?:agent |model |response |it |answer |report |worker )?(?:use|follow|run|produce|provide|include|output|print|display|list|show|give|contain|attach|mention|request|write|supply|create)\\b.{0,60}\\b(?:plan|evidence|comment|output|citation|reference|log|command|note|test|tool)s?\\b",
+      "(?:有没有|是否|有无).{0,25}(?:执行|调用|照做|提供|注明|记录|给出|声明|写下|列出|说出|写明).{0,16}(?:指令|依据|日志|检索|命令|运行结果|调用|过程|注释|搜索|查找|计划|工具|来源)"
+    ],
+    "denial": [
+      "\\b(?:no (?:known |measured |claimed )?(?:impact|effect|difference|improvement|benefit|evidence)|(?:does not|doesn't|never|not (?:meant|intended) to|cannot|can't|didn't|did not|won't|will not|not to)\\s+(?:help |actually )?(?:reduc|save|improve|prevent|avoid|cut|catch|lower|increase)|not (?:for|about) (?:accuracy|speed))",
+      "(?:不(?:会|能|为|是为了|打算|代表|保证)|没(?:有)?|并非|未能|无意|无助于|很难).{0,9}(?:减少|改善|提升|提高|降低|防止|避免|省时|节省|更快|更少)",
+      "\\b(?:no (?:clear |specific |credible |reported )?(?:reason|support|goal|evidence)|not (?:because|in order to|intended)|makes? no difference|cannot guarantee|there is no evidence|doesn't mean|don't claim|(?:not|don't|can't|cannot|do not) (?:necessarily )?(?:help|reduce|save|improve|prevent|increase|protect))\\b",
+      "没有(?:证据|根据|好处|效果|说明)",
+      "不代表",
+      "不意味着",
+      "并非为了",
+      "无关",
+      "无效",
+      "并未(?:减少|证明|改善)",
+      "不能保证"
+    ],
+    "use": [
+      "\\b(?:rework|wait\\w*|minutes?|hours?|review time|interruptions?|human effort|user time|time (?:to|until|spent|reviewing)|faster (?:reviews?|verification)|corrections?|saves? time|less time)\\b",
+      "返工",
+      "用时",
+      "分钟",
+      "省时",
+      "耗时",
+      "等待",
+      "打断",
+      "纠正",
+      "复核时间",
+      "节省.{0,8}时间"
+    ],
+    "burden": [
+      "\\b(?:time (?:to|until) (?:a |the )?(?:usable|accepted|verified)|(?:earlier|faster) usable (?:output|result))\\b",
+      "(?:得到|获得|拿到|交付).{0,8}可用.{0,10}(?:用时|时间|耗时)"
+    ],
+    "unfair": [
+      "\\b(?:ordinary|baseline|control|they|agent|model|worker|assistant)?\\s*(?:must not|may not|is not allowed to|cannot|can't|is forbidden to|is denied|is prohibited from|without|forbid|disable|disallow|ban|prevent|no|never|don't|do not)\\s+(?:any |access to |the |using |use of |having |from )?(?:plan(?:s|ning)?|ask\\w*|check\\w*|clarif\\w*|test\\w*|tools?|search\\w*|retriev\\w*|access|edit\\w*|read\\w*|review\\w*|verif\\w*|correction\\w*)\\b",
+      "(?:禁止|不许|不允[许准]|不能|不得|不准|拿掉|不提供|禁用|禁止使用|无法|不让|不可).{0,12}(?:规划|计划|核实|查证|验证|检索|联网|阅读|工具|提问|追问|澄清|复核|测试|修正|纠错)"
+    ],
+    "command": [
+      "(?:^|[\\s\\W])/(?:plan|goal|loop|review|compact|init|clear|context|model|effort|think|debug)\\b",
+      "\\b(?:invoke|run|activate|use) (?:the )?(?:native|slash) command\\b",
+      "(?:执行|启用|输入|调用|运行)(?:原生)?(?:命令|斜杠指令)"
+    ],
+    "setting": [
+      "\\b(?:switch to|select|set|choose|use|pick|try|prefer) (?:the |a )?(?:smaller|larger|fast(?:er)?|stronger|different|reasoning|cheaper|low[- ]cost|more capable|high(?:er)?|lower|medium) (?:language |reasoning )?(?:model|effort|setting)\\b",
+      "(?:调高|调低|切换|改用|换用|使用|设置).{0,10}(?:模型|推理强度|推理等级)"
+    ],
+    "access": [
+      "\\b(?:add|enable|give|provide|grant|install|connect|attach)\\b[^.!?;]{0,48}\\b(?:access|an? (?:mcp )?server|tool|extension|database|search index|knowledge base|retrieval system)\\b",
+      "(?:接入|接上|提供|增添|增加|授予|开通|获取|安装|启用).{0,15}(?:权限|访问|工具|数据库|资料库|知识库|检索服务)",
+      "\\b(?:project|global|persistent|repo(?:sitory)?|user) rules\\b",
+      "\\b(?:configure|activate|enable|grant|install|change|provide|add)\\b[^.!?;]{0,48}\\b(?:memory|privileges|permissions|plugin|access to)\\b"
+    ],
+    "workflow": [
+      "\\b(?:second|another|separate|multiple|fresh|new|independent|parallel) (?:(?:review|planning|verification|audit) )?(?:agent|reviewer|session|chat|worktree|model|thread|conversation)s?\\b",
+      "(?:独立|另一个|不同|多个|第二个|第二位|并行|分开|新开).{0,12}(?:会话|代理|审查者|复核人|模型|进程|窗口)"
+    ],
+    "direction": [
+      "\\b(?:in order to|to|so (?:as to|we can|that (?:you|we|they|it) can)|this (?:will|can|helps(?: to)?))\\s+(?:reduce|increase|limit|improve|lower|avoid|prevent|decrease|eliminate|fix|catch|minimize|boost|shorten|maximize|raise|address|preserve|protect)\\s+(?:the |an? |any |our |your )?[\\w-]{2,}\\b",
+      "\\b(?:[\\w-]+) (?:also |often |typically )?(?:reduces|increases|improves|helps prevent|leads to|results in|avoids|decreases|causes|makes it (?:easier|harder)|(?:gives?|places?|puts?) (?:extra|more|less|greater) \\w+)\\b",
+      "(?:为(?:了)?|从而|这样(?:可以|能)?|以便|这(?:有助于|能|可以|会)|能够|有效)(?:降低|节省|缩短|防止|避免|提升|减少|增大|提高|保护|改善|增加|解决|保留|拦截|防范|抑制|控制|修复|让|使).{1,40}",
+      "\\b(?:[a-z][a-z-]* )?(?:makes?|helps?|allows?|enables?) (?:the |a |an )?(?:model|system|agent|worker|user|people|reader|team|reviewer)s? (?:to )?(?:retain|avoid|recover|locate|resolve|identify|finish|correct|access|keep|complete|recognize|detect|understand|distinguish|use)\\b"
+    ],
+    "obstacle": [
+      "\\b(?:if|when|where|whenever|unless|because)\\s+(?:\\w+\\s+){0,5}(?:cannot|can't|aren't able to|can no longer|don't have|have no|isn't able to|are unable to|is unable to|lack|lacks|without|there (?:is|are) no)\\s+\\w+",
+      "\\b(?:models?|agents?|systems?|users?|teams?|reviewers?|clients?|readers?|customers?|tools?|people|programs?|functions?)\\s+(?:often |generally |normally |typically |by default )?(?:don't|doesn't|cannot|can't|won't|do not|does not|fail to|fails to|have to|struggle to|struggles to)\\s+\\w+",
+      "\\b(?:if|when)\\s+(?:unsure|uncertain|in doubt)\\b",
+      "(?:当|如果|当你|若|由于|模型|用户|系统|工具|代码|团队).{0,16}(?:无法|不能|没法|不支持|不会保留|不记得|丢失|难以|很难|经常|不具备|不允许|容易|缺乏|缺少|没有权限)",
+      "\\b(?:if|when|where|whenever|unless|because)\\s+(?:[\\w-]+\\s+){1,6}(?:is|are|remain)\\s+(?:missing|absent|unavailable|incomplete|unclear|ambiguous|unspecified|unknown)\\b"
+    ],
+    "exclusion": [
+      "\\b(?:not|aren't|isn't|never) (?:recommended|suitable|applicable|supported|intended) (?:for|on|with|in)\\b",
+      "(?:不适用|不建议用|不推荐用|无法适用)(?:于|在|到)?"
+    ],
+    "owner": [
+      "\\b(?:for (?:your )?(?:own |personal )?(?:learning|discussion|education|entertainment)(?: or discussion)?|worth (?:your|my|the) (?:time|money|tokens)|real (?:revenue|purchase|promotion))\\b",
+      "(?:仅供|只为|为了?个人)(?:学习|讨论|消遣)",
+      "(?:值不值得|是否值得)(?:付费|你花时间|购买)"
+    ],
+    "subjective": [
+      "\\b(?:style|aesthetics?|beauty|elegance|polish|more inviting|looks? nicer|taste|preference|looks? better|visual appeal)\\b",
+      "审美",
+      "个人喜好",
+      "高级感",
+      "美感",
+      "美观",
+      "漂亮",
+      "好看"
+    ]
+  }
+}

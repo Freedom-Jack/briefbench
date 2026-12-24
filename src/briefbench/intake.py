@@ -2,12 +2,12 @@
 import json, re, runpy
 from collections import defaultdict
 
-from . import diagnostics, log, quality
+from . import admission, diagnostics, log, quality, research
 from .errors import ConfigError, require
 
-NEGATIVE = re.compile(r"(?i)\b(?:never|avoid|do not|don['’]t|without|must not|should not|no)\s+(?!(?:matter|longer)\b)|不要|不得|别问|禁止|无需")
+NEGATIVE = re.compile(r"(?i)\b(?:never|(?<!to )(?<!can )(?<!helps )avoid|do not|don['’]t|without|must not|should not|no)\s+(?!(?:matter|longer)\b)|不要|不得|别问|禁止|无需")
 CONDITION = r"(?:when\b|if\b|unless\b|for\b|before\b|after\b|during\b|where\b|given\b|with\b|当|若|如果|对于|在|面对|遇到|需要|只要|除非|针对|每当|假如|一旦|为|要是|要做|想知道)"
-ASK = re.compile(r"(?i)^ask[.!]?$|\b(?:ask (?:me|if|when|whether|about|the (?:user|client)|for clarification)|interview|clarify|questions?)\b|澄清|追问|询问|先问|访谈|问清")
+ASK = re.compile(r"(?i)^ask[.!]?$|\b(?:ask (?:me|if|when|whether|about|the (?:user|client)|for (?:clarification|a rule))|interview|clarify|questions?)\b|澄清|追问|询问|先问|访谈|问清")
 
 EXAMPLE = re.compile(r"(?i)^(?:for (?:example|instance)\b|example\b|case study\b|suppose\b|imagine\b|(?:we|i) (?:once|recently|found|saw|worked|ran into|asked)\b|例如|比如|举例|案例|示例|假设|上次|我(?:们)?(?:曾|遇到|发现|上次)|有一次)")
 GAP = re.compile(r"(?i)\b(?:ambiguous|unclear|missing|unknown|undefined|incomplete|conflicting|unspecified)\b|不明确|不清|模糊|不确定|缺少|缺失|未定义|不完整|冲突|分散")
@@ -22,9 +22,9 @@ OBSERVATION = (r"(?:(?:this article|our results?|the results?|this (?:reduced|in
                rf"(?!{DIRECTIVE})(?:本文|实验结果|结果显示|作者在|这是|谢谢(?:大家|阅读)|感谢阅读|"
                r"(?:两|三|每|多个|各|这些|那些)(?:个|种|条|组|份|张)?(?:版本|页面|表单|入口|函数|测试|按钮|方案|结果|方法)[^。！？]{0,22}(?:不一致|一致|不一样|一样|相同|不同|相似|相近|差不多|没有差别|都成功|都失败|都通过|都正常)(?:了)?(?=[。！？]|$)|"
                r"(?:之前|此前|当时|最近|去年|昨天|上周|上(?:个)?月|(?:上|本|这|那)一?次|曾经|[新旧老][版的]|原来的|最初|最开始|起初|(?:这|那|本)(?:一|个)?(?:页|屏|段|例|版本|项目|网站|表单)|(?:我|他)们|问题|读者)[^。！？]{0,36}(?:很|是|了|太|曾|有|过|看起来|观察到|实测|发现|反馈)))")
-EXPLANATION = r"(?:this (?:avoids|helps|means|prevents)|because\b|原因|因为|这(?:样)?可以|这是为了|这意味着)"
+EXPLANATION = admission.EXPLANATION
 EXCLUSION = r"(?:not (?:for|when)|except (?:when|for)|does not apply|(?:do not|don't) use (?:it|this) (?:for|when)|不适用|不建议用于|例外)"
-def _passages(text):
+def _passages(text, registered):
     """Keep line numbers in the original, including front matter. Fenced prompts are inert excerpts."""
     skip = header[0].count("\n")+1 if (header:=re.match(r"(?ms)\A---\r?\n.*?^---[ \t]*\r?$",text)) else 0
     fence,lines = None,text.splitlines()
@@ -45,15 +45,20 @@ def _passages(text):
             yield n,1 if lines[n].startswith("=") else 2,line,False
             continue
         content = re.sub(r"^(?:>\s*)*(?:(?:[-*+•]|\d+[.)])\s+|\d+、\s*)?","",line)
-        for part in re.split(rf"(?i)(?<=[.!?。！？])\s*(?={CONDITION}|{DIRECTIVE}|{OBSERVATION}|{EXPLANATION}|{EXCLUSION}|(?:ask|plan|tell|review|avoid|use|check|compare|assess|address|discuss|inspect|audit|trace|validate|measure|record|prefer|keep|test|specify|choose|name|list|write|verify|set|improve|try|design|isolate|separate|never|do not|don['’]t|request|define|consider|remove|identify|ensure|show|provide|give|examine|state|explain|include|let|start|add)\b|请|先|再让|要求|建议|优先|避免|审查|检查|让模型|列出|不要|注意|选择|排除|明确)",content):
+        if content in registered:
+            yield n,0,content,True
+            continue
+        # Split independent clauses with their own subjects. Do not split a method from its purpose.
+        for part in re.split(rf"(?i)[;；]\s*(?=(?:but |and |however, )?(?:i |we |our |my |the team |for |when |please |to (?:avoid|reduce|prevent)|ask |use |check |add |verify |test |inspect |review |attach |list |i prefer |先|我|团队|请|但|为(?:了|避免|减少)|建议|当|如果))|(?<=[.!?。！？])\s*(?={CONDITION}|{DIRECTIVE}|{OBSERVATION}|{EXPLANATION}|{EXCLUSION}|(?:i (?:prefer|like|love|hate)|(?:our |the )?(?:team|client|project) (?:requires|mandates)|then (?:verify|check|ask|test|inspect|review)|ask|plan|tell|review|avoid|use|check|compare|assess|address|discuss|inspect|audit|trace|validate|measure|record|prefer|keep|test|specify|choose|name|list|write|verify|set|improve|try|design|isolate|separate|never|do not|don['’]t|request|define|consider|remove|identify|ensure|show|provide|give|examine|state|explain|include|let|start|add)\b|我(?:偏好|喜欢|个人|更喜欢)|团队(?:要求|规定)|请|先|再让|要求|建议|优先|避免|审查|检查|让模型|列出|不要|注意|选择|排除|明确)",content):
             if part.strip():
                 yield n,0,part.strip(),bool(fence or line!=content and not line.endswith((":", "：")))
 
 def extract(text, entries=()):
     """Keep advice distinct from supporting spans. Never invent an author condition."""
     candidates, sections, previous = [], {0:{}}, None
+    entries = tuple(entries)
     registered = {r["condition"].casefold() for r in entries}
-    passages = list(_passages(text))
+    passages = list(_passages(text,{r["advice"] for r in entries if "advice" in r}))
     for i,(n,level,quote,isolated) in enumerate(passages):
         def span(kind,body=quote):
             return dict(line=n,kind=kind,text=body)
@@ -79,6 +84,15 @@ def extract(text, entries=()):
             previous = None
             continue
         role = "exclusion" if exclusion else "explanation" if re.match(EXPLANATION,body,re.I) else "observation" if re.match(OBSERVATION,match[2] if match else body,re.I) else None
+        if not isolated and i+1<len(passages) and not previous and not re.search(DIRECTIVE,body,re.I):
+            if not match and admission.marked("obstacle",body):
+                frame["paragraph"] = span("paragraph",body),"Inferred"
+                continue
+            if match and re.match(r"(?i)(?:[\w-]+ ){1,5}(?:is|are) (?:included|provided|inserted|applied|available|called)\b", match[2]):
+                frame["background"] = span("background"),None
+                continue
+        if role=="observation" and (isolated or re.match(r"(?i)^(?:i |we |我)",body)) and admission.marked("preference",body):
+            role = None
         situation = SITUATION.match(body) or GAP.search(body) and re.search(r"(?i)\b(?:is|are|was|were)\b|(?:不明确|不清楚?|模糊|不完整|未定义)$",body)
         if role and (match or not (role=="observation" and not isolated and i+1<len(passages) and (example or situation))):
             if previous:
@@ -88,6 +102,10 @@ def extract(text, entries=()):
                 frame[label] = span(label),"Inferred" if role=="explanation" and GAP.search(body) else None
             continue
         if not isolated and not match:
+            if admission.marked("problem",body) and i+1<len(passages) and not re.search(DIRECTIVE,body,re.I) and not explicit:
+                frame["paragraph"] = span("paragraph",body),"Inferred"
+                previous = None
+                continue
             if label:
                 continue
             if example:
@@ -110,7 +128,8 @@ def extract(text, entries=()):
         known = [(part["text"],origin) for part,origin in support if origin and 0<len(part["text"])<=2048]
         condition,origin = max(reversed(known),key=lambda p:p[1]=="Explicit",default=("unspecified",None))
         previous = [dict(part,condition_origin=source) for part,source in support]+[span("advice")]
-        kind = "clarification" if ASK.search(instruction) else "wording"
+        channel = admission.change(instruction)
+        kind = ("workflow" if channel=="access" else channel) if channel!="prompt" else "clarification" if ASK.search(instruction) else "wording"
         candidates.append(dict(quote=quote,condition=condition,instruction=instruction,kind=kind,condition_origin=origin,context=previous))
     require(text.strip() and len(candidates)<=256, "Supply a nonempty source with at most 256 advice spans. Preserve their conditions.")
     return candidates
@@ -242,36 +261,52 @@ def collect(root, directory, digest, search, incoming=None, save=False, admit=No
             for condition in conditions:
                 active[key+"/"+condition][signature] = tasks
         proposals[signature] = dict(mechanism=key,cases=sum(not t["holdout"] for t in tasks.values()),admitted=active_now,conditions=conditions)
+    patterns = {k:re.compile(v["pattern"], re.I) for k,v in rules.items() if "pattern" in v}
+    def mechanisms(c):
+        instruction = c["instruction"].strip()
+        action = re.split(r"(?i)\s+(?:in order )?to (?:avoid|prevent|reduce|improve|limit|catch|detect|ensure)\b|[，,]\s*(?:以便|从而|避免|防止|减少|提高)",instruction,maxsplit=1)[0]
+        return [k for k,p in patterns.items() if p.search(action)]
     for revision, doc in docs.items():
         if "materials" in doc:
             packet = doc["materials"]
             (key,tasks), signature = validate(packet,settings,digest), digest(packet)
-            register(signature,key,tasks,list(map(digest,packet["conditions"])),revision==current)
+            matched = {c["condition"] for c in doc["candidates"] if mechanisms(c)==[key]
+                       and c.get("mechanism",key)==key and not qualifications(c)
+                       and c.get("condition_origin") not in ("Inferred","Exploratory")
+                       and (r:=admission.read(c,doc["text"]))["eligible"]
+                       and not r.get("mapping") and not r["activation_required"]}
+            supported = set(packet["conditions"]) <= matched
+            if supported or (directory/("admitted-"+signature)).exists():
+                register(signature,key,tasks,list(map(digest,packet["conditions"])),supported and revision==current)
     entries = {e["id"]:e for a in public["articles"] for e in a["entries"]}
     claims, gaps, seen = {}, defaultdict(set), {}
-    patterns = {k:re.compile(v["pattern"], re.I) for k,v in rules.items() if "pattern" in v}
     cues = {k:re.compile(v["cues"], re.I) for k,v in rules.items() if "cues" in v}
     concepts = {k:re.compile(v) for k,v in settings["concepts"].items()}
     for revision, doc in sorted(docs.items()):
         for number,c in enumerate(doc["candidates"],1):
             instruction, condition = (c[k].strip() for k in ("instruction","condition"))
-            hits = [k for k,p in patterns.items() if p.search(instruction)]
+            hits = mechanisms(c)
             suggestions = [k for k,p in cues.items() if p.search(instruction)] + [k for k,p in patterns.items() if p.search(condition)]
             if "mechanism" in c:
                 require(c["mechanism"] in rules and c["mechanism"]!="unknown","Use one supported mechanism from the intake rules.")
                 hits, suggestions = [c["mechanism"]], hits+suggestions
             rule = rules[key := hits[0] if len(hits)==1 else "unknown"]
             effect, opposite = c.get("effect") or rule.get("effect"), bool(NEGATIVE.search(instruction))
-            unknown = revision if condition=="unspecified" or key=="unknown" else None
+            unknown = revision if condition=="unspecified" or key=="unknown" and "host" not in c else None
             contrast = {k:c.get(k,rule.get(k)) for k in ("ordinary","metric","risk","population")}
             origin = c.get("condition_origin")
             context = [dict(kind=p["kind"],line=p["line"],hash=digest(p["text"]),condition_origin=p.get("condition_origin")) for p in c.get("context",[])]
             basis = [instruction,condition,c["kind"],effect,c.get("match"),key,unknown,contrast]
+            if "host" in c:
+                basis.append([c["evaluation"],c.get("diagnostic")])
+                if "value" in c or c["host"].get("issues"):
+                    basis.extend((c.get("value"),c["host"].get("issues")))
             basis.extend(p["hash"] for p in context if p["kind"]=="explanation")
             qualifiers = qualifications(c)
             if qualifiers or origin in ("Inferred","Exploratory"):
                 basis.extend((origin,qualifiers))
-            identity = digest(basis)
+            reading = admission.read(c,doc["text"])
+            identity = digest([basis,reading["role"],reading["support"][1:]])
             src = dict(revision=revision,pick=number,source=digest(doc["url"]),quote=digest(c["quote"]),annotated="mechanism" in c,
                        condition_origin=origin,context=context)
             if identity in claims:
@@ -305,7 +340,7 @@ def collect(root, directory, digest, search, incoming=None, save=False, admit=No
                 route = "review contrast"
             if qualifiers or origin in ("Inferred","Exploratory"):
                 route = "review condition"
-            claims[identity] = dict(sources=[src],mechanism=key,condition=digest(condition),condition_origin=origin,intervention=digest(instruction),
+            claims[identity] = dict(sources=[src],admission=reading,mechanism=key,condition=digest(condition),condition_origin=origin,intervention=digest(instruction),
                 panel=None,missing_condition=condition=="unspecified",direction="negative" if opposite else "positive",
                 route=route,scope=scope if route=="check compatible controls" else None,related=related,history=history,signals=signals,alternatives=hits,
                 review_hints=sorted(set(suggestions)-set(hits)),contrast=digest(contrast),predicate=digest(NEGATIVE.sub("",instruction,1).casefold()),
@@ -314,7 +349,34 @@ def collect(root, directory, digest, search, incoming=None, save=False, admit=No
     for identity,row in claims.items():
         key, condition = row["mechanism"],row["condition"]
         panel = key+"/"+condition
+        reading = row["admission"]
+        condition_review = row["route"]=="review condition"
+        if reading.get("origin")=="host":
+            # An original can support research long before a comparable panel exists.
+            first = row["sources"][0]
+            source = docs[first["revision"]]
+            row["research"] = research.assess(public,bank,source["url"],source["candidates"][first["pick"]-1],settings["quality"])
+            row.update(route=reading["role"],scope=None,diagnosis=dict(action=reading["role"],
+                       reason=row["research"]["why"],tasks={},control_leads=[]))
+            continue
+        if reading.get("mapping"):
+            route = row["route"] if condition_review or row["direction"]=="negative" else "review outcome"
+            action = "comparison" if row["direction"]=="negative" else "review"
+            row.update(route=route,scope=None,diagnosis=dict(action=action,reason=reading["reason"],tasks={},control_leads=[]))
+            continue
+        if not reading["eligible"]:
+            prior = diagnostics.diagnose(row,docs,settings,bank,entries,runs)
+            if not reading["terminal"] and (prior.get("record") or prior.get("receipts") or prior["action"] in ("eligibility","comparison","review")):
+                row.update(diagnosis=prior,scope=None)
+                if row["route"] in ("propose shared tasks","extend grader","check compatible controls"):
+                    row["route"] = reading["role"]
+                continue
+            row.update(route=row["route"] if condition_review else reading["role"],scope=None,
+                       diagnosis=dict(action=reading["role"],reason=reading["reason"],tasks={},control_leads=[]))
+            continue
         diagnosis = row["diagnosis"] = diagnostics.diagnose(row,docs,settings,bank,entries,runs)
+        if diagnosis["action"]=="unmeasurable" and row["route"] in ("extend grader","propose shared tasks"):
+            row["route"] = "human judgment"
         if diagnosis["action"]!="materials" or key not in config["profiles"]:
             continue
         row["route"] = "propose shared tasks"
@@ -331,10 +393,18 @@ def collect(root, directory, digest, search, incoming=None, save=False, admit=No
         register(signature,key,tasks,[condition],mine)
         proposals[signature].update(grader=packet["grader"],origin=packet["origin"],validated=True)
     require(not admit or admit in eligible, "Save and review this exact material packet before admission.")
-    panels = probe(recipe,settings,bank,active,digest)
+    panels = probe(recipe,settings,bank,active,digest) if active or any(r["admission"]["eligible"] and r["admission"].get("origin")!="host" for r in claims.values()) else {}
     for identity,row in claims.items():
         key, diagnosis = row["mechanism"],row["diagnosis"]
         panel = key+"/"+row["condition"]
+        if row["admission"]["terminal"]:
+            continue
+        if not row["admission"]["eligible"] or row["admission"].get("mapping"):
+            if not diagnosis.get("record") and not diagnosis.get("receipts"):
+                pending[identity] = dict(action=diagnosis["action"],gap=row["admission"]["reason"],references=row["sources"])
+            continue
+        if row["admission"].get("origin")=="host":
+            continue  # Resolve the actual diagnostic before classifying coverage below.
         if row["route"] in ("extend grader","propose shared tasks") and diagnosis["action"] in ("materials","grader"):
             if panel in active:
                 row["panel"] = panel
@@ -350,7 +420,7 @@ def collect(root, directory, digest, search, incoming=None, save=False, admit=No
             pending[identity] = dict(action=diagnosis["action"],gap=diagnosis["reason"],references=row["sources"],endpoint=row["metric"],risk=row["risk"])
     links,quoted,review = [],{},defaultdict(list)
     for key,claim in claims.items():
-        for clue in (claim["intervention"],*claim["signals"]):
+        for clue in (() if claim["admission"]["terminal"] else (claim["intervention"],*claim["signals"])):
             review[clue].append(key)
         for span in claim["sources"]:
             prior = quoted.setdefault((span["source"],span["quote"]),key)
@@ -371,6 +441,29 @@ def collect(root, directory, digest, search, incoming=None, save=False, admit=No
     for name in sorted(rules.keys() & seen.keys()):
         links.extend([seen[child],seen[name],"possible component"] for child in rules[name].get("component",[]) if child in seen)
     assessment = quality.enrich(root,settings,claims,docs,directory.parent/"quality")
+    for identity,row in claims.items():
+        reading = row["admission"]
+        if reading.get("origin")!="host" or not reading["eligible"]:
+            continue
+        first = row["sources"][0]
+        c = docs[first["revision"]]["candidates"][first["pick"]-1]
+        q = row["quality"]
+        if q.get("lock"):
+            row["diagnosis"].update(action="covered",lock=q["lock"],reason="Scoped diagnostic only. Outcomes remain open.")
+            continue
+        action,reason = "review","Retained without a measurement. Identify a suitable independent outcome and population."
+        if reading.get("issues"):
+            reason = "Review design · "+", ".join(reading["issues"])
+        elif c.get("value") and row["research"]["value"]!="investigate":
+            action,reason = "value",row["research"]["why"]
+        elif reading["activation_required"]:
+            action,reason = "execution","Verify the real activation and separate protocol."
+        elif c.get("diagnostic"):
+            reason = q["next"]
+        elif c.get("effect"):
+            action,reason = "comparison","Inspect the frozen comparison, applicable cases and open checks."
+        row["diagnosis"].update(action=action,reason=reason)
+        pending[identity] = dict(action=action,gap=reason,references=row["sources"],primary=c["evaluation"]["primary"])
     for locked in (*panels.values(),*assessment["panels"].values()):
         path = directory/("panel-"+locked["panel"]["lock"]+".json")
         persist = bool(incoming and (save or admit))

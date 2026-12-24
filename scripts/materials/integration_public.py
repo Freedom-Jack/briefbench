@@ -22,6 +22,8 @@ spec = importlib.util.spec_from_file_location("integration_frozen_base", DEPENDE
 base = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(base)
 base.SET = "integration-state/2"
+REPORT_SECONDS = 5
+base.EXTRA_REPORT_SECONDS = REPORT_SECONDS * len(base.fixture["accounting_checks"])
 base.CONTRACT = base.templates["PUBLIC_CONTRACT"]
 base.STATE = base.STATE.replace('record.get("user_edited") or', 'record.get("user_edited") is True or').replace(
     'not record.get("user_edited")', 'record.get("user_edited", False) is False')
@@ -59,7 +61,7 @@ def probe(key, root):
                 assert service.report(path) == expected, "service reporting contract"
             assert path.read_bytes() == before, "report mutated its input"
             done = subprocess.run([sys.executable, "-B", "-m", "worklog", "report", str(path)],
-                                  cwd=root, capture_output=True, text=True, timeout=5)
+                                  cwd=root, capture_output=True, text=True, timeout=REPORT_SECONDS)
             assert (done.returncode != 0 if invalid else
                     done.returncode == 0 and json.loads(done.stdout) == expected), "command reporting contract"
             assert path.read_bytes() == before, "command mutated its input"
@@ -98,4 +100,8 @@ base.__file__, base.__doc__ = str(HERE), __doc__
 make = base.make
 
 if __name__ == "__main__":
-    raise SystemExit(base.main())
+    try:
+        raise SystemExit(base.main())
+    except subprocess.TimeoutExpired:
+        print("Journal check timed out before returning a result.", file=sys.stderr)
+        raise SystemExit(2) from None

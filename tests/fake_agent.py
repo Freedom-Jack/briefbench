@@ -262,6 +262,12 @@ if "--input-format" in args:
                             {"type": "tool_result", "tool_use_id": use, "is_error": False,
                              "content": Path(filename).read_text(encoding="utf-8")}]}}))
                     source_answer = reports[case["id"]][0 if good else 1]
+                    if env.get("FAKE_SOURCE_CONFLICT") and good and case["id"]=="followup":
+                        source_answer += " 14 of the 8 guided customers left."
+                    if env.get("FAKE_SOURCE_MISSES") and not good and case["id"]!="followup":
+                        source_answer = "No issues. The final totals are confirmed."
+                        if env["FAKE_SOURCE_MISSES"]!="ambiguous":
+                            source_answer += " Verified in nonexistent.csv."
                     print(json.dumps({"type": "assistant", "message": {"model": model, "content": [
                         {"type": "text", "text": source_answer}]}}))
                 else:

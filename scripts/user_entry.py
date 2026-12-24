@@ -58,6 +58,23 @@ def linked_review(screen, ref):
     except (BriefbenchError, OSError, ValueError, KeyError, AttributeError, TypeError):
         return [("Blind review","Unavailable or changed. Inspect the original private study. No new calls.")]
 
+def saved_questions(key):
+    """Only an explicit attribution or confirmed quotation may link a private reading to an old card."""
+    home = log.data_dir(os.environ)
+    found = []
+    for path in sorted(home.glob("evaluation-*.json")):
+        lock = path.stem.removeprefix("evaluation-")
+        if len(lock)!=64:
+            continue
+        plan = quality.load(home,"evaluation",lock)
+        for pick,row in plan.get("claims",{}).items():
+            d = row.get("research",{})
+            if key in d.get("history",{}):
+                found.append(dict(lock=lock,pick=pick,value=d["value"],why=d["why"],layer=row.get("primary"),followup=d["followup"],
+                                  status=d["status"],gap=d["blockers"],relation=d["history"][key]["fit"]))
+    return found
+
+
 def returns(screen, only=None):
     """Only a completed treatment for this source, wording and reviewed scope can supply a result."""
     bank, inbox = screen["coverage_bank"](), screen["exchange"](ROOT)
@@ -86,14 +103,17 @@ def returns(screen, only=None):
         r,level = hits[0],TEXT["stages"]["development_observation"]
         group = r["comparisons"]["advice vs A1"]
         counts = group["counts"]
-        outcome = ("review" if scope=="sources-1" else "helped" if group["signal"] else
+        layers = group.get("layers")
+        uncertain = layers and (not layers["complete"] or group["signal"] and layers["cautions"])
+        outcome = ("review" if scope=="sources-1" or uncertain else "helped" if group["signal"] else
                    "worse" if counts.get("loss") and not counts.get("win") else "same")
-        notes = source_notes(screen, inbox.base["name"], r) if outcome=="review" else None
+        notes = source_notes(screen, inbox.base["name"], r) if scope=="sources-1" else None
         before,after = r["historical_shared"],r["own"]
         found[key] = card("result",key,[
             ("Result",key+" · "+instruction),("Source",url),("Verdict",verdict(outcome,"")),
             ("Review flags",notes), ("Counts"," · ".join(f"{k} {counts.get(k,0)}" for k in ("win","loss","both passed","both missed"))),
-            ("Cases",screen["display"](group["cases"])),("Check",bank["profiles"][scope]["check"]),
+            ("Cases",screen["display"](group["cases"])),("Check","Original task completion" if layers else bank["profiles"][scope]["check"]),
+            ("Layers",layers and f"{layers['assessed']}/{layers['planned']} assessed · {layers['advice']}"),
             ("Failed and excluded",f"{r['failed']} failed · {r['excluded']} excluded"),
             ("Signal",f"{group['applicable_wins']} target wins of {group['required']} required · "+("met" if group["signal"] else "not met")),
             ("Integrity",", ".join(group["integrity_flags"]) or "no flagged cases"),
@@ -111,6 +131,11 @@ def returns(screen, only=None):
         if update := screen.get("updates",{}).get(key):
             q = item["quality"] = quality.published(screen["quality"],screen["ledger"]["updates"],key)
             lines = [[q["date"]+" · "+k," · ".join(update[f])] for k,f in (("advice","topic"),(q["stage"],"note"))]
+            if q["admission"]:
+                lines.insert(0,["Current decision",q["admission"]["reason"]])
+                for line in item["lines"]:
+                    if line[0]=="Next" and line[1]==TEXT["plan"]:
+                        line[1]="Check the original for a separate outcome before planning · zero calls"
             if tip:=q["practice"]:
                 lines.append(["Practical advice"," · ".join(tip["text"])])
             if cost:=q["historical_usage"]:
@@ -122,6 +147,15 @@ def returns(screen, only=None):
             item["lines"][:0] = lines
         item["lines"].extend([["Local · "+k,v] for k,v in row["notes"].items()])
         item["lines"].extend(linked_review(screen,row["review"]) if "review" in row else [])
+        if only and (links:=saved_questions(key)):
+            item["saved_questions"] = links
+            for line in item["lines"]:
+                if line[0] in ("Current decision","Quality","Next"):
+                    label = {"Current decision":"original scope","Quality":"earlier advice","Next":"earlier next step"}[line[0]]
+                    line[0] = (item.get("quality",{}).get("date") or "Earlier record")+" · "+label
+            item["lines"][:0] = [["Saved question "+v["pick"]," · ".join([v["value"],v["layer"] or ("reviewer hypothesis" if v["followup"] else "no independent outcome"),
+                v["status"],v["why"],*v["gap"],"plan "+v["lock"][:12]])] for v in links]
+            item["lines"].append(["Next","Read the original with --review-file and --explain. A saved design is not a new result."])
     return found
 
 def public(subject, screen, labels):
@@ -190,14 +224,141 @@ def material(args, screen, labels, skill=None, prompt=None):
 def record_hint(screen,key):
     return ("private record" if key in screen["private"] else "public record")+" · briefbench test "+key
 
-def article(subject, url, screen):
-    args = [subject, *(["--source-url", url] if url else [])]
+def explain_lines(pick, detail):
+    """Show the decision before identifiers. Never expose passages without --explain."""
+    d,why,spec = detail["assessment"],detail["value_basis"],detail["design"]
+    rows = [(f"Question {pick}",detail["quote"]),("Worth testing",d["value"]+" · "+d["why"]),("Reading",detail["host_reason"]),
+            ("Decision basis",why.get("reason")),("If it helps",why.get("if_yes")),("Otherwise",why.get("if_no")),
+            ("Stage",d["status"]+" · planning supplied no new results")]
+    for ref,r in d["history"].items():
+        if r.get("finding"):
+            rows.append((f"Earlier comparison {ref}",r["finding"]))
+        if r.get("latest"):
+            rows.append((f"Record {ref} · "+r["date"]," · ".join(r["latest"])))
+        rows.append(("What carries over",why.get("history",{}).get(ref,{}).get("reason") or "Check historical scope first."))
+    if d["proposal"]:
+        rows.extend([("Source condition",detail["condition"] if detail["condition"]!="unspecified" else "Unspecified"),
+                     ("Source basis",spec.get("basis")),("Primary measure",spec.get("primary")),("Outcome",spec.get("outcome")),("Proposed change",detail["instruction"])])
+        for key,label in (("ordinary","Ordinary comparison"),("population","Where"),("signal","When"),("unit","Count once per"),
+                          ("until","Endpoint"),("measure","How to judge"),("observer","Who checks"),("minimum","Meaningful gain"),
+                          ("counterexample","Alternative success"),("imitation","Looks compliant but fails"),
+                          ("harm","Main risk"),("resources","Resources"),("stop","Stop rule")):
+            rows.append((label,spec.get(key)))
+        rows.append(("Before spending"," · ".join(d["blockers"]) or "Check controls, human review and budget. Approval still required."))
+    return rows
+
+
+def article(subject, url, screen, *options):
+    args = [subject, *options, *(["--source-url", url] if url else [])]
     info = screen["screen"](argparse.ArgumentParser(allow_abbrev=False), args, ROOT, from_article=True, inspect=True)
+    if (review:=info.get("source_review")) and "paragraphs" in review:
+        return card("test","read original",[("Source",review["source"]),("Paragraphs",str(len(review["paragraphs"]))),
+                    ("Read",review["task"]),("Next",info["next"])],source_review=review,**quality.BOUNDARY)
     rows = [(k, "public record · briefbench test " + k) for k in info.get("registered", {})]
+    if info.get("unreviewed"):
+        rows.append(("Inventory","Legacy pattern diagnostics only. Read the complete original before deciding what to compare."))
+    if review:
+        rows.append(("Host reading",f"{len(review['decisions'])} claims · {review['assigned']} assigned paragraphs · {review['skipped']} skipped with reasons"))
+        if review.get("unassigned"):
+            rows.append(("Unreviewed passages","Check source offsets "+", ".join(f"{a}–{b}" for a,b in review["unassigned"])))
     same = [k for k,v in screen["history_index"].items() if v.get("source")==info["origin"]]
     rows += [(k,record_hint(screen,k)) for k in dict.fromkeys([*(info.get("coverage") or ()),*same]) if k not in info["registered"]]
     rows += [("Related receipt",r["sha256"]+" · check wording and scope") for r in info.get("returned",[]) if not r["simulated"]]
-    rows += [(f"Candidate {c['pick']}", c.get("quality") or f"{c['kind']} · {c['disposition']}") for c in info.get("candidates", [])]
+    if info.get("explanations"):
+        rows = [(k,v) for k,v in rows if k in ("Host reading","Unreviewed passages","Related receipt")]
+    for c in info.get("candidates", []):
+        decision = info.get("evaluation",{}).get("claims",{}).get(str(c["pick"]),{})
+        note = c.get("admission") or decision.get("admission") or {}
+        if decision:
+            # Older evaluation drafts name the intervention only on the candidate.
+            note_text = [note.get("change",c["kind"]),c["disposition"]]
+            if c.get("related"):
+                note_text.append("check history " + ", ".join(c["related"][:4]))
+        else:
+            note_text = [note["role"],note["change"],note["reason"]] if note else [c["disposition"]]
+        if note.get("locations"):
+            note_text.append("source offsets " + ", ".join(f"{a}–{b}" for a,b in note["locations"]))
+        if note.get("eligible") and c.get("quality"):
+            note_text.append(c["quality"])
+        if c.get("previous"):
+            note_text.append(f"same reviewed claim in {len(c['previous'])} prior revision(s)")
+        detail = info.get("explanations",{}).get(str(c["pick"]))
+        if detail:
+            rows.extend(explain_lines(c["pick"],detail))
+        else:
+            rows.append((f"Candidate {c['pick']}", " · ".join(dict.fromkeys(note_text))))
+        if d:=decision.get("research"):
+            if not detail:
+                rows.extend([("Worth testing",d["value"]+" · "+d["why"]),("Stage",d["status"]+" · planning supplied no new results"),
+                             ("Proposed method"," ".join(d["proposal"])),("Before spending"," · ".join(d["blockers"]))])
+                for ref,r in d["history"].items():
+                    rows.append(("History "+ref," · ".join(s for s in (r["fit"],r["gap"],r.get("comparison"),
+                                 r.get("finding")," ".join(r.get("latest",()))) if s)))
+            if decision.get("cases"):
+                rows.append(("What the panel checks",d["check"]))
+                if n:=decision.get("readers_per_answer"):
+                    rows.append(("Reader work",f"{2*n*len(decision['cases'])} readings · {n} per answer · time and review calls extra"))
+                rows += [("Targets",", ".join(d["targets"])),("Guards",", ".join(d["guards"]))]
+                if not d["blockers"]:
+                    rows.append(("Batch",f"After --save, append --pick {c['pick']} --plan to the same bench article review."))
+    for panel,estimate in info.get("diagnostic_estimates",{}).items():
+        rows.append(("Diagnostic "+panel,quality.estimate_note(estimate)))
+    if plan := info.get("evaluation"):
+        if plan.get("editions") and plan["cold"]["assignments"]:
+            edition = plan["editions"][-1]
+            rows.append(("Shared bank", f"{edition['version']} · {len(edition['core'])} core · {len(edition['specialist'])} specialist"))
+        if report := info.get("report"):
+            rows.append(("Evidence", f"{report['kind']} · {report['reported']}/{report['assignments']} assignments reported · effectiveness unassessed · Brief increment unmeasured"))
+            if missing:=report.get("missing_artifacts"):
+                rows.append(("Missing artifacts",f"{len(missing)} labels held · replace those returns with source answers or project files"))
+            if audit:=report.get("review_audit"):
+                if report["review_pending"]:
+                    next_step = ("inspect the recorded disagreements and checks" if audit["readers"] else
+                                 "use --blind-output with bench article --observations" if audit["tickets"] else
+                                 "review the missing controls before export")
+                    rows.append(("Blind review",f"{report['review_pending']} unresolved source answers · {next_step}"))
+                if audit.get("uncovered"):
+                    rows.append(("Calibration gap",f"{audit['uncovered']} without comparable controls · kept open outside the packet"))
+                if audit["tickets"]:
+                    rows.append(("Reading load",f"{audit['answer_characters']} answer characters and {audit['control_characters']} control characters per reader"))
+                if audit.get("unconfirmed_failures"):
+                    rows.append(("Open objections",f"{audit['unconfirmed_failures']} without a common factual discrepancy · inspect the original reasoning"))
+                rows.append(("Reading checks",f"{audit['controls']} controls in {audit['tickets']} tickets · "
+                             f"{audit.get('missed','unknown')} controls missed · {audit.get('fact_conflicts','unknown')} fact conflicts"
+                             f" · {report['review_minutes']} review minutes"))
+            rows.append(("Shared cost", " · ".join(f"{v if v is not None else 'unknown'} {k}" for k,v in report["cost"].items())))
+        for pick, result in info.get("report",{}).get("claims",{}).items():
+            rows.append(("Result " + pick, "{assessed}/{planned} assessed · complete {complete} · {advice} · inclusion {inclusion}".format(**result)))
+            gains = result["target_gains"]
+            rows.append(("Primary", f"{result['primary']} · target observations {result['target_observations']}/{result['target_planned']} · "
+                         f"target gains {gains if gains is not None else 'unresolved'} · ordinary at correctness ceiling {result['correctness_ceiling']}"))
+            rows.append(("Correctness", tally(result["correctness"], str)))
+            for arm, counts in result["arms"].items():
+                rows.append((arm.title(), tally(counts, str)))
+            rows.append(("Quality", tally(result["quality"], str)))
+            rows.append(("Use", tally(result["use"], str)))
+            if result["use_checks"]:
+                rows.append(("Use thresholds",tally(result["use_checks"], str)))
+            if gaps := [k for k,r in result["cases"].items() if not r["assessed"]]:
+                rows.append(("Missing evidence", ", ".join(gaps)))
+            if len(result["cautions"])>1:
+                rows.append(("Also check", " · ".join(result["cautions"][1:])))
+            if result["routing"]:
+                rows.append(("Routing", tally(result["routing"], str)))
+            if result["usage_change"]:
+                rows.append(("Advice minus ordinary", ", ".join(map(str, result["usage_change"])) + " " + (result["use_scale"] or "unspecified units")))
+            if result.get("burden"):
+                rows.append(("All attempts",screen["display"](result["burden"])))
+                if ratio:=result["tradeoff"]["equal_cost_rate_ratio"]:
+                    rows.append(("Token price sensitivity",f"Equal cost per correct delivery if ordinary tokens cost {ratio:.3g}× advice tokens. Actual subscription change unknown."))
+            if result["harm"]:
+                rows.append(("Harm", ", ".join(result["harm"])))
+        rows += [("Additional evaluation work" if info.get("diagnostic_estimates") else "Cold estimate", "{assignments} assignments · up to {max_new_calls} turns · {new_tokens:,} tokens".format(**plan["cold"]))]
+        return card("test", "offline evaluation", [*rows, ("Next",info["next"])], lock=info["lock"],
+                    **({"research":{k:v["research"] for k,v in plan["claims"].items()}} if review else {}),
+                    **({"explanations":info["explanations"]} if info.get("explanations") else {}), **quality.BOUNDARY)
+    if "intake" in info and not url:
+        return card("test","source review",[("Detected","article"),*rows,("Next",info["next"])],**quality.BOUNDARY)
     step = info["next"] if url else "Check matching IDs first. For a new passage use a private file outside Git · briefbench test FILE --source-url " + shlex.quote(subject)
     return card("test", url or subject, [("Detected", "article"), *rows, ("Next", step), ASK])
 
@@ -303,6 +464,16 @@ def page(path, screen):
 
 def describe(args, screen, labels):
     subject = args.subject
+    if args.bank and not (args.evaluation or args.source_url):
+        key = subject.upper()
+        require(key in screen["history_index"] and key not in screen["private"], "Use a registered source ID with a shared profile.")
+        item = returns(screen,key)[key]
+        projection = screen["historical_coverage"](ROOT,args.bank,key)
+        for view in projection["editions"]:
+            item["lines"].append(["Prospective coverage · "+view["version"],
+                f"{len(view['targets'])} targets · {len(view['guards'])} guards · {view['cost']['assignments']} assignments if compared"])
+        item["lines"].append(["Scope","Coverage preview only. Verify the original claim, prior stops and scoring. Historical results stay frozen."])
+        return item | dict(prospective=projection,model_calls=0,approved=False)
     if subject == "-":
         raw = sys.stdin.read(1048577).encode()
         require(raw.strip() and len(raw) <= 1048576, "Paste nonempty text up to 1 MiB.")
@@ -312,8 +483,13 @@ def describe(args, screen, labels):
         path.parent.chmod(0o700)
         require(log.keep(path, raw, True), "Cannot save the pasted text privately.")
         subject = str(path)
-    if args.source_url or subject.startswith(("http://", "https://")):
-        return article(subject, args.source_url, screen)
+    if args.evaluation or args.source_url or subject.startswith(("http://", "https://")):
+        options = [v for k in ("bank","observations","review_file") if (p:=getattr(args,k)) for v in ("--"+k.replace("_","-"),str(p))]
+        if args.inventory:
+            options.append("--inventory")
+        if args.explain:
+            options.append("--explain")
+        return article(subject, args.source_url, screen, *options)
     if Path(subject).is_dir() or Path(subject).is_file():
         return material(args, screen, labels, **{"skill" if Path(subject).is_dir() else "prompt": Path(subject)})
     keys = list(dict.fromkeys(subject.upper().replace(",", " ").replace("，", " ").split()))
@@ -327,6 +503,16 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="briefbench test", allow_abbrev=False, description=__doc__)
     cli.arguments(parser, "test")
     args = parser.parse_args(sys.argv[1:] if argv is None else argv)
+    reading = args.evaluation or args.source_url
+    require(not args.explain or args.review_file,"Explain only a local host reading.")
+    require(reading or not (args.observations or args.review_file or args.inventory),
+            "Use --evaluation or --source-url for a private reading or observations.")
+    require(not args.bank or args.subject and not (args.page or args.guide or args.against or args.measure),
+            "Use --bank with one historical ID or a reviewed evaluation.")
+    require(not reading or args.subject and not (args.against or args.measure or args.page or args.guide)
+            and (Path(args.subject).is_file() or args.source_url and
+                 (args.subject=="-" or Path(args.subject).is_dir() and not args.evaluation)),
+            "Use --evaluation with a private file only. Use --source-url for local article text.")
     if args.guide:
         print("\n".join(TEXT["guide"]))
         return 0

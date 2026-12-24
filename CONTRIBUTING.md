@@ -52,14 +52,14 @@ The files in `skills/brief/` are what the experiments measure.
 
 ## Code and tests
 
-You need Python 3.11 or later, [uv](https://docs.astral.sh/uv/) and git. From a clone:
+You need CPython 3.15, [uv](https://docs.astral.sh/uv/) and git. From a clone:
 
 ```bash
-uv sync
-uv run pytest   # offline tests, on the checkout's pinned Python (3.11)
+uv sync --locked --python 3.15
+uv run --locked pytest   # offline tests, on the checkout's pinned Python (3.15)
 ```
 
-This one run must pass. The offline tests use fake agent CLIs, with no keys and no network, and never touch your `~/.briefbench/`. CI runs them on Python 3.11 and 3.14 for pull requests and for pushes to `main` ([tests.yml](.github/workflows/tests.yml)), so you don't need a second local run.
+This one run must pass. The offline tests use fake agent CLIs, with no keys and no network, and never touch your `~/.briefbench/`. CI runs them on Python 3.15 for pull requests and for pushes to `main` ([tests.yml](.github/workflows/tests.yml)), so you don't need a second local run.
 
 The live tests (`uv run pytest -m live`) call real agent CLIs on your own plan logins. CI never runs them.
 

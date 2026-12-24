@@ -196,7 +196,7 @@ def test_duplicate_check_fields_are_not_replayed(tmp_path):
 
 def test_order_preserved_across_questions_and_replies(tmp_path):
     text = CHECK+"\n"+GOOD
-    (tmp_path/"answer.txt").write_text(text)
+    (tmp_path/"answer.txt").write_bytes(text.encode())
     first, last = tmp_path/"step-1.out",tmp_path/"step-2.out"
     first.write_bytes(turn(EDIT+RUN,action="ask"))
     last.write_bytes(turn(WRITE,text))
@@ -229,6 +229,12 @@ def test_unavailable_sandbox_cannot_start_submission(monkeypatch):
 
 def local_report_grader(monkeypatch):
     # Only run this test's own programs. Production requires the OS boundary before accepting worker code.
+    if sys.platform == "win32":
+        # This local test process can exit on invalid Python. Send each request
+        # immediately so a failed write is not retried when the pipe closes.
+        from functools import partial
+        import subprocess
+        monkeypatch.setattr(subprocess, "Popen", partial(subprocess.Popen, bufsize=0))
     def local(root):
         return [sys.executable,"-I","-B","-S","-c",GRADER["REPORT_PROBE"],str(root)], ["test"]
     grade = GRADER["report_grade"]

@@ -52,8 +52,11 @@ else:
     if mode == "unmetered":
         print(json.dumps({"type":"result","session_id":session,"result":"No work completed."}))
         sys.exit(0)
-    with open(os.environ["FIXTURE_GUIDE_CALLS"], "a") as stream:
-        stream.write(json.dumps({"prompt":prompt,"native":not excluded,"session":session}) + "\\n")
+    # Concurrent controls must never append to the same file.
+    calls = Path(os.environ["FIXTURE_GUIDE_CALLS"])
+    calls.mkdir(exist_ok=True)
+    with (calls / (session + ".json")).open("x") as stream:
+        json.dump({"prompt":prompt,"native":not excluded,"session":session}, stream)
     Path("result.txt").write_text("native" if not excluded else "inline")
     model = next(a.split("=",1)[1] for a in args if a.startswith("--model="))
     main={"input_tokens":10,"output_tokens":5,"cache_creation_input_tokens":0,"cache_read_input_tokens":0}
@@ -104,10 +107,15 @@ def guide_trial(repo, tmp_path, monkeypatch):
 def test_native_launch_and_inline_controls_share_rule_bytes_and_keep_all_usage(guide_trial):
     repo, path, guide, calls = guide_trial
     args = ("ab", "--experiment", "native-guide", "--task", str(path))
-    for options in (("--aa",), ("--only", "b")):
+    observed = []
+    for options, count in ((("--aa",), 2), (("--only", "b"), 1)):
+        before = set(calls.glob("*.json"))
         code, message = command(repo, *args, *options)
         assert code == 0, message
-    observed = [json.loads(line) for line in calls.read_text().splitlines()]
+        added = set(calls.glob("*.json")) - before
+        assert len(added) == count
+        observed.extend(json.loads(p.read_bytes()) for p in added)
+    assert len({row["session"] for row in observed}) == 3
     assert [row["native"] for row in observed] == [False, False, True]
     assert [row["prompt"] for row in observed] == ["Write result.txt\n\n" + guide] * 2 + ["Write result.txt"]
     lines = read_entries(Path(os.environ["BRIEFBENCH_HOME"]) / "log.jsonl")

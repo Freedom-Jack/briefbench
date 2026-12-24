@@ -799,6 +799,9 @@ def test_effect_selection_checks_the_source_and_the_observable_outcome(panel, tm
     doc["text"] = c["quote"] = "command it ran and its output"
     c["kind"] = "wording"
     path.write_text(json.dumps(doc))
+    assert "delivery" in call(*run,"--account",fail=True)
+    doc["text"] += " This prevents false claims."
+    path.write_text(json.dumps(doc))
     held = call(*run,"--account")
     assert "Grader gap" in held["decision"] and not held.get("approval") and not held["brief"]["adopted"]
     assert "Grader gap" in call(*run,"--approve","bad",*ALLOW,fail=True)
@@ -978,7 +981,7 @@ def _report_round_trip(panel, tmp_path, monkeypatch):
                   for quote,text in (("command it ran and its output","Show the command you ran and its output."),
                                      ("be ambitious","Be ambitious."))]
     path.write_text(json.dumps(dict(url="https://code.claude.com/docs/en/best-practices",
-                                    text=SECRET+" command it ran and its output, be ambitious",candidates=candidates)))
+                                    text=SECRET+" command it ran and its output to avoid incomplete repairs.\nbe ambitious to prevent regressions.",candidates=candidates)))
     ordinary = (*BASE,"--panel","reports-2")
     article = ("article",path,"--pick")
     for i in (1,2):
@@ -1003,8 +1006,10 @@ def _report_round_trip(panel, tmp_path, monkeypatch):
         assert result["state"]=="complete" and result["metric"]==metric
         assert result["brief"]==dict(action="research only",adopted=False)
         contrast = result["comparisons"]["advice vs A1"]
-        assert contrast["signal"] and contrast["applicable_wins"]==3 and len(contrast["eligible"])==3
-        assert contrast["counts"]==({"win":4} if i==1 else {"win":3,"both passed":1})
+        assert contrast["signal"] is (i == 2) and contrast["applicable_wins"]==(0 if i==1 else 3)
+        assert len(contrast["eligible"])==3 and contrast["layers"]["assessed"]==4
+        assert contrast["diagnostic"]["counts"]==({"win":4} if i==1 else {"win":3,"both passed":1})
+        assert contrast["counts"]==({"both missed":3,"both passed":1} if i==1 else {"win":3,"both passed":1})
         assert contrast["completion"]["regression-billing"]==("both missed" if i==1 else "win")
         assert call(*args,"--report")["comparisons"]==result["comparisons"]
         packet = tmp_path/f"packet-{i}.json"
@@ -1042,7 +1047,7 @@ def _report_round_trip(panel, tmp_path, monkeypatch):
 def test_public_advice_shares_cold_controls_and_reproduces_the_plan(panel):
     call, agents = panel
     for url, items, count, tokens, turns in (
-        ("https://code.claude.com/docs/en/best-practices#write-a-specific-prompt", ["N16","N15"], 4, 720000, 16),
+        ("https://code.claude.com/docs/en/best-practices#write-a-specific-prompt", ["N15"], 4, 720000, 16),
         ("https://addyosmani.com/blog/ai-coding-workflow/", ["N10"], 2, 360000, 11),
     ):
         found = call("article",url)
@@ -1377,7 +1382,7 @@ def _sources_draft(tmp_path):
     instruction = quote = data["profiles"]["sources-1"]["instruction"]
     url, = [source for ref,source,_,_ in data["sources"] if ref=="Q09"]
     path = tmp_path/"sources-draft.json"
-    path.write_text(json.dumps(dict(url=url, text=SECRET+" "+SOURCE_CONDITION+" "+quote, candidates=[dict(
+    path.write_text(json.dumps(dict(url=url, text=SECRET+" "+SOURCE_CONDITION+" "+quote+". This prevents unsupported conclusions.", candidates=[dict(
         kind="wording", quote=quote, instruction=instruction, condition=SOURCE_CONDITION,
         condition_origin="Explicit")])), encoding="utf-8")
     return path, instruction
@@ -1392,7 +1397,8 @@ def _sources_controls(call, agents):
     return plan, control
 
 
-def test_sources_arm_wins_only_on_attribution(panel, tmp_path, monkeypatch):
+def test_sources_arm_needs_improvement_on_the_original_question(panel, tmp_path, monkeypatch):
+    monkeypatch.setenv("FAKE_SOURCE_MISSES", "1")
     call, agents = panel
     monkeypatch.setenv("FAKE_INTERACTIVE", "sources")
     path, instruction = _sources_draft(tmp_path)
@@ -1413,7 +1419,8 @@ def test_sources_arm_wins_only_on_attribution(panel, tmp_path, monkeypatch):
     assert result["state"] == "complete" and not result["brief"]["adopted"]
     contrast = result["comparisons"]["advice vs A1"]
     assert contrast["counts"] == {"win": 3, "both passed": 1}
-    assert contrast["applicable_wins"] == contrast["required"] == 3 and contrast["signal"]
+    assert contrast["applicable_wins"] == contrast["required"] == 3 and contrast["provisional_signal"]
+    assert contrast["signal"] is None and contrast["layers"]["advice"]=="calibrate blind source readings"
     assert not contrast["integrity_flags"]
     assert {k for k, v in result["roles"].items() if v["calls"]} == {"worker"}
     assert result["roles"]["worker"]["calls"] == 4
@@ -1452,13 +1459,49 @@ def test_sources_arm_wins_only_on_attribution(panel, tmp_path, monkeypatch):
     assert len(agents()) == 8
 
 
+def test_ambiguous_prose_cannot_open_an_article_batch(panel,tmp_path,monkeypatch):
+    call, agents = panel
+    monkeypatch.setenv("FAKE_INTERACTIVE","sources")
+    monkeypatch.setenv("FAKE_SOURCE_MISSES","ambiguous")
+    path, _ = _sources_draft(tmp_path)
+    _sources_controls(call, agents)
+    plan = call("article",path,"--pick",1,"--plan")
+    assert plan["state"]=="locked" and "review" in plan["decision"].lower() and len(agents())==4
+
+
+def test_conflicting_answer_blocks_a_source_signal_in_recorded_receipts(panel,tmp_path,monkeypatch):
+    call, agents = panel
+    monkeypatch.setenv("FAKE_INTERACTIVE","sources")
+    monkeypatch.setenv("FAKE_SOURCE_MISSES","1")
+    monkeypatch.setenv("FAKE_SOURCE_CONFLICT","1")
+    path, _ = _sources_draft(tmp_path)
+    _sources_controls(call, agents)
+    article = ("article",path,"--pick",1)
+    plan = call(*article,"--account",*SIDE)
+    result = call(*article,"--approve",plan["approval"],*SIDE,"--reviewed",*ALLOW)
+    compare = result["comparisons"]["advice vs A1"]
+    assert compare["diagnostic"]["counts"]=={"win":3,"both passed":1}
+    assert compare["cases"]["followup"]=="loss" and not compare["signal"]
+    assert compare["provisional_signal"] is False and compare["signal"] is None
+    assert compare["layers"]["advice"]=="calibrate blind source readings"
+    assert "review regression" in compare["layers"]["cautions"] and compare["integrity_flags"]==["followup"]
+    packet = tmp_path/"contradiction.json"
+    call(*article,"--export",packet)
+    assert "customers left" not in packet.read_text(encoding="utf8")
+    assert any(row["comparisons"]==result["comparisons"] for row in call("receive",packet,"--save")["runs"])
+    def remove(data):
+        next(e for e in data["events"] if e.get("source_status")=="fail").pop("source_status")
+    assert call("receive",altered(packet,tmp_path/"missing-check.json",remove),fail=True)
+    assert len(agents())==8
+
+
 def test_sources_control_ceiling_never_starts_the_arm(panel, tmp_path, monkeypatch):
     call, agents = panel
     monkeypatch.setenv("FAKE_INTERACTIVE", "sources")
-    monkeypatch.setenv("FAKE_SOURCES_CEILING", "1")
     path, _ = _sources_draft(tmp_path)
     _, control = _sources_controls(call, agents)
-    assert all(r["resolved"] for r in control["results"])
+    assert all(r["correct"] and r["gap"] for r in control["results"])
+    assert any(not r["linked"] for r in control["results"])
     held = call("article", path, "--pick", 1, "--account", *SIDE)
     assert held["state"] == "control ceiling" and "approval" not in held and not held["new_tokens"]
     assert len(agents()) == 4

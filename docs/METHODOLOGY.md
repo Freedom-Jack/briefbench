@@ -19,6 +19,15 @@ An intervention can produce a smaller benefit on a continuous scale,
 with a cost or a risk elsewhere. Predeclare the primary change and harm
 rule. Report exploratory replays with their original task count.
 
+Start with a [host reading](technique-selection.md#read-the-source-before-selecting-tasks).
+Keep author evidence separate from reviewer hypotheses. The host
+checks intent and consequences. Programmatic checks bind the reading
+to the source and keep assignments, observations and costs consistent.
+Challenge the proposed measure with an alternative success and a
+surface-compliant failure. Separate readers can share blind spots.
+Preserve disagreements and test decisions against observable facts,
+unseen cases and subsequent tasks.
+
 The [bounded selection design](technique-selection.md) gives a
 low-cost way to check applicability. Review the condition and use
 comparable information budgets. Freeze the eligible task metadata,
@@ -52,13 +61,12 @@ An earlier statement that a comparison had yet to run is dated. For example,
 F03 later had a removal comparison, F08 had six test-first pairs and R07
 had six pressure pairs. Keep those populations separate.
 
-A practical recommendation answers what a person might try in a specified
-situation. It can concern a useful deliverable or a tool outside the prompt
-editor. N16 changed evidence delivery from 0/4 to 4/4 with all repairs
-passing in both arms. Q09's mechanical and blind directions disagree.
-Neither justifies a default change to Brief. The practical filters
-(21 to consider, six to skip, 13 already covered) count identifiers.
-The other 82 stay visible without a recommendation. None of the 122
+The dated practical filters (21 to consider, six to skip, 13 already
+covered) count identifiers. Current [source review](technique-selection.md#read-the-source-before-selecting-tasks)
+takes precedence when choosing new work. N16 changed evidence delivery
+from 0/4 to 4/4 with all repairs passing in both arms. It leaves review
+effort unmeasured. Q09's mechanical and blind directions disagree.
+Treat the extra reporting as an obligation when requested. None of the 122
 has a measured increment against 0.2.1 in this record.
 
 A development signal on an article must have an eligible intervention

@@ -138,10 +138,12 @@ def test_planned_sources_are_searchable_without_adding_results_or_accessing_old_
     mixed = call("preview","--history","N15 F13 n10 N16 F01 N16 " + others)
     for field in ("matches","comparisons","usage_groups","as_of"):
         assert mixed[field] == base[field]
-    assert mixed["planning_sources"] == {name:dict(url=url,effect=effect) for name,url,_,effect in index["sources"]}
-    assert "Q09" in mixed["planning_sources"]
+    closed={"N16","Q09"}
+    assert mixed["planning_sources"] == {name:dict(url=url,effect=effect) for name,url,_,effect in index["sources"] if name not in closed}
+    assert set(mixed["admission"])==closed and closed<=mixed["findings"].keys()
+    assert all(v["role"]=="delivery" for v in mixed["admission"].values())
     single = call("preview","--history","n16")
-    assert list(single["planning_sources"]) == ["N16"]
+    assert not single["planning_sources"] and single["admission"]["N16"]["terminal"]
     assert not any(single[k] for k in ("matches","comparisons","usage_groups","approved","model_calls","new_calls"))
     out, err = io.StringIO(), io.StringIO()
     assert cli.run(["bench","preview","--history","N15 N16 N10"],stdout=out,stderr=err) == 0,err.getvalue()

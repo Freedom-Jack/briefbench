@@ -3,6 +3,7 @@ import io
 import json
 import os
 import runpy
+import shlex
 from types import SimpleNamespace
 
 import pytest
@@ -49,9 +50,12 @@ def test_a_public_id_gets_the_fixed_result_card_and_search_words_get_a_list():
 
 
 def test_private_materials_get_a_test_card_and_pasted_text_stays_private(tmp_path):
-    skill = card(str(ROOT / "skills" / "brief"))
+    folder = ROOT / "skills" / "brief"
+    skill = card(str(folder))
     assert lines(skill)["Detected"] == "private rewriting skill" and skill["missing"] == ["success check"]
-    assert "--b skill:" in lines(skill)["Next"] and "Nothing runs" in lines(skill)["Approval"]
+    command = shlex.split(lines(skill)["Next"].split(" · ", 1)[0])
+    assert command[-2:] == ["--b", f"skill:{folder}"]
+    assert "Nothing runs" in lines(skill)["Approval"]
     pasted = card("-", "--measure", "tests pass", stdin="Write the plan before any code.\n")
     saved = log.data_dir(os.environ) / "inputs"
     path, = saved.iterdir()
@@ -201,7 +205,10 @@ def test_a_registered_plan_is_findable_by_id_and_url_without_a_tested_claim(key)
     assert key in lines(by_url) and url in json.dumps(by_url)
     for plan in (by_id,card(key.lower())):
         assert plan["card"]=="search" and "verdict" not in plan
-        assert "briefbench bench article FILE --pick N --plan" in lines(plan)["Next"]
+        if key in ("N16","Q09"):
+            assert "--pick" not in lines(plan)["Next"] and plan["quality"]["admission"]["terminal"]
+        else:
+            assert "briefbench bench article FILE --pick N --plan" in lines(plan)["Next"]
         assert "zero calls" in lines(plan)["Next"]
     if key == "N16":
         assert "N15" in lines(by_url)
@@ -363,7 +370,8 @@ def test_history_and_lookup_distinguish_current_advice_snapshot_and_adoption(tmp
     text = path.read_text(encoding="utf-8")
     data = json.loads(text.split('<script id="data" type="application/json">')[1].split("</script>")[0])
     items = {r["subject"]:r for r in data["results"]}
-    assert len(items) == 122 and sum("Practical advice" in lines(r) for r in items.values()) == 40
+    assert len(items) == 122 and sum("Practical advice" in lines(r) for r in items.values()) == 37
+    assert all("Practical advice" not in lines(items[k]) for k in ("N16","N11","N32","Q09"))
     assert "keep it in my Brief" not in text and "keep it in my Brief" not in run("--guide")[1]
     assert all("unmeasured" in lines(r)["Daily Brief"] and "not adopted" in lines(r)["Daily Brief"] for r in items.values())
     for key in ("N16", "F03", "R07", "X02", "Q09"):

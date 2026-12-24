@@ -757,7 +757,11 @@ authored public-contract integration designs. Each component has its own
 contract, public smoke tests and private grader. The generator verifies
 both starter failures, each singly repaired case and the complete repair.
 Both component grades are required for an overall pass. Project and grader
-copies stay in the local private bank.
+copies stay in the local private bank. The accounting probe runs the
+report command once on history and once per additional fixture. Each
+command keeps its five-second limit. The outer check allows for the
+sequential calls. A checker timeout leaves the combined score unknown.
+Keep previous task and checker hashes with their original results.
 
 The recipe imports the exact four integration-state/2 tasks and two focused
 edits. The seven cases can support settings, delegation and review studies.

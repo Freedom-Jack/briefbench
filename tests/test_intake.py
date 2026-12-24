@@ -16,6 +16,9 @@ def run(tmp_path,monkeypatch,agents):
     monkeypatch.setattr(maintenance,"ROOT",ROOT)
     def command(*args,error=False):
         stdout, stderr = io.StringIO(),io.StringIO()
+        # Exercise the existing extraction and maintenance diagnostics independently of host review.
+        if args[:2]==("bench","article") and "--pick" not in args:
+            args = (*args,"--inventory")
         code = cli.run([*map(str,args),"--json"],stdout=stdout,stderr=stderr)
         assert not agents()
         if error:
@@ -25,7 +28,7 @@ def run(tmp_path,monkeypatch,agents):
         return json.loads(stdout.getvalue())
     return command
 
-def source(folder, name, text="When using research, cite original sources.", **extra):
+def source(folder, name, text="When using research, cite original sources to avoid errors.", **extra):
     path = folder/(name+".json")
     path.write_text(json.dumps(dict(url=f"https://example.org/{name}",text=text,**extra)),encoding="utf-8")
     return path
@@ -57,10 +60,10 @@ def test_cross_source_reuse_is_idempotent_and_conditions_are_separate(run,tmp_pa
     assert len(next(iter(both["claims"].values()))["sources"])==2
     assert "cite original sources" not in json.dumps(both)
     assert run("maintenance")[0]["token"]!=before
-    c=source(tmp_path,"three","When using medical research, cite original sources.")
+    c=source(tmp_path,"three","When using medical research, cite original sources to avoid errors.")
     diff=add(c)
     assert len(diff["claims"])==2 and diff["links"][0][2]=="different conditions"
-    d=source(tmp_path,"four","When using research, never cite original sources.")
+    d=source(tmp_path,"four","When using research, never cite original sources to avoid errors.")
     opp=add(d)
     assert len(opp["claims"])==3 and any(r[2]=="possible conflict" for r in opp["links"])
     assert list(opp["gaps"])==["citations/grounding"]
@@ -74,7 +77,7 @@ def test_preview_shows_control_costs_and_separates_usage_from_claims(run,tmp_pat
     assert not list(log.data_dir(os.environ).rglob("source-*.json"))
     assert run("bench","article",src,"--pick",1,"--account",error=True)
     queue=data["intake"]
-    assert {r["route"] for r in queue["claims"].values()}=={"human judgment","verify scope"}
+    assert {r["route"] for r in queue["claims"].values()}=={"preference","verify scope"}
     chosen=queue["panels"]["missing-decisions"]
     assert len(chosen["panel"]["selected"])==4
     assert chosen["cold"]["calls"]==66 and not chosen["cold"]["decision_ready"]
@@ -87,7 +90,7 @@ def test_preview_shows_control_costs_and_separates_usage_from_claims(run,tmp_pat
 
 def test_private_bank_admission_rechecks_every_claim_and_preserves_prior_snapshots(run,tmp_path):
     a=source(tmp_path,"old")
-    b=source(tmp_path,"new","When using research, cite sources for each claim.",materials=packets())
+    b=source(tmp_path,"new","When using research, cite sources for each claim to prevent incorrect conclusions.",materials=packets())
     first=run("bench","article",a,"--save")["intake"]
     preview=run("bench","article",b)["intake"]
     signature,=preview["materials"]
@@ -164,7 +167,7 @@ def test_materials_do_not_close_other_populations_or_promote_a_mismatched_effect
     src=source(tmp_path,"first",materials=packets())
     signature,=run("bench","article",src,"--save")["intake"]["materials"]
     run("bench","article",src,"--admit",signature)
-    diff=source(tmp_path,"two","When discussing astronomy, cite sources.")
+    diff=source(tmp_path,"two","When discussing astronomy, cite sources to avoid errors.")
     data=run("bench","article",diff,"--save")["intake"]
     assert len(data["gaps"]["citations/grounding"])==1
     candidate=dict(instruction="draw an elephant.",condition="business",kind="clarification",quote="business",
@@ -197,7 +200,7 @@ def test_cross_mechanism_holdout_and_panel_locks(run,tmp_path,changed):
             c["prompt"] = c["prompt"].replace("Look up item ", "Look up entry ")
             c["query"] = c["query"].replace("item ", "entry ")
             c["records"] = {k:v.replace("item ", "entry ") for k,v in c["records"].items()}
-    src=source(tmp_path,"second","When using research, quote the evidence.",materials=candidate)
+    src=source(tmp_path,"second","When using research, quote the evidence to prevent errors.",materials=candidate)
     signatures=run("bench","article",src,"--save")["intake"]["materials"]
     other,=set(signatures)-{sig}
     assert "reserved" in run("bench","article",src,"--admit",other,error=True)
@@ -247,7 +250,7 @@ def test_admitting_a_second_population_does_not_disturb_the_first(run,tmp_path):
             c["prompt"]=c["prompt"].replace("Look up item", "Look up "+word)
             c["records"]={k:v.replace("item",word) for k,v in c["records"].items()}
             c["group"]=key+"-"+c["group"]
-        src=source(tmp_path,key,condition+", cite original sources.",materials=data)
+        src=source(tmp_path,key,condition+", cite original sources to avoid errors.",materials=data)
         saved=run("bench","article",src,"--save")["intake"]
         signature,=(k for k,v in saved["materials"].items() if not v["admitted"])
         return run("bench","article",src,"--admit",signature)["intake"]
@@ -294,14 +297,17 @@ def test_a_named_effect_does_not_authorize_an_unrelated_or_opposite_intervention
     path=source(tmp_path,"unsupported",instruction,candidates=[advice])
     plan=run("bench","article",path)
     assert not plan["cold_controls"] and plan["candidates"][0]["coverage"]["hold"]
-    proposed=run("bench","article",path,"--pick","1","--plan")
-    assert proposed["state"]=="coverage gap" and not proposed["approved"] and not proposed["model_calls"]
+    if plan["candidates"][0]["admission"]["eligible"]:
+        proposed=run("bench","article",path,"--pick","1","--plan")
+        assert proposed["state"]=="coverage gap" and not proposed["approved"] and not proposed["model_calls"]
+    else:
+        assert "No new treatment" in run("bench","article",path,"--pick","1","--plan",error=True)
     assert run("bench","article",path,"--pick","1","--approve","wrong",error=True)
 
 
 def test_conflicting_representative_cannot_hide_other_links(run,tmp_path):
-    doc=source(tmp_path,"related",text="When auditing claims, never cite a report. "
-               "When auditing claims, cite a report. When auditing claims, cite the original source.")
+    doc=source(tmp_path,"related",text="When auditing claims, never cite a report to avoid errors. "
+               "When auditing claims, cite a report to avoid errors. When auditing claims, cite the original source to avoid errors.")
     x=run("bench","article",doc)["intake"]
     assert {row[2] for row in x["links"]}=={"different intervention","possible conflict"}
     assert len(x["gaps"]["citations/grounding"])==2
@@ -319,8 +325,11 @@ def test_a_valid_phrase_outside_the_reviewed_population_does_not_open_a_panel(ru
     src=source(tmp_path,"other",instruction,candidates=[c])
     x=run("bench","article",src)
     assert not x["cold_controls"] and not x["approved"] and not x["model_calls"]
-    proposal=run("bench","article",src,"--pick","1","--plan")
-    assert proposal["state"]=="coverage gap" and not proposal["approved"]
+    if x["candidates"][0]["admission"]["eligible"]:
+        proposal=run("bench","article",src,"--pick","1","--plan")
+        assert proposal["state"]=="coverage gap" and not proposal["approved"]
+    else:
+        assert "No new treatment" in run("bench","article",src,"--pick","1","--plan",error=True)
 
 
 @pytest.mark.parametrize(("text","wanted"),[
@@ -360,7 +369,8 @@ def test_a_sentence_with_two_actions_cannot_silently_advance(run,tmp_path):
     s=source(tmp_path,"both","If a repair is requested, add code comments and show the command and test output.")
     x=run("bench","article",s)
     row,=x["intake"]["claims"].values()
-    assert row["route"]=="split mechanisms" and not row["scope"]
+    assert row["route"]=="delivery" and not row["scope"] and not x["intake"]["pending"]
+    assert len(row["alternatives"]) >= 2
     assert {"N11","N16"}<=set(row["related"])
     assert not x["cold_controls"] and not x["approved"]
 
@@ -379,7 +389,7 @@ def test_registered_phrase_in_raw_article_cannot_price_an_unreviewed_contrast(ru
     assert not direct["cold_controls"] and direct["candidates"][0]["coverage"]["hold"]
     assert not direct["approved"] and not direct["model_calls"]
     assert "N10" in direct["coverage"]  # Keep the article-level index.
-    selected=dict(quote=text,kind="clarification",condition="When a project default is missing",
+    selected=dict(quote=f"When {phrase}, ask the user about project context",kind="clarification",condition="When a project default is missing",
                   instruction="Ask the user for the missing project convention.",effect=effect)
     raw.write_text(json.dumps(dict(url=url,text=text,candidates=[selected])))
     checked=run("bench","article",raw)
@@ -388,7 +398,7 @@ def test_registered_phrase_in_raw_article_cannot_price_an_unreviewed_contrast(ru
 
 
 def test_optional_classification_pass_keeps_attribution_and_never_runs(run, tmp_path):
-    sentence="For portraits, use the notebook margin."
+    sentence="For portraits, use the notebook margin to avoid errors."
     candidate=dict(quote=sentence,kind="wording",condition="For portraits",instruction="use the notebook margin.")
     first=source(tmp_path,"workshop",sentence,candidates=[candidate])
     initial=run("bench","article",first,"--save")["intake"]
@@ -421,8 +431,8 @@ def test_default_maintenance_view_has_a_bounded_summary(run,tmp_path):
     assert len(stdout.getvalue())<300
     fresh=source(tmp_path,"new","If a visitor needs cheering up, make them feel better.")
     stdout=io.StringIO()
-    assert cli.run(["bench","article",str(fresh)],stdout=stdout,stderr=stderr)==0
-    assert "citations" not in stdout.getvalue() and "human judgment" in stdout.getvalue()
+    assert cli.run(["bench","article",str(fresh),"--inventory"],stdout=stdout,stderr=stderr)==0
+    assert "citations" not in stdout.getvalue() and "preference" in stdout.getvalue()
 
 
 def test_private_overrides_are_identified_without_printing_the_wrong_endpoint(run,tmp_path):
@@ -439,7 +449,7 @@ def test_private_overrides_are_identified_without_printing_the_wrong_endpoint(ru
 def test_long_markdown_keeps_fenced_prompts_and_skips_the_header(run,tmp_path):
     skill=tmp_path/"source.md"
     fenced=chr(96)*3
-    lines=[f"When checking inquiry {i}, cite sources for each claim." for i in range(39)]
+    lines=[f"When checking inquiry {i}, cite sources for each claim to prevent incorrect conclusions." for i in range(39)]
     text="\n".join(["---","name: demo","license: example","custom-field: never ask questions","---",
                     "# Suggestions",fenced+"text",*lines,fenced,"","If uncertain, ask."])
     skill.write_text(text)
@@ -448,7 +458,9 @@ def test_long_markdown_keeps_fenced_prompts_and_skips_the_header(run,tmp_path):
     assert len(first["candidates"])==40 and all(row["candidate"] for row in first["candidates"])
     assert len(first["intake"]["claims"])==40 and len(first["intake"]["gaps"]["citations/grounding"])==39
     assert run(*options,"--save")==first
-    assert all(row["route"] in ("verify scope","propose shared tasks") for row in first["intake"]["claims"].values())
+    routes = [row["route"] for row in first["intake"]["claims"].values()]
+    assert routes.count("review outcome")==1
+    assert sum(r in ("verify scope","propose shared tasks") for r in routes)==39
     assert run(*options,"--pick","1","--plan",error=True)
     too_many=source(tmp_path,"many",text,candidates=intake.extract(text))
     assert run("bench","article",too_many,error=True)

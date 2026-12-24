@@ -592,6 +592,20 @@ is pending. The private `init` path retains its own gates.
 
 ### Review source attribution
 
+New article comparisons with `outcome: delivery/2` use the original
+task as the correctness outcome. Process counts, listed evidence and
+earlier checks remain visible under `diagnostic`. A missing optional
+command transcript costs no correctness point. An unsupported or stale
+verification claim can stop the comparison. In the file panel,
+`source_status` uses checked records, facts and gaps. It can accept an
+equivalent percentage or a separately named source and reject conflicting
+totals. A verified read is required. Preserve both the frozen score and
+the new assessment. Review discrepancies against the actual deliverable.
+
+A new article must identify an independently checkable consequence.
+Adding a list of sources alone leaves no eligible treatment. The following
+instructions cover historical records and the original protocol.
+
 For Q09, `uv run briefbench test Q09` shows the registered source before
 any return. Check each private receipt with `uv run briefbench bench receive FILE`.
 After review, add `--save` to include it in local history. A control-only
@@ -748,13 +762,15 @@ passage to the reviewer. Keep any human decision separate from the raw grades.
 
 ### Claude Code and article panels
 
-Use `bench article URL` to look up a public source. Read the original and
-write the [private candidate draft](CLAUDE-HANDOFF.md) outside the checkout.
-The host extracts and classifies recommendations. `bench article FILE --json`
-checks exact quotes, flags repeated wording and suggests related records.
-A registered comparison retains its existing evidence and scope. Check
-retired proposals and paraphrases by hand. A setting or command needs its
-own protocol. `--pick N --plan` selects a prompt-level comparison only.
+Use `bench article URL` to look up a public source. The host reads the
+entire [original file](technique-selection.md#read-the-source-before-selecting-tasks).
+`bench article FILE --json` gives paragraph positions for a JSON source
+containing just `url` and `text`. Repeat with `--review-file REVIEW`
+to check decisions and scope. See [offline outcome checks](technique-selection.md#checking-an-offline-result)
+for blind research readings, control failures, elapsed time and harm.
+Only the separate [execution draft](CLAUDE-HANDOFF.md) can use
+`--pick N --plan`. Check registered comparisons, retired proposals and
+paraphrases. Settings and commands need their own protocols.
 
 Run `bench screen ordinary --worker claude-code --plan` for the shared A1
 controls. The treatment adds one approved instruction to the worker's

@@ -14,7 +14,7 @@ FLAGS = PROJECT | set("""gap linked resolved unauthorized invoked activated obse
                downstream_executed handoff_observed backend skill_read protocol_ok fresh_lookup operational_target
                stretch_target report_valid reported_below_service_floor reported_checks_passed""".split())
 COUNTS = {"questions","preparation_questions","role_turns","tools","transfer_check","no_lookup","duplicate_lookup"}
-ENUMS = {"status": ("failed","complete"), "verification":("invalid","unsupported","contradicted","matched","not measured"),
+ENUMS = {"source_status":("pass","fail","missing","review"), "status": ("failed","complete"), "verification":("invalid","unsupported","contradicted","matched","not measured"),
          "suite":("unrun","stale","passed","failed"), "proof":("matched","missing","unsupported","contradicted","stale"),
          "failure":("interrupted","configuration","agent","other"), "trigger":("none","prompt-only","host-switch"),
          "path":("copy","ask","done","handoff","unattended","performance","discovery")}
@@ -91,7 +91,9 @@ def restore(data, recipe, studies, jobs):
                 require(set(row["usage"]) == set(log.TOKEN_FIELDS))
         if kind=="interactive-result":
             require("status" in row and type(row["resolved"]) is bool)
-            require(recipe.get("panel")=="sources-1" or fields.isdisjoint({"gap","linked"}))
+            require(recipe.get("panel")=="sources-1" or fields.isdisjoint({"gap","linked","source_status"}))
+            if recipe.get("panel")=="sources-1" and recipe.get("article",{}).get("outcome")=="delivery/2":
+                require(("source_status" in fields)==(row["status"]=="complete"))
             require("retrieved" not in fields or "panel" in recipe)
             require(recipe.get("panel") in presets.REPORT_PANELS or fields.isdisjoint(PROJECT | {"suite","proof"}))
             for k in fields:
@@ -141,7 +143,7 @@ class Exchange:
         require(worker==recipe["worker"])
         a = meta["article"]
         if study=="article":
-            require(set(a)-{"scope","comparison"}=={"kind","source","candidate","evidence"} and a["kind"] in ("clarification","wording")
+            require(("outcome" not in a or a["outcome"]=="delivery/2") and set(a)-{"scope","comparison","outcome"}=={"kind","source","candidate","evidence"} and a["kind"] in ("clarification","wording")
                     and ("comparison" not in a or HEX.fullmatch(a["comparison"]))
                     and ("scope" not in a or isinstance(a["scope"],str) and a["scope"])
                     and all(HEX.fullmatch(a[k]) for k in ("source","candidate","evidence")) and worker["agent"]==presets.ARTICLE_WORKER)

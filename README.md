@@ -25,7 +25,7 @@ added an obligation to report. [What a comparison means for Brief](docs/METHODOL
 
 **Start here.** To rewrite a prompt, [install the skill](#install). To check a claim
 first, [read the screening log](bench/campaign.md) or try these commands from
-a clone with Python 3.11+ and [uv](https://docs.astral.sh/uv/). After setup,
+a clone with Python 3.15 and [uv](https://docs.astral.sh/uv/). After setup,
 all four lookups work without an agent login or a model call.
 
 ```sh
@@ -52,16 +52,23 @@ on what it means, run `uv run briefbench test N16`.
 **What the bench has found so far**
 
 The [current index](bench/2026-12-18-findings.md#reconciliation-on-20-december)
-covers 122 identifiers. Filter **All findings** by practical advice for
+covers 122 identifiers. The archived advice in **All findings** lists
 21 cases to consider, six reasons to skip extra work and 13 cases where
 ordinary requests already met the observed requirement. Some IDs share a
 comparison. No entry establishes an improvement over daily Brief 0.2.1.
 
-To start from an unfamiliar article, use the [offline workflow](docs/technique-selection.md#quality-workflow).
-Supply a local copy of the text. The bench records the proposed change,
-identifies the measurable outcomes and quotes the work still needed.
-The [runnable example](docs/technique-selection.md#a-runnable-rehearsal)
-compares two CSS techniques on the same forms with no model calls.
+For an unfamiliar article, start with the [source reading](docs/technique-selection.md#read-the-source-before-selecting-tasks).
+Use `uv run briefbench test FILE --source-url URL --json` with the full
+text outside Git. The current host reads the original. Repeat with
+`--review-file REVIEW` to check evidence, obligations, omissions and
+possible comparisons. Preserve worthwhile claims with a missing check.
+
+For a reviewed claim, [freeze its scope](docs/technique-selection.md#reviewed-evaluations)
+with `uv run briefbench bench article FILE --source-url URL --review-file REVIEW --save --json`.
+This saves the original privately. The [runnable example](docs/technique-selection.md#a-runnable-rehearsal)
+checks one CSS technique on four forms and sets aside a preference
+without model calls. Reports distinguish correctness, quality, use,
+coverage and adoption.
 
 - **A pre-registered test caught a regression.** Round 1 compared the skill's own question section (0.2.0) with the plain prompt on 121 paired generated tasks, with Claude Code and `claude-opus-5-5`. Where the request left out a fact, it gained 77 points (0 of 52 passed, then 40 of 52). Where the request was complete, it lost 16 points (69 of 69, then 58 of 69; 95% CI −26 to −9; p = 0.0010). The verdict was *worse*, and the section was not adopted. Round 2, a one-sentence change written after reading round 1's losses, ran all 121 planned trials on 14 and 15 Nov 2026 and is not scored yet: its [plan](claims/plans/questions-first-2.md) has the maintainer read both runs' final answers in every decided pair before the verdict, and that reading is still to do. [Round 1 report](claims/results/questions-first.md#round-1-worse)
 - **The small development screens are triage, not proof.** The 57 source entries and 3 maintainer proposals map to 58 comparison records. In 14, ordinary work passed all the checks selected for that claim. The advice's effect on those tasks remains unknown. The 32 that ran a treatment, probe or replay used small samples, typically 2 to 10 tasks, and their readings are development observations, not significance tests. Another 11 have no scored comparison, and 1 is incomplete. On 8 Dec 2026 the ordinary Opus 5.5 control also resolved all four tasks of the interactive pilot. [Methodology](docs/METHODOLOGY.md) · [Screening log](bench/campaign.md)
@@ -228,7 +235,7 @@ article, then use `bench quality plan` to group its eligible suggestions
 and price the missing work. Supply artifacts to `grade` and use `report`
 for the original readings, differences, harms and costs. The diagnostic
 never starts a model. Its examples test the instruments. Real maintenance
-cost and audience preference need independent observations.
+cost and effort through a usable delivery need independent observations.
 
 The new `bench screen` path checks the signed-in subscription and visible
 [allowance windows](docs/subscription-windows.md) before each role turn.
@@ -241,7 +248,7 @@ Historical recipes and personal `init` / `ab` experiments retain their own
 limits. They do not provide this percentage guard. Keep all work at preview
 if you cannot verify subscription-only billing, or need a hard in-call limit.
 
-You need Python 3.11 or later, [uv](https://docs.astral.sh/uv/), git, and Claude Code or Codex logged in with your plan. briefbench finds each CLI on your PATH, or else the copy inside the Claude or ChatGPT desktop app. From a clone, `uv tool install --editable .` puts `briefbench` on your PATH.
+For this checkout use CPython 3.15, [uv](https://docs.astral.sh/uv/), git, and Claude Code or Codex logged in with your plan. briefbench finds each CLI on your PATH, or else the copy inside the Claude or ChatGPT desktop app. From a clone, `uv tool install --editable .` puts `briefbench` on your PATH.
 
 | Command | What it does |
 |---|---|
@@ -316,16 +323,16 @@ Local records stay under `~/.briefbench/`, a private folder. Set `BRIEFBENCH_HOM
 Repository structure separates the skill, the core CLI, and optional study tooling:
 
 - `skills/brief/`: the standalone `brief` prompt skill (`SKILL.md`, ≤150 lines; 57 in 0.2.1).
-- `src/briefbench/`: the lean, zero-runtime-dependency Python standard-library core CLI (~6,000 lines across 26 modules: frozen experiments, paired runner, OS confinement, exact statistics, scoring, and maintenance).
-- `scripts/` (including `scripts/materials/`): optional shared-bench orchestration, planning/auditing helpers, and synthetic task/grader generators (~14,600 lines), bounded together with `src/` by `CODE_LINE_BUDGET` in `tests/test_public_site.py`.
+- `src/briefbench/` contains the standard-library CLI, frozen experiments, paired runner, OS confinement, exact statistics, scoring and maintenance.
+- `scripts/` (including `scripts/materials/`) contains the optional shared-bench workflows, audit helpers and synthetic task and grader generators. New comparisons reuse these workflows.
 
 ```bash
-uv sync
-uv run pytest                  # offline tests, on the checkout's pinned Python (3.11)
+uv sync --locked --python 3.15
+uv run --locked pytest         # offline tests, on the checkout's pinned Python (3.15)
 uv run pytest -m live -v -rA   # real agent CLI calls on your plans; skips a CLI that isn't logged in
 ```
 
-One local run is enough. [CI](.github/workflows/tests.yml) runs the same offline tests on Python 3.11 and 3.14 for every pull request and every push to `main`.
+One local run is enough. [CI](.github/workflows/tests.yml) runs the same offline tests on Python 3.15 for every pull request and every push to `main`.
 
 Read [AGENTS.md](AGENTS.md), [docs/METHODOLOGY.md](docs/METHODOLOGY.md) and [docs/design.md](docs/design.md) before changing code. [CONTRIBUTING.md](CONTRIBUTING.md) explains the contribution routes; [SECURITY.md](SECURITY.md) how to report a vulnerability.
 

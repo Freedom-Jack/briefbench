@@ -1,8 +1,9 @@
 """Scope a quality question before looking at work. Nothing in this module runs submitted code."""
 import hashlib, html, json, re
 from collections import defaultdict
+from pathlib import Path
 
-from . import log, panels
+from . import admission, log, panels
 from .errors import require
 from .paired_session import digest
 
@@ -31,21 +32,22 @@ def published(spec, updates, ref, goal=None):
         measured = measures.get(name)
         rule = spec["goals"].get(name,{})
         state = ("disputed" if stage=="review" else "reuse" if stage=="comparison" else "control only") if measured else "unmeasured"
-        return dict(state=state,observation=measured,next=rule.get("next") if not measured else None)
-    return dict(**BOUNDARY,record=ref,stage=stage,date=updates["date"],source=entry["source"],usage_group=run,
+        return dict(state=state,observation=measured,next=rule.get("next") if not measured and not current else None)
+    current = admission.history(ref,entry)
+    return dict(**BOUNDARY,admission=current,record=ref,stage=stage,date=updates["date"],source=entry["source"],usage_group=run,
                 historical_usage=updates["panels"].get(run),scope=facts.get("scope",entry["topic"][0]),
-                author_claim=facts.get("author_only"),finding=entry["note"][0],practice=practice,
-                advice=practice["text"][0] if practice and (not goal or goal in measures) else None,
+                author_claim=facts.get("author_only"),finding=entry["note"][0],practice=None if current else practice,
+                advice=practice["text"][0] if not current and practice and (not goal or goal in measures) else None,
                 reconciled=updates.get("reconciled"),comparison_lines=entry.get("comparison_lines",[]),
                 execution="blocked" if stage=="hold" else "closed", incremental_calls=0,
-                next=spec["stages"].get(stage,"Check the original comparison, population and prerequisite."),
+                next=current["reason"] if current else spec["stages"].get(stage,"Check the original comparison, population and prerequisite."),
                 goals={k:reading(k) for k in goals})
 
 def protocol(root, config, family):
     """A change of assessor, material or claimed sensitivity invalidates its calibration."""
     group = config["families"][family]
     assets = {file:hashlib.sha256((root/file).read_bytes().replace(b"\r\n",b"\n")).hexdigest() if (root/file).is_file() else None for file in group["assets"]}
-    return digest([config["version"],{k:v for k,v in group.items() if k!="validation"},assets,group["validation"].get("examples"),
+    return digest([admission.RULES, *(Path(p).read_text(encoding="utf-8") for p in (admission.__file__,Path(__file__).with_name("evaluation.py"))), config["version"],{k:v for k,v in group.items() if k!="validation"},assets,group["validation"].get("examples"),
                    {k:v for k,v in config["goals"].items() if v["family"]==family}])
 
 def plan(settings, group, tasks, version):
@@ -114,14 +116,16 @@ def describe(config, candidate):
     condition, instruction = candidate["condition"],candidate["instruction"]
     context = candidate.get("context",[])
     text = " ".join([condition,instruction,*(p["text"] for p in context if p["kind"] in ("heading","paragraph","explanation"))])
-    intent = " ".join([instruction,*(p["text"] for p in context if p["kind"]=="explanation")])
+    explanations = [p["text"] for p in context if p["kind"]=="explanation"]
+    intent = " ".join([instruction,*explanations])
     matches = lambda p:bool(re.search(p,text,re.I))
     actions = [k for k,v in config["actions"].items() if re.search(v,instruction,re.I)]
     goals = [k for k,v in config["goals"].items() if re.search(v["match"],intent,re.I)]
     families = [k for k,v in config["families"].items() if re.search(v["context"],condition,re.I)]
     scopes = [condition,*re.findall(config["situations"],instruction,re.I)]
-    if "style" in goals and matches(config["avoid"]) and "appearance" not in goals:
-        goals = ["style",*(g for g in goals if g!="style")]
+    # A required look can constrain delivery. It never wins a quality comparison.
+    if admission.marked("benefit",intent):
+        goals.sort(key=lambda g:g in ("style","appearance"))
     if "metric" in candidate:
         require(isinstance(candidate["metric"],str),"Use one named goal.")
         goals = [candidate["metric"]] if candidate["metric"] in config["goals"] else []
@@ -130,10 +134,20 @@ def describe(config, candidate):
         return None,actions,goals,"separate objectives" if goals else None,intent
     group = config["families"][family:=groups.pop()]
     purposes = [] if "metric" in candidate else re.findall(config["purpose"],intent,re.I)
+    # An assessor for the action may have no way to observe the stated consequence.
+    aims = [p for p in explanations if admission.marked("benefit",p) or admission.marked("direction",p)]
+    def covers(goal, aim):
+        rule = config["goals"][goal]
+        return re.search(rule["match"],aim,re.I) or re.search(rule.get("outcome","(?!)"),aim,re.I)
+    if aims:
+        goals.sort(key=lambda g:not any(covers(g,p) for p in aims))
+    timed = admission.marked("burden",intent)
+    mismatch = any(not admission.marked("burden",p) and not covers(goals[0],p) for p in aims)
     outside = re.search(config["unobserved"],intent,re.I) or not re.search(config["goals"][goals[0]].get("direct",""),intent,re.I)
     reason = ("verify required environment" if matches(config["model"]) else
               "identify intervention" if re.search(config["narrative"],instruction,re.I) else
-              "verify requested outcome or direction" if outside or any(not any(re.search(config["goals"][g]["match"],p,re.I) for g in goals) for p in purposes) else
+              "verify requested outcome or direction" if outside or mismatch or any(
+                  not admission.marked("burden",p) and not any(covers(g,p) for g in goals) for p in purposes) else
               "verify style direction" if goals[0]=="style" and (not re.search(config["avoid"],instruction,re.I) or re.search(config["mixed_style"],instruction,re.I)) else
               "unsupported population" if matches(group["unsupported"]) or variant(config,family,condition)==-1 else
               "verify population" if families!=[family] or any(re.sub(group["scope_words"],"",s,flags=re.I).strip() for s in scopes) else
@@ -141,7 +155,7 @@ def describe(config, candidate):
               "verify context" if candidate.get("condition_origin") in ("Inferred","Exploratory") or qualifications(candidate) else
               "separate workflow" if candidate.get("kind","wording")!="wording" or matches(config["mixed"]) else
               "review contrast" if candidate.keys() & {"ordinary","population","risk","match","effect"} else None)
-    return family,actions,goals,reason,intent
+    return family,actions,goals,reason," ".join(aims) if aims and not timed else intent
 
 def assess(config, candidate, match, bank, diagnosis):
     family, actions, goals, reason, intent = match
@@ -159,7 +173,7 @@ def assess(config, candidate, match, bank, diagnosis):
         missing = sorted(set(rule["needs"])-set(available))
         state = ("unsupported" if reason else "partial" if missing or proxy or not calibrated else "comparable")
         gap = reason or ("calibrate outcome" if proxy else "collect evidence" if missing else "validate grader" if not calibrated else None)
-        results[name] = dict(state=state, gap=gap, missing=missing, **{k:v for k,v in rule.items() if k not in ("match","parts","direct")})
+        results[name] = dict(state=state, gap=gap, missing=missing, **{k:v for k,v in rule.items() if k not in ("match","parts","direct","outcome")})
     if not results:
         action = d.get("action")
         state = ("reuse" if action=="reuse" else "partial" if action in ("execution","grader","rescore","ceiling","covered") else "unsupported")
@@ -173,9 +187,61 @@ def assess(config, candidate, match, bank, diagnosis):
                 execution="blocked" if reason or d.get("action")=="execution" else "preview only",
                 effect="see scoped record" if outcome["state"]=="reuse" else "unmeasured", price=None)
 
+def reviewed(root, settings, home, banks, c, reading):
+    """Bind an explicitly selected measurement. Never infer task value or the endpoint from words."""
+    from .evaluation import FIELDS, use_guard
+    config = settings["quality"]
+    spec, measurement = c["evaluation"], c.get("diagnostic")
+    if measurement is None:
+        a = assess(config,c,(None,[],[],"See the host reading and evaluation plan.",""),{},None)
+        return a | dict(variant=None,layer=None,admission=reading), {}
+    require(isinstance(measurement,dict) and set(measurement)-{"size"}=={"goal","parts"}
+            and measurement["goal"] in config["goals"], "Select an existing diagnostic goal and its measured parts.")
+    name, parts = measurement["goal"], measurement["parts"]
+    rule = config["goals"][name]
+    allowed = rule.get("parts",{})
+    require(isinstance(parts,list) and all(isinstance(k,str) and k in allowed for k in parts)
+            and len(set(parts))==len(parts), "Choose distinct parts of the selected measurement.")
+    family = rule["family"]
+    size = measurement.get("size")
+    if size is not None:
+        limits = config["families"][family]["expand"]
+        require(type(size) is int and limits["min"]<=size<=limits["max"] and size!=limits.get("covered")
+                and str(size) in re.findall(r"\d+",c["condition"]),
+                "Use the exact source size within the supported family range.")
+        if (family,size) not in banks:
+            banks.update(library(root,settings,[(family,size)],home))
+    bank = banks[(family,size) if size else family]
+    timed = spec["primary"]=="use"
+    guard = use_guard(spec)
+    require(not guard or guard["scale"]=="seconds" and guard["direction"]=="less",
+            "This panel observes only elapsed seconds through usable delivery. Keep other usage outcomes separate.")
+    reason = ("Review design: "+", ".join(reading["issues"]) if reading.get("issues") else
+              "An explicit applicable condition and complete specialist comparison are required."
+              if c["condition_origin"]!="Explicit" or not set(FIELDS)<=spec.keys() or spec.get("scope")!="specialist" else
+              "Select the stated size or review the material gap." if size is None and variant(config,family,c["condition"]) else
+              "A maintenance comparison counts successful subsequent changes in both directions."
+              if name=="maintenance" and (spec["primary"]!="quality" or spec.get("scale")!="tasks" or spec["direction"]!="more"
+                                        or spec.get("minimum_delta")!=1) else
+              "Declare literal edits explicitly. To check later changes use maintenance." if name=="evolution" and spec.get("scale")!="edits" else
+              "Use an independently calibrated outcome." if name in ("appearance","style") or allowed and not parts else
+              "Freeze time through usable delivery in seconds." if timed and
+              (spec.get("scale")!="seconds" or not spec.get("minimum_delta") or spec["direction"]!="less") else
+              "Match the declared layer, direction and minimum to the existing measurement."
+              if not timed and name!="maintenance" and (spec["primary"]!=("correctness" if name=="interaction" else "quality")
+                   or spec["direction"]!=("more" if name=="interaction" else "less")
+                   or spec.get("minimum_delta",rule["minimum"])!=rule["minimum"]) else None)
+    a = assess(config,c,(family,["host"],[name],reason,""),bank,None)
+    a["focus"][name] = parts
+    return a | dict(variant=size,layer=spec["primary"],admission=reading,frozen_seconds=spec.get("minimum_delta") if timed else None,
+                    caps=spec.get("caps",{}),use_guard=guard,criteria=digest(spec)),bank
+
+
 def resolver(root, settings, home):
     config, banks = settings["quality"], library(root,settings)
-    def resolve(c, diagnosis=None):
+    def resolve(c, diagnosis=None, reading=None):
+        if "host" in c:
+            return reviewed(root,settings,home,banks,c,c["host"])
         match = describe(config,c)
         family = match[0]
         size = variant(config,family,c["condition"]) if family and not match[3] else None
@@ -183,7 +249,20 @@ def resolver(root, settings, home):
         if size and key not in banks:
             banks.update(library(root,settings,[key],home))
         b = banks.get(key,{})
-        return assess(config,c,match,b,diagnosis) | dict(variant=size),b
+        result = assess(config,c,match,b,diagnosis)
+        timed = admission.marked("burden",match[-1])
+        result["layer"] = "use" if timed else "correctness" if result["primary"]=="interaction" else "quality"
+        reading = reading or admission.read(c)
+        if not reading["eligible"] or reading.get("mapping") or reading["activation_required"] or result["primary"] in ("style","appearance"):
+            reason = reading["reason"] if not reading["eligible"] or reading.get("mapping") else "Appearance is not an independent outcome. Review the stated benefit."
+            if reading["activation_required"] and reading["eligible"]:
+                reason = admission.RULES["reasons"]["activation"]
+            result.update(execution="blocked")
+            if diagnosis is not None:
+                result.update(next=reason,state="unsupported",validation=None)
+            elif result["primary"] in ("style","appearance") and result["state"]!="unsupported":
+                result.update(next=reason)
+        return result | dict(variant=size,admission=reading),b
     return resolve
 
 def enrich(root, settings, claims, docs, home):
@@ -194,22 +273,35 @@ def enrich(root, settings, claims, docs, home):
     expansion = {}
     for key,c in candidates.items():
         row = claims[key]
-        a,bank = resolve(c,row["diagnosis"])
+        if "host" not in c and "context" not in c and len(row["admission"]["support"])>1:
+            local = admission.passage(c,docs[row["sources"][0]["revision"]]["text"])
+            if local!=c["quote"]:
+                c = c | dict(context=[dict(kind="explanation",text=local.replace(c["quote"],"",1))])
+        a,bank = resolve(c,row["diagnosis"],row["admission"])
+        if (d:=row.get("research")) and "value" in c and (d["value"]!="investigate" or d["review_history"]):
+            a.update(execution="blocked",next=d["why"])
         row["quality"] = a
         family,size = a["family"],a["variant"]
         a.update(condition=row["condition"],intervention=row["intervention"],
                  comparator=settings["probe"]["comparator"] if family else row["ordinary"],variant=size)
-        if size and bank.get("base") and a["execution"]!="blocked" and a["goals"][a["primary"]]["gap"]=="validate grader":
+        if not row["admission"]["eligible"] or row["admission"].get("mapping") or row["admission"]["activation_required"]:
+            continue
+        if size and bank.get("base") and a["execution"]!="blocked" and not bank.get("validated") and (a["goals"][a["primary"]]["gap"]=="validate grader" or a["primary"]=="maintenance"):
             expansion.setdefault(bank["pin"],dict(family=family,size=size,claims=[],scope=a["scope"]))["claims"].append(key)
             a.update(next="Validate the shared synthetic variant offline",proposal=bank["pin"])
         for goal,out in a["goals"].items():
-            if out["gap"]:
+            if out["gap"] and goal not in ("style","appearance"):
                 gaps[(out["gap"],family or row["family"],goal if family else row["mechanism"])].append(key)
         if family and a["execution"]!="blocked" and a["state"] in ("partial","comparable") and bank.get("plan"):
             p = used[bank["id"]] = bank["plan"]
             a.update(lock=p["panel"]["lock"],price={k:p[k]["calls"] for k in ("cold","warm_if_compatible")})
             groups[bank["id"]].append(key)
     work = [dict(action=gap,family=family,goal=goal,claims=sorted(keys)) for (gap,family,goal),keys in sorted(gaps.items())]
+    return dict(**BOUNDARY,protocol=settings["quality"]["version"],panels=used,estimates=forecast(claims,used,groups),expand=expansion,
+                gaps=sorted(work,key=lambda r:-len(r["claims"])),basis=settings["quality"]["scope"])
+
+def forecast(claims, used, groups):
+    """Quote only the requested candidates. Several consequences may reuse the same deliverable."""
     forecasts = {}
     for panel,keys in groups.items():
         p = used[panel]
@@ -218,10 +310,24 @@ def enrich(root, settings, claims, docs, home):
         forecasts[panel] = dict(claims=sorted(keys),control_calls=cold["controls"],**UNKNOWN,**{
             k:{"separate":count*cold[k],"shared":cold[k]+(count-1)*warm[k],"warm":count*warm[k],"complete":0}
             for k in ("calls","tokens","seconds")})
-    return dict(**BOUNDARY,protocol=settings["quality"]["version"],panels=used,estimates=forecasts,expand=expansion,
-                gaps=sorted(work,key=lambda r:-len(r["claims"])),basis=settings["quality"]["scope"])
+    return forecasts
+
+def source_estimates(inventory, revision):
+    claims,diagnostic = inventory["claims"],inventory["quality"]
+    own = {k for k,row in claims.items() if any(s["revision"]==revision for s in row["sources"])}
+    groups = {panel:selected for panel,p in diagnostic["estimates"].items() if (selected:=own.intersection(p["claims"]))}
+    return forecast(claims,diagnostic["panels"],groups)
+
+def estimate_note(estimate):
+    calls = estimate["calls"]
+    return (f"Conditional estimate · {calls['shared']} shared worker calls including {estimate['control_calls']} controls"
+            f" · {calls['warm']} with compatible controls · {estimate['tokens']['shared']:,} cold tokens"
+            " · allowance impact unknown · approval required")
 
 def summary(a):
-    cost = a.get("price")
-    return (f"{', '.join(a['actions']) or 'source wording'} · {a['primary']} · {a['state']} · {a['next']} · {a['effect']} · {a['execution']} · "
-            + (f"{cost['cold']} cold / {cost['warm_if_compatible']} warm worker calls" if cost else "new cost unknown" if a["state"]!="reuse" else "0 calls"))
+    if not a.get("admission",{}).get("eligible",True):
+        return a["next"]
+    if a["execution"]=="blocked":
+        return a["next"]
+    need = ("Set minimum_seconds and record wait, review and correction." if a.get("layer")=="use" else a["next"])
+    return f"{a.get('layer','quality')} · {a['primary']} · {a['state']} · {need} · {a['effect']} · {a['execution']}"

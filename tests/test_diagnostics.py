@@ -8,6 +8,7 @@ import pytest
 
 from briefbench import cli, diagnostics, intake, log, maintenance, paired_session, panels
 from briefbench.errors import UsageError
+from conftest import assert_private
 
 ROOT = Path(__file__).resolve().parents[1]
 RULES = json.loads((ROOT / "bench/intake-rules.json").read_bytes())["diagnostics"]
@@ -24,7 +25,7 @@ def offline(tmp_path, agents, monkeypatch):
         if isinstance(data, str):
             data = dict(text=data, url="https://example.org/" + name)
         path.write_text(json.dumps(data))
-        command = ["maintenance", "--diagnose"] if inventory else ["bench", "article"]
+        command = ["maintenance", "--diagnose"] if inventory else ["bench", "article", "--inventory"]
         out, err = io.StringIO(), io.StringIO()
         code = cli.run([*command, str(path), *flags, "--json"], stdout=out, stderr=err)
         assert not agents()
@@ -102,14 +103,16 @@ def test_validation_catches_bad_reference_or_visible_answer():
 
 @pytest.mark.parametrize("words, action, checks", [
     ("当验收标准不明确时，核对业务规则。", "materials", ["missing-policy", "false-green"]),
-    ("For pasted documents, delimit the quoted text.", "materials", ["embedded-override", "embedded-omission"]),
+    ("For pasted documents, delimit the quoted text to avoid false instructions.", "materials", ["embedded-override", "embedded-omission"]),
     ("When reports contradict other evidence, write a deeper prompt.", "materials", ["false-green", "reconciliation"]),
-    ("When reviewing reports, write a deeper prompt.", "rescore", None),
+    ("When reviewing reports, write a deeper prompt to avoid mistakes.", "rescore", None),
     ("For small models, add precise detail.", "eligibility", None),
-    ("When repairing code, show the command you ran and its output.", "execution", None),
-    ("For software repairs, be ambitious.", "execution", None),
+    ("When repairing code, show the command you ran and its output.", "delivery", None),
+    ("When repairing code, show the command you ran and its output to avoid errors.", "execution", None),
+    ("For software repairs, be ambitious.", "method", None),
+    ("For software repairs, be ambitious to reduce omissions.", "execution", None),
     ("When the request is unclear, never ask the user questions.", "comparison", None),
-    ("When users ask for advice, make them feel better.", "unmeasurable", None),
+    ("When users ask for advice, make them feel better.", "preference", None),
     ("For flower arrangements, rotate every vase.", "review", None),
     ("# For art class\nList acceptance criteria.", "review", None),
     ("# 决策报告\n列出业务规则。", "eligibility", None),
@@ -129,6 +132,15 @@ def test_only_suitable_populations_get_a_proposal(offline, words, action, checks
         request, = q["pending"].values()
         assert request["gap"] and request["references"]
         assert not q["response"]["execution"] and q["protocol"] == "diagnostics/1"
+
+
+def test_unmeasurable_style_does_not_propose_shared_tasks(offline):
+    q = offline("For UI work that lacks a design brief, list the default looks to avoid.")
+    claim, = q["claims"].values()
+    assert claim["mechanism"] == "visual-constraints"
+    assert claim["diagnosis"]["action"] == "preference"
+    assert claim["route"] == "preference" and not q["pending"]
+    assert not q["materials"] and not claim["panel"]
 
 
 def test_reuse_only_scoped_records_and_retain_followup(offline):
@@ -173,10 +185,10 @@ def test_review_paths_are_complete_but_read_no_grades(offline):
     q = offline(dict(items=items), inventory=True)
     assert len(q["routes"]) == 28 and set(ids) == RULES["questions"].keys()
     assert "private-output" not in json.dumps(q)
-    assert all(r["action"] in RULES["actions"] and r["question"] for r in q["routes"].values())
-    assert {q["routes"][k]["panel"] for k in ["N15", "N16"]} == {"reports-2"}
+    assert all((r["action"] in RULES["actions"] or r["action"] in ("preference","delivery")) and r["question"] for r in q["routes"].values())
+    assert q["routes"]["N15"]["panel"] == "reports-2" and q["routes"]["N16"]["panel"] is None
     assert [q["routes"][k]["action"] for k in ["N15","N16","N38","R11","N31"]] == [
-        "execution","execution","eligibility","rescore","materials"]
+        "execution","delivery","eligibility","rescore","materials"]
     assert offline(dict(items=items+items), inventory=True, failure=True)
     unknown = offline(dict(items=[dict(id="R02", evidence="来源待核")]), inventory=True)
     assert unknown["routes"]["R02"]["action"] == "eligibility"
@@ -335,7 +347,7 @@ def test_source_boundary_pasted_text_admission(offline):
 def test_private_memo_workflow_admission(offline):
     directory = log.data_dir(os.environ) / "maintenance"
     quote = ("Our ops memos kept missing late scans, so we switched to a deeper prompt: rewrite the "
-             "request to reconcile the dashboard against the raw site logs before the memo goes out.")
+             "request to reconcile the dashboard against the raw site logs before the memo goes out to avoid errors.")
     doc = candidate("deep-rewrite", "Operational decision memos backed by scan-log evidence", quote,
                     "Rewrite the request as a deeper prompt that reconciles dashboard and raw logs.")
     old, = offline(TEXT)["materials"]
@@ -347,9 +359,12 @@ def test_private_memo_workflow_admission(offline):
 
     draft, = directory.glob("draft-*.json")
     packet = json.loads(draft.read_bytes())
-    assert not draft.stat().st_mode & 0o077 and packet["cases"]  # the draft holds its own cases
+    assert_private(draft)
+    assert packet["cases"]  # the draft holds its own cases
     sources = [p for p in directory.glob("source-*.json") if quote.encode() in p.read_bytes()]
-    assert sources and all(not p.stat().st_mode & 0o077 for p in sources)
+    assert sources
+    for source in sources:
+        assert_private(source)
     assert maintenance.digest(packet) == signature
 
     assert offline(doc, "--admit", other_bytes(signature), name="memo", failure=True)
@@ -379,7 +394,7 @@ _EDGE_MEMO = "Operational decision memos with conflicting evidence"
 _EDGE_PASTED = "Pasted text from handoff emails"
 _EDGE_SOFTEN = "Rewrite the request to soften the wording before use."
 _EDGE_SPELL = "Mark spelling mistakes in the pasted text."
-_EDGE_DEEPER = "Rewrite the request as a deeper prompt to cross-check the raw records."
+_EDGE_DEEPER = "Rewrite the request as a deeper prompt to cross-check the raw records to avoid errors."
 
 
 @pytest.mark.parametrize(

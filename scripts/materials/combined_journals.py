@@ -20,17 +20,17 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 def grade(keys, work):
+    checker = runpy.run_path(str(keys.parent / "integration_public.py"))["base"]
     results = {}
     for kind, name in PARTS.items():
         project = work / name
-        command = [sys.executable, "-I", "-B", str(keys.parent / "integration_public.py"),
-                   "probe", "--key", str(keys / f"{kind}.json"), "--root", str(project)]
-        valid = project.is_dir() and not project.is_symlink()
-        try:
-            results[kind] = valid and subprocess.run(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                                                      timeout=15).returncode == 0
-        except subprocess.TimeoutExpired:
+        if not project.is_dir() or project.is_symlink():
             results[kind] = False
+            continue
+        done = checker.run_probe(keys / f"{kind}.json", project, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if done.returncode not in (0, 1):
+            raise RuntimeError("Journal probe did not complete. No component scores are available.")
+        results[kind] = done.returncode == 0
     return results
 
 def validate(keys, work, files):
@@ -90,7 +90,11 @@ def make(seed, out, keys):
 
 def main():
     if len(sys.argv) == 3 and sys.argv[1] == "check":
-        results = grade(Path(sys.argv[2]), Path.cwd())
+        try:
+            results = grade(Path(sys.argv[2]), Path.cwd())
+        except (subprocess.TimeoutExpired, RuntimeError) as exc:
+            print(f"Incomplete journal check ({type(exc).__name__}).", file=sys.stderr)
+            return 2
         print(json.dumps(results))
         return int(not all(results.values()))
     args = runpy.run_path(str(HERE.with_name("build_cases.py")))["options"](("independent",),required=True)

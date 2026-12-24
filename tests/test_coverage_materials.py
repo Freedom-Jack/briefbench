@@ -4,6 +4,7 @@ import csv
 import importlib.util
 import io
 import json
+import os
 from pathlib import Path
 import shlex
 import subprocess
@@ -43,9 +44,11 @@ def test_fixed_banks_keep_private_keys_outside_work_and_ignore_personal_git(monk
         material.make(args)
     assert not out.exists()
     args.keys = keys
-    monkeypatch.setenv("GIT_CONFIG_COUNT", "1")
-    monkeypatch.setenv("GIT_CONFIG_KEY_0", "init.defaultBranch")
-    monkeypatch.setenv("GIT_CONFIG_VALUE_0", "personal")
+    # Append a test setting. Restoring an existing empty value can drop it on Windows.
+    slot = int(os.environ.get("GIT_CONFIG_COUNT", "0"))
+    monkeypatch.setenv("GIT_CONFIG_COUNT", str(slot + 1))
+    monkeypatch.setenv(f"GIT_CONFIG_KEY_{slot}", "init.defaultBranch")
+    monkeypatch.setenv(f"GIT_CONFIG_VALUE_{slot}", "personal")
     material.make(args)
     project = out / case
     ref = subprocess.check_output(["git", "branch", "--show-current"], cwd=project, text=True).strip()

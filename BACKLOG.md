@@ -1,6 +1,6 @@
 # Candidate queue
 
-Updated 20 Dec 2026. **This is the standing work queue for upcoming bench candidates.** It holds the five practitioner articles the repository names, three maintainer proposals and the other suggestions recorded elsewhere. Bench work resumes from this list. The sources are recorded here once.
+Updated 23 Dec 2026. **This is the standing work queue for upcoming bench candidates.** It holds the five practitioner articles the repository names, three maintainer proposals and the other suggestions recorded elsewhere. Bench work resumes from this list. The sources are recorded here once.
 
 There are **24 suggestions from the five practitioner case studies, three maintainer proposals, and 33 additional source entries** below. These are **60 source-attributed entries, not 60 independent tricks**: repeated advice retains its source, and some existing claim cards combine more than one entry. This inventory does not filter items out because of age, present skill fit or missing evaluation support. Those remain separate decisions under [the design](docs/design.md). The [new-source intake](#new-source-intake-18-december-2026) holds 16 newer prompting candidates. See the [18 December review](bench/2026-12-18-findings.md) for the status of all 16.
 
@@ -9,6 +9,74 @@ The five-article set comes from [More case studies: famous practitioners](docs/r
 **What is public here.** Entries link public evidence: the [screening log](bench/campaign.md), its [audited evidence](bench/public-evidence.json), claim cards and dated reports. Per-run logs, boards, task-level tables and working records stay on the maintainer's machine. An entry names such a record in plain text, marked "(local only)", and links the matching screening-log entry where there is one. Before 8 December the screening log was called the leaderboard.
 
 ## Resume here
+
+**24 December 2026 · Research decisions.** The [Mac return](https://github.com/Freedom-Jack/briefbench/tree/e997d3832708b6f17398e3a87a329c6f16c14ac3/orders/20261223-170229-1296)
+for `cd45a6a` was [accepted and archived](https://github.com/Freedom-Jack/briefbench/commit/970c3c83590f549daf2d3299ed524974323157ff).
+It passed 1,856 offline cases. The two Windows checks ran separately.
+Ten live tests were excluded. The Mac browser calibration also passed
+in its supported home environment. This closes the earlier rerun request.
+The result applies to that tree only. Keep the earlier failures on record.
+
+The current change separates value, history and feasibility. Use the
+[reviewed preview](docs/technique-selection.md#decision-value-and-batch-preview)
+for specialist batches. Q09 and N16 have distinct downstream questions.
+Check original artifacts before pricing new work. Human measurements,
+real execution and adoption remain open. Only focused offline checks were
+requested for this change. The next step is owner review of the decisions.
+Do not dispatch duplicate regression or research orders.
+
+**23 December 2026 · Candidate follow-up.** The [Mac regression](https://github.com/Freedom-Jack/briefbench/tree/4f3fddacf2d34342b0e6f223bf6dda0dc829db8d/orders/20261223-061402-1772)
+on `ae3d280` found three failures in the result card. Windows reproduced
+them. The corrected result card passed its Windows checks. Keep the
+original failures. The subsequent Mac return above completed the requested
+run on pinned 3.15. Windows covers affected and platform-specific
+checks only. Treat the earlier interrupted Windows run as partial. Check
+source answers against their artifacts and comparable calibration cases.
+Journal timeouts leave the combined score open. The [36 subsequent edits](https://github.com/Freedom-Jack/briefbench/tree/b2ed0283e647b6e83973a05933b826b51f4a3fb3/orders/20261223-053017-803)
+exposed nine regressions when only one consumer should change. The
+program grader and cases are unchanged. Recheck the current batch
+protocol locally on a supported host before using it for development.
+Keep the Mac browser failure visible. A local stop now leaves unrelated
+completed comparisons eligible for anonymous review. The maintainer
+chooses the next new source. Keep live execution and adoption on hold.
+
+**23 December 2026 · Host review and three-layer batch.** Start
+[with the original](docs/technique-selection.md#read-the-source-before-selecting-tasks).
+The host reads the full text. The CLI binds evidence, paragraph coverage
+and scope. Keep the two historical hypothesis plans below as records.
+On replay, none of the 13 reviewer hypotheses receives assignments.
+Source-level holds apply to the recorded reading. Reconsider when new
+context identifies a concrete problem or separate consequence.
+
+The shared evaluation and the four-case batch expose correctness,
+artifact quality, observed usage and stops. Review the
+[complete scope](docs/technique-selection.md#full-regression) before
+a broader comparison. Keep defaults and usage locks intact. A proposed
+retirement lost two distinct roster failures and is blocked.
+
+Offline checks include held-out passages, altered conditions and
+finished artifacts. Disagreement and omissions remain review work.
+Next, the maintainer will choose fresh sources for another reading.
+No technique efficacy, user benefit or Brief adoption follows from
+rehearsals. Live work needs separate plan approval and a verified
+environment. Existing pending reviews and authorizations still apply.
+
+**23 December 2026 · Historical replay.** Replayed fourteen previously
+reviewed summaries with and without reviewer annotations. An unavailable
+outcome now routes to human judgment before proposing tasks. Two scoped
+hypotheses have plans with no new observations. Check the independent
+reading against these cases before assessing transfer to unseen sources.
+No new live comparisons, adoption or release are approved.
+
+**22 December 2026 · Offline evaluation.** The
+[reviewed article path](docs/technique-selection.md#reviewed-evaluations)
+now freezes the shared core and applicable panels, checks supplied
+observations and reviews prospective bank changes. The historical
+comparison, inventory and compatibility baseline were reviewed. The old
+examples supply development checks only. They cannot establish a lower
+error rate. The next stage needs new material and a separate decision
+about any live comparison. Keep the daily skill, previous results,
+stopped studies and release gates unchanged.
 
 **20 December 2026 · Stage 1 closed.** The [handoff](PROJECT_HANDOFF.md)
 records the integrated work on `main`. Daily Brief stays at 0.2.1. There is
@@ -793,7 +861,7 @@ This is a persistent project queue, resumed during bench work; it does not sched
 
 [Original source](https://karpathy.bearblog.dev/sequoia-ascent-2026/) · [Repository record](docs/research/value-of-prompting/report.md#andrej-karpathy-sequoia-ascent-talk-april-2026).
 
-- [x] **F08:** Use verifiable outcomes and feedback in agent work. The earlier “build an objective pass/fail check first” reading is a project sequence proposal. [Incomplete. Only 1/6 original controls passed the full grade. Test-first remains untested.](bench/campaign.md#f08)
+- [x] **F08:** Use verifiable outcomes and feedback in agent work. The earlier “build an objective pass/fail check first” reading is a project sequence proposal. [Earlier controls](bench/campaign.md#f08) passed the full grade on 1/6. A [later comparison](bench/2026-12-18-findings.md) had 1/6 passes per arm. The grader rejected reference behavior and protected tests changed. The effect of order remains unresolved.
 - [x] **F09:** Have the agent draft a specification; review its top-level decisions. [Scripted owner feedback recovered all twelve missing decisions](bench/campaign.md#f09).
 - [x] **F10:** Keep a small private evaluation set and rerun it when models change. [A frozen suite caught opposite task-level movements after a model switch](bench/campaign.md#f10).
 - [x] **F11:** Retain your understanding of the work when delegating thinking. [Out of scope · Measures people over time](bench/campaign.md#f11).

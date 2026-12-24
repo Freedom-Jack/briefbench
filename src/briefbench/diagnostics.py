@@ -1,6 +1,7 @@
 """Offline, scoped next steps. Only exact records can settle a comparison."""
 import json, math, re, runpy
 
+from . import admission
 from .errors import UsageError, require
 from .paired_session import digest
 
@@ -227,6 +228,10 @@ def inventory(root, path, environ):
         routes = {k:registered(k,rules,bank,entries) for k in keys}
         for item in doc.get("items",[]):
             review = routes[item["id"]]
+            if entry:=public["updates"]["entries"].get(item["id"]):
+                if current:=admission.history(item["id"],entry):
+                    review.update(action=current["role"],question=current["reason"],profile=None,panel=None)
+                    continue
             if "evidence" in item and (not all(item.get(k) for k in ("condition","url","refs")) or item["evidence"]=="来源待核"):
                 review.update(action="eligibility")
             if review["action"]=="reuse" and item.get("evidence")=="仅普通组":

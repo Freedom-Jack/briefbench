@@ -88,8 +88,8 @@ def test_unfamiliar_source_keeps_evidence_private_and_cannot_reuse_a_neighbor(in
         "# For Python reporting code\n- Plan shared rules before refactoring.\n"
         "- Review duplicate logic to reduce maintenance cost.\n"
         "# 当没有设计稿的网页需要适配时\n- 先确定字体和对比度。\n- 选择配色来改善美感。"))
-    view = invoke("bench article", doc)
-    assert view == invoke("bench article", doc, "--save")
+    view = invoke("bench article --inventory", doc)
+    assert view == invoke("bench article --inventory", doc, "--save")
     assert doc["text"] not in json.dumps(view,ensure_ascii=False)
     assert view["intake"] == invoke("maintenance --intake")
     rows = sorted(view["intake"]["claims"].values(), key=lambda r:r["sources"][0]["pick"])
@@ -97,7 +97,7 @@ def test_unfamiliar_source_keeps_evidence_private_and_cannot_reuse_a_neighbor(in
     assert all(r["quality"]["effect"]=="unmeasured" for r in rows)
     assert all(r["quality"]["price"] is None or r["quality"]["price"]["cold"]==12 for r in rows)
     assert not view["cold_controls"] and not view["approved"]
-    assert invoke("bench article", doc, "--pick","1","--plan",fail=True)
+    assert invoke("bench article --inventory", doc, "--pick","1","--plan",fail=True)
 
 def working_set(invoke, count=2):
     lines = [
@@ -107,8 +107,8 @@ def working_set(invoke, count=2):
         "Compare two abstractions before changing code.",
         "Own the code architecture.",
     ]
-    doc = dict(url="https://example.org/fixture", text="# For Python reporting code\n- "+"\n- ".join(lines[:count]))
-    view = invoke("bench article",doc,"--save")
+    doc = dict(url="https://example.org/fixture", text="# For Python reporting code\nWe often miss edits in one caller.\n- "+"\n- ".join(lines[:count]))
+    view = invoke("bench article --inventory",doc,"--save")
     intake = view["intake"]
     assert len(intake["claims"])==count
     return doc, dict(claims=sorted(intake["claims"]),kind="synthetic",settings=dict(
@@ -144,7 +144,7 @@ def standin(monkeypatch):
 
     def adapter(*args,**kwargs):
         result = initial(*args,**kwargs)
-        if str(args[0]).endswith("/quality_check.py"):
+        if Path(args[0]) == ROOT / "scripts" / "quality_check.py":
             def validate(config,family,bank):
                 calls.append((family,bank["id"]))
                 return dict(pin=bank["pin"],examples={"fixture":True},runtimes=["fixture"],passed=not bank["id"].endswith("@310"))
@@ -236,7 +236,7 @@ def test_missing_cost_failed_attempts_and_damage_remain_visible(invoke,standin):
     findings=result["studies"][claim]
     assert findings["decisions"]==dict(variable=1,unknown=2,harm=1)
     assert findings["requirements"]=={"failed":1,"unavailable":1,"loss":1,"both pass":1}
-    assert findings["advice"]=="stop and review harm"
+    assert findings["advice"]=="stop for harm" and findings["layers"]["harmed"]
     assert len(result["stops"])>=2
     assert result["cost"]["tokens"] is None and result["cost"]["failed_or_unknown"]["calls"]>=2
     assert not result["decision_ready"]
@@ -249,12 +249,12 @@ def test_growth_validates_shared_materials_once_and_does_not_change_original(inv
     _,initial=working_set(invoke,1)
     original,_=batch(invoke,initial)
     doc = dict(url="https://example.org/long",text=(
-        "# For Python reports with 128 records\n- Plan shared rules.\n- Review duplicate code.\n"
+        "# For Python reports with 128 records\nWe often miss edits in one caller.\n- Plan shared rules.\n- Review duplicate code.\n"
         "# For sign-up web pages at 320px\n- Verify typography.\n- Verify font size.\n- Test for overlap.\n"
         "# For sign-up web pages at 310px\n- Check contrast.\n"
         "# For sign-up web pages at 900px\n- Check contrast.\n"
         "# For iOS apps\n- Check contrast.\n"))
-    intake=invoke("bench article",doc,"--save")["intake"]
+    intake=invoke("bench article --inventory",doc,"--save")["intake"]
     drafts=intake["quality"]["expand"]
     generic=next(r["quality"] for r in intake["claims"].values() if r["sources"][0]["pick"]==3)
     assert generic["state"]=="unsupported" and not generic.get("proposal")
@@ -289,7 +289,7 @@ def test_calibration_cannot_survive_an_unseen_grader_or_missing_file(tmp_path):
         assert not quality.library(ROOT,config)[f]["validated"]
     assert quality.library(tmp_path,config)=={}
 
-def held(key="paper",text="# For Python reporting code\n- Plan shared rules before refactoring."):
+def held(key="paper",text="# For Python reporting code\nWe often miss edits in one caller.\n- Plan shared rules before refactoring."):
     return dict(author="writer "+key,source="https://example.org/"+key,relation="family "+key,
                 scenario="scenario "+key,template="template "+key,stratum="technique",text=text,batches=[])
 
@@ -329,7 +329,7 @@ def test_audit_keeps_misses_rejections_unresolved_and_nominal_false_support(invo
     assert result==invoke("bench quality audit",check)
     assert not result["accepted"]
     metrics=result["metrics"]["all"]
-    assert result["coverage"]==dict(comparable=3,blocked=1,partial=1,unsupported=1,disputed=1)
+    assert result["coverage"]==dict(comparable=3,blocked=2,partial=1,unsupported=1,disputed=1)
     assert metrics["recall"]["numerator"]==metrics["precision"]["numerator"]==4
     assert metrics["recall"]["denominator"]==metrics["precision"]["denominator"]==5
     assert metrics["recall"]["groups"]==3 and metrics["recall"]["interval95"] is None
@@ -383,9 +383,9 @@ def test_holdout_uses_frozen_decisions_including_undecided_pairs(invoke,standin)
 
 
 def test_complete_article_selects_eligible_only_and_keeps_non_ascii_text_out_of_results(invoke,standin):
-    original = {"text":"# 当改动 Python 报表函数时\n- 先规划共享规则。\n- 审查重复代码。\n# 当设计原生应用时\n- 改善移动端布局。",
+    original = {"text":"# 当改动 Python 报表函数时\n我们经常漏改某个调用方。\n- 先规划共享规则。\n- 审查重复代码。\n# 当设计原生应用时\n- 改善移动端布局。",
                 "url":"https://example.org/双语"}
-    view = invoke("bench article",original,"--save")
+    view = invoke("bench article --inventory",original,"--save")
     context = dict(worker="offline",version="1",model="none",effort="fixed",budget="one",tools="editor",isolation="sandbox")
     request = dict(source=view["revision"],kind="synthetic",settings=context)
     resp = invoke("bench quality plan",request)
@@ -428,24 +428,28 @@ def test_followup_maintenance_compares_two_kinds_of_change_and_charges_shared_wo
     assert all(check["hard"]["scope"] for pair in eligible for check in pair["joint"]["checks"])
     assert sum(not pair["separate"]["checks"][1]["hard"]["scope"] for pair in eligible)==3
     assert result["cost"]["tokens"]==18*40
+    reread = invoke("bench quality report "+bid)
+    assert len(reread["independent"])==1
+    assert any("regression on a blind change" in s["layers"]["cautions"] for s in reread["studies"].values())
     assert invoke("bench quality review",returns,fail=True)
 
 
 def test_blind_images_balance_order_and_never_award_preference_for_style(invoke,standin):
     original = dict(text="# For web sign-up pages\n- Improve contrast.\n- Use typography to improve visual appeal.",
                     url="https://example.org/mobile")
-    view = invoke("bench article",original,"--save")
+    view = invoke("bench article --inventory",original,"--save")
     context = dict(worker="offline",version="1",model="none",effort="fixed",budget="one",tools="editor",isolation="sandbox")
     bid,plan = batch(invoke,dict(source=view["revision"],kind="synthetic",settings=context))
-    report = invoke("bench quality grade",fill(plan,["better","alternative"]))
+    assert len(plan["claims"]) == 1
+    report = invoke("bench quality grade",fill(plan,["better"]))
     readings = {row["goals"][0]:row for row in report["studies"].values()}
-    assert readings["appearance"]["decisions"]=={"unknown":4}
+    assert "appearance" not in readings
     # Collision improved but requested contrast did not change.
     assert readings["layout"]["decisions"]=={"similar":4}
     view = dict(batch=bid,reviewers=["reader 1","reader 2"],audience="adults",settings="two devices")
     assert invoke("bench quality blind",view|dict(reviewers=["one","one"]),fail=True)
     ballot = invoke("bench quality blind",view)["template"]
-    assert len(ballot["returns"])==16
+    assert len(ballot["returns"])==8
     private = log.data_dir(os.environ)/"quality"
     for row in ballot["returns"].values():
         item = quality.load(private,"anonymous",row["packet"])
@@ -456,18 +460,20 @@ def test_blind_images_balance_order_and_never_award_preference_for_style(invoke,
     result = invoke("bench quality review",ballot)
     for data in result["pairs"].values():
         assert data==dict(votes=dict(ordinary=1,treatment=1),disputed=True,orders={"0":1,"1":1})
-    assert result["cost"]["human_minutes"]==16
+    assert result["cost"]["human_minutes"]==8
+    reread = invoke("bench quality report "+bid)
+    assert all(s["advice"]=="unresolved blind reading" for s in reread["studies"].values())
     (private/(item["images"][0]+".png")).write_bytes(b"changed")
     assert invoke("bench quality report "+bid,fail=True)
 
 
 def test_custom_scope_requires_its_own_verified_evidence(invoke,standin):
-    q = dict(instruction="Review shared rules.",condition="For Python reports with 200 records")
+    q = dict(instruction="Review shared rules. This prevents missed edits.",condition="For Python reports with 200 records")
     def inspect():
         return invoke("maintenance --diagnose",dict(questions=[q]))["questions"][0]
     assert inspect()["state"]=="partial" and inspect()["variant"]==200
     doc = dict(url="https://example.org/rows",text=q["condition"]+", "+q["instruction"])
-    invoke("bench article",doc,"--save")
+    invoke("bench article --inventory",doc,"--save")
     proof, = invoke("bench quality grow")["variants"].values()
     assert inspect()["state"]=="comparable"
     folder = log.data_dir(os.environ)/"quality"
@@ -529,11 +535,11 @@ def test_observations_are_not_instructions_or_measured_results(invoke):
     assert first["context"][1]["kind"]=="background"
     assert second["context"][-1]["kind"]=="observation"
     original = dict(url="https://example.org/first",text=text)
-    view = invoke("bench article",original,"--save")
+    view = invoke("bench article --inventory",original,"--save")
     assert all(c["quality"]["effect"]=="unmeasured" for c in view["intake"]["claims"].values())
-    repeat = invoke("bench article",dict(url="https://example.org/again",text=text),"--save")
-    estimate, = repeat["intake"]["quality"]["estimates"].values()
-    assert estimate["calls"]["shared"]==16
+    repeat = invoke("bench article --inventory",dict(url="https://example.org/again",text=text),"--save")
+    assert not repeat["intake"]["quality"]["estimates"]
+    assert all(r["admission"]["role"]=="method" for r in repeat["intake"]["claims"].values())
 
 
 def test_verified_style_gain_does_not_excuse_worse_readability(invoke):
@@ -547,7 +553,7 @@ def test_verified_style_gain_does_not_excuse_worse_readability(invoke):
               jobs=["a","repeat","b"],kind="synthetic",scope="",protocol="")
     report=outcomes.summarize(SPEC,plan,dict(a=before,repeat=before,b=after))
     study=report["studies"]["id"]
-    assert study["decisions"]=={"slight gain":1}
+    assert study["decisions"]=={"unknown":1}
     assert study["pairs"]["example"]["layout_losses"]==["360/contrast"]
     assert study["advice"]=="review losses"
     rows=invoke("maintenance --diagnose",dict(questions=[
@@ -561,7 +567,7 @@ def test_verified_style_gain_does_not_excuse_worse_readability(invoke):
 def test_duplicate_endpoints_cost_and_vote_only_once(invoke,standin):
     text="# For sign-up web pages\n- Check for overflow."
     for ident in ("a","b"):
-        view=invoke("bench article",dict(url="https://example.org/"+ident,text=text),"--save")
+        view=invoke("bench article --inventory",dict(url="https://example.org/"+ident,text=text),"--save")
     choices=list(view["intake"]["claims"])
     settings=dict(worker="offline",version="one",model="none",effort="same",budget="zero",tools="editor",isolation="local")
     bid,plan=batch(invoke,dict(kind="synthetic",settings=settings,claims=choices))
@@ -575,7 +581,7 @@ def test_duplicate_endpoints_cost_and_vote_only_once(invoke,standin):
 
 def test_empty_automatic_extraction_is_a_possible_miss(invoke):
     sample=held("negative","# For Python reports\nWe measured performance twice.")
-    article=invoke("bench article",dict(url=sample["source"],text=sample["text"]),"--save")
+    article=invoke("bench article --inventory",dict(url=sample["source"],text=sample["text"]),"--save")
     assert article["candidates"]==[] and "No advice detected" in article["next"]
     labels=dict(nonce="abc",articles=dict(paper=reviewed([gold("A missed recommendation.")])))
     frozen=invoke("bench quality freeze",split(invoke,dict(paper=sample),labels))
@@ -608,7 +614,7 @@ def test_parent_scope_is_retained_as_a_lead_and_extra_context_never_disappears(i
     assert row["context"][-1]["kind"]=="observation"
     assert intake.qualifications(row)==["For Python reports"]
     material=dict(text=doc,url="https://example.org/narrow")
-    candidate,=invoke("bench article",material)["intake"]["claims"].values()
+    candidate,=invoke("bench article --inventory",material)["intake"]["claims"].values()
     assert candidate["quality"]["execution"]=="blocked"
     rows=intake.extract("# 当开发网页时\n对于报名网页，先检查对比度。避免阴影。这可以减少杂乱。")
     assert [r["instruction"] for r in rows]==["先检查对比度。","避免阴影。"]
@@ -652,9 +658,9 @@ def test_a_keyword_is_insufficient_for_an_unrepresented_condition_or_new_objecti
 def test_advice_and_explanation_can_name_different_outcomes(invoke):
     doc=dict(url="https://example.org/evidence",text=(
         "# For small Python reporting functions\n"
-        "Review the two callers. This helps isolate shared rules. We measured a 40% reduction.\n"
+        "Review the two callers. This helps isolate shared rules and prevent missed edits. We measured a 40% reduction.\n"
         "# 在调整网页报名表单时\n- 检查对比度。"))
-    view=invoke("bench article",doc,"--save")
+    view=invoke("bench article --inventory",doc,"--save")
     by_goal={r["quality"]["primary"]:r["quality"] for r in view["intake"]["claims"].values()}
     assert set(by_goal)=={"evolution","layout"}
     assert all(r["state"]=="comparable" and r["effect"]=="unmeasured" for r in by_goal.values())
@@ -710,18 +716,18 @@ def test_actor_and_iteration_changes_need_a_workflow_comparison(invoke):
 def test_article_prose_retains_directives_and_excludes_narration(invoke,article,wanted):
     from briefbench import intake
     assert [r["instruction"] for r in intake.extract(article)]==wanted
-    result=invoke("bench article",dict(url="https://example.org/prose",text=article))
+    result=invoke("bench article --inventory",dict(url="https://example.org/prose",text=article))
     assert len(result["candidates"])==len(wanted)
     if not wanted:
         assert not result["intake"]["quality"]["estimates"]
 
 
 def test_distinct_promised_outcomes_do_not_duplicate_shared_work(invoke,standin):
-    source="# For web pages\nReview the design. This helps improve contrast.\nReview the design. This helps improve visual appeal."
-    result=invoke("bench article",dict(url="https://example.org/outcomes",text=source),"--save")
+    source="# For web pages\nReview the design. This helps improve contrast.\nReview the design. This prevents overlap."
+    result=invoke("bench article --inventory",dict(url="https://example.org/outcomes",text=source),"--save")
     endpoints={r["quality"]["primary"]:r["quality"] for r in result["intake"]["claims"].values()}
-    assert set(endpoints)=={"appearance","layout"} and endpoints["layout"]["focus"]["layout"]==["contrast"]
-    assert endpoints["appearance"]["state"]=="partial"
+    assert set(endpoints)=={"layout"}
+    assert len(result["intake"]["claims"])==2
     settings=dict(worker="offline",version="one",model="none",effort="same",budget="zero",tools="editor",isolation="local")
     bid,plan=batch(invoke,dict(kind="synthetic",settings=settings,source=result["revision"]))
     assert len(plan["claims"])==2 and plan["remaining"]["calls"]==12
@@ -730,12 +736,12 @@ def test_distinct_promised_outcomes_do_not_duplicate_shared_work(invoke,standin)
     assert len(report["studies"])==2 and report["cost"]["calls"]==12
     view=dict(batch=bid,reviewers=["a","b"],audience="readers",settings="local")
     assert invoke("bench quality blind",view)["assignments"]==8
-    labels=dict(nonce="dual",articles=dict(a=reviewed([gold("Review the design.","For web pages","appearance",None,True),
-                                                        gold("Review the design.","For web pages","layout")])))
+    labels=dict(nonce="dual",articles=dict(a=reviewed([dict(gold("Review the design.","For web pages","layout"),effect=effect)
+                                                        for effect in ("This helps improve contrast.","This prevents overlap.")])))
     frozen=invoke("bench quality freeze",split(invoke,dict(a=held("dual",source)),labels))
     assert frozen["articles"]["a"]["estimated_worker_calls"]==12
     audit=invoke("bench quality audit",dict(freeze=frozen["freeze"],labels=labels))
-    assert audit["metrics"]["all"]["reuse"]["numerator"]==1
+    assert audit["metrics"]["all"]["reuse"]["numerator"]==2
     assert audit["metrics"]["all"]["recall"]["numerator"]==2
 
 
@@ -765,10 +771,11 @@ def test_conditional_observations_prose_titles_and_recommendations(invoke):
     a,b=intake.extract(text)
     assert a["instruction"]=="I recommend reviewing shared logic."
     assert b["condition"]=="修改 Python 报表时" and b["instruction"]=="列出共用的业务规则。"
-    item=invoke("bench article",dict(url="https://example.org/narrative",text=text),"--save")
+    item=invoke("bench article --inventory",dict(url="https://example.org/narrative",text=text),"--save")
     assert len(item["candidates"])==2
     for c in item["intake"]["claims"].values():
-        assert c["quality"]["primary"]=="evolution" and c["quality"]["state"]=="comparable"
+        assert c["quality"]["primary"]=="evolution" and c["quality"]["execution"]=="blocked"
+        assert not c["admission"]["eligible"] and not c["quality"]["price"]
 
 
 def test_an_object_name_cannot_replace_the_requested_outcome_or_its_direction(invoke):
@@ -801,7 +808,7 @@ def test_each_pair_can_be_consistent_while_batch_mixes_runtimes(invoke, standin)
     assert result["runtimes"] == ["changed", "fixture"]
     assert study["decisions"] == {"unknown": 4}
     assert study["requirements"] == {"mismatched runtime": 4}
-    assert study["advice"] == "incomplete or unstable evidence" and study["paired_cost_n"] == 0
+    assert study["advice"] == "mismatched runtime" and study["paired_cost_n"] == 0
     assert result["cost"]["calls"] == 12 and result["cost"]["failed_or_unknown"]["calls"] == 0
     assert len(result["stops"]) == len(batch(invoke, request)[1]["stops"]) == 12
     assert invoke("bench quality blind", dict(batch=bid, reviewers=["one","two"], audience="team", settings="same"), fail=True)
@@ -884,14 +891,14 @@ def test_descriptive_results_supply_context_without_becoming_instructions(invoke
         "The design should have enough contrast.", "两个入口需要保持一致。", "请检查共享规则。"]
     assert any("两个入口" in v["text"] for v in rows[2]["context"])
     assert any("两种方案都通过" in v["text"] for v in rows[2]["context"])
-    out=invoke("bench article",dict(url="https://example.org/observations",text=text))
+    out=invoke("bench article --inventory",dict(url="https://example.org/observations",text=text))
     assert len(out["candidates"])==4
 
 
 def test_holdout_protocol_includes_the_actual_measurement_assets(tmp_path):
     from briefbench import audit
     paths={file for group in SPEC["families"].values() for file in group["assets"]}
-    paths.update(f"src/briefbench/{k}.py" for k in ("audit","diagnostics","intake","stats"))
+    paths.update(f"src/briefbench/{k}.py" for k in ("audit","diagnostics","intake","stats","admission"))
     for name in paths:
         dst=tmp_path/name
         dst.parent.mkdir(parents=True,exist_ok=True)
@@ -922,5 +929,5 @@ def test_past_results_and_recommendations_do_not_require_a_line_break(invoke):
     for text,want in cases:
         assert [c["instruction"] for c in intake.extract(text)]==want
     doc=dict(url="https://example.org/history",text="# For Python reports\n"+"\n".join(s for s,want in cases[:3]))
-    res=invoke("bench article",doc)
+    res=invoke("bench article --inventory",doc)
     assert not res["candidates"] and not res["intake"]["quality"]["estimates"]

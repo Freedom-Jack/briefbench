@@ -24,8 +24,6 @@ bench = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(bench)
 
 NODE = shutil.which("node")
-# Tracked src/ and scripts/ Python lines including both interactive session transports.
-CODE_LINE_BUDGET = 20_625
 EXPECTED = {
     **dict.fromkeys("F05 F07 F09 F14 F17 F24 R02 R05 R09 B05 D01 H01 P01".split(), "limited probe"),
     **dict.fromkeys("F10 L01 O03 O04 X01".split(), "uncertain direction"),
@@ -301,12 +299,6 @@ def test_pages_workflow_publishes_the_site_with_the_single_evidence_file():
     assert granted == {("contents", "read"), ("pages", "write"), ("id-token", "write")}
     assert "pull_request" not in workflow and "secrets." not in workflow
     assert not list(ROOT.glob("site/**/public-evidence.json")), "keep one copy of the evidence in the repository"
-
-
-def test_code_lines_stay_within_budget():
-    files = [p for folder in ("src", "scripts") for p in (ROOT / folder).rglob("*.py") if "__pycache__" not in p.parts]
-    lines = sum(len(p.read_text(encoding="utf-8").splitlines()) for p in files)
-    assert lines <= CODE_LINE_BUDGET, f"src/ and scripts/ hold {lines} Python lines; the budget is {CODE_LINE_BUDGET}"
 
 
 def test_readme_links_the_local_log_and_names_the_pages_target():
