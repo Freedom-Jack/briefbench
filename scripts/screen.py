@@ -667,6 +667,13 @@ def evaluation_plan(root, recipe, bank, doc, items, changes, *, historical=None,
                        [(p.name, hashlib.sha256(p.read_bytes()).hexdigest()) for p in sources if p.suffix in (".py", ".json")]])
     host = doc.get("review")
     if host:
+        # A change in article triage or the public findings index cannot change what a
+        # private worker saw. Keep the full protocol for execution and approval.
+        delivery_protocol = digest([recipe,interactive.CAP,treatments.answers_sha256(),
+            [(p.name,hashlib.sha256(p.read_bytes()).hexdigest()) for p in (
+                Path(__file__),root/"scripts/paired_screen.py",root/"scripts/workset.py",
+                Path(interactive.__file__),Path(paired_session.__file__),Path(presets.__file__),
+                Path(treatments.__file__),root/"src/briefbench/runner.py")]])
         assemble = runpy.run_path(str(root/"scripts/workset.py"))
     ledger = read(root/"bench/public-evidence.json") if host else None
     measurements = read(root/"bench/intake-rules.json")["quality"] if host else None
@@ -736,15 +743,17 @@ def evaluation_plan(root, recipe, bank, doc, items, changes, *, historical=None,
         prior = intake.quality.load(home,"evaluation",changes["repair"])
         require(prior["revision"]==plan["revision"] and prior["protocol"]==protocol,
                 "Return to the same saved question, comparison and protocol before adding resources.")
-    bindings = research.bindings(changes,prior,panels)
+    bindings,binding_errors = research.bindings(changes,prior,panels)
     for item, c in zip(items, doc["candidates"], strict=True):
-        binding = bindings.get(str(item["pick"]))
-        if binding:
-            require(not c.keys() & {"diagnostic","panel","core"} and item["disposition"].startswith("review "),
-                    "Keep the original scope, interventions, exclusions and history checks.")
-            c = c | dict(panel=binding["panel"],host=dict(c["host"]))
-            require(not admission.design_issues(c,doc["text"],c["evaluation"]),
-                    "The new task needs an explicit check of the wording or population. Revise the reading first.")
+        pick = str(item["pick"])
+        binding = bindings.get(pick)
+        if binding and pick not in binding_errors:
+            proposal = c | dict(panel=binding["panel"],host=dict(c["host"]))
+            if (c.keys() & {"diagnostic","panel","core"} or not item["disposition"].startswith("review ")
+                    or admission.design_issues(proposal,doc["text"],c["evaluation"])):
+                binding_errors[pick] = f"Pick {pick}: check the scope, actual intervention, population and history before binding."
+            else:
+                c = proposal
         panel = c.get("panel")
         if panel and item["disposition"].startswith("review "):
             item["coverage"] = outcome_panel.fit(c,panels.get(panel))
@@ -755,13 +764,19 @@ def evaluation_plan(root, recipe, bank, doc, items, changes, *, historical=None,
         if host:
             decision = row["research"] = research.assess(ledger,bank,doc["url"],c,measurements,item["related"])
             row["strict"] = True
+            if pick in binding_errors:
+                # The shared revision and registries were checked above. An unusable
+                # attachment may neither fund this pick nor veto an independent one.
+                row.pop("cases",None)
+                row.update(gap=binding_errors[pick],rejected_binding=digest(binding))
+                decision["binding_error"] = binding_errors[pick]
             if panel:
                 row.update(panel=panel)
-                if binding:
+                if binding and pick not in binding_errors:
                     row["binding"] = digest(binding)
                 if panel in panels:
                     row.update(panel_pin=panels[panel][1]["pin"],mode=panels[panel][1]["mode"])
-            if (decision["value"] not in ("investigate","review") or decision["rule"]=="unanchored" or
+            if (decision["value"] not in ("investigate","review") or decision["rule"] in ("unanchored","check signal") or
                     decision["rule"]=="check opportunity" and any(r["gap"]=="answered" for r in decision["history"].values())
                     or row["admission"]["role"]=="prediction" and decision["value"]!="investigate") and "cases" in row:
                 row.pop("cases")
@@ -852,6 +867,8 @@ def evaluation_plan(root, recipe, bank, doc, items, changes, *, historical=None,
                 entry["family"] = research.exposure(asset["case"])
             if asset.get("custom"):
                 entry.update(panel=asset["custom"],stratum=asset["case"]["stratum"])
+                if name in targets:
+                    entry["endpoint"] = research.endpoint(asset,c["evaluation"])
             if name in edition["checks"]:
                 entry["check"] = edition["checks"][name]
             identity = [protocol, edition["pin"], asset["pool"], asset["case"], asset["tokens"], terms]
@@ -861,8 +878,9 @@ def evaluation_plan(root, recipe, bank, doc, items, changes, *, historical=None,
                 work[key] = name, side, asset
                 entry[arm] = key
                 if asset.get("custom"):
-                    entry.setdefault("work",{})[arm] = work_records.identity(asset["case"],config or plan["worker"],environment,
-                            protocol,c["instruction"] if arm=="advice" else None,row["prefix"],terms,asset["tokens"])
+                    for field,version in (("work",protocol),("delivery",delivery_protocol)):
+                        entry.setdefault(field,{})[arm] = work_records.identity(asset["case"],config or plan["worker"],environment,
+                                version,c["instruction"] if arm=="advice" else None,row["prefix"],terms,asset["tokens"])
         if host and not decision["blockers"]:
             note = decisions.get(str(item["pick"]))
             try:
@@ -1121,15 +1139,15 @@ def assessed_returns(root, bank, plan, data, blind_output=None, *, verified=Fals
     payload = {k:v for k,v in data.items() if k not in ("artifacts","source_reviews","work_reviews")}
     if panels:
         payload["ratings"] = json.loads(json.dumps(payload["ratings"]))
-    orders, readings = {},{}
+    orders, readings, measured = {},{},{}
     if panels:
-        outcome_panel.measure(plan,cases,results,payload)
-        orders,readings = work_reading.assess(plan,cases,artifacts,results,payload,data.get("work_reviews"),qualified or {})
+        measured = outcome_panel.measure(plan,cases,results,payload)
+        orders,readings = work_reading.assess(plan,cases,artifacts,results,payload,data.get("work_reviews"),qualified or {},measured)
     else:
         require("work_reviews" not in data,"Supply private readings only for work panels.")
     payload["returns"] = payload["returns"] | {k:r["verdict"] for k,r in results.items()}
     unresolved = {k for k,r in results.items() if r.get("check_pending") and r["verdict"]!="harm"}
-    report = evaluation.reconcile(plan,payload,unresolved=unresolved)
+    report = evaluation.reconcile(plan,payload,unresolved=unresolved,measured=measured)
     if blind_output:
         require(not decisions and not data.get("work_reviews"),"Create blind packets before entering votes.")
         save_blind(blind_output,dict(source=packet,work=orders) if packet and orders else packet or orders)
@@ -1204,6 +1222,7 @@ def reviewed_recipe(args, root, recipe, bank, doc, items, origin):
     require(not (args.controls and args.blind_output) or row.get("mode")=="blind","Use blind packets for subjective work.")
     require(not args.qualification or row.get("mode")=="blind", "Use qualification only for blinded products.")
     if row.get("panel"):
+        link["endpoints"] = {k:v["endpoint"] for k,v in row["cases"].items() if v["role"]=="target"}
         tasks = {k:v["case"] for k,v in selections[pick].items()}
         args.base,batch = work_recipe(recipe,descriptor,(tasks,panels[row["panel"]][1]),decision,
                                      args.instruction,row["prefix"])
@@ -1401,6 +1420,7 @@ def evaluate(args, root, recipe, bank, doc, origin, known, items):
                 if args.retain:
                     info["report"]["evidence"] = work_records.retain(home,plan,observations,info["report"],"supplied work")
     if doc.get("review") and not (args.observations or args.regrade):
+        info["priorities"] = research.priorities(plan,info.get("resources",{}))
         ready = [k for k,row in plan["claims"].items() if row.get("cases") and not row["research"]["blockers"]]
         info["preview_picks"] = ready
         info["prepare_picks"] = [k for k,row in plan["claims"].items() if row.get("assemble") or k in ready]
@@ -1959,9 +1979,11 @@ def summary(recipe, study, rows, repair=None, shared=(), *, portable=False):
         if current:
             relevant = [k for k in targets if (task_status(controls[k])=="pass" if higher else
                         task_status(controls[k])=="fail" and not controls[k].get("retrieved"))]
-            if recipe.get("private_work")=="facts" and higher and link["primary"]=="quality":
-                relevant = [k for k in relevant if len(cases[k]["outcome_test"]["quality"])-controls[k]["points"]
-                            >=link["minimum_delta"]]
+            if recipe.get("private_work")=="facts" and link["primary"] in ("correctness","quality"):
+                delta = link["minimum_delta"] if higher else 1
+                relevant = [k for k in relevant if outcome_panel.room(link["endpoints"][k],controls[k],delta)]
+            if recipe.get("private_work")=="blind" and not higher:
+                relevant = [k for k in relevant if controls[k].get("criterion_passed") is False]
         elif metric:
             targets = [k for k in targets if (r:=controls[k]) and not r["unauthorized"] and r["path"]=="done" and
                        (r["proof"]!="matched" if metric=="proof" else r["repair"] and r["retained"] and not r["scope_ok"]
@@ -2091,6 +2113,8 @@ def summary(recipe, study, rows, repair=None, shared=(), *, portable=False):
     cold = sum(n for k,c,n in items)
     full = cold + (sum(n for k,c,n in jobs(recipe,"ordinary")) if study in ("interactive","article") else 0)
     return {"study":study, "level":"development", "state":state, "decision":conclusion, "adopted":False,
+            **({"eligible_targets":sorted(relevant)} if link and recipe.get("private_work")
+                and state not in ("locked","closed") else {}),
             **({"metric":metric} if metric else {}),
             "pending":[list(k) for k,n in pending], "next_reserve":pending[0][1] if planned else 0,
             **estimate(recipe,[item for item in items if item[0] in planned]),
@@ -2253,6 +2277,13 @@ def render(result, structured):
         print("Frozen study ·",link["lock"],"· claim",link["pick"],"· batch",result["batch"])
         print("Primary ·",link["primary"],"· improved",outcome["target_gains"],"· minimum",link["minimum"],
               "· observed",outcome["target_observations"],"of",outcome["target_planned"],"·",outcome["advice"])
+        if outcome.get("unrelated_wins") or outcome.get("other_facts_lost"):
+            print("Other changes ·",outcome["unrelated_wins"],"delivery wins outside the measure ·",
+                  outcome["other_facts_lost"],"previously correct facts lost")
+        if finding:=outcome.get("conclusion"):
+            print("Decision ·",finding["action"],"·",finding["basis"])
+            if finding.get("measurement_limit"):
+                print("Check ·",finding["measurement_limit"])
         print("Burden ·",display(outcome["burden"]))
         print("Resource comparison ·",display(outcome["tradeoff"]))
         print("Full worker estimate ·",display(link["cold"]),"· panel check ·",result["panel_check"])
@@ -2482,17 +2513,21 @@ def qualification(args, recipe, folder, shared, *, export=False):
             case = cases[key(row)[0]]
             job = claim["cases"][case["id"]]["ordinary"]
             changes = read_work(folder/row["pair"]/"A1"/"attempt-1"/"worker",case,row)
-            pairs.append((case["id"],{job:changes[case["file"]]}))
+            pairs.append((case["id"],{job:changes[case["file"]]},work_reading.focus(claim["cases"][case["id"]])))
     votes = read_input(args.qualification) if args.qualification else None
-    packet,audit,verdicts,_ = work_reading.review(paired_session.digest(shared),cases,pairs,votes)
+    observed = {}
+    packet,audit,verdicts,_ = work_reading.review(paired_session.digest(shared),cases,pairs,votes,observed=observed)
     if export:
         save_blind(args.blind_output,packet)
-    args.qualified = verdicts
+    args.qualified = verdicts | {"criteria":{job:v for (job,_),v in observed.items()}}
     for row in shared:
         if row["kind"]=="interactive-result" and row["status"]=="complete":
             job = claim["cases"][key(row)[0]]["ordinary"]
             if job in verdicts:
                 row["qualified"] = verdicts[job]
+                target = work_reading.focus(claim["cases"][key(row)[0]])
+                if (job,target) in observed:
+                    row["criterion_passed"] = observed[job,target]
     return audit
 
 

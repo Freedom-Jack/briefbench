@@ -337,8 +337,9 @@ def interpret(claim, rows, stopped, calibration, kind, routes, unmetered=False, 
     observed = {r["use"] for r in rows.values()} & {"simulation","user"}
     changes = [r["use_delta"] for r in rows.values() if "use_delta" in r] if len(observed)<2 else []
     use_checks = Counter(r["use_check"] for r in rows.values() if "use_check" in r)
-    adverse = bool(use_checks["review"]) or any(r["correctness"] == "loss" or "loss" in r["quality"] for r in rows.values())
-    observed_targets = sum((r["correctness"]!="unknown" if primary=="correctness" else
+    displaced = any(r.get("endpoint_score",{}).get("other_losses") for r in rows.values())
+    adverse = displaced or bool(use_checks["review"]) or any(r["correctness"] == "loss" or "loss" in r["quality"] for r in rows.values())
+    observed_targets = sum(not r.get("endpoint_missing") and (r["correctness"]!="unknown" if primary=="correctness" else
                             r["quality"] in RATINGS if primary=="quality" else "use_delta" in r) for r in targets)
     cannot_compare = (primary!="correctness" and bool(targets)
                       and all(r["correctness"] not in ("unknown","both passed") for r in targets))
@@ -354,12 +355,13 @@ def interpret(claim, rows, stopped, calibration, kind, routes, unmetered=False, 
     elif primary == "quality":
         gains = sum("gain" in r["quality"] for r in targets)
     else:
-        gains = sum(r["correctness"] == "win" for r in targets)
+        gains = sum(r["correctness"]=="win" and r.get("addressed",True) for r in targets)
     noisy = primary=="use" and any(0 < abs(r["use_delta"]) <= r["use_noise"] for r in rows.values() if "use_noise" in r)
     mixed = len(observed)>1 and (primary=="use" or bool(claim.get("use_guard")))
     if mixed or noisy or cannot_compare:
         gains = None
     floor = claim.get("minimum_wins") or claim.get("minimum_gains")
+    unrelated = sum(r["correctness"]=="win" and r.get("addressed") is False for r in targets)
     incomplete_primary = bool(targets) and observed_targets<len(targets)
     guard_failure = any(r["role"]=="guard" and r["advice"]=="fail" for r in rows.values())
     if claim.get("strict"):
@@ -394,6 +396,7 @@ def interpret(claim, rows, stopped, calibration, kind, routes, unmetered=False, 
         (mixed, "separate simulated and user outcomes"),
         (noisy, "change within ordinary variation"),
         (guard_failure, "guard failed"),
+        (displaced, "other correct facts lost"),
         (adverse, "review regression"),
         (use_checks["stop"], "use exceeds frozen safety limit"),
         (use_checks["review"], "use exceeds accepted trade-off"),
@@ -407,6 +410,7 @@ def interpret(claim, rows, stopped, calibration, kind, routes, unmetered=False, 
          "unclassified text, check alternatives and possible harm" if claim.get("mode")=="facts" else "blind source review required"),
         (all(r["correctness"] == "unknown" for r in rows.values()), "not compared"),
         (routes["unknown"], "missing routing decisions"),
+        (any(r.get("endpoint_missing") for r in targets), "missing evidence for the named endpoint"),
         (cannot_compare, "no correct target pair for the primary outcome"),
         (any(r.get("unmeasured") for r in rows.values()), "missing quantitative observations"),
         (any(not r["assessed"] for r in rows.values()), "complete missing observations"),
@@ -427,6 +431,7 @@ def interpret(claim, rows, stopped, calibration, kind, routes, unmetered=False, 
         inclusion = "independent review required"
     enough = complete and not (mixed or unmetered or over or inactive or no_exposure or trace_gap)
     return dict(complete=enough, correctness_ceiling=ceiling, primary=primary,
+                unrelated_wins=unrelated,other_facts_lost=sum(r.get("endpoint_score",{}).get("other_losses",0) for r in rows.values()),
                 deliveries_accounted=bool(rows) and all(r["correctness"]!="unknown" for r in rows.values()),
                 primary_complete=bool(targets) and not incomplete_primary and not mixed and not unresolved,
                 minimum_wins=claim.get("minimum_wins"), minimum_gains=claim.get("minimum_gains"),
@@ -532,7 +537,7 @@ def paired_measurement(case, claim, jobs, vote, effort, supplied):
     return row
 
 
-def reconcile(plan, observations, *, unresolved=()):
+def reconcile(plan, observations, *, unresolved=(), measured=None):
     """Unknowns keep their place. A failed deliverable needs no invented preference vote."""
     require(observations.keys() - {"calibration", "routing", "costs","activation","burden"} == {"lock", "kind", "stopped", "returns", "ratings"}
             and observations["lock"] == digest(plan) and observations["kind"] in ("synthetic", "supplied")
@@ -580,6 +585,19 @@ def reconcile(plan, observations, *, unresolved=()):
                         and r["quality"] in ("tie","clear gain","slight gain")):
                     r.update(assessed=False,quality="missing",unmeasured=True)
         for name,c in cases.items():
+            # Only the grader can supply per-endpoint observations. A supplied total,
+            # a vote on a different criterion or a delivery label cannot fill this gap.
+            row = rows[name]
+            score = (measured or {}).get((pick,name),{})
+            if score:
+                row["endpoint_score"] = score
+            if "endpoint" in c:
+                endpoint = c["endpoint"]
+                need_score = endpoint and (endpoint["kind"]=="facts" or claim["primary"]=="correctness")
+                if not endpoint or measured is None or (need_score and "total" not in score):
+                    row.update(assessed=False,endpoint_missing=True)
+                elif claim["primary"]=="correctness":
+                    row["addressed"] = score["ordinary"]<score["total"]==score["advice"]
             rows[name]["activation"] = {k:activation.get(c[k],"unknown") for k in ("ordinary","advice")}
             if sides:=[s for s in ("ordinary","advice") if c[s] in unresolved]:
                 rows[name].update(assessed=False,check_pending=sides)

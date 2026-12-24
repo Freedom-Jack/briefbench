@@ -151,6 +151,10 @@ def contrast_vote(packet,name,request):
     if "rubric" in contrast:
         assert contrast["rubric"] not in request and a not in request and b not in request
         winner=[a,b].index("The first and last clauses apply.")
+    elif contrast["check"]=="quality/basis":
+        assert {k:v for k,v in a.items() if k!="basis"}=={k:v for k,v in b.items() if k!="basis"}
+        assert ("basis" in a)!=("basis" in b)
+        winner=0 if "basis" in a else 1
     else:
         assert a.keys()==b.keys() and a["count"]!=b["count"]
         assert (a["count"] in (2,"two"))!=(b["count"] in (2,"two"))

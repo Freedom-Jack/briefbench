@@ -24,6 +24,7 @@ WHY = {
     "scout":"A separate outcome is identifiable. Establish what decision a result could change.",
     "same choice":"The same action follows either result. There is no decision to fund.",
     "low priority":"Even the favorable stated scenario would not justify the additional work. Revisit the assumptions first.",
+    "check signal":"Always applying the advice would lose. Check the trigger on independent work before considering a targeted policy.",
     "reuse":"Reuse the named historical measurement within its original scope. No transfer to a new model, population or adoption.",
     "rescore":"Check retained outputs against the new measure before buying more generations.",
     "ceiling":"Little room on the named outcome in this population. Document a real gap before extending it.",
@@ -123,16 +124,36 @@ def sensitivity(spec, scenario):
     """Hypothetical adoption economics only. Never turn task counts into user frequencies."""
     if scenario is None:
         return None
-    require(isinstance(scenario,dict) and scenario.keys()=={"unit","benefit","penalty","overhead","low","high"}
+    require(isinstance(scenario,dict) and scenario.keys()-{"screen"}=={"unit","benefit","penalty","overhead","low","high"}
             and scenario["unit"] in USE_UNITS and spec.get("primary")=="use" and spec.get("direction")=="less"
-            and spec.get("scale")==scenario["unit"] and 0<=scenario["low"]<=scenario["high"]<=1
-            and all(magnitude(x) and x<=10**12 for k,x in scenario.items() if k!="unit") and scenario["benefit"]>0,
+            and spec.get("scale")==scenario["unit"]
+            and all(magnitude(x) and x<=10**12 for k,x in scenario.items() if k not in ("unit","screen"))
+            and scenario["low"]<=scenario["high"]<=1 and scenario["benefit"]>0,
             "Use one cost unit and a hypothetical applicability interval from zero to one.")
     b,p,c = (scenario[k] for k in ("benefit","penalty","overhead"))
     lo,hi = (scenario[k]*(b+p)-p-c for k in ("low","high"))
-    return dict(unit=scenario["unit"],net=[lo,hi],break_even=(p+c)/(b+p),
+    result = dict(unit=scenario["unit"],net=[lo,hi],break_even=(p+c)/(b+p),
                 choice="no gain" if hi<=0 else "conditional" if lo<=0 else "positive throughout",
                 basis="Assumptions at equal quality. Actual share and savings unknown.")
+    if "screen" in scenario:
+        screen = scenario["screen"]
+        require(isinstance(screen,dict) and screen.keys()=={"hit","false_alarm","inspection"}
+                and all(magnitude(x) and x<=10**12 for x in screen.values())
+                and max(screen["hit"],screen["false_alarm"])<=1 and outcome_panel.text(spec.get("signal")),
+                "For a hypothetical pre-task signal give hit and false alarm rates and inspection cost per incoming task.")
+        hit,false,inspection = (screen[k] for k in ("hit","false_alarm","inspection"))
+        # All three policies are compared to doing nothing extra, on every incoming
+        # task. Missed opportunities and false triggers stay in the denominator.
+        cases = []
+        for share,always in zip((scenario["low"],scenario["high"]),(lo,hi)):
+            used = share*hit+(1-share)*false
+            net = share*hit*b-(1-share)*false*p-used*c-inspection
+            choices = {"ordinary":0,"always":always,"targeted":net}
+            cases.append(dict(share=share,missed=share*(1-hit),misfire=(1-share)*false,
+                              net=choices,best=[k for k,v in choices.items() if v==max(choices.values())]))
+        result["screen"] = dict(bounds=cases,signal=digest(spec["signal"]),
+            basis="Hypothetical only. Check the signal before observing the answer, including misses, false alarms and inspection time.")
+    return result
 
 
 def records(ledger, bank, url, c, links, catalog, leads=()):
@@ -208,7 +229,11 @@ def decide(c, evidence, data, scenario):
     if "rescore" in here:
         return "reuse first","rescore"
     if scenario and scenario["choice"]=="no gain":
-        return "deprioritize","low priority"
+        if any(bound["net"]["targeted"]>0 for bound in scenario.get("screen",{}).get("bounds",[])):
+            if c["evaluation"].get("scope") not in ("recommendation","brief"):
+                return "review","check signal"
+        else:
+            return "deprioritize","low priority"
     if not data.get("ground"):
         return "review","unanchored"
     if data.get("opportunity") not in ("plausible","observed"):
@@ -248,8 +273,8 @@ def assess(ledger, bank, url, c, catalog, leads=()):
                 ground=dict(work=ref,**witness) if witness else None,sensitivity=scenario,
                 attribution=spec.get("basis"),condition_origin=c.get("condition_origin"),
                 new_population=c.get("condition_origin")!="Explicit",
-                question=digest([c["quote"],c["kind"],c["condition"],c["instruction"],spec.get("population"),
-                                 spec.get("primary"),spec.get("outcome"),spec.get("measure"),spec.get("until")]),
+                objective=digest([spec["primary"],spec["measure"]]) if spec.get("primary") and spec.get("measure") else None,
+                question=question_id(c,c["quote"]),
                 assumptions={k:data.get(k,"unknown") for k in VALUE},history=evidence,review_history=review,
                 comparisons=sorted({v["comparison"] for v in evidence.values() if v.get("comparison")}),
                 usage_groups=sorted({v[k] for v in evidence.values() for k in ("group","usage_id") if v.get(k)}),
@@ -366,6 +391,16 @@ def compare_readings(prior,doc):
                 basis="Inspect each difference on the original and the work. Overlap, wording and agreement cannot establish truth.")
 
 
+INTERVENTION = ("kind","condition","source_condition","instruction","placement","operation")
+QUESTION = ("population","signal","ordinary","scope","affected","primary","outcome","measure","unit","until","direction",
+            "scale","minimum","minimum_delta","minimum_wins","minimum_gains","harm","stop","use_guard","resources",
+            "observer","readers_per_answer","direct_use","caps","timing","basis")
+
+
+def question_id(c,anchor):
+    return digest([anchor,{k:c.get(k) for k in INTERVENTION},{k:c["evaluation"].get(k) for k in QUESTION}])
+
+
 def revisit(first, current):
     """Match actions by exact source location, never by the sentence explaining a benefit."""
     require(first.get("review") and first["review"]["source"]==current["review"]["source"]
@@ -374,16 +409,30 @@ def revisit(first, current):
     def readings(doc):
         counts,result = {},{}
         for n,c in enumerate(doc["candidates"],1):
-            key = digest([c["host"]["spans"]["quote"],c["kind"],c["condition"],c["instruction"],
-                          c["evaluation"].get("outcome"),c["evaluation"].get("primary")])
+            key = question_id(c,c["host"]["spans"]["quote"])
             counts[key] = counts.get(key,0)+1
             result[key,counts[key]] = n
         return result
     old,new = readings(first),readings(current)
+    # A new task, population or success rule may be sensible, but it cannot
+    # silently discharge the question that prompted the repair.
+    changed = []
+    missing = sorted(old[k] for k in old.keys()-new.keys())
+    additions = sorted(new[k] for k in new.keys()-old.keys())
+    for before in missing:
+        a = first["candidates"][before-1]
+        span = a["host"]["spans"]["quote"]
+        matches = [n for n in additions if current["candidates"][n-1]["host"]["spans"]["quote"]==span]
+        if len(matches)!=1 or sum(first["candidates"][n-1]["host"]["spans"]["quote"]==span for n in missing)!=1:
+            continue
+        after = matches[0]
+        b = current["candidates"][after-1]
+        fields = [k for k in QUESTION if a["evaluation"].get(k)!=b["evaluation"].get(k)]
+        fields.extend(k for k in INTERVENTION if a.get(k)!=b.get(k))
+        changed.append(dict(before=before,after=after,fields=fields))
     later = {c["quote"] for c in first["candidates"] if c["evaluation"].get("timing")=="after"}
     return dict(retained=sorted(new[k] for k in new.keys() & old.keys()),
-                added=sorted(new[k] for k in new.keys() - old.keys()),
-                displaced=sorted(old[k] for k in old.keys() - new.keys()),**omissions(first,current),
+                added=additions,displaced=missing,**({"review_changes":changed} if changed else {}),**omissions(first,current),
                 **({"followups":[i for i,c in enumerate(current["candidates"],1)
                                  if c["quote"] in later and c["evaluation"].get("timing")=="before"]} if later else {}))
 
@@ -417,14 +466,18 @@ def bindings(changes, prior, panels):
     choices = changes.get("bindings",{})
     require(isinstance(choices,dict) and (not choices or prior and choices.keys()<=prior["claims"].keys()),
             "Attach new work only to a known question in a saved gap plan.")
+    work_records.safe(choices)
+    blocked = {}
     for pick,choice in choices.items():
         old = prior["claims"][pick]
-        require(isinstance(choice,dict) and choice.keys()=={"panel","fit","limit"} and choice["panel"] in panels
+        if not (isinstance(choice,dict) and choice.keys()=={"panel","fit","limit"}
+                and isinstance(choice["panel"],str) and choice["panel"] in panels
                 and all(outcome_panel.text(choice[k]) for k in ("fit","limit")) and choice["fit"]!=choice["limit"]
                 and old.get("admission",{}).get("eligible") and old.get("gap") and not old.get("missing")
-                and not (old.get("panel") or old.get("cases") or old.get("diagnostic") or old.get("design_issues")),
-                "Explain what this panel measures and misses. Bind only a complete design without assigned work.")
-    return choices
+                and not (old.get("panel") or old.get("cases") or old.get("diagnostic") or old.get("design_issues"))):
+            blocked[pick] = (f"Pick {pick}: check the original design and the proposed panel's fit and limits. "
+                             "Bind only a complete question without assigned work.")
+    return choices,blocked
 
 
 def audit_sample(packet, review, claims):
@@ -516,21 +569,20 @@ def observations(asset,spec):
     if spec["primary"]=="use":
         # Product correctness is a guard. Only a downstream observation in the frozen unit can answer this question.
         unit = "use/"+spec["scale"]
-        return [unit] if unit in mapped else []
+        return [unit] if mapped==[unit] else []
     if "rubric" in test:
         # Bind to a complete criterion. A substring inside an exception or negation is not a criterion.
-        clean = lambda t:" ".join(t.casefold().strip(" .。").split())
-        criteria = {clean(test["rubric"]),*(clean(t) for t in re.split(r"[\n,;，；。]",test["rubric"]))}
-        measure = clean(spec["measure"])
-        return ["rubric"] if "rubric" in mapped and measure and measure in criteria else []
+        measure = outcome_panel.normalize(spec["measure"])
+        return ["rubric"] if mapped==["rubric"] and measure and outcome_panel.criterion(test["rubric"],digest(measure)) else []
     # Hold everything else fixed and remove one fact. A required fact must flip acceptance.
     # An optional quality fact must change points without changing qualification.
     full = test["joint"][0] if "joint" in test else {k:v[0] for k,v in (test["hard"]|test["quality"]).items()}
     base = outcome_panel.grade(test,full)
     supported = []
-    for check in ids:
-        if check not in mapped or not base["correct"]:
-            continue
+    prefix = "quality/" if spec["primary"]=="quality" else "hard/"
+    for check in mapped:
+        if check not in ids or not check.startswith(prefix) or not base["correct"]:
+            return []
         _,field = check.split("/",1)
         less = outcome_panel.grade(test,{k:v for k,v in full.items() if k!=field})
         if spec["primary"]=="quality":
@@ -539,7 +591,20 @@ def observations(asset,spec):
             detects = not less["correct"]
         if detects and product_pair(test,check):
             supported.append(check)
-    return supported
+    # A named composite must be measurable in full. Never silently drop its hard part.
+    return supported if len(supported)==len(mapped) else []
+
+
+def endpoint(asset,spec):
+    """Freeze a question-specific projection, separately from the shared worker job."""
+    ids = observations(asset,spec)
+    if not ids:
+        return None
+    kind = "use" if spec["primary"]=="use" else "blind" if ids==["rubric"] else "facts"
+    result = dict(kind=kind,primary=spec["primary"],checks=sorted(map(digest,ids)))
+    if kind=="blind":
+        result["criterion"] = digest(outcome_panel.normalize(spec["measure"]))
+    return result
 
 
 def contrast(home,pin,name,asset,spec,check,*,create):
@@ -629,8 +694,13 @@ def investment(home,c,row,item,selected,note):
     review = d["investment"] = dict(pin=pin,path="inspect",leads=leads,
             basis="Unreviewed design. No spending proposal. Inspect actual work and prior evidence before deciding.")
     supported = {k:observations(selected[k],c["evaluation"]) for k in d["targets"]}
-    review["instrument"] = digest(supported)
+    review["instrument"] = digest({k:row["cases"][k].get("endpoint",ids) for k,ids in supported.items()})
     missing = [k for k,ids in supported.items() if not ids]
+    if row.get("mode")=="facts" and row["primary"]=="quality":
+        possible = sum(len(ids)>=row["minimum_delta"] for ids in supported.values())
+        if possible<row["minimum_gains"]:
+            review["attainable"] = possible
+            missing = [k for k,ids in supported.items() if len(ids)<row["minimum_delta"]]
     if note is None or isinstance(note,dict) and note.get("pin")!=pin:
         if note is not None:
             review.update(stale=True,prior=digest(note),basis="Changed question, history or work. Reassess the fit and cost on the current design.")
@@ -639,6 +709,8 @@ def investment(home,c,row,item,selected,note):
             review.update(missing=missing,basis="Inspect target_checks. Check the mapping, a wrong value for the named fact, "
                           "a standalone rubric criterion or the use unit before pricing.")
             d["deferred"] = d["status"] = "at least one target lacks a matching measurement"
+            if "attainable" in review:
+                review["basis"] = "Too few targets can attain the minimum even from zero on the named checks."
         return
     require(isinstance(note,dict) and note.get("path") in ("compare","close","rescore","repair","hold","transfer")
             and outcome_panel.text(note.get("reason")), "Record the next decision and its practical reason.")
@@ -651,7 +723,7 @@ def investment(home,c,row,item,selected,note):
         d.update(status=status,why=status,rule=path,value={"close":"leave out","rescore":"reuse first"}.get(path,"review"))
         review.update(path=path,reason=digest(note),basis=status)
         return
-    require(not missing,"At least one target lacks a matching endpoint. Inspect target_checks before proposing a comparison.")
+    require(not missing,"At least one target lacks a matching endpoint or attainable difference. Inspect target_checks before proposing a comparison.")
     require(note.get("change_on") in ("gain","loss","either"),"Use gain, loss or either for change_on.")
     fields = base|{"closest","gap","change_on","action","measure","fit","limit","examples"}
     require(fields<=note.keys(),"Supply the missing comparison fields: "+", ".join(sorted(fields-note.keys())))
@@ -738,7 +810,7 @@ def reserve(claims,candidates,decisions):
 
 
 def agenda(plan):
-    """Prefer regrading over generation. Quote shared work once, never optimize by a fictional usage rate."""
+    """Record the next possible step per question. Local evidence discovery must not change this lock."""
     queue = []
     for k,row in plan["claims"].items():
         d = row["research"]
@@ -753,6 +825,8 @@ def agenda(plan):
             step = "check transfer"
         elif path in ("inspect","repair","hold"):
             step = {"inspect":"inspect actual work and history","repair":"repair coverage","hold":"hold for evidence"}[path]
+        elif d["rule"]=="check signal":
+            step = "verify trigger on unseen work"
         elif d["value"] in ("leave out","deprioritize","reuse","hold"):
             step = "close" if d["value"]!="reuse" else "use scoped record"
         elif d["value"]=="reuse first":
@@ -773,10 +847,58 @@ def agenda(plan):
         estimate = None if "deferred" in d else d.get("incremental",d.get("startup",d.get("cold")))
         queue.append(dict(pick=k,action=step,question=d["question"],estimated=estimate,
                           opportunity=d["opportunity_basis"],loss_lead=d["loss_lead"],depends=d["blockers"]))
-    order = ("use scoped record","inspect saved work","check existing evidence","check activation","repair design",
-             "check quality diagnostic","repair coverage","prepare all groups","inspect actual work and history",
-             "price matched controls","compare alternatives","check transfer","correct decision","hold for evidence","close")
-    return sorted(queue,key=lambda x:(order.index(x["action"]),not x["loss_lead"],(x["estimated"] or {}).get("new_tokens",0)))
+    return queue
+
+
+def priorities(plan, resources):
+    """Offer falsifiable next observations, never spend or choose a winner on a host's assumed stakes."""
+    private = resources.get("private_work",{})
+    work = []
+    for step in plan["agenda"]:
+        pick = step["pick"]
+        row = plan["claims"][pick]
+        d = row["research"]
+        if step["action"]=="close" or d["value"] in ("hold","clarify"):
+            continue
+        hints = private.get("questions",{}).get(pick,{})
+        products = hints.get("products",{})
+        methods = hints.get("methods",[])
+        action = step["action"]
+        if action=="use scoped record":
+            task = "Check whether the recorded population, comparison and outcome already settle this decision."
+        elif action in ("hold for evidence","check transfer"):
+            task = "Preserve the original scope. Identify the missing independent evidence before reopening this decision."
+        elif d["rule"]=="check signal":
+            task = "Try to identify applicability without the answers. Count false alarms, misses and inspection effort."
+        elif d["review_history"] or d["rule"] in ("unanchored","check opportunity","scout"):
+            task = "Inspect an actual ordinary success and an avoidable loss. Drop the question if neither outcome changes practice."
+        elif products:
+            task = "Inspect retained products before new work. Use --regrade on one compatible record and keep failures and missing tasks."
+        elif methods and not row.get("cases"):
+            task = "Inspect saved panel inputs and limitations. Repair the original gap via --bank only if the scope still matches."
+        elif action in ("repair coverage","repair design"):
+            task = "Find a separate work example and challenge the check with a different success and a plausible failure."
+        elif action=="price matched controls":
+            task = "Inspect real controls and reader costs. Stop if the minimum improvement is already unreachable."
+        elif action=="compare alternatives":
+            task = "Name a result that would change which action to take. Otherwise keep just one comparison."
+        else:
+            task = d["why"] if d["value"]!="investigate" else "Check the contrary explanation against ordinary work before funding a comparison."
+        serious = d["assumptions"]["stakes"]=="severe"
+        work.append(dict(pick=pick,action=action,inspect=task,loss_lead=d["loss_lead"],severe_if_true=serious,
+                         scope_unverified=d["new_population"],methods=len(methods),records=len(products),
+                         suggested_rechecks=sorted(products,key=lambda k:(-products[k],k))[:3]))
+    # Do not equate frequency estimates with demand or cheap tasks with high value.
+    # Preserve ties so the host can put a rare credible harm ahead of many routine checks.
+    def order(item):
+        return (not (item["loss_lead"] and item["severe_if_true"]),not item["loss_lead"],
+                not (item["records"] or item["action"]=="use scoped record"),not item["severe_if_true"])
+    work.sort(key=order)
+    best = order(work[0]) if work else None
+    return dict(first=[x["pick"] for x in work if order(x)==best],work=work,
+                basis="Investigation leads only. Check relevance, risk and the cheapest way to change a decision. "
+                      "Use the whole source and unselected passages to challenge the shortlist.",
+                authority="No spending or deployment. No assumption about demand or subscription savings.")
 
 
 def conclusion(row,result,kind,*,recheck=False):
@@ -787,6 +909,12 @@ def conclusion(row,result,kind,*,recheck=False):
         action = "Pause. Check the unfamiliar wording for an acceptable alternative or harm. Regrade the saved work before more calls."
     elif result["advice"] in ("stop at resource cap","stop for missing usage"):
         action = "No further generation. Check the original usage and stop conditions."
+    elif result.get("other_facts_lost"):
+        action = "Keep ordinary practice. Inspect the lost facts separately from the primary change."
+    elif result.get("unrelated_wins") and result["target_gains"]==0:
+        action = "Keep ordinary practice. Delivery improved elsewhere. The named requirement did not account for those wins."
+    elif "missing evidence for the named endpoint" in result["cautions"] and result["compared"]:
+        action = "Retain the original work. Repair or complete the named measurement before drawing a conclusion."
     elif (review:=row["research"].get("investment")) and review["path"]!="compare" and not recheck:
         action = "Keep ordinary practice. Review the decision, task fit and existing products before interpreting this comparison."
     elif "guard failed" in result["cautions"] or "review regression" in result["cautions"]:
@@ -807,8 +935,13 @@ def conclusion(row,result,kind,*,recheck=False):
              "observed sample, provenance and independence still need review")
     if row.get("operation",{}).get("field")=="bundle":
         basis += ". The combined workflow only. No attribution to individual parts."
+    limits = {"facts":"Panel key and constructed contrasts only. Check the accepted values against an independent reference.",
+              "blind":"Check independence and the rubric against external work. Agreement alone cannot validate the criterion."}
     return dict(action=action,basis=basis,reason=result["advice"],scope=row["scope"],primary=row["primary"],
+                measurement_limit=limits.get(row.get("mode")),
                 question=row["research"]["question"],target_gains=result["target_gains"],targets=result["target_planned"],
+                objective=row["research"].get("objective"),unrelated_wins=result.get("unrelated_wins",0),
+                other_facts_lost=result.get("other_facts_lost",0),routing=result["routing"],
                 observations=result["target_observations"],remaining=len(result["missing_jobs"]),
                 comparison=result["by_role"],harm=result["harm"],limits=result["cautions"],
                 threshold_met=result["threshold_met"],effort=result["burden"],tradeoff=result["tradeoff"],
@@ -818,7 +951,7 @@ def conclusion(row,result,kind,*,recheck=False):
 
 def digest_view(info):
     """A small host handoff. Do not repeat the entire bank and its historical estimates at each step."""
-    keep = ("source_review","approved","model_calls","next","lock","revision","preview_picks","prepare_picks")
+    keep = ("source_review","approved","model_calls","next","lock","revision","preview_picks","prepare_picks","priorities")
     view = {k:info[k] for k in keep if k in info}
     plan = info["evaluation"]
     view["source_review"] = {k:v for k,v in info["source_review"].items() if k not in ("decisions","omissions")}
@@ -871,7 +1004,7 @@ def digest_view(info):
         if reuse:=report.get("reuse"):
             view["recheck"] = dict(matched=len(reuse["matched"]),changed=len(reuse["changed"]),
                     retained_only=len(reuse["retained_only"]),unmatched=len(reuse["unmatched"]),
-                    ambiguous=len(reuse["ambiguous"]),prior_harms=reuse["prior_harms"],
+                    ambiguous=len(reuse["ambiguous"]),prior_harms=reuse["prior_harms"],delivery_only=len(reuse["delivery_only"]),
                     incremental_model_calls=reuse["incremental_model_calls"],scope=reuse["scope"])
     for k in ("explanations","diagnostic_estimates"):
         if k in info:

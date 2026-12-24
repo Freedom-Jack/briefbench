@@ -10,6 +10,22 @@ The five-article set comes from [More case studies: famous practitioners](docs/r
 
 ## Resume here
 
+**24 December 2026 · Research decisions and evidence reuse.** The
+[return on the previous candidate](https://github.com/Freedom-Jack/briefbench/blob/bf9db38c27e02b3ffcc3968e9c6bdab5be926381/orders/20261224-181926-676/RESULT.md)
+covered 209 passing offline checks on `7cb1b0d`. One synthetic article
+exposed semantic errors and interference between questions. Keep those
+examples as development evidence. No model comparison was run.
+
+The current local candidate changes measurement, reuse and the host's
+investigation choices. See [the research guide](docs/research-agent.md)
+and [new counterexamples](tests/test_research_decisions.py). Testing belongs
+on Computer B and is pending for this version. Keep the previous result
+separate. Prioritize actual losses, the cheapest contrary evidence and
+whether repaired work still answers the original question. Product
+acceptance needs unseen natural articles and independently checked work.
+Stop at the agreed scope even if evidence is insufficient. No automatic
+follow-up, live comparison, adoption or release.
+
 **24 December 2026 · Article research retest.** The
 [return for `02d4909`](https://github.com/Freedom-Jack/briefbench/blob/13d42e11384d6d8426a794230b51de8335bd5123/orders/20261224-165548-1008/RESULT.md)
 reported 204 passes and one failure across 11 selected files. The

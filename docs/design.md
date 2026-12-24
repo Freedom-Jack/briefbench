@@ -503,6 +503,16 @@ Everything stays under `~/.briefbench/`, created at mode 0700, which keeps every
 
 ### Agent walkthrough
 
+For unfamiliar advice, start with [the research decision](research-agent.md#choose-the-next-observation).
+`research.question_id` and `revisit` preserve scope changes. `priorities` can use
+`work_records.leads` before a new panel exists. `work_records.match` permits
+retrospective regrading on uniquely matched deliveries. Execution and approval
+remain bound to the full plan. `research.endpoint` freezes the selected checks.
+`outcome_panel.room` and `measure` read the same evidence for a control and a
+completed pair. `work_reading.focus` separates blind questions about shared work.
+`evaluation.reconcile` reports the whole delivery alongside the named outcome.
+See [decision counterexamples](../tests/test_research_decisions.py).
+
 Use these routes after reading the applicable rules and work package. They are
 entry points rather than a complete call graph; follow definitions and usages in
 the current checkout. Names are more durable than copied line numbers.

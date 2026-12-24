@@ -1,0 +1,267 @@
+"""Offline counterexamples across the host, ordinary controls and retained products."""
+import json
+
+import pytest
+
+from briefbench import work_records
+from test_article_exchange import ALLOW, panel
+from test_host_reading import submit
+from test_outcome_panel import design, readings, write
+from test_quality import invoke
+from test_research import question, review_fixture
+
+
+def quality_design():
+    doc,item,bank = design()
+    item["evaluation"].pop("minimum_wins")
+    item["evaluation"].update(primary="quality",minimum_gains=2,minimum="one point",minimum_delta=1,
+                              scale="points",measure="recoverable basis")
+    tasks = bank["panels"]["amendments"]
+    tasks["endpoints"] = {"recoverable basis":dict(primary="quality",checks=["quality/basis"]),
+                          "recoverable contact":dict(primary="quality",checks=["quality/contact"])}
+    for task in tasks["cases"]:
+        task.update(quality={"basis":[True],"contact":[True]})
+        task["alternative"].update(basis=True,contact=True)
+    return doc,item,bank
+
+
+def inputs(invoke,tmp_path,doc,bank,*items):
+    def send(*flags):
+        return submit(invoke,tmp_path,doc,list(items),"--bank",write(tmp_path/"bank.json",bank),*flags,
+                      skipped={"1":"task context"})
+    return send
+
+
+def observations(frozen,build):
+    artifacts = {}
+    for row in frozen["evaluation"]["claims"].values():
+        for name,case in row["cases"].items():
+            for side in ("ordinary","advice"):
+                content = build(name,side)
+                changes = {"result.txt":content} if isinstance(content,str) else {"result.json":json.dumps(content)}
+                artifacts[case[side]] = dict(changes=changes)
+    return dict(kind="supplied",lock=frozen["lock"],stopped=False,artifacts=artifacts,ratings={},returns={},
+                costs={k:dict(calls=1,tokens=30,seconds=5) for k in artifacts})
+
+
+def test_one_generation_two_questions_and_a_displaced_fact(invoke,tmp_path):
+    doc,item,bank = quality_design()
+    other = item | dict(evaluation=item["evaluation"] | dict(measure="recoverable contact",outcome="recoverable contact details"))
+    send = inputs(invoke,tmp_path,doc,bank,item,other)
+    frozen = send("--save")
+    assert frozen["evaluation"]["cold"]["assignments"]==8
+    def compare(ordinary,advice):
+        data = observations(frozen,lambda name,side:dict(count=2,**(ordinary if side=="ordinary" else advice)))
+        return send("--observations",write(tmp_path/"results.json",data))["report"]
+    result = compare({},dict(contact=True))
+    assert result["cost"]["calls"]==8
+    a,b = result["claims"].values()
+    assert a["target_gains"]==0 and b["target_gains"]==2
+    assert a["cases"]["orders"]["quality_delta"]==0 and b["cases"]["orders"]["quality_delta"]==1
+    result = compare(dict(contact=True),dict(basis=True))
+    a,b = result["claims"].values()
+    assert a["target_gains"]==2 and b["target_gains"]==0
+    assert not a["threshold_met"] and a["other_facts_lost"]>=2 and "other correct facts lost" in a["cautions"]
+    assert b["cases"]["tally"]["quality_delta"]==-1
+
+
+def test_improving_an_unrelated_mandatory_field_does_not_prove_the_named_gain(invoke,tmp_path):
+    doc,item,bank = design()
+    for task in bank["panels"]["amendments"]["cases"]:
+        task["hard"]["signed"]=[True]
+        task["alternative"]["signed"]=True
+    send = inputs(invoke,tmp_path,doc,bank,item)
+    frozen = send("--save")
+    data = observations(frozen,lambda name,side:dict(count=2,signed=side=="advice"))
+    report = send("--observations",write(tmp_path/"results.json",data))["report"]["claims"]["1"]
+    assert report["correctness"]=={"win":4} and report["unrelated_wins"]==2
+    assert report["target_gains"]==0 and report["threshold_met"] is False
+    assert not report["cases"]["orders"]["addressed"]
+
+
+def test_missing_endpoint_is_not_a_fallback_to_total_and_an_impossible_threshold_is_free(invoke,tmp_path):
+    doc,item,bank = quality_design()
+    send = inputs(invoke,tmp_path,doc,bank,item)
+    item["evaluation"]["minimum_delta"]=2
+    held = send("--summary")
+    assert not held["preview_picks"] and not held["cold"]["assignments"]
+    assert held["questions"]["1"]["investment"]["attainable"]==0
+    item["evaluation"]["minimum_delta"]=1
+    del bank["panels"]["amendments"]["endpoints"]
+    frozen = send("--save")
+    data = observations(frozen,lambda name,side:{"count":2,"basis":True} if side=="advice" else {"count":2})
+    claim = send("--observations",write(tmp_path/"results.json",data))["report"]["claims"]["1"]
+    assert claim["target_gains"] is None and claim["threshold_met"] is None
+    assert "missing evidence for the named endpoint" in claim["cautions"]
+
+
+def test_ordinary_controls_saturate_only_the_named_measure(panel,tmp_path,monkeypatch):
+    call,agents = panel
+    doc,item,bank = quality_design()
+    src = write(tmp_path/"input.json",doc)
+    first = call("article",src)["source_review"]["source"]
+    review = write(tmp_path/"review.json",dict(source=first,candidates=[item],skipped={"1":"task"}))
+    def send(*flags):
+        return call("article",src,"--review-file",review,"--bank",write(tmp_path/"bank.json",bank),*flags)
+    review_fixture(send,bank,item)
+    monkeypatch.setenv("FAKE_INTERACTIVE","work-addressed")
+    controls = ("--pick","1","--controls")
+    plan = send(*controls,"--account")
+    assert send(*controls,"--approve",plan["approval"],"--reviewed",*ALLOW)["state"]=="complete"
+    # The contact field remains empty. An additional four attempts cannot improve basis.
+    result = send("--pick","1","--account")
+    assert result["state"]=="signal unreachable" and result["eligible_targets"]==[]
+    assert not result.get("approval") and len(agents())==4
+
+
+def test_blind_opposite_preferences_need_distinct_tickets_for_the_same_products(invoke,tmp_path):
+    doc,item,bank = design("blind")
+    item["evaluation"].pop("minimum_wins")
+    first,second = "clarity of the exception","clarity of the deadline"
+    item["evaluation"].update(primary="quality",minimum_gains=2,minimum="two preferred products",measure=first)
+    other = item | dict(evaluation=item["evaluation"] | dict(measure=second,outcome="a clearer deadline"))
+    tasks = bank["panels"]["amendments"]
+    tasks["endpoints"] = {s:dict(primary="quality",checks=["rubric"]) for s in (first,second)}
+    for task in tasks["cases"]:
+        task.update(lesser="It applies to both.",rubric="Both clauses and no extras\n"+first+"\n"+second)
+    send = inputs(invoke,tmp_path,doc,bank,item,other)
+    frozen = send("--save")
+    data = observations(frozen,lambda name,side:"Clear names both" if side=="advice" else "Both apply")
+    def report(*args):
+        return send("--observations",write(tmp_path/"results.json",data),*args)["report"]
+    path = tmp_path/"read.json"
+    pending = report("--blind-output",str(path))
+    packet = json.loads(path.read_bytes())
+    assert pending["assignments"]==8 and pending["work_review"]["unique_products"]==8
+    # Two distinct target readings per task, one common reading on each guard.
+    assert len(packet)==48
+    votes = data["work_reviews"] = readings(packet)
+    for ticket,pair in packet.items():
+        if pair["rubric"].endswith("\nCriterion\n"+second) and "Clear names both" in pair.values():
+            votes[ticket]["better"]="left" if pair["left"]=="Both apply" else "right"
+    result = report()
+    assert result["claims"]["1"]["target_gains"]==2
+    assert result["claims"]["2"]["target_gains"]==0
+    assert result["claims"]["2"]["cases"]["orders"]["quality"]=="slight loss"
+
+
+def test_blind_unrelated_failure_preserves_only_the_delivery_win(invoke,tmp_path):
+    doc,item,bank = design("blind")
+    for task in bank["panels"]["amendments"]["cases"]:
+        task["rubric"] += "\nRequire a valid signature."
+    send = inputs(invoke,tmp_path,doc,bank,item)
+    frozen = send("--save")
+    data = observations(frozen,lambda name,side:"Both apply" if side=="advice" else "Both apply, one invalid signature")
+    path = tmp_path/"read.json"
+    send("--observations",write(tmp_path/"results.json",data),"--blind-output",str(path))
+    packet = json.loads(path.read_bytes())
+    votes = data["work_reviews"] = readings(packet)
+    for ticket,pair in packet.items():
+        for side in ("left","right"):
+            if "Criterion\n" in pair["rubric"] and pair[side]=="Both apply, one invalid signature":
+                votes[ticket][side]="other failure"
+    claim = send("--observations",write(tmp_path/"results.json",data))["report"]["claims"]["1"]
+    assert claim["target_gains"]==0 and claim["unrelated_wins"]==2
+
+
+def test_embedded_phrase_in_a_qualified_clause_is_not_a_standalone_check(invoke,tmp_path):
+    doc,item,bank = design("blind")
+    send = inputs(invoke,tmp_path,doc,bank,item)
+    for task in bank["panels"]["amendments"]["cases"]:
+        task["rubric"]="Except for incoming orders, "+item["evaluation"]["measure"]
+    result = send("--summary")
+    assert not result["preview_picks"] and not result["cold"]["assignments"]
+
+
+def test_saved_work_can_suggest_a_method_before_any_cases_and_a_recheck_after_repair(invoke,tmp_path):
+    doc,item,bank = quality_design()
+    send = inputs(invoke,tmp_path,doc,bank,item)
+    frozen = send("--save")
+    data = observations(frozen,lambda name,side:dict(count=2))
+    pin = send("--observations",write(tmp_path/"results.json",data),"--retain")["report"]["evidence"]
+    edition = frozen["evaluation"]["panels"]["amendments"]["pin"]
+    detached = {k:v for k,v in item.items() if k!="panel"}
+    gap = submit(invoke,tmp_path,doc,[detached],"--save",skipped={"1":"task context"})
+    leads = gap["resources"]["private_work"]
+    assert not gap["preview_picks"] and not leads["products"]
+    assert leads["questions"]["1"]["methods"]==[edition]
+    assert leads["questions"]["1"]["related"]==[pin]
+    assert leads["library"][pin]["ordinary"]=={"pass":4}
+    bank = dict(editions=[],repair=gap["lock"],panels={"amendments":edition},
+                bindings={"1":dict(panel="amendments",fit="same amendment task",limit="no observed downstream use")})
+    rebound = inputs(invoke,tmp_path,doc,bank,detached)
+    saved = rebound("--save")
+    assert saved["priorities"]["work"][0]["suggested_rechecks"]==[pin]
+    assert saved["evaluation"]["claims"]["1"]["research"]["question"]==gap["evaluation"]["claims"]["1"]["research"]["question"]
+    report = rebound("--regrade",pin)["report"]
+    assert report["reuse"]["regraded_products"]==8 and report["reuse"]["incremental_model_calls"]==0
+    assert not report["claims"]["1"]["threshold_met"]
+
+
+def test_cross_version_lead_and_ambiguous_match_are_not_control_credit():
+    old = {"job":dict(input="old",delivery="identical")}
+    current = {"a":dict(input="new",delivery="identical")}
+    assert list(work_records.match(current,old))==[("a","job","delivery")]
+    assert not list(work_records.match(current,{"job":dict(input="old")}))
+    assert not list(work_records.match(current,{"job":dict(input="old",delivery="other")}))
+    duplicate = current | {"b":current["a"]}
+    assert all(v is None for _,v,_ in work_records.match(duplicate,old))
+    different_worker = {"job":dict(input="new",delivery="changed")}
+    assert list(work_records.match(current,different_worker))==[("a",None,"input")]
+    exact = {"kept":current["a"]}
+    assert list(work_records.match(current,old | exact))==[("a",None,"input")]
+    assert list(work_records.match(current,{"legacy":dict(input="new")}))==[("a","legacy","input")]
+
+
+def test_bad_repair_cannot_cancel_a_sibling_or_bypass_the_shared_lock(invoke,tmp_path):
+    doc,item,bank = design()
+    item.pop("panel")
+    effect = "The method also saves review time"
+    doc["text"] += "\n\n"+effect+"."
+    bad = item | dict(quote=effect,evaluation=item["evaluation"] | dict(outcome="less rework"))
+    gap = submit(invoke,tmp_path,doc,[item,bad],"--save",skipped={"1":"task context"})
+    bank.update(repair=gap["lock"],bindings={k:dict(panel="amendments",fit="same outcome",limit="no real usage")
+                                             for k in ("1","2")})
+    send = inputs(invoke,tmp_path,doc,bank,item,bad)
+    ready = review_fixture(send,bank,item)
+    assert ready["preview_picks"]==["1"] and ready["evaluation"]["cold"]["assignments"]==8
+    failed = ready["evaluation"]["claims"]["2"]
+    assert not failed.get("cases") and "Pick 2" in failed["research"]["binding_error"]
+    assert ready["evaluation"]["repair"]["changes"]["2"]["after"]
+    bank["repair"]="0"*64
+    assert "Missing saved gap" in submit(invoke,tmp_path,doc,[item,bad],"--bank",write(tmp_path/"bad.json",bank),
+                                       skipped={"1":"task context"},fail=True)
+
+
+def test_hypothetical_signal_changes_what_to_investigate_but_never_establishes_demand(invoke,tmp_path):
+    doc,item = question()
+    item["evaluation"].pop("minimum_wins",None)
+    item["evaluation"].update(primary="use",scale="minutes",direction="less",minimum_delta=1,minimum_gains=2,
+        measure="minutes until accepted delivery",minimum="one minute each",signal="unresolved eligibility at intake")
+    cost = item["value"]["sensitivity"] = dict(unit="minutes",benefit=7,penalty=3,overhead=1,low=.1,high=.2,
+                                              screen=dict(hit=.8,false_alarm=.05,inspection=.1))
+    def judge():
+        return submit(invoke,tmp_path,doc,[item])
+    result = judge()
+    research = result["evaluation"]["claims"]["1"]["research"]
+    assert research["rule"]=="check signal" and research["observed_frequency"] is None
+    assert not result["preview_picks"] and not result["evaluation"]["cold"]["assignments"]
+    lo,hi = research["sensitivity"]["screen"]["bounds"]
+    assert lo["net"]["targeted"]==pytest.approx(.2) and lo["net"]["always"]<0
+    assert hi["missed"]==pytest.approx(.04) and hi["misfire"]==pytest.approx(.04)
+    cost["screen"]["inspection"]=2
+    assert judge()["evaluation"]["claims"]["1"]["research"]["value"]=="deprioritize"
+    cost["screen"]["hit"]=1.1
+    assert "signal" in submit(invoke,tmp_path,doc,[item],fail=True)
+
+
+def test_changed_population_and_signal_cannot_silently_replace_the_initial_question(invoke,tmp_path):
+    doc,item = question()
+    first = submit(invoke,tmp_path,doc,[item],"--save")
+    review = json.loads((tmp_path/"judgments.json").read_bytes())
+    review["initial"] = first["revision"]
+    review["candidates"][0]["evaluation"].update(population="retrospectively selected errors",signal="answer was wrong")
+    after = invoke("bench article",doc,"--review-file",write(tmp_path/"new.json",review),"--summary")
+    delta = after["source_review"]["changes"]
+    assert delta["displaced"]==delta["added"]==[1] and not delta["retained"]
+    assert delta["review_changes"]==[dict(before=1,after=1,fields=["population","signal"])]

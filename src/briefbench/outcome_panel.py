@@ -347,7 +347,13 @@ def inspect_artifact(task, changes):
         parsed = strict(json.loads(body,object_pairs_hook=log.unique_fields))
     except (ValueError,RecursionError):
         parsed = None
-    return result | grade(task["outcome_test"],parsed)
+    test = task["outcome_test"]
+    # Keep the shared verdict and total. Different questions can now be answered
+    # on this one delivery, even when an unrelated requirement failed.
+    result["satisfied"] = sorted(digest(layer+"/"+name) for layer in ("hard","quality")
+        for name,values in test[layer].items() if isinstance(parsed,dict) and name in parsed
+        and any(same(parsed[name],v) for v in values))
+    return result | grade(test,parsed)
 
 
 def value(grade):
@@ -360,8 +366,34 @@ def value(grade):
     return "review" if grade.get("ungraded") else "pass"
 
 
+def criterion(rubric, key):
+    """Resolve a private rubric clause without copying the text into a plan or worker input."""
+    # A punctuation fragment may omit a qualification or reverse the meaning.
+    # The panel author supplies the boundaries, the reader sees the whole rubric.
+    for line in (rubric,*rubric.splitlines()):
+        if digest(normalize(line))==key:
+            return line.strip()
+
+
+def normalize(line):
+    return " ".join(line.casefold().strip(" .。").split())
+
+
+def score(endpoint, result):
+    """Count the same predeclared checks on a control, a pair or a retained artifact."""
+    if not endpoint or endpoint["kind"]!="facts" or result.get("satisfied") is None:
+        return None
+    return len(set(endpoint["checks"]).intersection(result["satisfied"]))
+
+
+def room(endpoint, control, minimum):
+    observed = score(endpoint,control)
+    return observed is not None and len(endpoint["checks"])-observed >= minimum
+
+
 def measure(plan, tasks, results, data):
     """The submitted key controls points. Labels cannot turn into an independent measured effect."""
+    measured = {}
     for pick,claim in plan["claims"].items():
         cases = claim.get("cases",{})
         if not cases or claim.get("mode")!="facts":
@@ -377,7 +409,26 @@ def measure(plan, tasks, results, data):
             votes = data["ratings"].setdefault(pick,{}).setdefault(name,{})
             require("quality" not in votes, "Do not replace a frozen fact check with a supplied rating.")
             pair = {side:results.get(case[side],{}) for side in ("ordinary","advice")}
+            endpoint = case.get("endpoint")
+            selected = endpoint and endpoint["kind"]=="facts"
+            if selected and all(r.get("verdict") in ("pass","fail") and not r.get("check_pending") and "satisfied" in r
+                                for r in pair.values()):
+                measured[pick,name] = dict(total=len(endpoint["checks"]),**{
+                    side:score(endpoint,r) for side,r in pair.items()})
             if not all(r.get("verdict")=="pass" for r in pair.values()):
                 continue
             if tasks[name]["outcome_test"]["quality"]:
-                votes["quality"] = dict(source="check",**{side:r["points"] for side,r in pair.items()})
+                if claim["primary"]=="quality" and case["role"]=="target":
+                    if not selected:
+                        continue
+                    values = {side:score(endpoint,r) for side,r in pair.items()}
+                else:
+                    values = {side:r["points"] for side,r in pair.items()}
+                votes["quality"] = dict(source="check",**values)
+                # Preserve a displaced fact even if a new one masks its loss in the total.
+                lost = set(pair["ordinary"]["satisfied"])-set(pair["advice"]["satisfied"])
+                if selected:
+                    lost.difference_update(endpoint["checks"])
+                if lost:
+                    measured.setdefault((pick,name),{})["other_losses"] = len(lost)
+    return measured

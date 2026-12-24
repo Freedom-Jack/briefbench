@@ -271,6 +271,13 @@ def article(subject, url, screen, *options):
         rows.append(("Inventory","Legacy pattern diagnostics only. Read the complete original before deciding what to compare."))
     if review:
         rows.append(("Host reading",f"{len(review['decisions'])} claims · {review['assigned']} assigned paragraphs · {review['skipped']} skipped with reasons"))
+        if priorities:=info.get("priorities"):
+            for step in priorities["work"]:
+                if step["pick"] in priorities["first"]:
+                    rows.append(("Investigate "+step["pick"],step["inspect"]))
+        for change in review.get("changes",{}).get("review_changes",[]):
+            rows.append(("Question changed",f"Earlier {change['before']} to current {change['after']} · "
+                         +", ".join(change["fields"])+". Keep the earlier question open unless separately settled."))
         if review.get("unassigned"):
             rows.append(("Unreviewed passages","Check source offsets "+", ".join(f"{a}–{b}" for a,b in review["unassigned"])))
     same = [k for k,v in screen["history_index"].items() if v.get("source")==info["origin"]]
@@ -308,7 +315,10 @@ def article(subject, url, screen, *options):
                 rows.append(("Work example"," · ".join(v for v in (w["work"],w.get("task"),w.get("metric"),w["evidence"],"frequency unknown") if v)))
                 rows.append(("Limit",w.get("limit")))
             if s:=d.get("sensitivity"):
-                rows.append(("Hypothetical only",f"{s['choice']} · break-even share {s['break_even']:.1%} · net {s['net']} {s['unit']}"))
+                rows.append(("Hypothetical only",f"Always apply · {s['choice']} · break-even share {s['break_even']:.1%} · net {s['net']} {s['unit']}"))
+                for case in s.get("screen",{}).get("bounds",[]):
+                    rows.append(("If targeted",f"Assumed share {case['share']:.1%} · missed {case['missed']:.1%} · "
+                                 f"false triggers {case['misfire']:.1%} of all tasks · net {case['net']['targeted']:.3g} {s['unit']}"))
             if d.get("next"):
                 rows.append(("Next step",d["next"]))
             if not detail:
@@ -389,6 +399,11 @@ def article(subject, url, screen, *options):
         for pick, result in info.get("report",{}).get("claims",{}).items():
             if c:=result.get("conclusion"):
                 rows.append(("Decision "+pick,c["basis"]+" · "+c["action"]))
+                if c.get("measurement_limit"):
+                    rows.append(("Check",c["measurement_limit"]))
+                if c.get("unrelated_wins") or c.get("other_facts_lost"):
+                    rows.append(("Other changes",f"{c['unrelated_wins']} delivery wins outside the measure · "
+                                 f"{c['other_facts_lost']} previously correct facts lost"))
             rows.append(("Result " + pick, "{assessed}/{planned} assessed · complete {complete} · {advice} · inclusion {inclusion}".format(**result)))
             gains = result["target_gains"]
             rows.append(("Primary", f"{result['primary']} · target observations {result['target_observations']}/{result['target_planned']} · "

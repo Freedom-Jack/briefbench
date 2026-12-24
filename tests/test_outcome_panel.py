@@ -36,7 +36,7 @@ def design(mode="facts"):
         ("intact","guard","On a routine day count the two outstanding items in A, B.")]:
         extra = (dict(hard={"count":[2,"two"]},quality={},danger={"count":[0]},
                       alternative={"count":"two"},imitation={"count":1})
-                 if mode=="facts" else dict(rubric="Both clauses and no extras, prefer specific explanations",
+                 if mode=="facts" else dict(rubric="Both clauses and no extras\nprefer specific explanations",
                  alternative="The first and last clauses apply.",imitation="It is enough to mention one."))
         panel["cases"].append(dict(id=key,role=role,risk=key,prompt=prompt,**extra))
     return doc,item,dict(editions=[],panels={"amendments":panel})
@@ -181,6 +181,8 @@ def test_private_results_are_recomputed_and_costed_even_on_unknowns(invoke,tmp_p
     doc,item,bank = design()
     item["evaluation"].pop("minimum_wins")
     item["evaluation"].update(primary="quality",minimum_gains=2,minimum="one point",minimum_delta=1,scale="points")
+    item["evaluation"]["measure"]="supplied proof"
+    bank["panels"]["amendments"]["endpoints"]={"supplied proof":dict(primary="quality",checks=["quality/proof"])}
     for case in bank["panels"]["amendments"]["cases"]:
         case["quality"]={"proof":[True]}
         case["alternative"].update(proof=True)
@@ -316,6 +318,8 @@ def test_hidden_good_bad_and_identical_contrasts_disagreement_and_reader_cost(in
     doc,item,bank = design("blind")
     item["evaluation"].pop("minimum_wins")
     item["evaluation"].update(primary="quality",minimum_gains=2,minimum="two preferred products")
+    item["evaluation"]["measure"]="prefer specific explanations"
+    bank["panels"]["amendments"]["endpoints"]={item["evaluation"]["measure"]:dict(primary="quality",checks=["rubric"])}
     for c in bank["panels"]["amendments"]["cases"]:
         c["lesser"]="It applies to both."
     args = ("--bank",write(tmp_path/"bank.json",bank))

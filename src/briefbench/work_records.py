@@ -1,5 +1,5 @@
 """Private product reuse. Equality of delivered inputs is separate from equality of grading rules."""
-from collections import defaultdict
+from collections import Counter, defaultdict
 import json
 import os
 
@@ -34,7 +34,8 @@ def jobs(plan):
     for pick,row in plan["claims"].items():
         for name,case in row.get("cases",{}).items():
             for side,physical in case.get("work",{}).items():
-                yield case[side],dict(input=physical,case=name,side=side,pick=pick,panel=case["panel"])
+                yield case[side],dict(input=physical,case=name,side=side,pick=pick,panel=case["panel"],
+                    delivery=case.get("delivery",{}).get(side),edition=plan["panels"][case["panel"]]["pin"])
 
 
 def checkpoint(folder,manifest,rows,*,before=None):
@@ -74,7 +75,7 @@ def retain(home,plan,observations,report,origin,qualified=None,*,receipts=None):
     record = dict(lock=observations["lock"],origin=origin,kind=observations["kind"],stopped=observations["stopped"],
                   products=captures,receipt=digest(observations),previous=report["cost"],qualification=qualified or {},
                   results={k:{f:r.get(f) for f in ("advice","correctness","threshold_met","target_gains","target_planned","harm",
-                                                    "burden","tradeoff","cautions","missing_jobs")}
+                                                    "burden","tradeoff","cautions","missing_jobs","unrelated_wins","other_facts_lost")}
                            for k,r in report["claims"].items()})
     if receipts:
         record["receipts"] = receipts
@@ -85,25 +86,47 @@ def retain(home,plan,observations,report,origin,qualified=None,*,receipts=None):
     return pin
 
 
+def match(current, products):
+    """Only a unique one-to-one match. An older record without a delivery pin needs an exact protocol."""
+    indexes = {}
+    for field in ("input","delivery"):
+        old,new = defaultdict(list),Counter()
+        for job,entry in products.items():
+            if entry.get(field):
+                old[entry[field]].append(job)
+        for entry in current.values():
+            if entry.get(field):
+                new[entry[field]] += 1
+        indexes[field] = old,new
+    for job,entry in current.items():
+        for field,(old,new) in indexes.items():
+            pin = entry.get(field)
+            if pin and (hits:=old.get(pin)):
+                unique = len(hits)==new[pin]==1
+                if field=="input" and entry.get("delivery"):
+                    # The full plan and worker path pin different dependencies.
+                    # A changed worker cannot be rescued by an equal plan hash.
+                    delivery = entry["delivery"]
+                    old_delivery,new_delivery = indexes["delivery"]
+                    saved = products[hits[0]].get("delivery")
+                    unique &= (new_delivery[delivery]==1 and (not saved or saved==delivery)
+                               and not set(old_delivery.get(delivery,()))-set(hits))
+                yield job,hits[0] if unique else None,field
+                break
+
+
 def reuse(home,key,plan,readings=None):
     prior = quality.load(home,"work-evidence",key)
-    by_input = defaultdict(list)
-    for old,entry in prior["products"].items():
-        by_input[entry["input"]].append((old,entry))
     artifacts,returns,costs,mapping,uncertain = {},{},{},{},[]
     current = dict(jobs(plan))
-    by_job = defaultdict(set)
-    for k,meta in current.items():
-        by_job[meta["input"]].add(k)
-    previous = {}
-    for k,meta in current.items():
-        matches = by_input.get(meta["input"],[])
-        if len(matches)>1 or matches and len(by_job[meta["input"]])>1:
+    previous,transfers = {},[]
+    for k,old,field in match(current,prior["products"]):
+        if old is None:
             uncertain.append(k)
             continue
-        if not matches:
-            continue
-        old,entry = matches[0]
+        entry = prior["products"][old]
+        if field=="delivery":
+            transfers.append(k)
         mapping[k] = old
         previous[k] = entry["prior"]
         if entry["artifact"] is not None:
@@ -128,6 +151,7 @@ def reuse(home,key,plan,readings=None):
                 data[field] = readings[field]
     old_harms = {p:r["harm"] for p,r in prior["results"].items() if r.get("harm")}
     note = dict(evidence=key,lock=prior["lock"],origin=prior["origin"],matched=mapping,ambiguous=sorted(uncertain),
+                delivery_only=sorted(transfers),
                 retained_only=sorted(prior["products"].keys()-set(mapping.values())),previous=prior["results"],
                 unmatched=sorted(current.keys()-mapping.keys()-set(uncertain)),prior_verdicts=previous,prior_harms=old_harms,
                 new_reading=digest(readings) if readings else None,
@@ -154,8 +178,12 @@ def compare(report,note):
 
 def leads(home,plan):
     """A search result may save inspection time. Never silently select the newest edition or apply its conclusions."""
-    known = {meta["input"] for _,meta in jobs(plan)}
-    panels,evidence = {},{}
+    current = dict(jobs(plan))
+    panels,evidence,library = {},{},{}
+    # Include questions with no jobs. An existing task family can repair a gap
+    # before any model output is available or any experiment is proposed.
+    questions = {k:r for k,r in plan["claims"].items() if r.get("research",{}).get("objective")}
+    hints = {k:dict(methods=[],products={}) for k in questions}
     bad = 0
     for prefix in ("work-panel","work-evidence"):
         for path in sorted(home.glob(prefix+"-*.json")):
@@ -166,12 +194,34 @@ def leads(home,plan):
                     p = record["panel"]
                     panels[key] = dict(name=record["name"],mode=p["mode"],version=p["version"],date=p["date"],
                         cases=len(p["cases"]),risks=sorted({c["risk"] for c in p["cases"]}),previous=p.get("previous"))
+                    measures = {digest([v["primary"],label]) for label,v in p.get("endpoints",{}).items()}
+                    for pick,row in questions.items():
+                        if row["research"]["objective"] in measures or record["name"]==row.get("panel"):
+                            hints[pick]["methods"].append(key)
                 else:
-                    matched = sum(r["input"] in known for r in record["products"].values())
-                    if matched:
-                        evidence[key] = dict(kind=record["kind"],matching_inputs=matched,origin=record["origin"],
-                                             stopped=record["stopped"])
+                    products = record["products"]
+                    library[key] = dict(kind=record["kind"],origin=record["origin"],stopped=record["stopped"],
+                        panels=sorted({p["panel"] for p in products.values()}),
+                        editions=sorted({p["edition"] for p in products.values() if p.get("edition")}),
+                        missing_delivery_pins=sum(not p.get("delivery") for p in products.values()),
+                        ordinary=Counter(p["prior"] for p in products.values() if p["side"]=="ordinary" and p.get("prior")),
+                        backed=sum(bool(p.get("artifact")) for p in products.values()))
+                    matches = {job:field for job,old,field in match(current,products) if old is not None}
+                    if matches:
+                        evidence[key] = dict(kind=record["kind"],matching_inputs=len(matches),origin=record["origin"],
+                                             stopped=record["stopped"],delivery_only=sum(f=="delivery" for f in matches.values()))
+                        for pick,row in questions.items():
+                            ids = {c[s] for c in row.get("cases",{}).values() for s in ("ordinary","advice")}
+                            if shared:=ids & matches.keys():
+                                hints[pick]["products"][key] = len(shared)
             except (UsageError,ValueError,OSError,KeyError,TypeError,RecursionError):
                 bad += 1
-    return dict(editions=panels,products=evidence,unreadable=bad,
-                next="Use a specific panel pin with --bank. Recheck matching private products with --regrade before scheduling more.")
+    for h in hints.values():
+        h["methods"].sort()
+        h["related"] = sorted(k for k,item in library.items() if set(item["editions"]).intersection(h["methods"]))
+        names = {panels[k]["name"] for k in h["methods"]}
+        h["name_only"] = sorted(k for k,item in library.items() if item["missing_delivery_pins"]
+                                and names.intersection(item["panels"]) and k not in h["related"])
+    return dict(editions=panels,products=evidence,library=library,questions=hints,unreadable=bad,
+                next="Inspect losses and successful ordinary work. Reuse methods via --bank. Only matched products permit "
+                     "--regrade. These leads give no control credit, effect, permission or measured savings.")
