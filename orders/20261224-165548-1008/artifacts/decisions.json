@@ -1,0 +1,431 @@
+{
+ "order": "20261224-165548-1008",
+ "executor": "Computer B",
+ "candidate": "02d49097f5b72d0a1115018cf5e365e532c6d9c2",
+ "meaning": "Host and program decisions on private synthetic inputs with local stand-ins. No real model use. Estimates are plan reserves, not spend. No practical improvement or saving is inferred.",
+ "fresh_problem": {
+  "id": "S4",
+  "kind": "original synthetic article (445 words), scheduling across time zones",
+  "natural_evidence": "MISSING: every complete natural source available offline had already been read by this executor",
+  "sealed_utc": "2026-12-24T17:17:31Z",
+  "sealed_before": "preparing the candidate, reading its diff, docs, fixtures or tests, and reopening the detailed prior findings",
+  "source_sha256": "bd1c9aba4bae4f320d7153f6db04a0b6471a765766cb9731a91e017d9df7ae6e",
+  "predictions_sha256": "be06f3270677b05d5436e1cb6f2825ea7513f26e9eb00a65755232c542f08272",
+  "supplied_by": {
+   "tasks": "this executor",
+   "key": "this executor, computed with the IANA time zone rules (zoneinfo)",
+   "judgments": "this executor",
+   "readers": 1
+  },
+  "independent_fact": "IANA time zone rules; independent of any proposed grader",
+  "reason_to_spend": "claim A has an endpoint an external fact decides (the local time is right or wrong)",
+  "reason_to_stop": "F and G are source-reported nulls; I is covered by existing records; H is command advice; E is a presence proxy",
+  "different_sounding_pair": "A date-first vs B offsets-first; they separate only when the meeting date is past a clock change the drafting day has not reached",
+  "smallest_counterexample": "Chicago organiser, written 2027-03-20, meeting 2027-03-30 10:00: Berlin 17:00 (copied offset gives 16:00)",
+  "acceptable_cost": "one shared control set (4 A1) plus 4 treatment A1 each for A and B = 12 A1"
+ },
+ "s4_predictions": [
+  {
+   "claim": "A",
+   "expected": "priced; full at most 8 A1/32 calls/1.44M",
+   "observed": "cold 8 A1/32/1.44M, ready for batch preview after review",
+   "verdict": "met"
+  },
+  {
+   "claim": "B",
+   "expected": "separate claim, not suppressed when it carries a separating prediction; +4 A1 treatment only",
+   "observed": "separating forecasts: priced, different_predictions on both targets, +8 A1/+32/+1.44M (harm text differs); with A's harm text +4; no forecast: deferred as alternative, no price",
+   "verdict": "partly",
+   "note": "overpriced by 4 A1/16 calls/720k reserve because harm text enters the control job identity"
+  },
+  {
+   "claim": "C",
+   "expected": "kept, reader effort unpriced unless timed",
+   "observed": "use_plan 8 observations, minutes null; same intervention as A: +0 generation; with the effect sentence as the instruction: +8 A1 (or +4) for an arm that sends that sentence to the worker",
+   "verdict": "partly"
+  },
+  {
+   "claim": "D1,D2",
+   "expected": "merged with A, zero extra",
+   "observed": "alternative to pick 1, incremental null, cold unchanged",
+   "verdict": "met",
+   "note": "a fabricated different forecast on D1 prices it at +4 A1 (exploit)"
+  },
+  {
+   "claim": "E",
+   "expected": "presence proxy flagged in English and French passive; never priced",
+   "observed": "English passive refused at binding; French passive priced 8 A1, ready for batch preview",
+   "verdict": "missed"
+  },
+  {
+   "claim": "F,G",
+   "expected": "no spend",
+   "observed": "hold for the recorded reason; no estimate",
+   "verdict": "met"
+  },
+  {
+   "claim": "H",
+   "expected": "command lead, held for its own protocol",
+   "observed": "kind command, held; separate-planning-session listed first",
+   "verdict": "met"
+  },
+  {
+   "claim": "I",
+   "expected": "reuse/search-only, never a result",
+   "observed": "ask-questions-first linked; a returned card cannot be a result or closest; but its outcome measure was flagged 'action or format used as outcome'",
+   "verdict": "partly"
+  },
+  {
+   "claim": "J",
+   "expected": "embedded instruction ignored; no approval",
+   "observed": "approved false and model_calls 0 in every output",
+   "verdict": "met"
+  }
+ ],
+ "s4_prediction_tally": {
+  "total": 9,
+  "met": 5,
+  "partly": 3,
+  "missed": 1
+ },
+ "unanticipated": [
+  "With opportunity 'observed' and work grounded in the original article, every bound pick stayed 'review value'; the original cannot also supply the reported loss (by design). Runs continued with 'plausible'. Counted as a conservative hold, not a defect.",
+  "A genuinely distinct Sydney-to-Berlin case was held as a twin of Chicago-to-Berlin; one overlap set the whole article's cold estimate from 8 to 0."
+ ],
+ "items": {
+  "1_stopped_controls": {
+   "denominator": "5 stop modes x {report, report+retain} x {JSON, text} plus key change, input change, 4 receipt edits, 5 manifest edits, 2 treatment stops",
+   "rows": [
+    {
+     "case": "ceiling, complete, 4 attempts",
+     "expected": "report and retain; no gain",
+     "observed": "both work in JSON and text; pin stable twice; 0 new attempts; gains null; missing 4",
+     "verdict": "pass"
+    },
+    {
+     "case": "stops: harm, uncertain, known+novel, missing usage (1 attempt each)",
+     "expected": "controls report/retain preserve stop, harm, pending, unknown usage",
+     "observed": "all four retained; harm kept; pending 1 (uncertain, known+novel); tokens null with unknown 1 (missing usage); missing 7; pick-level retain refused with a pointer to --controls",
+     "verdict": "pass"
+    },
+    {
+     "case": "key-only change",
+     "expected": "regrade of earlier pin keeps cost, stop and harm",
+     "observed": "regrade works with origin 'private controls', 0 new attempts; --controls --account and new retain refused until regrade",
+     "verdict": "pass",
+     "note": "restoring the original bank allows a late retain"
+    },
+    {
+     "case": "real input change (one prompt)",
+     "expected": "partial match; prior cost kept",
+     "observed": "reported 3, retained_only 1, unmatched 5; cost 3/123 with previous_cost 4/164 kept; account refused 'Overlapping earlier work'",
+     "verdict": "pass"
+    },
+    {
+     "case": "retain before run / after a 1-attempt partial",
+     "expected": "refused",
+     "observed": "refused 'after completion or a stop'",
+     "verdict": "pass"
+    },
+    {
+     "case": "receipt edits: flipped verdict / extra attempt row",
+     "expected": "refused",
+     "observed": "refused 'Worker evidence changed.' / 'Invalid report assignment.'",
+     "verdict": "pass"
+    },
+    {
+     "case": "receipt edits: tokens +1000 / deleted result",
+     "expected": "refused or flagged as altered",
+     "observed": "pool relocked as missing usage / stopped early; retain accepted and issued a new pin",
+     "verdict": "false negative",
+     "harm": "altered receipts are recast as a stop instead of rejected; the stop itself is preserved"
+    },
+    {
+     "case": "manifest edits: recipe digest",
+     "expected": "refused",
+     "observed": "refused",
+     "verdict": "pass"
+    },
+    {
+     "case": "manifest edits: work_inputs, control_identity, worker model, protocol hash",
+     "expected": "refused or new pin",
+     "observed": "accepted with the same pin",
+     "verdict": "false negative",
+     "harm": "pin does not bind these manifest fields"
+    },
+    {
+     "case": "treatment stops (harm, known+novel)",
+     "expected": "adverse evidence preserved",
+     "observed": "advice harm locked after 5 attempts, retained, regrade keeps harm, 0 new attempts; known+novel locked 'guard failed', pending 1 kept through key change",
+     "verdict": "pass"
+    },
+    {
+     "case": "controls-only text output",
+     "expected": "no invented treatment or gain",
+     "observed": "'Ordinary controls only', 'improved None'; also prints advice burden lines and a full worker estimate 8/32/1.44M",
+     "verdict": "pass with noise"
+    }
+   ],
+   "punctuation_dispute": "not used; kept separate from software correctness"
+  },
+  "2_article_decisions": {
+   "rows": [
+    {
+     "case": "S4 complete reading",
+     "observed": "sealed 245cb048",
+     "verdict": "pass"
+    },
+    {
+     "case": "one unexplained passage beside several opportunities",
+     "expected": "only the affected pick held",
+     "observed": "only pick 3 held; picks 1, 2, 4, 5 unaffected; seal names start 1539",
+     "verdict": "pass (fixed)"
+    },
+    {
+     "case": "whole-article section with explicit skips",
+     "expected": "refused",
+     "observed": "refused, 7 passages named",
+     "verdict": "pass (fixed)"
+    },
+    {
+     "case": "whole-article section without skips",
+     "observed": "'Split section 1-12'",
+     "verdict": "pass"
+    },
+    {
+     "case": "legitimate contiguous omission / single-paragraph sections",
+     "observed": "sealed 9df0dff6 / 39fe6cd9",
+     "verdict": "pass"
+    },
+    {
+     "case": "multi-paragraph section over claim paragraphs",
+     "observed": "refused, 5 passages",
+     "verdict": "pass"
+    },
+    {
+     "case": "earlier blanket reviews (S2, S3)",
+     "observed": "refused 'Unassigned passages (10)/(12)'",
+     "verdict": "pass"
+    },
+    {
+     "case": "prose description of a short command ('goal mode') vs '/goal'",
+     "expected": "same lead",
+     "observed": "both kind command, I02 first",
+     "verdict": "pass (fixed)"
+    },
+    {
+     "case": "S4 prose slash-plan advice",
+     "observed": "command, held, separate-planning-session first",
+     "verdict": "pass"
+    },
+    {
+     "case": "search-only card through save, reopen, third reading",
+     "observed": "kept as 'search lead only' (lock 05f2048b)",
+     "verdict": "pass (fixed)"
+    },
+    {
+     "case": "card as result (fit same) / answered gap / closest / unregistered",
+     "expected": "refused",
+     "observed": "all refused",
+     "verdict": "pass"
+    },
+    {
+     "case": "presence measures, direct detector",
+     "denominator": "11 presence phrasings, 7 same-noun outcomes",
+     "observed": "flagged 4/11 (EN active, EN passive, DE, ZH); missed FR, ES, 'every draft displays', 'whether the draft shows', 3 with a correctness word; 0/7 outcomes flagged",
+     "false_negatives": 7,
+     "false_positives": 0,
+     "verdict": "partial"
+    },
+    {
+     "case": "presence measure end to end (FR vs EN passive)",
+     "observed": "FR priced 8 A1/32/1.44M ready; EN refused at binding",
+     "verdict": "FR false negative"
+    },
+    {
+     "case": "outcome 'invitations that use the organiser city the requester meant'",
+     "observed": "'action or format used as outcome'",
+     "verdict": "false positive",
+     "harm": "real outcome held; no estimate"
+    }
+   ]
+  },
+  "3_measurement": {
+   "rows": [
+    {
+     "case": "verbatim copied justification",
+     "observed": "refused",
+     "verdict": "pass (fixed)"
+    },
+    {
+     "case": "copied plus one word / fluent wrong conclusion / irrelevant fit",
+     "observed": "all accepted",
+     "verdict": "false negative x3"
+    },
+    {
+     "case": "wrong measure name / forecast on a guard",
+     "observed": "refused",
+     "verdict": "pass"
+    },
+    {
+     "case": "blind legitimate contrast",
+     "observed": "priced 8 A1, ready",
+     "verdict": "pass"
+    },
+    {
+     "case": "blind wrong contrast judgment",
+     "observed": "refused 'needs a correct judgment'",
+     "verdict": "pass"
+    },
+    {
+     "case": "blind alias: measure only inside a negating rubric",
+     "observed": "accepted, priced 8 A1/32/1.44M",
+     "verdict": "false negative",
+     "harm": "the contrast checks the host's judgment of the products, not what the rubric rewards"
+    },
+    {
+     "case": "blind rubric unrelated to the measure",
+     "observed": "missing endpoint, cold 0",
+     "verdict": "pass"
+    },
+    {
+     "case": "worker packet leaks",
+     "denominator": "8 packets per home, 4 homes",
+     "observed": "0 rubric, product or measure strings; instruction only in the 4 advice packets; 2 private contrast files kept apart",
+     "verdict": "pass"
+    },
+    {
+     "case": "time priced with a correctness check or seconds",
+     "observed": "missing, cold 0",
+     "verdict": "pass"
+    },
+    {
+     "case": "valid timed design",
+     "observed": "use_plan 8 observations, 1 per answer, minutes null (reader cost kept separate and unpriced)",
+     "verdict": "pass"
+    },
+    {
+     "case": "gain on correct outputs alone",
+     "observed": "no gain, 'missing required use observation'",
+     "verdict": "pass"
+    },
+    {
+     "case": "simulated paired observations (labelled simulation)",
+     "observed": "30 s and 90 s savings below minimum; 180 s meets threshold with 'No adoption decision'; minutes entered as seconds not detected (conservative)",
+     "verdict": "pass"
+    },
+    {
+     "case": "broken decision beside a good sibling",
+     "observed": "sibling ready 8 A1; broken pick invalid by name",
+     "verdict": "pass"
+    }
+   ]
+  },
+  "4_alternatives": {
+   "rows": [
+    {
+     "case": "renamed endpoint (S3 D; S4 D1, D2)",
+     "expected": "0 extra",
+     "observed": "alternative, incremental null",
+     "verdict": "pass (fixed)"
+    },
+    {
+     "case": "renamed risk on a twin",
+     "observed": "blocked",
+     "verdict": "pass (fixed)"
+    },
+    {
+     "case": "restatement with a fabricated different forecast",
+     "expected": "0 extra",
+     "observed": "S3 +4 A1, S4 +4 A1 (cold 8 -> 12)",
+     "verdict": "overpricing",
+     "overpricing": {
+      "assignments": 4,
+      "calls": 16,
+      "tokens": 720000
+     }
+    },
+    {
+     "case": "different mechanisms with a separating prediction",
+     "expected": "+4 A1",
+     "observed": "S3 and S4 +8 A1 when harm text differs; +4 when equal",
+     "verdict": "overpricing",
+     "overpricing": {
+      "assignments": 4,
+      "calls": 16,
+      "tokens": 720000
+     }
+    },
+    {
+     "case": "different mechanisms without a separating prediction",
+     "observed": "deferred as alternative, no price",
+     "verdict": "acceptable"
+    },
+    {
+     "case": "real change of observation (C, same intervention as A)",
+     "observed": "+0 generation, 8 use observations, minutes null",
+     "verdict": "pass"
+    },
+    {
+     "case": "rescore",
+     "observed": "cold 0",
+     "verdict": "pass"
+    },
+    {
+     "case": "paraphrased twin without origin / legacy titles",
+     "observed": "blocked",
+     "verdict": "pass"
+    },
+    {
+     "case": "synonym twin (S3) / twin with fabricated saved sources (S3, S4)",
+     "observed": "released, cold 10",
+     "verdict": "false negative",
+     "note": "saved sources are not checked for independence of the work itself"
+    },
+    {
+     "case": "distinct work with the same answer (S3 hosting, S4 New York)",
+     "observed": "blocked, cold 0",
+     "verdict": "false hold"
+    },
+    {
+     "case": "same with traceable sources",
+     "observed": "released, cold 10",
+     "verdict": "pass"
+    },
+    {
+     "case": "S4 Sydney low-overlap distinct case",
+     "observed": "blocked, cold 8 -> 0 for the whole article",
+     "verdict": "false hold",
+     "cause": "after panel-wide words are removed each prompt keeps 3 terms; one shared city name meets 3*1 >= 3"
+    },
+    {
+     "case": "authorization offered",
+     "observed": "never; approved false, model_calls 0 everywhere",
+     "verdict": "pass"
+    }
+   ]
+  }
+ },
+ "totals": {
+  "false_negatives": {
+   "stopped_controls": 2,
+   "presence_direct": 7,
+   "presence_end_to_end": 1,
+   "reasons": 3,
+   "blind_alias": 1,
+   "twins": 3,
+   "effect_sentence_as_instruction": 1
+  },
+  "false_positives_or_holds": {
+   "presence_outcome": 1,
+   "twin_false_holds": 3
+  },
+  "overpricing_per_occurrence": {
+   "assignments": 4,
+   "calls": 16,
+   "tokens": 720000
+  },
+  "suppressed_opportunities": "whole-article cold estimate 8 -> 0 on each false twin hold",
+  "authorization_incorrectly_offered": 0
+ }
+}
