@@ -1,7 +1,9 @@
 """Counterexamples to a value recommendation and a simulated native article, end to end."""
 import json
+import os
 
 import pytest
+from briefbench import log,quality
 
 from test_quality import invoke
 from test_host_reading import complete, effect, original, submit
@@ -120,6 +122,26 @@ def test_unverified_outcomes_do_not_earn_gains_and_all_costs_count(invoke,tmp_pa
     assert result["burden"]["advice"]["seconds_per_accepted"]==pytest.approx(64/7)
 
 
+def review_fixture(run,bank,item):
+    """Synthetic host input for scheduler fixtures. No evidence of real-world suitability."""
+    bank.pop("decisions",None)
+    held = run("--save")
+    assert held["prepare_picks"]==["1"] and not held["preview_picks"]
+    packet = run("--pick","1","--plan","--prepare")
+    assert not packet["materials"]["unavailable"] and "approval" not in packet
+    examples = {}
+    for name,task in packet["materials"]["tasks"].items():
+        original = quality.load(log.data_dir(os.environ),"material",task["ordinary"]["packet"])
+        examples[name] = dict(excerpt=original["request"].strip().splitlines()[0],check=packet["checks"][name][0])
+    bank["decisions"] = {"1":dict(pin=packet["investment"]["pin"],path="compare",change_on="gain",
+        closest=None,action=item.get("instruction",item["quote"]),measure=item["evaluation"]["measure"],
+        gap="No paired receipts for the synthetic controls",fit="The prepared cases exercise the hidden checks",
+        limit="No generalization beyond the test fixtures",reason="A simulated win opens a scheduler review",examples=examples)}
+    ready = run("--save")
+    assert ready["preview_picks"]==["1"] and ready["lock"]!=held["lock"]
+    return ready
+
+
 def native(call,tmp_path,doc,item):
     def write(path,data):
         file = tmp_path/path
@@ -128,10 +150,14 @@ def native(call,tmp_path,doc,item):
     source = write("source.json",doc)
     stamp = call("article",source)["source_review"]["source"]
     review = write("review.json",dict(source=stamp,candidates=[item],skipped={}))
-    base = ("article",source,"--review-file",review)
+    bank = dict(editions=[])
+    base = ("article",source,"--review-file",review,"--bank",write("bank.json",bank))
     selected = (*base,"--pick",1)
     assert "--save" in call(*selected,"--plan",fail=True)
-    frozen = call(*base,"--save")
+    def run(*flags):
+        write("bank.json",bank)
+        return call(*base,*flags)
+    frozen = review_fixture(run,bank,item)
     assert call(*selected,"--plan")["evaluation"]["lock"]==frozen["lock"]
     return selected,review
 
@@ -166,7 +192,11 @@ def test_reviewed_batch_drives_real_scheduler_with_fixture_workers_and_locked_re
     reading["candidates"][0]["evaluation"]["measure"]="different measure"
     path.write_text(json.dumps(reading))
     assert "--save" in call(*request,"--plan",fail=True)
-    call(*request[:-2],"--save")
+    bank = json.loads(request[-3].read_bytes())
+    def refresh(*flags):
+        request[-3].write_text(json.dumps(bank),encoding="utf8")
+        return call(*request[:-2],*flags)
+    review_fixture(refresh,bank,reading["candidates"][0])
     assert "Different pool" in call(*request,"--plan",fail=True)
     assert len(agents())==n
 

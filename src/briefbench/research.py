@@ -18,7 +18,7 @@ WHY = {
     "input":"Keep the same input available to both arms.",
     "personal":"This decision belongs to the person, outside a reusable model comparison.",
     "exclusion":"Keep the stated exclusion.",
-    "hold":"Resolve the source or condition before deciding.",
+    "hold":"Preserve the reason for holding this question. Reopen only if the relevant constraint changes.",
     "hypothesis":"Record the prediction separately. Predeclare it on fresh material before any comparison.",
     "after":"Unexpected outcome. Retain the original endpoint and use fresh independent work for this prediction.",
     "scout":"A separate outcome is identifiable. Establish what decision a result could change.",
@@ -190,7 +190,7 @@ def decide(c, evidence, data, scenario):
     followup = role=="hypothesis" and any(v.get("treatment_ran") and v["fit"] in ("same","component")
                                           for v in evidence.values())
     if not c["host"]["eligible"] and not followup:
-        return "leave out" if role!="hold" else "clarify", role
+        return "leave out" if role!="hold" else "hold", role
     here = [v["gap"] for v in evidence.values() if v["fit"]=="same"]
     if "answered" in here:
         return ("review","check opportunity") if len(set(here))>1 else ("reuse","reuse")
@@ -299,10 +299,19 @@ def explain(c, row):
 
 def seal(home,doc,review):
     """Keep the raw decisions and omissions out of the searchable history and the worker packets."""
-    require(not review.keys() & {"initial","independent"} and not doc["review"]["unassigned"]
+    gaps = doc["review"]["unassigned"]
+    require(not gaps, f"Unassigned passages ({len(gaps)}). Add claims or reasons in remaining at starts "
+            +", ".join(str(a) for a,_ in gaps[:16])+".")
+    require(not review.keys() & {"initial","independent"}
             and all(not c.keys() & {"effect","match","core","panel","diagnostic","borrow","exposed"}
                     and not c.get("value",{}).get("history") for c in doc["candidates"]),
             "Seal one complete independent reading before adding history, task routes or earlier findings.")
+    seen = {}
+    for n,c in enumerate(doc["candidates"],1):
+        key = digest([c["host"]["spans"],c["kind"],c["instruction"],c["condition"],c.get("placement"),
+                      {k:v for k,v in c["evaluation"].items() if k!="reason"}])
+        first = seen.setdefault(key,n)
+        require(first==n,f"Duplicate reading of claims {first} and {n}. Keep distinct outcomes separate.")
     record = dict(document=doc,submitted=review)
     work_records.safe(record)
     pin = digest(record)
@@ -312,6 +321,17 @@ def seal(home,doc,review):
                 skipped=doc["review"]["skipped"],approved=False,model_calls=0,
                 next="Preserve this reading. Use the pin as initial for follow-up or independent for a separate reviewer. "
                      "No prior decisions returned. A content fingerprint alone establishes neither timing nor independence.")
+
+
+def omissions(prior,doc):
+    """Compare effective explanations by source location without exposing either reader's notes."""
+    if "omissions" not in prior["review"]:
+        return dict(omissions_unavailable=True)
+    old,new = (d["review"]["omissions"] for d in (prior,doc))
+    changed = {k:sorted(int(i) for i in ids) for k,ids in (
+        ("earlier_only",old.keys()-new.keys()),("current_only",new.keys()-old.keys()),
+        ("reason_changed",{i for i in old.keys() & new.keys() if old[i]!=new[i]})) if ids}
+    return dict(omissions=changed) if changed else {}
 
 
 def compare_readings(prior,doc):
@@ -334,6 +354,7 @@ def compare_readings(prior,doc):
         elif not any(topics(a)==topics(b) for b in related.values()):
             diverged.append(dict(other=index,current=sorted(related),span=[start,end]))
     return dict(other_only=other_only,current_only=[j for j,_ in current if j not in shared],diverged=diverged,
+                **omissions(prior,doc),
                 basis="Inspect each difference on the original and the work. Overlap, wording and agreement cannot establish truth.")
 
 
@@ -354,7 +375,7 @@ def revisit(first, current):
     later = {c["quote"] for c in first["candidates"] if c["evaluation"].get("timing")=="after"}
     return dict(retained=sorted(new[k] for k in new.keys() & old.keys()),
                 added=sorted(new[k] for k in new.keys() - old.keys()),
-                displaced=sorted(old[k] for k in old.keys() - new.keys()),
+                displaced=sorted(old[k] for k in old.keys() - new.keys()),**omissions(first,current),
                 **({"followups":[i for i,c in enumerate(current["candidates"],1)
                                  if c["quote"] in later and c["evaluation"].get("timing")=="before"]} if later else {}))
 
@@ -410,8 +431,14 @@ def audit_sample(packet, review, claims):
     sample = {g:min(ids,key=lambda k:digest([packet["source"],g,k])) for g,ids in groups.items()}
     spans = [r["spans"]["quote"] for r in review["decisions"]]
     uncovered = [span for span in starts.values() if not any(a<span[1] and b>span[0] for a,b in spans)]
+    # Give a longer passage a chance alongside short advice. Do not exclude headings,
+    # bylines or terse instructions from the uniform sample on the strength of their length.
+    pool = sorted(uncovered,key=lambda s:(s[0]-s[1],s[0]))
+    inspect = min(pool[:(len(pool)+2)//3],key=lambda s:digest([packet["source"],s]),default=None)
     return dict(passages=len(starts),uniform=[starts[k] for k in neutral],
-                without_action=len(uncovered),inspect_unselected=min(uncovered,key=lambda s:digest([packet["source"],s]),default=None),
+                without_action=len(uncovered),inspect_unselected=inspect,
+                inspect_short=min((s for s in pool[-((len(pool)+2)//3):] if s!=inspect),
+                                  key=lambda s:digest([s,packet["source"]]),default=None),
                 decisions=sample,counts={k:len(v) for k,v in groups.items()},
                 targeted=[k for k,r in claims.items() if r["research"]["attribution"]=="hypothesis"
                           or r["research"]["new_population"] or r["admission"].get("issues")
@@ -442,12 +469,93 @@ def workload(row, selected):
         d["budget_risks"] = issues
 
 
+def checks(asset):
+    """Name actual observations. A risk tag on a new panel is not its grader."""
+    key = asset["case"].get("outcome_test")
+    if not key:
+        return sorted(asset["checks"])
+    if "rubric" in key:
+        return ["rubric"]
+    return [layer+"/"+name for layer in ("hard","quality") for name in sorted(key[layer])]
+
+
+def review_work(home, row, selected, examples, instruction):
+    """Ground the host's argument in prepared tasks, including the work on which it could go wrong."""
+    cases = row["cases"]
+    require(isinstance(examples,dict) and examples.keys()<=cases.keys(),
+            "Point to prepared tasks in this comparison.")
+    def group(c):
+        return c["group"],c.get("stratum",c["role"])
+    require({group(cases[k]) for k in examples}=={group(v) for v in cases.values()} and
+            sum(cases[k]["role"]=="target" for k in examples)>=(row.get("minimum_wins") or row.get("minimum_gains")),
+            "Show enough targets for the proposed gain and cover each group, boundary and guard.")
+    for name,asset in selected.items():
+        task = asset["case"]
+        prompt = task["prompt"]
+        advice = "\n\n".join((instruction,prompt) if row["prefix"] else (prompt,instruction))
+        for request in (prompt,advice):
+            packet = dict(request=request,files=task.get("files",{}))
+            require(log.keep(home/f"material-{digest(packet)}.json",json.dumps(packet,sort_keys=True).encode(),False),
+                    "Use --plan --prepare on the saved design in this private home. Both arms of every task must be present.")
+        if name not in examples:
+            continue
+        entry = examples[name]
+        require(isinstance(entry,dict) and entry.keys()=={"excerpt","check"} and outcome_panel.text(entry["excerpt"])
+                and entry["check"] in checks(asset), "Link a real task excerpt to one of its actual checks.")
+        if row["primary"]=="quality" and "hard" in task.get("outcome_test",{}) and cases[name]["role"]=="target":
+            require(entry["check"].startswith("quality/"),"Identify the quality difference among correct results.")
+        if asset.get("custom"):
+            prompt = prompt.split("\nReturn one JSON object. Required fields: ")[0].split("\nDeliver only result.")[0]
+        require(any(entry["excerpt"] in s for s in (prompt,*task.get("files",{}).values()) if isinstance(s,str)),
+                "Locate the excerpt in the ordinary task or its files, excluding the generated output contract.")
+
+
+def investment(home,c,row,item,selected,note):
+    """A generated design is cheap to inspect. Buying observations needs a separate, falsifiable decision."""
+    d = row["research"]
+    leads = list(dict.fromkeys([*d["history"],*d["same_source_leads"],*item["related"]]))
+    pin = digest([c,row,leads,item["history_pin"]])
+    review = d["investment"] = dict(pin=pin,path="inspect",leads=leads,
+            basis="Unreviewed design. No spending proposal. Inspect actual work and prior evidence before deciding.")
+    if note is None or isinstance(note,dict) and note.get("pin")!=pin:
+        if note is not None:
+            review.update(stale=True,prior=digest(note),basis="Changed question, history or work. Reassess the fit and cost on the current design.")
+        d["status"] = "prepare and review before pricing"
+        return
+    require(isinstance(note,dict) and note.get("path") in ("compare","close","rescore","repair","hold")
+            and outcome_panel.text(note.get("reason")), "Record the next decision and its practical reason.")
+    path = note["path"]
+    base = {"pin","path","reason"}
+    if path!="compare":
+        require(note.keys()==base,"For a stop or cheaper next step give only pin, path and reason.")
+        status = {"close":"no incremental decision","rescore":"inspect prior products",
+                  "repair":"mismatched work or check","hold":"insufficient evidence for spending"}[path]
+        d.update(status=status,why=status,rule=path,value={"close":"leave out","rescore":"reuse first"}.get(path,"review"))
+        review.update(path=path,reason=digest(note),basis=status)
+        return
+    require(note.keys()==base|{"closest","gap","change_on","action","measure","fit","limit","examples"}
+            and (note["closest"] is None or isinstance(note["closest"],str) and note["closest"] in leads)
+            and note["change_on"] in ("gain","loss","either")
+            and all(outcome_panel.text(note[k]) for k in ("gap","fit","limit"))
+            and len({re.sub(r"[\W_]+","",note[k].casefold()) for k in ("reason","gap","fit","limit")})==4,
+            "Name the closest record or null. Distinguish remaining evidence, task fit, its limit and why the cost could change practice.")
+    require((note["action"],note["measure"])==(c["instruction"],c["evaluation"]["measure"]),
+            "Recheck the actual intervention and endpoint. A task bank cannot stand in for the question.")
+    review_work(home,row,selected,note["examples"],c["instruction"])
+    review.update(path=path,reason=digest(note),closest=note["closest"],change_on=note["change_on"],
+                  inspected=sorted(note["examples"]),basis="Host assessment on prepared work. Relevance and independence still require scrutiny.")
+    d["status"] = "ready for batch preview"
+
+
 def agenda(plan):
     """Prefer regrading over generation. Quote shared work once, never optimize by a fictional usage rate."""
     queue = []
     for k,row in plan["claims"].items():
         d = row["research"]
-        if d["value"] in ("leave out","deprioritize","reuse","hold"):
+        path = d.get("investment",{}).get("path")
+        if path in ("inspect","repair","hold"):
+            step = {"inspect":"inspect actual work and history","repair":"repair coverage","hold":"hold for evidence"}[path]
+        elif d["value"] in ("leave out","deprioritize","reuse","hold"):
             step = "close" if d["value"]!="reuse" else "use scoped record"
         elif d["value"]=="reuse first":
             step = "inspect saved work"
@@ -464,10 +572,12 @@ def agenda(plan):
         else:
             step = "price matched controls"
         d["next"] = step
-        queue.append(dict(pick=k,action=step,question=d["question"],estimated=d.get("startup",d.get("cold")),
+        estimate = None if path in ("close","rescore","hold","repair") else d.get("startup",d.get("cold"))
+        queue.append(dict(pick=k,action=step,question=d["question"],estimated=estimate,
                           opportunity=d["opportunity_basis"],loss_lead=d["loss_lead"],depends=d["blockers"]))
     order = ("use scoped record","inspect saved work","check existing evidence","check activation","repair design",
-             "check quality diagnostic","repair coverage","prepare all groups","price matched controls","close")
+             "check quality diagnostic","repair coverage","prepare all groups","inspect actual work and history",
+             "price matched controls","hold for evidence","close")
     return sorted(queue,key=lambda x:(order.index(x["action"]),not x["loss_lead"],(x["estimated"] or {}).get("new_tokens",0)))
 
 
@@ -475,8 +585,12 @@ def conclusion(row,result,kind,*,recheck=False):
     """Translate an outcome into a bounded next decision. Completion, efficacy and adoption are separate."""
     if result["blocked_by_harm"]:
         action = "Stop and inspect the harmed task before reconsidering the intervention."
+    elif "unclassified text, check alternatives and possible harm" in result["cautions"]:
+        action = "Pause. Check the unfamiliar wording for an acceptable alternative or harm. Regrade the saved work before more calls."
     elif result["advice"] in ("stop at resource cap","stop for missing usage"):
         action = "No further generation. Check the original usage and stop conditions."
+    elif (review:=row["research"].get("investment")) and review["path"]!="compare" and not recheck:
+        action = "Keep ordinary practice. Review the decision, task fit and existing products before interpreting this comparison."
     elif "guard failed" in result["cautions"] or "review regression" in result["cautions"]:
         action = "Keep ordinary practice. Investigate the lost outcome or failed guard before considering gains."
     elif not result["complete"]:
@@ -509,25 +623,29 @@ def digest_view(info):
     keep = ("source_review","approved","model_calls","next","lock","revision","preview_picks","prepare_picks")
     view = {k:info[k] for k in keep if k in info}
     plan = info["evaluation"]
-    view["source_review"] = {k:v for k,v in info["source_review"].items() if k!="decisions"}
+    view["source_review"] = {k:v for k,v in info["source_review"].items() if k not in ("decisions","omissions")}
     view.update(agenda=[step for step in plan["agenda"] if step["action"]!="close"
                         and plan["claims"][step["pick"]]["research"]["value"]!="clarify"],
                 audit=plan["audit"],cold=plan["cold"],questions={},closed={},held={})
     if "repair" in plan:
         view["repair"] = plan["repair"]
+    if changed:={k:p["change"] for k,p in plan.get("panels",{}).items() if "change" in p}:
+        view["panel_changes"] = changed
     for pick,row in plan["claims"].items():
         d = row["research"]
-        if d["next"]=="close":
-            view["closed"].setdefault(d["rule"],[]).append(pick)
-            continue
-        if d["value"]=="clarify":
+        if d["value"] in ("hold","clarify"):
             view["held"].setdefault(d["change"],[]).append(pick)
+            continue
+        if d["next"]=="close":
+            view["closed"].setdefault("no incremental decision" if d.get("investment") else d["rule"],[]).append(pick)
             continue
         q = view["questions"][pick] = {k:d[k] for k in ("value","why","source","attribution","status","sensitivity","new_population")}
         q.update(primary=row.get("primary"),needs=row.get("missing",[]),limits=row.get("design_issues",[]),
-                 history=sorted(d["history"]),look_up=info["candidates"][int(pick)-1]["related"][:4])
+                 history=sorted(d["history"]),look_up=info["candidates"][int(pick)-1]["related"][:16])
         if row.get("binding"):
             q["bound_panel"] = row["panel"]
+        if "investment" in d:
+            q["investment"] = d["investment"]
         if "delivery" in d:
             q["delivery"] = d["delivery"]
         if row["admission"].get("inspect_measure"):

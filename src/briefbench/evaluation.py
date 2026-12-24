@@ -11,7 +11,7 @@ from .paired_session import digest
 
 ROLES = {"preference": "record preference", "requirement": "check both arms",
          "delivery": "record added work", "method": "needs an independent outcome", "effect": "research",
-         "input":"preserve task input", "hold":"clarify the source", "personal":"leave outside the shared bank",
+         "input":"preserve task input", "hold":"hold for the recorded reason", "personal":"leave outside the shared bank",
          "exclusion":"preserve the exclusion"}
 LAYERS = ("correctness", "quality", "use")
 FIELDS = ("basis", "outcome", "scope", "primary", "population", "signal", "ordinary", "unit", "until",
@@ -402,7 +402,8 @@ def interpret(claim, rows, stopped, calibration, kind, routes, unmetered=False, 
         (calibration is not None and not witnessed, "review the scoring check"),
         (claim.get("gap"), "incomplete scope"),
         (stopped, "stopped early"),
-        (any("review" in (r["ordinary"],r["advice"]) for r in rows.values()),"blind source review required"),
+        (any("review" in (r["ordinary"],r["advice"]) for r in rows.values()),
+         "unclassified text, check alternatives and possible harm" if claim.get("mode")=="facts" else "blind source review required"),
         (all(r["correctness"] == "unknown" for r in rows.values()), "not compared"),
         (routes["unknown"], "missing routing decisions"),
         (cannot_compare, "no correct target pair for the primary outcome"),

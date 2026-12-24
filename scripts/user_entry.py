@@ -232,6 +232,14 @@ def explain_lines(pick, detail):
             ("Stage",d["status"]+" · planning supplied no new results")]
     if ground:=why.get("ground"):
         rows += [("Why this work",ground["link"]),("What could go wrong",ground["against"])]
+    if note:=detail.get("submitted_decision"):
+        if d.get("investment",{}).get("reason"):
+            rows.append(("Decision after checking the work",note["reason"]))
+            if note["path"]=="compare":
+                rows += [("Evidence still needed",note["gap"]),("What the tasks measure",note["fit"]),
+                         ("What remains unknown",note["limit"])]
+        else:
+            rows.append(("Earlier decision","Does not apply to the current comparison. Review the work again."))
     for ref,r in d["history"].items():
         if r.get("finding"):
             rows.append((f"Earlier comparison {ref}",r["finding"]))
@@ -276,7 +284,7 @@ def article(subject, url, screen, *options):
             # Older evaluation drafts name the intervention only on the candidate.
             note_text = [note.get("change",c["kind"]),c["disposition"]]
             if c.get("related"):
-                note_text.append("check history " + ", ".join(c["related"][:4]))
+                note_text.append("check history " + ", ".join(c["related"][:12 if review else 4]))
         else:
             note_text = [note["role"],note["change"],note["reason"]] if note else [c["disposition"]]
         if note.get("locations"):
@@ -346,11 +354,14 @@ def article(subject, url, screen, *options):
                 rows.append(("Product readings",f"{w['tickets']} tickets · {w['controls']} checks · {w['conflicts']} conflicts · "
                              f"{w['minutes'] if w['minutes'] is not None else 'unknown'} reader minutes"))
             if audit:=report.get("review_audit"):
-                if report["review_pending"]:
+                uncertain = sum(bool(r.get("check_pending")) and r["verdict"]=="review" for r in report.get("grading",{}).values())
+                if uncertain:
+                    rows.append(("Unclassified wording",f"{uncertain} products need checks for acceptable alternatives and potential harm. Pause new calls."))
+                if report["review_pending"]>uncertain:
                     next_step = ("inspect the recorded disagreements and checks" if audit["readers"] else
                                  "use --blind-output with bench article --observations" if audit["tickets"] else
                                  "review the missing controls before export")
-                    rows.append(("Blind review",f"{report['review_pending']} unresolved source answers · {next_step}"))
+                    rows.append(("Blind review",f"{report['review_pending']-uncertain} unresolved answers · {next_step}"))
                 if audit.get("uncovered"):
                     rows.append(("Calibration gap",f"{audit['uncovered']} without comparable controls · kept open outside the packet"))
                 if audit["tickets"]:

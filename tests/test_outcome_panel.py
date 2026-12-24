@@ -8,6 +8,7 @@ from briefbench import log, outcome_panel
 from test_quality import invoke
 from test_article_exchange import panel, ALLOW
 from test_host_reading import effect, complete, original, submit
+from test_research import review_fixture
 
 
 def write(path,value):
@@ -29,7 +30,8 @@ def design(mode="facts"):
         ("tally","target","Count open items including fees and travel but excluding tax."),
         ("closed","boundary","On a routine order count clauses excluding the waived ones: A, B (waived), C."),
         ("intact","guard","On a routine day count the two outstanding items in A, B.")]:
-        extra = (dict(hard={"count":[2,"two"]},quality={},danger={"count":[0]},alternative={"count":"two"},imitation={"count":1})
+        extra = (dict(hard={"count":[2,"two"]},quality={},danger={"count":[0]},closed={"count":"Exact count codes in this fixture"},
+                      alternative={"count":"two"},imitation={"count":1})
                  if mode=="facts" else dict(rubric="Both clauses and no extras, prefer specific explanations",
                  alternative="The first and last clauses apply.",imitation="It is enough to mention one."))
         panel["cases"].append(dict(id=key,role=role,risk=key,prompt=prompt,**extra))
@@ -48,7 +50,10 @@ def request(call,path,mode="facts"):
     bank["repair"] = gap["lock"]
     base += ("--bank",write(path/"bank.json",bank))
     assert "--save" in call(*base,"--pick",1,"--plan",fail=True)
-    frozen = call(*base,"--save")
+    def run(*flags):
+        write(path/"bank.json",bank)
+        return call(*base,*flags)
+    frozen = review_fixture(run,bank,item)
     assert frozen["evaluation"]["repair"]["changes"]["1"]["after"]==[]
     assert frozen["preview_picks"]==["1"] and frozen["evaluation"]["cold"]["assignments"]==8
     return (*base,"--pick",1),frozen
@@ -280,7 +285,8 @@ def test_changing_ids_or_checks_cannot_hide_collisions_or_drop_unique_guards(inv
     assert "orders/alternative" in str(send()["evaluation"]["agenda"])
     c["hard"]["count"]=[2]
     c["unique"]="A single integer is required for the count."
-    assert send()["preview_picks"]
+    review_fixture(send,bank,item)
+    del bank["decisions"]
     c.update(hard={"count":[2,"two"]},alternative={"count":"two"})
     del c["unique"]
     other=json.loads(json.dumps(panel))
@@ -318,11 +324,12 @@ def test_stop_on_harm_or_perfect_controls_and_no_repeat_under_a_new_key(panel,tm
     for case in cases:
         case["hard"]["count"].append("Deux")
         case["id"]="copy-"+case["id"]
-    write(bank,record)
-    call(*selected[:-2],"--save")
+    def rebind(*flags):
+        write(bank,record)
+        return call(*selected[:-2],*flags)
+    review_fixture(rebind,record,design()[1])
     assert "--regrade" in call(*controls,"--account",fail=True)
     cases.append(cases[0]|dict(id="one-more",prompt="Count both paid and outstanding entries on a two-item account."))
-    write(bank,record)
-    call(*selected[:-2],"--save")
+    review_fixture(rebind,record,design()[1])
     assert "Overlapping" in call(*controls,"--account",fail=True)
     assert len(agents())==n

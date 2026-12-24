@@ -66,8 +66,10 @@ def remaining(packet, text, decisions, skipped, notes):
 
 def author_review(packet, text, review):
     """Bind a host's reading to this source. Scope, funding and task selection remain separate decisions."""
-    require(isinstance(review,dict) and set(review)-{"remaining","initial","sections","independent"}=={"source","candidates","skipped"}
-            and review["source"]==packet["source"], "Review the exact source URL and text before submitting decisions.")
+    require(isinstance(review,dict) and review.get("source")==packet["source"],
+            "Review the exact source URL and text before submitting decisions.")
+    require(set(review)-{"remaining","initial","sections","independent"}=={"source","candidates","skipped"},
+            "Use source, candidates and skipped. Optional reading fields are remaining, sections, initial and independent.")
     candidates, skipped = review["candidates"], review["skipped"]
     require(isinstance(candidates,list) and len(candidates)<=256 and isinstance(skipped,dict)
             and all(isinstance(v,str) and 0<len(v.strip())<=2048 for v in skipped.values()),
@@ -184,6 +186,8 @@ def author_review(packet, text, review):
         require(isinstance(notes,dict),"Identify the reasons for individual unassigned passages.")
         notes = by_section | notes
     unassigned = remaining(packet,text,readings,skipped,notes)
+    omissions = {k:digest(" ".join((skipped[p] if p in skipped else notes[k]).split()))
+                 for k,_,p in passages(text,parts) if p in skipped or k in notes}
     if unassigned:
         for reading in readings:
             reading["open_passages"] = len(unassigned)
@@ -191,7 +195,7 @@ def author_review(packet, text, review):
         if c["host"]["eligible"] and (issues:=design_issues(c,text,c["evaluation"])):
             c["host"]["issues"] = issues
     return normalized,dict(source=packet["source"],decisions=readings,assigned=len(covered),skipped=len(skipped),
-                            unassigned=unassigned, explained=len(notes),
+                            unassigned=unassigned, explained=len(notes), omissions=omissions,
                             **({"sections":len(sections),"covered_by_section":len(by_section)} if context else {}),
                            review=digest(review),meaning="Host judgments. Program checked the text and declared contrasts only.")
 
@@ -315,10 +319,16 @@ def design_issues(candidate, text, spec):
     def proxy(field):
         # A mention inside a consequence cannot tell us whether the grader rewards form.
         # Keep actual counts and direct compliance questions on hold even after a preamble.
-        for match in MARKS["proxy"].finditer(spec.get(field,"")):
-            if not norm(spec[field][:match.start()]) or re.search(
+        value = spec.get(field,"")
+        for match in MARKS["proxy"].finditer(value):
+            # A question may govern a verb outside the matched span. Keep that
+            # context local so a different clause about correctness stays distinct.
+            lead = re.split(r"[,;:.!?，；。！？：\n]",value[:match.start()])[-1]
+            if not norm(value[:match.start()]) or re.search(
                     r"(?i)\b(?:number|count|frequency|length|proportion|percentage|amount|presence|whether|"
-                    r"compliance|adherence|how often|fraction)\b|数量|条数|次数|份数|是否|有没有|有无|遵从",match[0]):
+                    r"compliance|adherence|how often|fraction)\b|数量|条数|次数|份数|是否|有没有|有无|遵从",match[0]) or re.search(
+                    r"(?i)\b(?:whether|if|did|does|do|was|were|are|is|how often)\s+(?:[\w-]+\s+){0,5}$|"
+                    r"(?:是否|有没有|有无)[^，；。！？]{0,12}$",lead):
                 return True
             flags = candidate["host"].setdefault("inspect_measure",[])
             if field not in flags:

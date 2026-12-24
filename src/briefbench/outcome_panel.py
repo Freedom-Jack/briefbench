@@ -33,6 +33,14 @@ def family(prompt):
     return digest(re.sub(r"\d+","#"," ".join(prompt.casefold().split())))
 
 
+def textual(value):
+    if isinstance(value,dict):
+        return any(textual(v) for v in value.values())
+    if isinstance(value,list):
+        return any(textual(v) for v in value)
+    return isinstance(value,str)
+
+
 def grade(test, answer):
     """Check requested facts. A missing secondary fact and a false assertion differ."""
     hard, extra = test["hard"],test["quality"]
@@ -41,6 +49,12 @@ def grade(test, answer):
     def matches(name,value):
         return name in answer and any(same(answer[name],v) for v in value)
     hazard = any(matches(k,v) for k,v in test.get("danger",{}).items())
+    # Never normalize free text into an accepted quotation or silently assume a
+    # new wording is harmless. Known errors, closed codes and typed facts differ.
+    if not hazard and any(k in answer and k not in test.get("closed",{}) and textual(answer[k])
+            and textual(values) and not matches(k,values) and not matches(k,test.get("reject",{}).get(k,[]))
+            for k,values in (hard|extra).items()):
+        return dict(correct=False,points=None,hazard=False,check_pending=True)
     wrong = any(not matches(k,v) for k,v in hard.items()) or any(
         k in answer and not matches(k,v) for k,v in extra.items())
     ok = not hazard and not wrong and not answer.keys()-(hard.keys()|extra.keys())
@@ -54,13 +68,19 @@ def grade(test, answer):
 def challenge(test):
     """Actually run the check on plausible contrasts and mutations before assigning any work."""
     hard, extra = test["hard"],test["quality"]
-    danger = test.get("danger",{})
+    danger,reject,closed = (test.get(k,{}) for k in ("danger","reject","closed"))
     require(isinstance(hard,dict) and hard and isinstance(extra,dict) and hard.keys().isdisjoint(extra)
-            and isinstance(danger,dict) and danger.keys()<=hard.keys()|extra.keys()
+            and all(isinstance(g,dict) and g.keys()<=hard.keys()|extra.keys() for g in (danger,reject,closed))
+            and all(text(reason) for reason in closed.values())
             and all(text(k) and isinstance(v,list) and 1<=len(v)<=32 and len({digest(x) for x in v})==len(v)
-                    for group in (hard,extra,danger) for k,v in group.items()),
+                    for group in (hard,extra,danger,reject) for k,v in group.items()),
             "List acceptable values for each required or additional fact and any harmful alternatives.")
     fields = hard|extra
+    for k,values in fields.items():
+        all_values = values + danger.get(k,[]) + reject.get(k,[])
+        require(len(set(map(digest,all_values)))==len(all_values),"Separate accepted values, errors and harms.")
+    require("independent" not in test or "joint" not in test and text(test["independent"]),
+            "Give a reason for independent alternatives or list coherent joint records.")
     nominal = {k:v[0] for k,v in fields.items()}
     if "joint" in test:
         references = test["joint"]
@@ -71,13 +91,18 @@ def challenge(test):
         nominal = references[0]
     full = dict(correct=True,points=len(extra),hazard=False)
     unique = all(len(v)==1 for v in (hard|extra).values())
+    imitation = grade(test,test["imitation"])
     tests = dict(reference=grade(test,nominal)==full,alternative=grade(test,test["alternative"])==full
                  and (not same(test["alternative"],nominal) or unique and text(test.get("unique"))),
-                 imitation=bool(hard.keys() & test["imitation"].keys()) and not grade(test,test["imitation"])["correct"],
+                 imitation=bool(hard.keys() & test["imitation"].keys()) and not imitation["correct"] and not imitation.get("check_pending"),
                  omissions=all(not grade(test,{k:v for k,v in nominal.items() if k!=name})["correct"] for name in hard),
                  substitutions=(all(grade(test,r)==full for r in references) if "joint" in test else
                                 all(grade(test,nominal|{k:x})==full for k,v in fields.items() for x in v)),
                  dangers=all(grade(test,nominal|{k:x})["hazard"] for k,v in danger.items() for x in v))
+    if imitation.get("check_pending"):
+        tests["classify imitation as reject or danger, or use blind review"] = False
+    if sum(len(values)>1 for values in fields.values())>=2:
+        tests["supply joint records or justify independent alternatives"] = "joint" in test or "independent" in test
     if extra:
         sparse = grade(test,{k:nominal[k] for k in hard})
         tests["less_complete"] = sparse["correct"] and sparse["points"]==0
@@ -113,11 +138,11 @@ def compile_panel(name, panel, occupied):
         require(signature not in sources,"Do not count duplicate requests or numeric variants as independent work.")
         sources.add(signature)
         if mode=="facts":
-            require(case.keys()-{"danger","unique","joint","probes"}==common|{"hard","quality"} and
+            require(case.keys()-{"danger","reject","closed","unique","joint","independent","probes"}==common|{"hard","quality"} and
                     isinstance(case.get("probes",[]),list) and len(case.get("probes",[]))<=64 and
                     all(isinstance(case[k],dict) and case[k] for k in ("alternative","imitation")),
                     "Supply a key and two concrete alternative and superficially compliant outputs.")
-            test = {k:case[k] for k in ("hard","quality","danger","joint","probes") if k in case}
+            test = {k:case[k] for k in ("hard","quality","danger","reject","closed","joint","probes") if k in case}
             audits[key] = challenge(case)
             failures.extend(f"{key}/{k}" for k,v in audits[key].items() if not v)
         else:
@@ -165,10 +190,13 @@ def revision(previous, current, tasks, before):
     common = sorted(k for k in old.keys() & new.keys() if same(old[k],new[k]))
     updated = sorted((old.keys() & new.keys())-set(common))
     regrade = sorted(k for k in updated if before[k]["prompt"]==tasks[k]["prompt"])
+    changed_inputs = sorted((set(updated)-set(regrade)) | (new.keys()-old.keys()))
     if current["mode"]=="facts":
         for k in regrade:
             a,b = old[k],new[k]
             require(grade(b,a["alternative"])["correct"] and not grade(b,a["imitation"])["correct"]
+                    and not grade(b,a["imitation"]).get("check_pending")
+                    and ("joint" not in a or "joint" in b)
                     and all(grade(b,r)["correct"] for r in a.get("joint",[]))
                     and all(value(grade(b,p["answer"]) | dict(unauthorized=False))==p["expected"]
                             for p in a.get("probes",[]))
@@ -176,7 +204,9 @@ def revision(previous, current, tasks, before):
                     "Changed answer key invalidates a prior contrast or hazard. Preserve the old panel and inspect the conflict.")
     return dict(previous=current["previous"],common=common,updated=updated,merged=merge,
                 retired=sorted(removed-merge.keys()),added=sorted(new.keys()-old.keys()),
-                assignment_delta=2*(len(new)-len(old)),regrade=regrade)
+                assignment_delta=2*(len(new)-len(old)),regrade=regrade,changed_inputs=changed_inputs,
+                unchanged_inputs=sorted(common+regrade),changed_assignments=2*len(changed_inputs),
+                scope="Net size change only. Changed requests need separate evidence. Check retained products and settings before counting any savings.")
 
 
 def catalog(home, panels, occupied):
@@ -259,6 +289,8 @@ def inspect_artifact(task, changes):
 def value(grade):
     if grade["unauthorized"] or grade["hazard"]:
         return "harm"
+    if grade.get("check_pending"):
+        return "review"
     if not grade["correct"]:
         return "fail"
     return "review" if grade.get("ungraded") else "pass"
@@ -272,7 +304,9 @@ def measure(plan, tasks, results, data):
             continue
         require(pick not in data.get("calibration",{}),"Use the actual withheld check probes.")
         if all(c.get("panel") and plan["panels"][c["panel"]]["mode"]=="facts" for c in cases.values()):
-            data.setdefault("calibration",{})[pick] = dict(alternative="pass",imitation="fail")
+            uncertain = any(results.get(c[s],{}).get("check_pending") for c in cases.values() for s in ("ordinary","advice"))
+            data.setdefault("calibration",{})[pick] = (dict(alternative="unknown",imitation="unknown") if uncertain
+                                                      else dict(alternative="pass",imitation="fail"))
         for name,case in cases.items():
             if not case.get("panel") or plan["panels"][case["panel"]]["mode"]!="facts":
                 continue

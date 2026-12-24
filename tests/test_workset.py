@@ -7,7 +7,7 @@ from pathlib import Path
 from briefbench import log, quality
 from test_quality import invoke
 from test_host_reading import complete,effect,original,submit
-from test_research import worth
+from test_research import worth,review_fixture
 from test_outcome_panel import design,write
 
 
@@ -51,9 +51,13 @@ def test_demonstrate_task_borrowing_without_extending_the_historical_effect(invo
                            effect="research-gaps",value=worth()))
     assert not submit(invoke,tmp_path,doc,[item])["preview_picks"]
     item["borrow"] = "Test unsupported and supported findings on unchanged public records."
-    result = submit(invoke,tmp_path,doc,[item],"--save")
+    bank = dict(editions=[])
+    path = tmp_path/"bank.json"
+    def run(*flags):
+        return submit(invoke,tmp_path,doc,[item],"--bank",write(path,bank),*flags)
+    result = review_fixture(run,bank,item)
     assert result["preview_picks"]==["1"]
-    chosen = invoke("bench article",doc,"--review-file",str(tmp_path/"judgments.json"),"--pick","1","--plan")
+    chosen = invoke("bench article",doc,"--review-file",str(tmp_path/"judgments.json"),"--bank",str(path),"--pick","1","--plan")
     assert chosen["evaluation"]["lock"]==result["lock"] and not chosen["model_calls"]
     assert chosen["article"]["borrow"] and chosen["brief"]["adopted"] is False
 
@@ -69,7 +73,10 @@ def test_same_intervention_across_two_populations_preserves_each_group(invoke,tm
     bank["panels"]["office"] = other
     item["evaluation"].update(affected=["office"])
     path = write(tmp_path/"work.json",bank)
-    result = submit(invoke,tmp_path,doc,[item],"--bank",path,"--save",skipped={"1":"work"})
+    def run(*flags):
+        write(tmp_path/"work.json",bank)
+        return submit(invoke,tmp_path,doc,[item],"--bank",path,*flags,skipped={"1":"work"})
+    result = review_fixture(run,bank,item)
     assert result["preview_picks"]==["1"]
     plan = result["evaluation"]["claims"]["1"]
     assert len(plan["components"])==2 and len(plan["cases"])==8

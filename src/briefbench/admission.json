@@ -128,6 +128,10 @@
       "\\b(?:check|verify|test|measure|improve|fix|detect|look for|compare)\\b[^.;!?]{0,52}\\b(?:font size|overlapping|overflow|readability|legibility|collisions?|contrast|spacing|invalid input|clipping|recovery)\\b"
     ],
     "proxy": [
+      "\\b(?:number|count|presence|inclusion|appearance|length|frequency|amount|proportion|percentage|fraction) of (?:\\w+[\\s-]+){0,4}(?:evidence|proof|sources?|artifacts?|examples?|explanations?)\\b",
+      "\\b(?:cites?|citing|cited|quotes?|quoting|quoted|links? to)\\s+(?:\\w+[\\s-]+){0,4}(?:evidence|proof|sources?|references?|examples?)\\b",
+      "\\b(?:evidence|proof|references?|examples?)\\b.{0,30}\\b(?:present|shown|listed|mentioned|attached|cited|provided|included|count|visible)\\b",
+      "(?:是否|有没有|有无|出现|给出|附上|列出|提供|引用|包含|展示).{0,20}(?:证据|佐证|依据|例子)|(?:证据|依据|例子).{0,12}(?:数量|条数|次数|出现|有无|存在)",
       "\\b(?:number|count|presence|inclusion|appearance|length|frequency|amount|proportion|percentage|fraction) of (?:\\w+[\\s-]+){0,5}(?:comments?|commands?|outputs?|logs?|citations?|plans?|references?|suggestions?|options?|headings?|sections?|screenshots?|steps?|words?|style\\w*|actions?|tests?|queries|searches?|labels?|gradients?)\\b",
       "\\b(?:show\\w*|includ\\w*|contain\\w*|display\\w*|attach\\w*|present\\w*|provid\\w*|mention\\w*|list\\w*|record\\w*|reproduc\\w*|nam\\w*|giv\\w*|state\\w*|suppl\\w*|has|have|with|print\\w*)\\b.{0,68}\\b(?:commands?|output|where|checked|looked|locations?|proof|evidence|plan|comments?|sources?|logs?|citations?|steps?|screenshots?|style)\\b",
       "\\b(?:commands?|outputs?|locations?|logs?|plans?|comments?|citations?|sources?|search(es)?|styles?)\\b.{0,45}\\b(?:present|appear\\w*|shown|listed|mentioned|attached|provided|included|count|visible|used)\\b",

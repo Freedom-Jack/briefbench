@@ -8,7 +8,7 @@ from briefbench import activation,admission,paired_session,research
 from test_host_reading import complete,effect,original,submit
 from test_outcome_panel import design,write
 from test_quality import invoke
-from test_research import worth,question
+from test_research import worth,question,review_fixture
 
 
 def test_separate_world_facts_from_claims_before_history_and_review_unselected_passages(invoke,tmp_path):
@@ -52,7 +52,7 @@ def test_no_fictional_funding_and_no_stealth_action(invoke,tmp_path):
     item["value"].update(ground=ground,opportunity="observed")
     assert not evaluate()["preview_picks"]
     item["value"]["opportunity"]="plausible"
-    assert evaluate()["preview_picks"]==["1"]
+    assert review_fixture(evaluate,bank,item)["preview_picks"]==["1"]
     item["instruction"]="Check each obligation then change all the terms."
     assert not evaluate()["preview_picks"]
     del item["instruction"]
@@ -127,7 +127,8 @@ def test_placement_and_source_translation_remain_visible(invoke,tmp_path):
     plan = submit(invoke,tmp_path,doc,[item],"--bank",path,"--save",skipped={"1":"work"})
     row=plan["evaluation"]["claims"]["1"]
     assert row["prefix"] and row["admission"]["rendering"]
-    assert not plan["evaluation"]["claims"]["1"]["research"]["blockers"]
+    assert row["research"]["blockers"]==[row["research"]["investment"]["basis"]]
+    assert plan["prepare_picks"]==["1"] and not plan["preview_picks"]
     item["placement"]="system"
     held = submit(invoke,tmp_path,doc,[item],"--bank",path,skipped={"1":"work"})
     assert not held["preview_picks"] and not held["evaluation"]["cold"]["assignments"]
@@ -147,11 +148,11 @@ def test_posthoc_idea_keeps_origin_but_cannot_recount_seen_work_or_numeric_varia
     discovery=send("--save")
     assert not discovery["evaluation"]["cold"]["assignments"]
     item["evaluation"]["timing"]="before"
-    def followup():
+    def followup(*flags):
         path=tmp_path/"judgments.json"
         review=json.loads(path.read_bytes())
         review.update(initial=discovery["revision"],candidates=[item])
-        return invoke("bench article",doc,"--review-file",write(path,review),"--bank",write(tmp_path/"p.json",bank))
+        return invoke("bench article",doc,"--review-file",write(path,review),"--bank",write(tmp_path/"p.json",bank),*flags)
     held=followup()
     assert not held["preview_picks"] and "Link the original" in str(held["evaluation"]["agenda"])
     item["exposed"]=[earlier["lock"]]
@@ -163,7 +164,7 @@ def test_posthoc_idea_keeps_origin_but_cannot_recount_seen_work_or_numeric_varia
             "How many new duties are left from an order of five after three discharges?",
             "Total the two entries left after a waiver.","Count all items except cancelled orders out of two active orders."]):
         c["prompt"]=new
-    assert followup()["preview_picks"]==["1"]
+    assert review_fixture(followup,bank,item)["preview_picks"]==["1"]
 
 
 def test_large_sources_keep_every_decision_without_repeating_history_and_fingerprints(invoke,tmp_path):
@@ -190,8 +191,13 @@ def test_check_the_goal_when_prose_mentions_an_output_without_rewarding_its_pres
     doc,item,bank=design()
     def issues(text):
         item["evaluation"]["measure"]=text
-        return submit(invoke,tmp_path,doc,[item],"--bank",write(tmp_path/"task.json",bank),
-                      "--summary",skipped={"1":"task context"})
+        bank.pop("decisions",None)
+        def send(*flags):
+            return submit(invoke,tmp_path,doc,[item],"--bank",write(tmp_path/"task.json",bank),
+                          *flags,skipped={"1":"task context"})
+        if send("--summary")["prepare_picks"]:
+            review_fixture(send,bank,item)
+        return send("--summary")
     result=issues("correct findings, including unresolved questions when the sources are inconclusive")
     assert result["preview_picks"]==["1"] and result["questions"]["1"]["inspect_measure"]==["measure"]
     assert not issues("number of citations")["preview_picks"]

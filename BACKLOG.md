@@ -10,15 +10,24 @@ The five-article set comes from [More case studies: famous practitioners](docs/r
 
 ## Resume here
 
-**24 December 2026 · Research agent candidate.** Use the [article workflow](docs/research-agent.md).
-The current task is to follow unfamiliar work through the decision, repair,
-measurement and reporting steps. The earlier snapshot and submitted
-fixtures are regression material. The next evidence needed is a separate
-worker's offline regression and unlabelled original-article challenge on
-the exact candidate. Keep the first failures. Review actual task packets,
-costs, omissions, unsupported claims and stop decisions before extending
-the scope. The interrupted local regression remains partial. No new
-model trials, activation, release or daily skill change are authorized.
+**24 December 2026 · Research agent candidate awaiting retest.** The
+[first return](https://github.com/Freedom-Jack/briefbench/blob/a3b81dbff9098fb0ae0fdb0f1ed65b19d65295de/orders/20261224-053347-1433/RESULT.md)
+on `428abe4` recorded 1,889 passes, one failure and two platform skips.
+The [delta](https://github.com/Freedom-Jack/briefbench/blob/f39aefd0c69d5499ac67dd480d1185994bad0697/orders/20261224-054303-1054/RESULT.md)
+on `a1b0314` recorded 110 targeted passes and the same failure. Ten
+held-out products produced four grading disagreements with another
+rule written by the same executor. No independent adjudication or
+evidence of an improvement in real work. Two proposals reached a
+budget preview despite doubts about incremental value or task fit.
+
+Keep both returns. The revised [article workflow](docs/research-agent.md)
+needs one offline retest on the new snapshot, including previously
+missed forms, positive and negative funding decisions, changed
+questions, omitted passages, disputed products and actual input costs.
+Use fresh tasks to look for both missed opportunities and unnecessary
+work. Review the evidence on the maintainer's next request. The local
+regression was interrupted by request. All testing stays on Computer B.
+No live model trials, activation, release or daily skill change are authorized.
 
 **24 December 2026 · Research decisions.** The [Mac return](https://github.com/Freedom-Jack/briefbench/tree/e997d3832708b6f17398e3a87a329c6f16c14ac3/orders/20261223-170229-1296)
 for `cd45a6a` was [accepted and archived](https://github.com/Freedom-Jack/briefbench/commit/970c3c83590f549daf2d3299ed524974323157ff).

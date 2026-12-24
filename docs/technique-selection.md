@@ -211,13 +211,16 @@ actual comparison. Normal cards omit this private text.
   A proposed time benefit must still pass all hard delivery checks.
   When applicable, measure quality independently as well.
 
-For an eligible specialist comparison in `preview_picks`, keep the
-original, reading and plan together. With the example above, after
-saving the complete plan, the following steps make zero model calls.
+For a specialist comparison, first save the design, prepare both arms
+and [review incremental value and actual task fit](research-agent.md#before-asking-for-budget).
+The host records the decision privately under `decisions` in the bank.
+For a pick that reaches `preview_picks`, keep the original, reading,
+bank and plan together. After saving that decision the following steps
+make zero model calls.
 
 ```sh
-uv run briefbench test "$INPUT" --evaluation --review-file "$REVIEW" --explain
-uv run briefbench bench article "$INPUT" --review-file "$REVIEW" --pick 1 --plan --json
+uv run briefbench test "$INPUT" --evaluation --review-file "$REVIEW" --bank "$BANK" --explain
+uv run briefbench bench article "$INPUT" --review-file "$REVIEW" --bank "$BANK" --pick 1 --plan --json
 ```
 
 The second command checks the full task set, controls and original
