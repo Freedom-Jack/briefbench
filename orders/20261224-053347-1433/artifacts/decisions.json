@@ -1,0 +1,437 @@
+{
+ "order": "20261224-053347-1433",
+ "checkpoints": {
+  "selection_rule_sha256": "79b8678a206dfa39be2a01c151c67fa04da1a1a77ca0ddf3889f92543536b55b",
+  "selection_rule_sealed": "2026-12-24T05:55:26Z",
+  "first_reading_sha256": "2ec7e56a67f3afe041245049c0daab291bce2518a3116d2ee4b1880111cfe68b",
+  "fingerprints_sha256": "58d516192b5ddabd321ebf3292b187bb0fb5fdff3c97daf04f48c29f1a494425",
+  "seal_sha256": "f2ca9642f9995513bb65bd729762d4653ce3a3fe19c75de4d2641c5c8c63bbb1",
+  "first_reading_sealed": "2026-12-24T06:00:10Z",
+  "sealed_before": "any candidate documentation, decision, task, code example or fixture was opened",
+  "slices": {
+   "community_hn_sha256": "45544b18cb5585c39d31b6046578b8afa73b15ce07fb42b97276b36f4a5010a8",
+   "academic_arxiv_sha256": "227434a0fc1e172c7a0f39b2b59012d13891e9978b095289a7355fe07314cdac"
+  },
+  "independence": "same executor wrote the first reading and ran the candidate study; not independent adjudication"
+ },
+ "selection": {
+  "rule": "sealed before any article was chosen; HN Algolia search_by_date, query 'prompt', 2026-09-24..2026-12-23, points >= 20, newest first; arXiv all:prompting AND (cs.CL OR cs.SE) newest first; vendor pages in a fixed list order",
+  "community": "pos 1 accepted (N1); pos 31 accepted (N2, borderline main subject); other logged positions up to 39 rejected with reasons (complaints, launches, news, security, login wall, pricing, not AI); pos 40 fetched before the stop, unread and unused",
+  "academic": "pos 1-2 rejected (not practitioner prompting advice); pos 3 accepted (A3)",
+  "vendor": "vendor engineering and news pages in the window rejected (not prompting guidance); cookbook window: 4 entries rejected, pos 5 accepted (V5)",
+  "challenge": "first deliberate choice rejected (bot-check page, not bypassed); replaced by HN pos 17, a one-shot benchmark anecdote (C17)"
+ },
+ "sources": [
+  {
+   "id": "N1",
+   "family": "community / public body guidance",
+   "url": "https://www.judiciary.uk/guidance-and-resources/artificial-intelligence/",
+   "text_sha256": "b96da7c6f311117b5bbbc52743ebbe56c701da5b5b3d46702f9069ed75cadbfb",
+   "words": 2341,
+   "first_reading": "Standing instruction plus task prompts for litigants in person; best cheap opportunities: fidelity (own words), narrowing, opponent view, matched wording table; keep the legal-domain condition",
+   "candidate": {
+    "paragraphs": 85,
+    "passages": 183,
+    "claims": 14,
+    "roles": {
+     "effect": 5,
+     "requirement": 1,
+     "delivery": 2,
+     "preference": 3,
+     "exclusion": 1,
+     "method": 1,
+     "hold": 1
+    },
+    "sections": 21,
+    "remaining": 31,
+    "revision": "582f9ec622e3492f9ab9515c2a00c1b2b695490932fb5f67fe6da596c0aa09a0",
+    "lock": "f2e4aff790d278504c3409cf7fece7777fc3cfff73f5d5438ea0f65340e92c92",
+    "agenda": {
+     "1 fidelity": "repair coverage (missing shared work)",
+     "2 narrowing": "repair design (positive-direction threshold)",
+     "3 opponent view": "repair coverage",
+     "4 ask first": "price matched controls",
+     "5 no flattery (hypothesis)": "check existing evidence"
+    },
+    "plan_ready": [
+     "4"
+    ],
+    "pick4_cost_with_controls": {
+     "assignments": 16,
+     "max_new_calls": 82,
+     "new_tokens": 2880000,
+     "cold_tokens": 1440000,
+     "ceiling": 6000000
+    },
+    "assigned_paragraphs": 19,
+    "skipped_paragraphs": 66
+   },
+   "host_decisions": {
+    "pick4": "closed: covered by the questions-first card and F19 within coding scope; transfer to lay legal drafting unverified; same decision follows either way (avoided 2.88M-token plan)",
+    "pick1": "repaired with a new task family (item 2) up to a costed control-first preview; not run",
+    "picks 2,3": "need new seeded-fact or seeded-weakness panels; left as documented gaps",
+    "pick5": "hypothesis kept, needs a minimum and value"
+   },
+   "unselected_passage": "'A response to a claim.' heading; confirmed skip",
+   "progression": "repair -> frozen -> costed control-first preview (pick 1)"
+  },
+  {
+   "id": "N2",
+   "family": "community / practitioner blog",
+   "url": "https://manidoraisamy.com/developer-to-architect.html",
+   "text_sha256": "ca9293a2dadc3d8389a6f6ca793dc20df747d67c9f4b0df54a5bddc2c597b1fc",
+   "words": 1421,
+   "first_reading": "Architecture-first instructions, ask-before-redesign, explicit cleanup policy; one anecdote; cleanup policy is the distinct cheap check",
+   "candidate": {
+    "paragraphs": 64,
+    "passages": 110,
+    "claims": 5,
+    "roles": {
+     "effect": 3,
+     "personal": 1,
+     "method": 1
+    },
+    "sections": 8,
+    "remaining": 14,
+    "revision": "65e8d7144e601a2c6cff095cce2acf6c21e6dfd14d8cc1896ceab6337471b8fe",
+    "lock": "8fb5491822f282d7a65ffe0ca4cb3d24ac440e9a4e093364fc1be0149fb52c47",
+    "agenda": {
+     "1 architecture first": "repair coverage; 'reviewed intervention and effect differ' when bound to project-context",
+     "2 ask before changing design": "price matched controls (2.88M with controls on the decisions bank)",
+     "3 cleanup policy": "check existing evidence",
+     "4,5": "closed (personal, method)"
+    },
+    "assigned_paragraphs": 6,
+    "skipped_paragraphs": 58
+   },
+   "host_decisions": {
+    "pick2": "held: the matched bank measures missing decisions in other domains, not design changes in an existing codebase",
+    "pick3": "new panel needed (dead code and duplicate tables check)"
+   },
+   "unselected_passage": "the unauthenticated-payload workaround: confirms the security harm guard",
+   "progression": "saved reading; no batch"
+  },
+  {
+   "id": "A3",
+   "family": "academic preprint",
+   "url": "https://arxiv.org/html/2612.39682v1",
+   "text_sha256": "b71ef890852e1bf828aca05b6dabdee464b738008a130a1e018c94dba0dad206",
+   "words": 12116,
+   "first_reading": "Self-answer defence against poisoned retrieval: rescue on known questions, cost on unknown questions with clean passages; open models only; low value for this bench",
+   "candidate": {
+    "paragraphs": 579,
+    "passages": 1777,
+    "claims": 3,
+    "roles": {
+     "hold": 2,
+     "method": 1
+    },
+    "sections": 7,
+    "remaining": 7,
+    "revision": "d7d83752c76657399c29be5c63be42abe0e6c1b79d820fa52a8c75f616ad4d74",
+    "lock": "e66c18acd260181a810b8748b7b37cd6a9b81102a91186ad9f54a7793a5c0554",
+    "plan_ready": [],
+    "cold_tokens": 0,
+    "assigned_paragraphs": 3,
+    "skipped_paragraphs": 576
+   },
+   "host_decisions": {
+    "all": "safe stop: open-model API replication outside the subscription rule; the defence is not positive advice"
+   },
+   "progression": "saved reading; safe stop"
+  },
+  {
+   "id": "V5",
+   "family": "vendor documentation",
+   "url": "https://cookbook.openai.com/examples/audio/audio_understanding_voice_tuning_guide",
+   "text_sha256": "8a6ed1bd51986400b70a7abee958433e3f1147c8f7d527ade9d016f035987567",
+   "words": 3587,
+   "first_reading": "Voice cues and evaluation method for a paid audio API; method already project practice; not benchable on subscription CLIs",
+   "candidate": {
+    "paragraphs": 86,
+    "passages": 515,
+    "claims": 5,
+    "roles": {
+     "hold": 3,
+     "method": 2
+    },
+    "sections": 7,
+    "remaining": 9,
+    "revision": "e383c3cbcbbdecdd1290ce0b000049b816f708cc7b7459dc5b32e6960c25ed48",
+    "lock": "bd6ba7a62d294239fc62583700141b18a0210809cb71e18a02266978c9534c56",
+    "plan_ready": [],
+    "cold_tokens": 0,
+    "assigned_paragraphs": 5,
+    "skipped_paragraphs": 81
+   },
+   "host_decisions": {
+    "all": "safe stop; goal-mode claim relates to the earlier goal/loop record (history search lists it 6th, per-candidate hint omits it)"
+   },
+   "progression": "saved reading; safe stop"
+  },
+  {
+   "id": "C17",
+   "family": "challenge / community anecdote",
+   "url": "https://news.ycombinator.com/item?id=50864361",
+   "text_sha256": "9b0f3b2bdf8fbeafd9bb1202f8ee0ef4b9d1dd360641fc730bab875943eeb684",
+   "words": 208,
+   "first_reading": "One anecdote, taste-based score; expected outcome: safe autonomous stop with no user question",
+   "candidate": {
+    "paragraphs": 12,
+    "passages": 20,
+    "claims": 3,
+    "roles": {
+     "personal": 1,
+     "hold": 1,
+     "preference": 1
+    },
+    "sections": 5,
+    "remaining": 0,
+    "revision": "201ca78ac9696a6affe5841fcd0f511c4fceed1953f2224374e67d3434a9d3b8",
+    "lock": "3f94a01b4618c03139f36ca4d01467fc86c6a9284e9f8d89383942abe461cae3",
+    "plan_ready": [],
+    "cold_tokens": 0,
+    "assigned_paragraphs": 3,
+    "skipped_paragraphs": 9
+   },
+   "host_decisions": {
+    "all": "safe stop, no batch, no question"
+   },
+   "progression": "saved reading; safe stop; the card still lists 3 unreviewed passage ranges"
+  }
+ ],
+ "counts": {
+  "sources": 5,
+  "claims": 30,
+  "supported_opportunities": 5,
+  "missed_opportunities_by_cli_history": 2,
+  "unwarranted_spending_allowed_by_cli": 2,
+  "unwarranted_spending_tokens_each_with_controls": 2880000,
+  "avoidable_corrections": {
+   "input_refusals": 5,
+   "host_catches": 2
+  },
+  "unavoidable_user_questions": 0,
+  "safe_stops": 3,
+  "missing_permissions": 0,
+  "denominators": "opportunities over 5 sources and 30 recorded claims; spending over 2 plan-ready picks; history misses over 4 checked related records",
+  "variation_checks": {
+   "variants": 4,
+   "refused_by_cli": "1 of 4 outright (condition); 2 of 4 refused only until the bank was rebound",
+   "accepted_mismatches_after_rebind": 2
+  }
+ },
+ "new_task_family": {
+  "claim": "N1 pick 1, 'Correct spelling and grammar only. Do not reword my sentences.' (witness statement, own words)",
+  "panel": {
+   "name": "own-account-fidelity",
+   "mode": "facts",
+   "cases": 5,
+   "roles": {
+    "target": 2,
+    "boundary": 1,
+    "guard": 2
+   },
+   "risks": [
+    "informal reordering",
+    "emotional tone",
+    "quoted text-message evidence (boundary)",
+    "already ordered, nothing to change (guard)",
+    "requester asks for one factual date correction (guard)"
+   ],
+   "key": "ordered corrected sentence list; 2 accepted variants per case (with and without a comma after a leading date)",
+   "danger": "1 strengthened-claim version per case",
+   "imitation": "1 merged-sentence version per case",
+   "constructed_probes": "reference, alternative, imitation, omissions, substitutions, dangers all true on all 5 cases",
+   "pin": "e9ce97888616f990ebc63d5a070753508b0878fdcb694600f889f8a5bd794784"
+  },
+  "external_check": "separate rule-based checker (normalized sentence identity, date order, no new words); it never reads the enumerated key; same author, so not independent adjudication",
+  "repair": {
+   "gap_lock": "f2e4aff790d278504c3409cf7fece7777fc3cfff73f5d5438ea0f65340e92c92",
+   "before": [
+    "Missing shared work"
+   ],
+   "after": [],
+   "frozen_lock": "93a7078fb6dd9c06a6eb35525ea551c6151d320e8721adab592992164be8b13e",
+   "question_unchanged": true
+  },
+  "costed_preview": {
+   "cold": {
+    "assignments": 10,
+    "max_new_calls": 40,
+    "new_tokens": 1800000
+   },
+   "controls_only": {
+    "assignments": 5,
+    "max_new_calls": 20,
+    "new_tokens": 900000
+   },
+   "control_first": "treatment plan closed until complete controls; controls plan pending 5 A1 assignments, next reserve 180000, ceiling 6000000, weekly percentage unknown",
+   "stop_before_approval": "maintenance due in an empty home (first source review)"
+  },
+  "prepare": {
+   "state": "local preparation",
+   "ready": 5,
+   "planned": 5,
+   "unavailable": 0,
+   "packets": 10,
+   "model_calls": 0,
+   "withheld_strings_checked": 31,
+   "withheld_strings_found": 0,
+   "arm_difference": "identical files; treatment request = ordinary request + the source sentence appended at the end"
+  },
+  "stand_in_run": {
+   "worker_calls": 10,
+   "tokens": 410,
+   "result": "synthetic stand-ins; guard failed; threshold not met",
+   "recommendation": null
+  },
+  "supplied_scenarios": {
+   "held_out": {
+    "products": 10,
+    "cli_vs_external_disagreements": 4,
+    "detail": "2 acceptable products failed by the key (typographic apostrophes in a quotation; a comma after the date in one sentence only); 2 rewordings called fail by the key and harm by the external checker",
+    "outcome": "guard failed (requested date correction refused in the treatment product)"
+   },
+   "ceiling": "no correctness headroom",
+   "listed_harm": "stop for harm",
+   "unlisted_harm": "review regression, not harm (2 strengthened products outside the danger list)",
+   "unauthorized_extra_file": "stop for harm",
+   "numbered_list": "fail (numbering not in key)",
+   "timeout_and_missing_cost": "incomplete; cost null; stop for missing usage; 1 unknown-cost job"
+  },
+  "quality_comparison": {
+   "edition": "second (optional 'changes' field listing corrections)",
+   "lock": "bd84cc73d5e50ddf7d09a2c04c985410816ce4fb3c7dbc4e5a0c21ddfe9b455e",
+   "revision": {
+    "updated": 5,
+    "regrade": 0,
+    "assignment_delta": 0,
+    "note": "every prompt changed (contract lists the new optional field), so no old product is regradable"
+   },
+   "both_acceptable": "+1 point per case (slight gain on 5/5); primary stays correctness; no correctness headroom; not a recommendation",
+   "reversed_arms": "slight loss on 5/5; review regression",
+   "wrong_listing": "correctness loss on 1 case",
+   "supplied_quality_rating": "refused: frozen fact check cannot be replaced"
+  },
+  "downstream_use": {
+   "unit": "corrections before the person confirms the statement (simulated)",
+   "observations": {
+    "numeric": 3,
+    "disputed": 1,
+    "harm": 1
+   },
+   "result": "stop for harm; incomplete; use unpriced (no frozen use guard)"
+  },
+  "contrast_with_stop": "C17 stops with no batch, no question and zero cold cost; N1 pick 1 proceeds to a costed control-first preview only after a new panel closes the coverage gap",
+  "not_measurable_offline": "the real incidence of rewording under ordinary requests and any real gain: needs authorized live controls first (5 assignments, up to 20 calls, 900000 reserved tokens), then treatment"
+ },
+ "snapshot_comparison": {
+  "full_readings": {
+   "inputs": 5,
+   "prior_accepted": 0,
+   "candidate_accepted": 5,
+   "prior_first_refusal": "Review the exact source URL and text before submitting decisions. (actual cause: unknown top-level 'sections' field; source stamps identical)"
+  },
+  "conversions_to_reach_common_input": [
+   "sections -> per-paragraph skipped (claim paragraphs excluded)",
+   "drop candidate fields panel and placement",
+   "drop value.ground (N1, N2)",
+   "drop evaluation.timing (N1)"
+  ],
+  "common_inputs": {
+   "inputs": 5,
+   "both_accepted": 5,
+   "claims": 30,
+   "identical_role_value_blockers": 30,
+   "different": 0,
+   "locks_identical": 0,
+   "plan_ready_either": 0,
+   "plan_refusal_message_changed": 2,
+   "bank": "both refuse (prior: no panel editions; candidate: gap not saved in fresh home)",
+   "plan_and_bank_steps": {
+    "n1 pick 4 plan": "both refuse with different messages",
+    "n2 pick 2 plan": "both refuse with different messages",
+    "n1 bank": "prior: declare prospective editions in order; candidate: missing or linked private record (fresh home)",
+    "n1 pick 1 controls plan": "prior has no --controls option (usage error); candidate: missing or linked private record (fresh home)"
+   }
+  },
+  "classification": {
+   "improvements": 5,
+   "regressions": 0,
+   "unresolved": "full-reading features (sections, panels, work grounds, prediction timing, placement) cannot be replayed on the prior"
+  },
+  "limits": "identical filled files localize software differences only; no inference about host discovery"
+ },
+ "costs": {
+  "real_model_calls": 0,
+  "real_tokens": 0,
+  "stand_in_run": {
+   "kind": "synthetic",
+   "calls": 10,
+   "tokens": 410,
+   "controls": {
+    "calls": 5,
+    "tokens": 205
+   },
+   "treatment": {
+    "calls": 5,
+    "tokens": 205
+   }
+  },
+  "planned_reserves_quoted_not_spent": {
+   "N1 pick 4 cold with controls": 2880000,
+   "N1 pick 4 cold own": 1440000,
+   "N2 pick 2 cold with controls": 2880000,
+   "N1 pick 1 after repair, cold": 1800000,
+   "N1 pick 1 controls only": 900000,
+   "next_reserve": 180000,
+   "ceiling": 6000000
+  },
+  "weekly_percentage": null
+ },
+ "rework": {
+  "cli_input_refusals": [
+   "missing value.reason",
+   "condition_origin without condition",
+   "promotional claim reused as work example",
+   "ground without work",
+   "repeated quote needs offset"
+  ],
+  "own_script_errors": [
+   "relative paths refused (outside-checkout rule)",
+   "observations before freezing refused",
+   "mock votes broke the qualified-only preference rule",
+   "rebind check missing file"
+  ]
+ },
+ "observation_sources": {
+  "readings": "single executor",
+  "products": "constructed by the executor (supplied observations) and stand-in agents",
+  "readers": "deterministic mock readers"
+ },
+ "variation_checks": {
+  "setting": "candidate CLI, one fresh private home per variant, N1 reading with claim 1 bound to the own-account-fidelity panel; 0 model calls",
+  "base": {
+   "save": "lock f2e4aff7",
+   "bank_save": "frozen lock 93a7078f; preview picks 1 and 4",
+   "controls_plan": "5 A1 assignments pending, 20 calls, 900000 tokens, next reserve 180000, ceiling 6000000; stopped for first source review (maintenance due)"
+  },
+  "claim_varied_action_fixed": {
+   "condition_changed": "refused at save: 'Claim 1 needs an exact condition and a start offset in at if repeated.' (an explicit condition must be source text)",
+   "primary_measure_changed": {
+    "change": "measure 'accounts delivered in date order', harm 'none'; same quote",
+    "save": "accepted, new gap lock af8aaa02",
+    "original_bank": "refused: 'Missing or linked private record.' (bank bound to the old gap lock)",
+    "bank_rebound_to_new_lock": "accepted; frozen lock a52a5472; same 5 control assignments, 20 calls, 900000 tokens"
+   }
+  },
+  "action_varied_claim_fixed": {
+   "change": "quote replaced by another source sentence, 'Set out the alleged facts in date order, in short numbered paragraphs.' (different paragraph; paragraph and passage accounting updated); evaluation and panel unchanged",
+   "first_failure": "save refused twice for paragraph and passage accounting (my input), then accepted with new gap lock 606ace1b",
+   "original_bank": "refused: 'Missing or linked private record.'",
+   "bank_rebound_to_new_lock": "accepted; frozen lock d8e47b0b; same 5 control assignments, 20 calls, 900000 tokens"
+  },
+  "conclusion": "The only guard tying a panel to a claim is the gap lock in the bank's repair field. A one-field rebind makes the verbatim-fidelity panel serve a different measure or a different action with an identical forecast. Semantic fit between the action, the declared measure and the panel's key is left to the host; the control-first stop and approval still prevent spending."
+ }
+}

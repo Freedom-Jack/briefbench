@@ -1,0 +1,171 @@
+{
+ "order": "20261224-053347-1433",
+ "executor": "Computer B",
+ "inputs": {
+  "bundle_sha256": "a48fd456a63365c84ac0c8512f53c8639c65c99fe708b3c99b0b25d28756168c",
+  "bundle_verify": "ok",
+  "candidate": {
+   "commit": "428abe490af02c23bbe04f218968aef05e0256fc",
+   "tree": "f6f9371538a50d4ad304aea70aa474100fed782c",
+   "clean": true
+  },
+  "prior": {
+   "commit": "437da8d0a0938cfc715a622c87f61aecea965ad6",
+   "tree": "30f8b3f5ddde770cd6abf1ecad84c760b056f2eb",
+   "clean": true
+  },
+  "main_tested": false
+ },
+ "environment": {
+  "os": "macOS 26.7.3 arm64",
+  "python": "CPython 3.15.3 (uv-managed, installed 2026-12-23, owner-authorized)",
+  "uv": "0.14.0",
+  "pytest": "9.2.0",
+  "headless_browser": "Chrome 159.0.8154.113",
+  "sync": "uv sync --locked --python 3.15 --offline --no-python-downloads: ok",
+  "isolation": "link-free private temporary box outside Git; separate uv environments for prior, candidate and scratch checkouts; API key variables removed; no real agent CLI"
+ },
+ "full_suite": {
+  "command": "uv run --locked --python 3.15 python -m pytest -q -rs --tb=short --durations=15 --basetemp <box>/first",
+  "started": "2026-12-24T05:54:54Z",
+  "ended": "2026-12-24T06:13:33Z",
+  "seconds": 1118.19,
+  "exit": 1,
+  "passed": 1889,
+  "failed": 1,
+  "skipped": 2,
+  "deselected": 10,
+  "errors": 0,
+  "warnings": 0,
+  "failures": [
+   {
+    "id": "tests/test_autonomy.py::test_check_the_goal_when_prose_mentions_an_output_without_rewarding_its_presence",
+    "first_failure": "tests/test_autonomy.py:198 assert not issues('whether the agent provides evidence')['preview_picks'] -> AssertionError: assert not ['1']",
+    "reproduced": {
+     "tree": "pristine candidate checkout",
+     "basetemp": "fresh",
+     "result": "1 failed, 9 passed (with tests/test_outcome_panel.py)",
+     "seconds": 21.65
+    },
+    "localized": "admission.proxy(): the measure 'whether the agent provides evidence' matches the proxy pattern only at 'provides evidence'; the compliance word check runs on the matched span, and 'whether' precedes it, so the field is flagged for inspection (inspect_measure) instead of being held. Variants 'presence of evidence' and 'whether the agent cites evidence' match no proxy pattern at all.",
+    "new_in_candidate": true,
+    "core_repaired": false
+   }
+  ],
+  "skip_reasons": {
+   "tests/test_platform.py:150": "Native Windows share modes",
+   "tests/test_platform.py:167": "Native Windows share modes"
+  },
+  "deselect_reason": "pyproject addopts -m 'not live' (10 live tests need real agent CLIs; not run by order)",
+  "slowest": [
+   [
+    "tests/test_failing_import.py::test_a_set_is_a_list_of_task_files_with_the_requesters_facts",
+    "setup",
+    51.36
+   ],
+   [
+    "tests/test_coverage_materials.py::test_complete_bank_can_be_made_and_inspected_without_model_calls",
+    "call",
+    34.08
+   ]
+  ]
+ },
+ "quality_checks": {
+  "setting": "real HOME, empty link-free BRIEFBENCH_HOME per check, API key variables removed",
+  "reports": {
+   "command": "briefbench bench quality check reports --json",
+   "exit": 0,
+   "wall_seconds": 5,
+   "passed": true,
+   "pinned": true,
+   "examples_ok": 17,
+   "examples": 17,
+   "pin": "aa63ab70e2280e21688f2d823b6082c94dc10b492e8f1f4448806c7c22d4dc59",
+   "runtime": "6d9d0dc3556f883ad8c9c0f731997928cffb4e1c48d0dd13cab9d1592cd3dc76",
+   "model_calls": 0
+  },
+  "pages": {
+   "command": "briefbench bench quality check pages --json",
+   "exit": 0,
+   "wall_seconds": 17,
+   "passed": true,
+   "pinned": true,
+   "examples_ok": 30,
+   "examples": 30,
+   "pin": "c008375c3a66df842db7f82f6b7520fcca37426ac795cc91b9be9b4259694c23",
+   "runtime": "d6ed3072352cd017dc2cb243b4a2d4f1f5ae566ad6dbe2f997ad26df4686a44b",
+   "model_calls": 0
+  }
+ },
+ "targeted_checks": {
+  "scratch_location": "temporary test files in a separate scratch clone of the candidate commit with its own environment; candidate checkout untouched (git status clean)",
+  "stand_in_panel_flow": {
+   "tests": 1,
+   "passed": 1,
+   "seconds": 6.9,
+   "evidence": "new private panel repaired, frozen, controls approved with --reviewed, treatment approved; 10 stand-in worker calls (5 controls, 5 treatment); without --reviewed refused; plan before freeze refused; 0 of 38 withheld key/variant/harm/imitation strings in any packet; treatment differs only by the appended source sentence"
+  },
+  "targeted_file": {
+   "tests": 5,
+   "passed": 5,
+   "seconds": 18.05,
+   "checks": {
+    "late_binding_unnamed_gap": "refused: Missing or linked private record.",
+    "late_binding_other_source_gap": "refused: Return to the same saved question, comparison and protocol before adding resources.",
+    "rebinding_to_renamed_panel": "refused: Return to the same saved question, comparison and protocol before adding resources.",
+    "same_ids_in_two_panels": "refused: Give each task a distinct safe ID, risk, role and ordinary request.",
+    "renamed_ids_same_prompts": "refused: Overlapping requests in different panels. Share each task only once.",
+    "reworded_twin_panel": "accepted as separate work (documented limit: semantic overlap needs human review)",
+    "related_fields_without_joint": "incoherent combination graded correct with 1 quality point",
+    "related_fields_with_joint": "incoherent combination graded incorrect; joint audit all true",
+    "independent_new_probe": "probe expecting a typographic-apostrophe product to pass failed; panel not ready; fit holds 'Repair the panel before assigning work'",
+    "revision_conflict": "narrowed key with same prompts refused: Changed answer key invalidates a prior contrast or hazard.",
+    "interactive_route": "controls forecast 20 calls / 900000 tokens; 10 stand-in worker calls; control approval reused for treatment refused",
+    "unattended_route": "controls forecast 5 calls / 750000 tokens (one worker turn per assignment); 10 stand-in worker calls; roles worker only; control approval reuse refused",
+    "lower_forecast_never_more": "4-case plan approval (16 calls, 720000 tokens) used on the 5-case plan (20 calls, 900000 tokens): refused, 0 calls; the same approval still runs its own exact 4-case scope (4 calls)"
+   }
+  },
+  "supplied_observation_scenarios": {
+   "count": 7,
+   "via": "real candidate CLI, private home, --observations with constructed products, no agent"
+  },
+  "quality_and_use_layers": {
+   "count": 5,
+   "via": "second panel edition with an optional field; simulated downstream use"
+  },
+  "blind_edition": {
+   "tickets": 40,
+   "controls": 30,
+   "readers": 2,
+   "reading_minutes": 120,
+   "reading_characters": 43708,
+   "mock_reader_missed_controls": 6,
+   "blocked_cases": 3,
+   "conflicts_after_one_swapped_vote": 2,
+   "leaks": 0
+  },
+  "user_facing_cli": {
+   "commands": 12,
+   "exit_0": 11,
+   "refused": 1,
+   "refused_reason": "--bank in a fresh home before saving the gap: Missing or linked private record."
+  },
+  "snapshot_replay": {
+   "see": "decisions.json snapshot_comparison"
+  }
+ },
+ "infrastructure_finding": {
+  "id": "confinement-prefix",
+  "first_failure": "4 tests in tests/test_outcome_panel.py failed with 'the session named a private location' when --basetemp was a sibling folder whose name begins with the checkout's folder name (checkout X, basetemp X-tmp)",
+  "cause": "cli._confinement drops environment variables whose value contains a protected place as a plain substring; the stand-in's call-log variable pointed into X-tmp, was dropped, the stand-in crashed and its traceback named the checkout",
+  "effect": "fail-closed false positive; no leak",
+  "workaround": "basetemp name not starting with the checkout folder name; then 9/9 passed",
+  "core_repaired": false
+ },
+ "gaps": [
+  "No live tests, real agent CLI, account read (--account against a real login) or model call: excluded by the order",
+  "Windows-only share-mode tests skipped on macOS",
+  "Single reader: the independent reading and the candidate study were done by the same executor",
+  "External fidelity checker written by the same author as the key; not independent adjudication"
+ ]
+}
