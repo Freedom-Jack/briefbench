@@ -1,7 +1,8 @@
 """Find the cheapest observation that could change practice. Keep conjectures out of the evidence."""
+import json
 import re
 
-from . import outcome_panel, quality
+from . import log, outcome_panel, quality, work_records
 from .evaluation import USE_UNITS, magnitude
 from .errors import require
 from .paired_session import digest
@@ -41,7 +42,7 @@ CHANGE = {
     "setting":"Pin and verify the actual setting in each arm. Compare cost per correct delivery, with spending units kept separate.",
     "command":"Verify actual host activation and compare against the same opportunity without forced activation.",
     "access":"Separate availability from prompting. Compare ordinary access, an equivalent information source and the added tool.",
-    "workflow":"Change one workflow step at a time. Hold information and total budget fixed and record failed handoffs.",
+    "workflow":"Isolate the process change or compare the published workflow as a whole. Hold the task and budget fixed and record failed handoffs.",
     "other":"Specify the physical intervention and the matching control before assigning work.",
 }
 
@@ -296,15 +297,59 @@ def explain(c, row):
                 value_basis=c.get("value",{}),assessment=row["research"])
 
 
+def seal(home,doc,review):
+    """Keep the raw decisions and omissions out of the searchable history and the worker packets."""
+    require(not review.keys() & {"initial","independent"} and not doc["review"]["unassigned"]
+            and all(not c.keys() & {"effect","match","core","panel","diagnostic","borrow","exposed"}
+                    and not c.get("value",{}).get("history") for c in doc["candidates"]),
+            "Seal one complete independent reading before adding history, task routes or earlier findings.")
+    record = dict(document=doc,submitted=review)
+    work_records.safe(record)
+    pin = digest(record)
+    require(log.keep(home/f"reading-{pin}.json",json.dumps(record,sort_keys=True).encode(),True),
+            "Keep the initial reading in a private location outside Git.")
+    return dict(sealed=pin,source=doc["review"]["source"],decisions=len(doc["candidates"]),
+                skipped=doc["review"]["skipped"],approved=False,model_calls=0,
+                next="Preserve this reading. Use the pin as initial for follow-up or independent for a separate reviewer. "
+                     "No prior decisions returned. A content fingerprint alone establishes neither timing nor independence.")
+
+
+def compare_readings(prior,doc):
+    """A location is an opportunity for review, not a vote or a matching label."""
+    require(prior["review"]["source"]==doc["review"]["source"] and (prior["text"],prior["url"])==(doc["text"],doc["url"]),
+            "Compare independent readings of the same complete original.")
+    def topics(c):
+        return (c["host"]["role"],c["host"]["change"],c["condition"],c["instruction"],
+                c["evaluation"].get("primary"),c["evaluation"].get("outcome"))
+    current = list(enumerate(doc["candidates"],1))
+    earlier = list(enumerate(prior["candidates"],1))
+    other_only, diverged, shared = [],[],set()
+    for index,a in earlier:
+        start,end = a["host"]["spans"]["quote"]
+        related = {j:b for j,b in current if b["host"]["spans"]["quote"][0]<end
+                   and start<b["host"]["spans"]["quote"][1]}
+        shared.update(related)
+        if not related:
+            other_only.append(dict(other=index,span=[start,end],proposed=a["host"]["eligible"]))
+        elif not any(topics(a)==topics(b) for b in related.values()):
+            diverged.append(dict(other=index,current=sorted(related),span=[start,end]))
+    return dict(other_only=other_only,current_only=[j for j,_ in current if j not in shared],diverged=diverged,
+                basis="Inspect each difference on the original and the work. Overlap, wording and agreement cannot establish truth.")
+
+
 def revisit(first, current):
     """Match actions by exact source location, never by the sentence explaining a benefit."""
     require(first.get("review") and first["review"]["source"]==current["review"]["source"]
             and (first["url"],first["text"])==(current["url"],current["text"]),
             "Reconcile against an earlier saved reading of the same complete original.")
     def readings(doc):
-        return {digest([c["host"]["spans"]["quote"],c["kind"],c["condition"],c["instruction"],
-                        c["evaluation"].get("outcome"),c["evaluation"].get("primary")]):n
-                for n,c in enumerate(doc["candidates"],1)}
+        counts,result = {},{}
+        for n,c in enumerate(doc["candidates"],1):
+            key = digest([c["host"]["spans"]["quote"],c["kind"],c["condition"],c["instruction"],
+                          c["evaluation"].get("outcome"),c["evaluation"].get("primary")])
+            counts[key] = counts.get(key,0)+1
+            result[key,counts[key]] = n
+        return result
     old,new = readings(first),readings(current)
     later = {c["quote"] for c in first["candidates"] if c["evaluation"].get("timing")=="after"}
     return dict(retained=sorted(new[k] for k in new.keys() & old.keys()),
@@ -448,6 +493,8 @@ def conclusion(row,result,kind,*,recheck=False):
         action = "Check independent replication, applicability and incremental cost before recommending a change."
     basis = ("simulation only" if kind=="synthetic" else "retrospective recheck" if recheck else
              "observed sample, provenance and independence still need review")
+    if row.get("operation",{}).get("field")=="bundle":
+        basis += ". The combined workflow only. No attribution to individual parts."
     return dict(action=action,basis=basis,reason=result["advice"],scope=row["scope"],primary=row["primary"],
                 question=row["research"]["question"],target_gains=result["target_gains"],targets=result["target_planned"],
                 observations=result["target_observations"],remaining=len(result["missing_jobs"]),
@@ -499,6 +546,11 @@ def digest_view(info):
         view["charges"] = report["cost"]
         view["review_minutes"] = report.get("review_minutes")
         view["evidence"] = report.get("evidence")
+        if reuse:=report.get("reuse"):
+            view["recheck"] = dict(matched=len(reuse["matched"]),changed=len(reuse["changed"]),
+                    retained_only=len(reuse["retained_only"]),unmatched=len(reuse["unmatched"]),
+                    ambiguous=len(reuse["ambiguous"]),prior_harms=reuse["prior_harms"],
+                    incremental_model_calls=reuse["incremental_model_calls"],scope=reuse["scope"])
     for k in ("explanations","diagnostic_estimates"):
         if k in info:
             view[k] = info[k]

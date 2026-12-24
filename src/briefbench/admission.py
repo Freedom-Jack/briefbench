@@ -66,7 +66,7 @@ def remaining(packet, text, decisions, skipped, notes):
 
 def author_review(packet, text, review):
     """Bind a host's reading to this source. Scope, funding and task selection remain separate decisions."""
-    require(isinstance(review,dict) and set(review)-{"remaining","initial","sections"}=={"source","candidates","skipped"}
+    require(isinstance(review,dict) and set(review)-{"remaining","initial","sections","independent"}=={"source","candidates","skipped"}
             and review["source"]==packet["source"], "Review the exact source URL and text before submitting decisions.")
     candidates, skipped = review["candidates"], review["skipped"]
     require(isinstance(candidates,list) and len(candidates)<=256 and isinstance(skipped,dict)
@@ -118,8 +118,8 @@ def author_review(packet, text, review):
         require("placement" not in c or channel=="prompt" and c["placement"] in ("before","after","system")
                 and "diagnostic" not in c,"Choose the actual position of the prompt addition.")
         needs_trace = channel!="prompt" or c.get("placement")=="system"
-        require("operation" not in c or needs_trace and ("panel" in c or c.get("core")),
-                "Use actual runtime observations with a work panel or the full core.")
+        require("operation" not in c or needs_trace and not c.keys() & {"diagnostic","effect"},
+                "Keep effective runtime changes separate from prompt-only diagnostics or wording profiles.")
         if "rendering" in c:
             note = c["rendering"]
             require(channel=="prompt" and spec.get("role")=="effect" and isinstance(note,dict)

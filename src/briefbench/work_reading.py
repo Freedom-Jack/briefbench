@@ -46,6 +46,11 @@ def review(lock, tasks, pairs, votes=None):
                  reading_characters=sum(sum(len(p[k]) for k in ("request","rubric","left","right")) for p in packet.values()))
     if votes is None:
         return packet,audit,{},{}
+    if isinstance(votes,list):
+        require(len(votes)==2 and all(isinstance(v,dict) and v.keys()=={k for k,p in packet.items() if p["group"]==i}
+                                    for i,v in enumerate(votes)),
+                "Return one complete independent reading per group in packet order.")
+        votes = votes[0] | votes[1]
     require(packet and isinstance(votes,dict) and votes.keys()==packet.keys(),"Return every blind ticket, including unknowns.")
     readers, seen, minutes, bad, failures = [set(),set()],defaultdict(list),0,set(),0
     for ticket,opinion in votes.items():

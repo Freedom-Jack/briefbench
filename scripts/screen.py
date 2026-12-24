@@ -249,13 +249,16 @@ def article(args, root, recipe):
         parsed = urlsplit(s)
         require(parsed.scheme in ("http","https") and parsed.hostname and parsed.username is None,"Supply the public original URL without credentials.")
         return parsed._replace(netloc=parsed.netloc.lower(), fragment="").geturl().rstrip("/")
-    history = read(root/"bench/public-evidence.json")
+    require(not args.seal or args.review_file and not (args.inspect or args.save or args.admit or args.explain
+            or args.pick is not None or args.observations or args.bank or args.inventory or args.regrade or args.plan),
+            "Seal a first host reading only, without a lookup, bank, prior evidence or execution.")
+    history = {"articles":[]} if args.seal else read(root/"bench/public-evidence.json")
     articles = history["articles"]
     entries = {e["id"]:e for a in articles for e in a["entries"]}
     selected = bool(args.review_file) and args.pick is not None
     require(not args.summary or not (args.inventory or args.pick or args.admit),"Summarize an original or its host reading without --pick.")
-    require(not args.regrade or args.review_file and not (selected or args.save or args.observations or args.retain),
-            "Use --regrade with a saved reading and no selection or new evidence.")
+    require(not args.regrade or args.review_file and not (selected or args.save or args.retain),
+            "Use --regrade with a saved reading and no worker selection or new generation.")
     require(not args.retain or args.review_file and (args.observations or selected and args.report) and not args.controls,
             "Retain only the observed work from a private work panel.")
     require(not args.prepare or selected and args.plan and not (args.controls or args.qualification or args.account
@@ -306,12 +309,29 @@ def article(args, root, recipe):
             submitted = read_input(path)
             doc["candidates"],host = admission.author_review(packet,doc["text"],submitted)
             doc["review"] = host
+            home = log.data_dir(os.environ)
             def reading(revision):
-                return intake.quality.load(log.data_dir(os.environ)/"maintenance","source",revision,maintenance.digest)
+                if re.fullmatch("[0-9a-f]{64}",revision) and (home/f"reading-{revision}.json").is_file():
+                    return intake.quality.load(home,"reading",revision)["document"]
+                return intake.quality.load(home/"maintenance","source",revision,maintenance.digest)
+            if args.seal:
+                require(all(not (g:=c.get("value",{}).get("ground")) or
+                            isinstance(g["work"],dict) and g["work"]["source"]=="original" for c in doc["candidates"]),
+                        "Check other work only after preserving the initial reading.")
+                for candidate in doc["candidates"]:
+                    research.bind_work(candidate,doc,reading)
+                log.prepare(os.environ)
+                print(json.dumps(research.seal(home,doc,submitted),indent=None if args.json else 2))
+                return None
             for candidate in doc["candidates"]:
                 research.bind_work(candidate,doc,reading)
             if "initial" in submitted:
                 host.update(initial=submitted["initial"],changes=research.revisit(reading(submitted["initial"]),doc))
+            if "independent" in submitted:
+                other = submitted["independent"]
+                require(other!=submitted.get("initial"), "A previous draft cannot also serve as a separate reading.")
+                peer = intake.quality.load(home,"reading",other)["document"]
+                host.update(independent=other,differences=research.compare_readings(peer,doc))
         elif automatic := set(doc)-{"materials"}=={"url","text"}:
             require(args.inventory,"Supply the original alone for host reading. Use --inventory for legacy material diagnostics.")
             require(args.pick is None, "Review the extracted advice and prepare a separate candidate. Automatic intake cannot run.")
@@ -904,8 +924,18 @@ def source_votes(packet, votes, anchors, rubrics):
 def save_blind(path,packet):
     from briefbench.redact import scrub
     body = json.dumps(packet,sort_keys=True,ensure_ascii=False,indent=2)
-    require(packet and scrub(body,presets.secret_values(os.environ))==body and log.keep(path,body.encode(),True),
-            "Need a comparable independent control pair and a fresh private blind output outside Git without secrets, before entering votes.")
+    message = "Need a comparable independent control pair and a fresh private blind output outside Git without secrets, before entering votes."
+    require(packet and scrub(body,presets.secret_values(os.environ))==body,message)
+    if path.is_dir():
+        require(not log.linked(path) and not any(path.iterdir()) and
+                {p.get("group") for p in packet.values()}=={0,1},
+                "Use an empty private directory only for two separate work readers.")
+        for group in (0,1):
+            subset = {k:p for k,p in packet.items() if p["group"]==group}
+            serialized = json.dumps(subset,sort_keys=True,ensure_ascii=False,indent=2)
+            require(log.keep(path/f"reader-{group+1}.json",serialized.encode(),True),message)
+    else:
+        require(log.keep(path,body.encode(),True),message)
 
 
 def assessed_returns(root, bank, plan, data, blind_output=None, *, verified=False, panels=None, qualified=None):
@@ -1236,7 +1266,7 @@ def evaluate(args, root, recipe, bank, doc, origin, known, items):
         path = home/f"evaluation-{lock}.json"
         require(not any(os.path.lexists(p/".git") for p in path.resolve().parents), "Keep plans outside Git.")
         observations = read_input(args.observations) if args.observations else None
-        if observations and observations.get("lock") != lock and not args.bank:
+        if observations and observations.get("lock") != lock and not args.bank and not args.regrade:
             require(not args.blind_output, "No anonymous export for a historical plan.")
             archived = intake.quality.load(home, "evaluation", observations["lock"])
             require(archived["format"] in ("evaluation/1","evaluation/2") and archived["revision"] == plan["revision"],
@@ -1251,14 +1281,9 @@ def evaluate(args, root, recipe, bank, doc, origin, known, items):
             require(log.keep(path,json.dumps(plan,sort_keys=True).encode(),args.save), "Missing or changed frozen plan.")
             info["next"] = "Frozen offline plan. No execution or adoption authority."
             if args.regrade:
-                observations,reuse = work_records.reuse(home,args.regrade,plan)
+                observations,reuse = work_records.reuse(home,args.regrade,plan,observations)
                 report = info["report"] = assessed_returns(root,bank,plan,observations,args.blind_output,panels=panels)
-                report["reuse"] = reuse
-                report["assessment_basis"] = reuse["scope"]
-                for claim in report["claims"].values():
-                    if claim["inclusion"]!="exclude":
-                        claim["inclusion"] = "defer"
-                    claim["cautions"].append("retrospective recheck")
+                work_records.compare(report,reuse)
                 info["next"] = reuse["scope"]
             elif args.observations:
                 info["report"] = assessed_returns(root,bank,plan,observations,args.blind_output,panels=panels)

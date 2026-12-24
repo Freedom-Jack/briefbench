@@ -50,7 +50,8 @@ def retain(home,plan,observations,report,origin,qualified=None):
     require(captures,"No reported private work to retain.")
     record = dict(lock=observations["lock"],origin=origin,kind=observations["kind"],stopped=observations["stopped"],
                   products=captures,receipt=digest(observations),previous=report["cost"],qualification=qualified or {},
-                  results={k:{f:r.get(f) for f in ("advice","correctness","threshold_met","target_gains","target_planned","harm")}
+                  results={k:{f:r.get(f) for f in ("advice","correctness","threshold_met","target_gains","target_planned","harm",
+                                                    "burden","tradeoff","cautions","missing_jobs")}
                            for k,r in report["claims"].items()})
     safe(record)
     pin = digest(record)
@@ -59,21 +60,27 @@ def retain(home,plan,observations,report,origin,qualified=None):
     return pin
 
 
-def reuse(home,key,plan):
+def reuse(home,key,plan,readings=None):
     prior = quality.load(home,"work-evidence",key)
     by_input = defaultdict(list)
     for old,entry in prior["products"].items():
         by_input[entry["input"]].append((old,entry))
     artifacts,returns,costs,mapping,uncertain = {},{},{},{},[]
-    for k,meta in jobs(plan):
+    current = dict(jobs(plan))
+    by_job = defaultdict(set)
+    for k,meta in current.items():
+        by_job[meta["input"]].add(k)
+    previous = {}
+    for k,meta in current.items():
         matches = by_input.get(meta["input"],[])
-        if len(matches)>1:
+        if len(matches)>1 or matches and len(by_job[meta["input"]])>1:
             uncertain.append(k)
             continue
         if not matches:
             continue
         old,entry = matches[0]
         mapping[k] = old
+        previous[k] = entry["prior"]
         if entry["artifact"] is not None:
             artifacts[k] = entry["artifact"]
         else:
@@ -84,11 +91,38 @@ def reuse(home,key,plan):
     data = dict(lock=digest(plan),kind=prior["kind"],stopped=prior["stopped"],returns=returns,ratings={},costs=costs)
     if artifacts:
         data["artifacts"] = artifacts
+    if readings is not None:
+        # Re-open only measurement. A corrected rubric may need another blind reading or
+        # a downstream substudy. Its observation cannot replace an attempt or charge.
+        require(isinstance(readings,dict) and readings.keys()-{"work_reviews","burden","traces"}=={"lock","evidence"}
+                and readings["lock"]==data["lock"] and readings["evidence"]==key and len(readings)>2,
+                "Attach only blind readings, actual use attempts or activation traces for this plan and evidence.")
+        safe(readings)
+        for field in ("work_reviews","burden","traces"):
+            if field in readings:
+                data[field] = readings[field]
+    old_harms = {p:r["harm"] for p,r in prior["results"].items() if r.get("harm")}
     note = dict(evidence=key,lock=prior["lock"],origin=prior["origin"],matched=mapping,ambiguous=sorted(uncertain),
                 retained_only=sorted(prior["products"].keys()-set(mapping.values())),previous=prior["results"],
+                unmatched=sorted(current.keys()-mapping.keys()-set(uncertain)),prior_verdicts=previous,prior_harms=old_harms,
+                new_reading=digest(readings) if readings else None,
                 previous_cost=prior["previous"],regraded_products=len(artifacts),incremental_model_calls=0,
                 scope="Retrospective recheck. Keep prior outcomes, errors, stop and cost. New measures need independent confirmation.")
     return data,note
+
+
+def compare(report,note):
+    """A changed verdict is a scoring difference on the same work. Preserve unfavorable transitions too."""
+    current = {job:r["verdict"] for job,r in report.get("grading",{}).items()}
+    note["changed"] = {job:[old,current[job]] for job,old in note["prior_verdicts"].items()
+                       if job in current and current[job]!=old}
+    report.update(reuse=note,assessment_basis=note["scope"])
+    for claim in report["claims"].values():
+        if claim["inclusion"]!="exclude":
+            claim["inclusion"] = "defer"
+        claim["cautions"].append("retrospective recheck")
+        if note["prior_harms"]:
+            claim["cautions"].append("original record contains harm, inspect prior scope")
 
 
 def leads(home,plan):
