@@ -4,7 +4,7 @@ import json
 import os
 
 from . import log, presets, quality
-from .errors import require, UsageError
+from .errors import ConfigError, require, UsageError
 from .paired_session import digest
 from .redact import scrub
 
@@ -37,7 +37,30 @@ def jobs(plan):
                 yield case[side],dict(input=physical,case=name,side=side,pick=pick,panel=case["panel"])
 
 
-def retain(home,plan,observations,report,origin,qualified=None):
+def checkpoint(folder,manifest,rows,*,before=None):
+    """Bind each approved private run to its manifest and exact ledger prefix, including a failed last attempt."""
+    error = ("Private manifest or receipts changed or lack an execution checkpoint. "
+             "Preserve the originals and inspect with the original version. Do not rerun.")
+    starts = [i for i,r in enumerate(rows) if r["kind"] in ("screen-approved","screen-resume")]
+    inputs = manifest.get("work_inputs")
+    ConfigError.reject_if(not starts or starts[0]!=0 or manifest.get("name")!=folder.name
+                          or not isinstance(inputs,dict) or not inputs or not all(isinstance(v,str) for v in inputs.values())
+                          or os.path.lexists(folder/f"work-receipt-{len(starts)+1}.json"),error)
+    if before is not None:
+        ConfigError.reject_if(starts[-1]!=len(before) or digest(rows[:len(before)])!=digest(before),error)
+    previous = None
+    header = dict(pool=folder.name,manifest=digest(manifest),inputs=sorted(inputs.values()))
+    for n,(start,end) in enumerate(zip(starts,starts[1:]+[len(rows)]),1):
+        proof = dict(header,previous=previous,ledger=digest(rows[start:end]),entries=end)
+        # A report or resume can never backfill an earlier missing checkpoint.
+        path = folder/f"work-receipt-{n}.json"
+        create = before is not None and n==len(starts)
+        ConfigError.reject_if(not log.keep(path,json.dumps(proof,sort_keys=True).encode(),create),error)
+        previous = digest(proof)
+    return previous
+
+
+def retain(home,plan,observations,report,origin,qualified=None,*,receipts=None):
     """Retain failed attempts and charges too. Ratings never travel with a changed key."""
     selected = dict(jobs(plan))
     require(selected and observations["lock"]==digest(plan),"Retain only a frozen private work comparison.")
@@ -53,6 +76,8 @@ def retain(home,plan,observations,report,origin,qualified=None):
                   results={k:{f:r.get(f) for f in ("advice","correctness","threshold_met","target_gains","target_planned","harm",
                                                     "burden","tradeoff","cautions","missing_jobs")}
                            for k,r in report["claims"].items()})
+    if receipts:
+        record["receipts"] = receipts
     safe(record)
     pin = digest(record)
     require(log.keep(home/f"work-evidence-{pin}.json",json.dumps(record,sort_keys=True).encode(),True),
@@ -108,6 +133,8 @@ def reuse(home,key,plan,readings=None):
                 new_reading=digest(readings) if readings else None,
                 previous_cost=prior["previous"],regraded_products=len(artifacts),incremental_model_calls=0,
                 scope="Retrospective recheck. Keep prior outcomes, errors, stop and cost. New measures need independent confirmation.")
+    if "receipts" in prior:
+        note["receipts"] = prior["receipts"]
     return data,note
 
 

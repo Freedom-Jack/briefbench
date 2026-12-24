@@ -140,6 +140,24 @@ def test_unverified_outcomes_do_not_earn_gains_and_all_costs_count(invoke,tmp_pa
     assert result["burden"]["advice"]["seconds_per_accepted"]==pytest.approx(64/7)
 
 
+def contrast_vote(packet,name,request):
+    """Read the synthetic order products without consulting a candidate's answer key."""
+    ticket=packet["contrasts"][name]
+    contrast=quality.load(log.data_dir(os.environ),"contrast",ticket)
+    assert set(contrast)-{"rubric"}=={"request","measure","check","products"}
+    assert request.startswith(contrast["request"].splitlines()[0]) and contrast["measure"] not in request
+    assert ticket==packet["contrast_checks"][name][contrast["check"]]
+    a,b=contrast["products"]
+    if "rubric" in contrast:
+        assert contrast["rubric"] not in request and a not in request and b not in request
+        winner=[a,b].index("The first and last clauses apply.")
+    else:
+        assert a.keys()==b.keys() and a["count"]!=b["count"]
+        assert (a["count"] in (2,"two"))!=(b["count"] in (2,"two"))
+        winner=0 if a["count"] in (2,"two") else 1
+    return dict(ticket=ticket,better=("first","second")[winner])
+
+
 def review_fixture(run,bank,item,also=()):
     """Synthetic host input for scheduler fixtures. No evidence of real-world suitability."""
     bank.pop("decisions",None)
@@ -152,12 +170,8 @@ def review_fixture(run,bank,item,also=()):
         original = quality.load(log.data_dir(os.environ),"material",task["ordinary"]["packet"])
         examples[name] = dict(excerpt=original["request"].strip().splitlines()[0],
                               check=packet["target_checks"].get(name,packet["checks"][name])[0])
-        if ticket:=packet.get("contrasts",{}).get(name):
-            contrast = quality.load(log.data_dir(os.environ),"contrast",ticket)
-            assert set(contrast)=={"request","measure","products"}
-            assert not any(product in original["request"] for product in contrast["products"])
-            winner = contrast["products"].index("The first and last clauses apply.")
-            examples[name]["contrast"] = dict(ticket=ticket,better=("first","second")[winner])
+        if name in packet.get("contrasts",{}):
+            examples[name]["contrast"]=contrast_vote(packet,name,original["request"])
     value,measure = item["value"],item["evaluation"]["measure"]
     prompt = examples[next(iter(packet["target_checks"]))]["excerpt"]
     bank["decisions"] = {"1":dict(pin=packet["investment"]["pin"],path="compare",change_on="gain",

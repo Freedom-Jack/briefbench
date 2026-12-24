@@ -491,6 +491,21 @@ def checks(asset):
     return [layer+"/"+name for layer in ("hard","quality") for name in sorted(key[layer])]
 
 
+def product_pair(test,check):
+    """Hold the output shape fixed when testing required facts. Omission alone tests presence."""
+    layer,field = check.split("/",1)
+    good = test["alternative"]
+    if layer=="quality":
+        return [good,{k:v for k,v in good.items() if k!=field}]
+    alternatives = [test["imitation"],*(p["answer"] for p in test.get("probes",[]) if p["expected"]=="fail")]
+    wrong = [r[field] for r in alternatives if field in r] + test.get("reject",{}).get(field,[])
+    for value in wrong:
+        other = good | {field:value}
+        result = outcome_panel.grade(test,other)
+        if not result["correct"] and not result["hazard"] and not result.get("check_pending"):
+            return [good,other]
+
+
 def observations(asset,spec):
     """An endpoint alias belongs to a shared panel. A decision cannot define its own instrument."""
     ids = checks(asset)
@@ -503,9 +518,11 @@ def observations(asset,spec):
         unit = "use/"+spec["scale"]
         return [unit] if unit in mapped else []
     if "rubric" in test:
-        # The operational measure must be a criterion the readers will actually see.
-        clean = lambda t:" ".join(t.casefold().split())
-        return ["rubric"] if "rubric" in mapped and clean(spec["measure"]) in clean(test["rubric"]) else []
+        # Bind to a complete criterion. A substring inside an exception or negation is not a criterion.
+        clean = lambda t:" ".join(t.casefold().strip(" .。").split())
+        criteria = {clean(test["rubric"]),*(clean(t) for t in re.split(r"[\n,;，；。]",test["rubric"]))}
+        measure = clean(spec["measure"])
+        return ["rubric"] if "rubric" in mapped and measure and measure in criteria else []
     # Hold everything else fixed and remove one fact. A required fact must flip acceptance.
     # An optional quality fact must change points without changing qualification.
     full = test["joint"][0] if "joint" in test else {k:v[0] for k,v in (test["hard"]|test["quality"]).items()}
@@ -520,19 +537,24 @@ def observations(asset,spec):
             detects = less["correct"] and less["points"]<base["points"]
         else:
             detects = not less["correct"]
-        if detects:
+        if detects and product_pair(test,check):
             supported.append(check)
     return supported
 
 
-def contrast(home,pin,name,asset,spec,*,create):
+def contrast(home,pin,name,asset,spec,check,*,create):
     """A private measurement rehearsal. Never add reference products or the measure to a worker packet."""
     case = asset["case"]
     key = case["outcome_test"]
-    weaker = "lesser" if spec["primary"]=="quality" else "imitation"
-    pair = [key["alternative"],key[weaker]]
+    if check=="rubric":
+        weaker = "lesser" if spec["primary"]=="quality" else "imitation"
+        pair = [key["alternative"],key[weaker]]
+    else:
+        pair = product_pair(key,check)
     flip = int(digest([pin,name,"contrast"])[0],16)%2
-    material = dict(request=case["prompt"],measure=spec["measure"],products=pair[::-1] if flip else pair)
+    material = dict(request=case["prompt"],measure=spec["measure"],check=check,products=pair[::-1] if flip else pair)
+    if check=="rubric":
+        material["rubric"] = key["rubric"]
     ticket = digest(material)
     require(log.keep(home/f"contrast-{ticket}.json",json.dumps(material,sort_keys=True).encode(),create),
             "Prepare the private assessment contrast for this reading first.")
@@ -549,7 +571,7 @@ def review_work(home, row, selected, note, instruction, supported, spec):
     require({group(cases[k]) for k in examples}=={group(v) for v in cases.values()} and
             sum(cases[k]["role"]=="target" for k in examples)>=(row.get("minimum_wins") or row.get("minimum_gains")),
             "Show enough targets for the proposed gain and cover each group, boundary and guard.")
-    grounded,forecast = False,{}
+    grounded,forecast,witnesses = False,{},{}
     for name,asset in selected.items():
         task = asset["case"]
         prompt = task["prompt"]
@@ -562,19 +584,32 @@ def review_work(home, row, selected, note, instruction, supported, spec):
             continue
         entry = examples[name]
         options = supported.get(name,checks(asset))
-        require(isinstance(entry,dict) and entry.keys()-{"forecast","contrast"}=={"excerpt","check"}
+        require(isinstance(entry,dict) and entry.keys()-{"forecast","contrast","witness"}=={"excerpt","check"}
                 and outcome_panel.text(entry["excerpt"]) and entry["check"] in options,
                 "Link a real task excerpt to one of its actual checks.")
         if "forecast" in entry:
             require(name in supported and entry["forecast"] in ("gain","tie","loss"),
                     "Predict gain, tie or loss against ordinary practice on a target.")
             forecast[name] = entry["forecast"]
-        if asset.get("custom") and entry["check"]=="rubric" and name in supported:
-            ticket,winner = contrast(home,row["research"]["investment"]["pin"],name,asset,spec,create=False)
+        if "witness" in entry:
+            w = entry["witness"]
+            require(name in forecast and isinstance(w,dict) and w.keys()=={"step","trigger","boundary"}
+                    and all(outcome_panel.text(x) for x in w.values()) and w["step"] in instruction
+                    and w["trigger"] in entry["excerpt"] and w["boundary"] in examples
+                    and cases[w["boundary"]]["role"]=="guard",
+                    "Link a predicted target to a specific instruction step, task trigger and inspected guard.")
+            boundary = selected[w["boundary"]]["case"]
+            require(w["trigger"].casefold() not in boundary["prompt"].casefold()
+                    and all(t in note["fit"] for t in (w["step"],w["trigger"],w["boundary"]))
+                    and all(re.search(r"\w",w[k]) for k in ("step","trigger")),
+                    "Explain the step and trigger in fit, and name a guard without that trigger.")
+            witnesses[name] = dict(boundary=w["boundary"],basis=digest(w))
+        if asset.get("custom") and spec["primary"]!="use" and name in supported:
+            ticket,winner = contrast(home,row["research"]["investment"]["pin"],name,asset,spec,entry["check"],create=False)
             require(entry.get("contrast")==dict(ticket=ticket,better=winner),
-                    "The blind endpoint needs a correct judgment on the prepared contrast. Repair ambiguous checks.")
+                    "The endpoint needs a correct judgment on the prepared contrast. Repair ambiguous checks.")
         else:
-            require("contrast" not in entry,"Use contrast only for a blind target criterion.")
+            require("contrast" not in entry,"Use contrast only for a private product criterion on a target.")
         if name in supported:
             grounded |= entry["excerpt"] in note["fit"] and bool(re.search(r"\w",entry["excerpt"]))
         if asset.get("custom"):
@@ -583,7 +618,7 @@ def review_work(home, row, selected, note, instruction, supported, spec):
         require(any(entry["excerpt"] in s for s in sources if isinstance(s,str)),
                 "Locate the excerpt in the ordinary task or its files, excluding the generated output contract.")
     require(grounded and note["measure"] in note["fit"],"Explain fit using a target excerpt and the actual measure.")
-    return forecast
+    return forecast,witnesses
 
 
 def investment(home,c,row,item,selected,note):
@@ -601,7 +636,8 @@ def investment(home,c,row,item,selected,note):
             review.update(stale=True,prior=digest(note),basis="Changed question, history or work. Reassess the fit and cost on the current design.")
         d["status"] = "prepare and review before pricing"
         if missing:
-            review.update(missing=missing,basis="Inspect target_checks. Repair the endpoint or find suitable work before pricing.")
+            review.update(missing=missing,basis="Inspect target_checks. Check the mapping, a wrong value for the named fact, "
+                          "a standalone rubric criterion or the use unit before pricing.")
             d["deferred"] = d["status"] = "at least one target lacks a matching measurement"
         return
     require(isinstance(note,dict) and note.get("path") in ("compare","close","rescore","repair","hold","transfer")
@@ -642,25 +678,33 @@ def investment(home,c,row,item,selected,note):
     require(gap in note["gap"],"Ground the gap in the closest history reason or, without one, the work link.")
     require(any(x in note["limit"] for x in (ground["against"],spec["counterexample"],spec["harm"])),
             "Explain which original counterexample, contrary mechanism or harm this design can miss.")
-    forecast = review_work(home,row,selected,note,c["instruction"],supported,spec)
+    forecast,witnesses = review_work(home,row,selected,note,c["instruction"],supported,spec)
     anchors = [value["if_yes"],value["if_no"],gap,ground["against"],spec["counterexample"],spec["harm"],
                note["measure"],note["action"],*(e["excerpt"] for e in note["examples"].values())]
     for field in reasons:
         argument = note[field].casefold()
         for quote in sorted(anchors,key=len,reverse=True):
             argument = argument.replace(quote.casefold(),"")
-        require(re.search(r"[^\W_]",argument),f"Explain {field} beyond copying the cited material.")
+        require(len(set(re.findall(r"[\u3400-\u9fff\u3040-\u30ff\uac00-\ud7af]|[^\W_\d\u3400-\u9fff\u3040-\u30ff\uac00-\ud7af]+",argument)))>=2,
+                f"Explain {field} beyond copying the cited material.")
     review.update(path=path,reason=digest(note),closest=note["closest"],change_on=note["change_on"],
-                  inspected=sorted(note["examples"]),forecast=forecast,
+                  inspected=sorted(note["examples"]),forecast=forecast,witnesses=witnesses,
                   basis="Host assessment on prepared work. Relevance and independence still require scrutiny.")
     d["status"] = "ready for batch preview"
 
 
-def reserve(claims,candidates):
+def reserve(claims,candidates,decisions):
     """Price the actual instrument. Another arm needs a task on which the predictions diverge."""
     chosen = {}
     def path(k):
         return claims[k]["research"].get("investment",{}).get("path")
+    def distinct(k,other,name):
+        # Only consider witnesses checked on the current packets. Never publish their private text.
+        if name not in claims[k]["research"]["investment"].get("witnesses",{}):
+            return False
+        step = decisions[k]["examples"][name]["witness"]["step"]
+        clean = lambda t:re.sub(r"[\W_]+","",t.casefold())
+        return clean(step) not in clean(candidates[int(other)-1]["instruction"])
     for k in sorted(claims,key=lambda key:(path(key)!="compare",int(key))):
         row = claims[k]
         d = row["research"]
@@ -676,8 +720,9 @@ def reserve(claims,candidates):
         separations = {}
         for other in peers:
             prior = claims[other]["research"]["investment"].get("forecast",{})
-            differences = sorted(n for n in prior.keys() & forecast.keys() if prior[n]!=forecast[n])
-            if not differences or candidates[int(k)-1]["instruction"]==candidates[int(other)-1]["instruction"]:
+            differences = sorted(n for n in prior.keys() & forecast.keys() if prior[n]!=forecast[n]
+                                 and distinct(k,other,n) and distinct(other,k,n))
+            if not differences:
                 break
             separations[other] = differences
         else:
@@ -686,7 +731,8 @@ def reserve(claims,candidates):
                 d["different_predictions"] = separations
             continue
         d["alternative_to"] = other
-        d["deferred"] = d["status"] = f"Same work and instrument as pick {other}. Compare predictions on a shared target."
+        d["deferred"] = d["status"] = (f"Same work and instrument as pick {other}. "
+            "Choose one or show a different step, trigger and boundary for each prediction on a shared target.")
         d["blockers"].append(d["status"])
         row["assemble"] = True
 
@@ -783,6 +829,8 @@ def digest_view(info):
         view["repair"] = plan["repair"]
     if changed:={k:p["change"] for k,p in plan.get("panels",{}).items() if "change" in p}:
         view["panel_changes"] = changed
+    if overlap:={k:p["inspect_overlap"] for k,p in plan.get("panels",{}).items() if p.get("inspect_overlap")}:
+        view["inspect_overlap"] = overlap
     for pick,row in plan["claims"].items():
         d = row["research"]
         if d["value"] in ("hold","clarify"):

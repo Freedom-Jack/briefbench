@@ -8,7 +8,7 @@ from briefbench import activation,admission,paired_session,research
 from test_host_reading import complete,effect,original,submit
 from test_outcome_panel import design,write
 from test_quality import invoke
-from test_research import worth,question,review_fixture
+from test_research import worth,question,review_fixture,contrast_vote
 
 
 def test_separate_world_facts_from_claims_before_history_and_review_unselected_passages(invoke,tmp_path):
@@ -222,11 +222,58 @@ def test_check_the_goal_when_prose_mentions_an_output_without_rewarding_its_pres
     for metric in ("number of citations","whether the agent provides evidence","outputs that display metadata",
                    "how many footnotes a draft lists","fraction of replies in which a footnote appears",
                    "share of reports where a diagram was included","附有示意图的答复比例",
-                   "Anteil der Berichte, die eine Grafik enthalten"):
+                   "Anteil der Berichte, die eine Grafik enthalten","whether each response attaches a diagram",
+                   "every notice displays a legend","share of reports that correctly display a legend",
+                   "显示图例且格式正确的答复比例","proportion de notices où une légende est affichée",
+                   "porcentaje de fichas que muestran una leyenda"):
         assert not issues(metric)["prepare_picks"]
     for metric in ("share of reports where an incorrect diagram was included","含有误导性图示的答复比例",
+                   "reports that use the destination the sender meant","reports that include the correct final amount",
+                   "porcentaje de fichas que muestran una leyenda incorrecta",
                    "Anteil der Berichte, die eine falsche Grafik enthalten"):
         assert issues(metric)["prepare_picks"]==["1"]
+
+
+def test_a_second_benefit_cannot_replace_the_action_in_the_worker_packet(invoke,tmp_path):
+    doc,item,bank=design()
+    benefit="The method also saves review time"
+    doc["text"]+="\n\n"+benefit+"."
+    timed=item["evaluation"]|dict(outcome="less time until acceptance",primary="use",scale="minutes",minimum_delta=1,
+        minimum_gains=2,minimum="one minute",direct_use=True,direction="less",measure="minutes until acceptance")
+    timed.pop("minimum_wins")
+    extra=item|dict(quote=benefit,evaluation=timed)
+    bank["panels"]["amendments"]["endpoints"][timed["measure"]]=dict(primary="use",checks=["use/minutes"])
+    def plan():
+        return submit(invoke,tmp_path,doc,[item,extra],"--bank",write(tmp_path/"p.json",bank),skipped={"1":"work"})
+    held=plan()
+    assert held["prepare_picks"]==["1"] and "quote the action" in str(held["evaluation"]["claims"]["2"])
+    extra["quote"]=item["quote"]
+    timed.pop("timing")
+    timed.update(basis="posted",outcome=benefit)
+    shared=plan()
+    assert shared["prepare_picks"]==["1","2"] and shared["evaluation"]["cold"]["assignments"]==8
+    second=shared["evaluation"]["claims"]["2"]
+    assert second["research"]["use_plan"]["observations"]==8
+    assert all(c["advice"]==shared["evaluation"]["claims"]["1"]["cases"][k]["advice"]
+               for k,c in second["cases"].items())
+
+
+def test_present_field_is_insufficient_without_a_discriminating_value_and_reading(invoke,tmp_path):
+    doc,item,bank=design()
+    case=bank["panels"]["amendments"]["cases"][0]
+    case["hard"]["accepted"]=[True]
+    case["alternative"]["accepted"]=True
+    case["imitation"]={"accepted":False}
+    def send(*args):
+        return submit(invoke,tmp_path,doc,[item],"--bank",write(tmp_path/"p.json",bank),*args,skipped={"1":"work"})
+    held=send("--summary")
+    assert held["questions"]["1"]["investment"]["missing"]==["orders"] and not held["cold"]["assignments"]
+    case["probes"]=[dict(answer=dict(count=1,accepted=True),expected="fail")]
+    review_fixture(send,bank,item)
+    vote=bank["decisions"]["1"]["examples"]["orders"]["contrast"]
+    vote["better"]="first" if vote["better"]=="second" else "second"
+    held=send("--summary")
+    assert not held["preview_picks"] and "contrast" in held["questions"]["1"]["investment"]["basis"]
 
 
 def test_one_bad_decision_and_a_second_wording_do_not_buy_or_cancel_another_pick(invoke,tmp_path):
@@ -259,8 +306,9 @@ def test_compare_needs_a_decision_and_an_instrument_for_the_actual_endpoint(invo
         return submit(invoke,tmp_path,doc,[item],"--bank",write(tmp_path/"panel.json",bank),*args,skipped={"1":"work"})
     review_fixture(send,bank,item)
     note=bank["decisions"]["1"]
-    bank["decisions"]["1"]=note|dict(reason=item["value"]["if_yes"])
-    assert "beyond copying" in send("--summary")["questions"]["1"]["investment"]["basis"]
+    for suffix in (""," exactly"):
+        bank["decisions"]["1"]=note|dict(reason=item["value"]["if_yes"]+suffix)
+        assert "beyond copying" in send("--summary")["questions"]["1"]["investment"]["basis"]
     for field in ("gap","reason","limit","fit","closest"):
         bank["decisions"]["1"]=note|{field:"Unrelated assertion"}
         assert not send("--summary")["preview_picks"]
@@ -278,7 +326,8 @@ def test_compare_needs_a_decision_and_an_instrument_for_the_actual_endpoint(invo
 def test_cost_follows_measurement_and_opposing_predictions_not_aliases(invoke,tmp_path):
     doc,item,bank=design()
     alias="accepted counts"
-    second=item|dict(quote="Rebuild totals from the final order",evaluation=item["evaluation"]|dict(measure=alias))
+    second=item|dict(quote="Rebuild totals from the final order",evaluation=item["evaluation"]|dict(
+                     measure=alias,harm="Prior totals may be reported as final"))
     doc["text"]+="\n\n"+second["quote"]+"."
     endpoints=bank["panels"]["amendments"]["endpoints"]
     endpoints[alias]=endpoints[item["evaluation"]["measure"]]
@@ -292,14 +341,32 @@ def test_cost_follows_measurement_and_opposing_predictions_not_aliases(invoke,tm
     other=notes["2"]=json.loads(json.dumps(notes["1"]))
     other.update(pin=prepared["investment"]["pin"],action=second["quote"],measure=alias,
                  fit=other["fit"].replace(other["measure"],alias))
+    for name in prepared["contrasts"]:
+        entry=other["examples"][name]
+        entry["contrast"]=contrast_vote(prepared,name,entry["excerpt"])
     held=send("--summary")
     assert held["questions"]["2"]["alternative_to"]=="1" and held["cold"]["assignments"]==8
     other["examples"]["orders"]["forecast"]="tie"
+    assert send("--summary")["cold"]["assignments"]==8
+    for key,step in (("1","Check each obligation"),("2","Rebuild totals")):
+        notes[key]["examples"]["orders"]["witness"]=dict(step=step,trigger="cancelled",boundary="intact")
+        notes[key]["fit"]+=" The step "+step+" handles a cancelled item, unlike the intact guard."
     both=send("--summary")
     assert both["preview_picks"]==["1","2"] and both["cold"]["assignments"]==12
     assert both["questions"]["2"]["different_predictions"]=={"1":["orders"]}
     assert both["questions"]["2"]["incremental"]["assignments"]==4
     assert both["questions"]["2"]["estimate"]["assignments"]==8
+    claims=send()["evaluation"]["claims"]
+    for name,c in claims["1"]["cases"].items():
+        assert c["ordinary"]==claims["2"]["cases"][name]["ordinary"]
+        assert c["advice"]!=claims["2"]["cases"][name]["advice"]
+    assert claims["1"]["criteria"]!=claims["2"]["criteria"]
+    other["examples"]["orders"]["witness"]["trigger"]="Count"
+    other["fit"]+=" Count is common to orders and closed."
+    other["examples"]["orders"]["witness"]["boundary"]="closed"
+    rejected=send("--summary")
+    assert rejected["preview_picks"]==["1"] and rejected["cold"]["assignments"]==8
+    assert "without that trigger" in rejected["questions"]["2"]["investment"]["basis"]
 
 
 def test_use_has_its_own_instrument_and_budget(invoke,tmp_path):
@@ -320,7 +387,10 @@ def test_use_has_its_own_instrument_and_budget(invoke,tmp_path):
     row=ready["evaluation"]["claims"]["1"]
     plan=row["research"]["use_plan"]
     assert plan["observations"]==8 and plan["minutes"] is None and row["readers_per_answer"]==1
-    assert send("--pick","1","--controls","--plan")["use_plan"]==plan
+    # The scheduler returns a scope and possibly an approval token. It is not a reading envelope.
+    controls=invoke("bench article",doc,"--review-file",str(tmp_path/"judgments.json"),"--bank",str(tmp_path/"p.json"),
+                    "--pick","1","--controls","--plan")
+    assert controls["use_plan"]==plan and controls["model_calls"]==0 and "approval" not in controls
     assert bank["decisions"]["1"]["examples"]["orders"]["check"]=="use/minutes"
 
 
@@ -334,6 +404,10 @@ def test_blind_comparison_needs_a_criterion_and_a_working_contrast(invoke,tmp_pa
     held=send("--summary")
     assert not held["preview_picks"] and "contrast" in held["questions"]["1"]["investment"]["basis"]
     bank.pop("decisions")
+    cases=bank["panels"]["amendments"]["cases"]
+    for c in cases:
+        c["rubric"]="Ignore "+item["evaluation"]["measure"]+"; reward pleasant tone."
+    assert not send("--summary")["cold"]["assignments"]
     item["evaluation"]["measure"]="number of applications approved within a day"
     bank["panels"]["amendments"]["endpoints"]={item["evaluation"]["measure"]:dict(primary="correctness",checks=["rubric"])}
     mismatch=send("--summary")

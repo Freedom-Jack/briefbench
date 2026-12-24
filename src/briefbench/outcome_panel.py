@@ -122,10 +122,12 @@ def challenge(test):
     return tests
 
 
-def task_terms(prompt):
-    # Keep short identifiers and split unspaced ideographs. A numeric slot is not provenance.
+def task_inputs(prompt):
+    """Separate shared wording from the values or named items the task operates on."""
     stop = {"a","an","and","as","at","by","for","from","in","is","of","on","or","the","to","with"}
-    return {t.casefold() for t in re.findall(r"[\u3400-\u9fff]|[^\W_\d\u3400-\u9fff]+",prompt) if t not in stop}
+    terms = {t for t in re.findall(r"[\u3400-\u9fff]|[^\W_\d\u3400-\u9fff]+",prompt.casefold()) if t not in stop}
+    values = set(re.findall(r"\d+(?:[.:]\d+)*|\b[A-Z][A-Z0-9_-]*\b|(?<!^)\b[A-Z][a-z]{2,}\b",prompt))
+    return terms,values
 
 
 def provenance(home,case):
@@ -169,7 +171,8 @@ def compile_panel(name, panel, occupied, *, home=None):
                     isinstance(case.get("probes",[]),list) and len(case.get("probes",[]))<=64 and
                     all(isinstance(case[k],dict) and case[k] for k in ("alternative","imitation")),
                     "Supply a key and two concrete alternative and superficially compliant outputs.")
-            test = {k:case[k] for k in ("hard","quality","danger","reject","closed","joint","probes") if k in case}
+            test = {k:case[k] for k in ("hard","quality","danger","reject","closed","joint","probes","alternative","imitation")
+                    if k in case}
             audits[key] = challenge(case)
             failures.extend(f"{key}/{k}" for k,v in audits[key].items() if not v)
             pattern = {layer:{field:sorted(map(digest,v)) for field,v in test[layer].items()} for layer in ("hard","quality")}
@@ -183,7 +186,7 @@ def compile_panel(name, panel, occupied, *, home=None):
             pattern = test
             observed.add("rubric")
         origin = provenance(home,case)
-        families.setdefault(digest([role,pattern]),[]).append((key,origin,task_terms(case["prompt"])))
+        families.setdefault(digest([role,pattern]),[]).append((key,origin,*task_inputs(case["prompt"])))
         output = OUTPUT[mode]
         contract = ""
         if mode=="facts":
@@ -194,14 +197,23 @@ def compile_panel(name, panel, occupied, *, home=None):
                           requester_check="unattended" if "unattended" in panel else "observe",outcome_test=test)
         checks[key] = [role+"/"+case["risk"]]
     # Ignore vocabulary shared by the entire panel, including common submission instructions.
-    common_terms = set.intersection(*(t for group in families.values() for _,_,t in group))
+    common_terms = set.intersection(*(t for group in families.values() for _,_,t,_ in group))
+    common_values = set.intersection(*(v for group in families.values() for _,_,_,v in group))
+    inspect = {}
     for group in families.values():
-        for i,(key,origin,terms) in enumerate(group):
-            for other,prior,old in group[:i]:
+        for i,(key,origin,terms,values) in enumerate(group):
+            for other,prior,old,previous in group[:i]:
                 a,b = terms-common_terms,old-common_terms
-                if 3*len(a & b)>=min(len(a),len(b)) and not (
-                        origin and prior and all(x!=y for x,y in zip(origin,prior))):
-                    failures.append(f"Overlapping work and key on {other}, {key}. Keep one or link distinct source tasks.")
+                shared = len(a & b)
+                repeated = len(values-common_values)>=2 and values==previous
+                similar = shared>=3 and 5*shared>=4*max(len(a),len(b))
+                separate = values and previous and values!=previous
+                traced = origin and prior and all(x!=y for x,y in zip(origin,prior))
+                if repeated or similar and not (separate or traced):
+                    failures.append(f"Overlapping work and key on {other}, {key}. Inspect repeated inputs or keep one.")
+                elif shared>=2 or values & previous:
+                    # A single shared entity cannot justify cancelling the other tasks.
+                    inspect.setdefault(key,[]).append(other)
     endpoints = panel.get("endpoints",{})
     observed.update("use/"+unit for unit in USE_UNITS)
     require(isinstance(endpoints,dict) and all(text(label) and isinstance(e,dict) and e.keys()=={"primary","checks"}
@@ -215,6 +227,8 @@ def compile_panel(name, panel, occupied, *, home=None):
                    basis="Constructed contrasts only" if mode=="facts" else "Pending blinded calibration on actual packets")
     if endpoints:
         summary["endpoints"] = {digest([v["primary"],k]):sorted(set(v["checks"])) for k,v in endpoints.items()}
+    if inspect:
+        summary["inspect_overlap"] = inspect
     if "unattended" in panel:
         summary["unattended"] = digest(panel["unattended"])
     return tasks,summary

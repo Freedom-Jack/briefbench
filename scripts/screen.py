@@ -838,7 +838,10 @@ def evaluation_plan(root, recipe, bank, doc, items, changes, *, historical=None,
         change = [c["instruction"], c["condition"], c["kind"], row["profile"], row["scope"]]
         if host:
             change.append(row["prefix"])
-        terms = [c["evaluation"][k] for k in ("population", "signal", "ordinary", "unit", "until", "harm", "resources", "stop")]
+        # A private claim's description of a possible harm is a review criterion.
+        # Each actual danger key, stop policy, budget and worker constraint stays frozen.
+        terms = [c["evaluation"][k] for k in ("population", "signal", "ordinary", "unit", "until", "harm", "resources", "stop")
+                 if k!="harm" or not panel]
         terms.extend((row.get("caps"),row.get("use_guard")))
         environment = (changes["editions"] or [registry["baseline"]])[-1]["environment"]
         for name, asset in selected.items():
@@ -882,7 +885,7 @@ def evaluation_plan(root, recipe, bank, doc, items, changes, *, historical=None,
         if row.get("gap"):
             item["disposition"] += " · " + row["gap"]
     if host:
-        research.reserve(plan["claims"],doc["candidates"])
+        research.reserve(plan["claims"],doc["candidates"],decisions)
         active_jobs = set()
         for r in sorted(plan["claims"].values(),key=lambda r:bool(r["research"]["blockers"])):
             d = r["research"]
@@ -1169,12 +1172,17 @@ def reviewed_recipe(args, root, recipe, bank, doc, items, origin):
                 result["checks"] = {name:research.checks(a) for name,a in selections[pick].items()}
                 result["target_checks"] = {name:research.observations(a,c["evaluation"]) for name,a in selections[pick].items()
                                            if name in decision["targets"]}
-                result["contrasts"] = {name:research.contrast(home,review["pin"],name,selections[pick][name],
-                                           c["evaluation"],create=True)[0]
-                                       for name,ids in result["target_checks"].items()
-                                       if selections[pick][name].get("custom") and ids==["rubric"]}
-                result["next"] = ("Inspect the ordinary tasks and real checks. In the private bank use decisions for this pick "
-                                  "to close, rescore, repair, question transfer, hold or justify a comparison. See docs/research-agent.md. No approval.")
+                result["contrasts"],result["contrast_checks"] = {},{}
+                for name,ids in result["target_checks"].items():
+                    asset = selections[pick][name]
+                    if asset.get("custom") and ids and row["primary"]!="use":
+                        tickets = {k:research.contrast(home,review["pin"],name,asset,c["evaluation"],k,create=True)[0]
+                                   for k in ids}
+                        result["contrasts"][name] = tickets[ids[0]]
+                        result["contrast_checks"][name] = tickets
+                result["next"] = ("Inspect the ordinary tasks and real checks. "
+                                  + ("Read the private contrast_checks tickets for the chosen checks. " if result["contrast_checks"] else "")
+                                  + "Record a decision for this pick in the private bank. See docs/research-agent.md. No approval.")
         else:
             result["next"] = "Use --prepare to instantiate all worker inputs without a call. Preserve every group."
         if row.get("operation"):
@@ -1282,8 +1290,17 @@ def ledger_report(root, args, recipe, home, rows, result):
     report = assessed_returns(root,coverage_bank(),plan,data,args.blind_output,verified=True,panels=getattr(args,"panels",None),
                               qualified=getattr(args,"qualified",{}))
     if args.retain:
+        receipts = {}
+        if recipe.get("private_work"):
+            require(rows and result["state"] in ("locked","complete"),"Retain only completed or stopped private batches.")
+            receipts[args.study] = work_records.checkpoint(home,read(home/"experiment.json"),rows)
+            if not controls_only:
+                base = home.parent/(recipe["name"]+"."+recipe["studies"]["ordinary"]["pool"])
+                receipts["ordinary"] = work_records.checkpoint(base,read(base/"experiment.json"),records(base/"log.jsonl"))
+            report["receipts"] = receipts
         report["evidence"] = work_records.retain(log.data_dir(os.environ),plan,data,report,
-                              "private controls" if controls_only else "private ledger",getattr(args,"qualified",{}))
+                              "private controls" if controls_only else "private ledger",getattr(args,"qualified",{}),
+                              receipts=receipts)
     report["assessment_basis"] = "Private batch receipts and separately supplied observations. Reviewer identity and independence unverified."
     result["panel_check"] = result["check"]
     result["check"] = research.METHOD[link["primary"]]
@@ -2109,8 +2126,10 @@ def saved_pool(home, recipe, notes=None, *, regrade=False):
                           +(" Retain the original --controls --report --retain or treatment --report --retain before "
                             "using --regrade on identical inputs. Never retry missing usage."
                             if recipe.get("private_work") else ""))
-    if (known or ledger.exists() or marker.exists()) and not (known and rows and marker.is_file()):
+    if (known or ledger.exists() or marker.exists() or os.path.lexists(home/"work-receipt-1.json")) and not (known and rows and marker.is_file()):
         raise ConfigError("Frozen pool lost its manifest, start marker or ledger. Preserve its artifacts and inspect.")
+    if rows and recipe.get("private_work"):
+        work_records.checkpoint(home,known,rows)
     if rows and (recipe.get("panel") in presets.REPORT_PANELS or recipe.get("panel")=="sources-1" or recipe.get("private_work")):
         review = runpy.run_path(str(Path(__file__).with_name("paired_screen.py")))
         cases = {c["id"]:c for c in recipe["delivery"]}
@@ -2220,12 +2239,14 @@ def render(result, structured):
     if plan:=result.get("use_plan"):
         print("Downstream observations ·",plan["observations"],"·",plan["per_answer"],"per answer ·",plan["method"],
               "·",plan["scale"],"· time and reading cost unknown")
-    if (link:=result.get("evaluation")) and "study_report" not in result:
+    if (link:=result.get("evaluation")) and result["study"]=="ordinary":
         print("Ordinary controls only · frozen study",link["lock"],"· claim",link["pick"],"· no comparison yet")
+        if report:=result.get("study_report"):
+            print("Retained evidence ·",report["evidence"],"· use --regrade on compatible inputs")
+            print("Control attempts ·",report["reported"],"· charges ·",display(report["cost"]),
+                  "· unresolved products ·",report.get("review_pending",0))
     elif link:
         report = result["study_report"]
-        if result["study"]=="ordinary":
-            print(report["assessment_basis"])
         if evidence:=report.get("evidence"):
             print("Retained evidence ·",evidence,"· use --regrade on compatible inputs")
         outcome = report["claims"][link["pick"]]
@@ -2482,13 +2503,26 @@ def previous_work(home, recipe):
         if folder==home or log.linked(folder):
             continue
         manifest,ledger = folder/"experiment.json",folder/"log.jsonl"
+        proof = folder/"work-receipt-1.json"
+        ConfigError.reject_if(log.linked(proof),"Linked earlier work receipt. Inspect the original records.")
+        checkpoint = read(proof) if proof.exists() else {"inputs":[]}
+        recorded = checkpoint.get("inputs") if isinstance(checkpoint,dict) else None
+        ConfigError.reject_if(not isinstance(recorded,list) or not all(isinstance(v,str) for v in recorded),
+                              "Invalid earlier work receipt. Inspect the original records.")
+        related = not current.isdisjoint(recorded)
         if not manifest.is_file() or log.linked(manifest):
+            ConfigError.reject_if(related,"Missing or linked earlier work manifest. Preserve the original receipts.")
             continue
-        inputs = read(manifest).get("work_inputs",{})
-        if current.isdisjoint(inputs.values()):
+        known = read(manifest)
+        inputs = known.get("work_inputs",{}) if isinstance(known,dict) else None
+        ConfigError.reject_if(not isinstance(inputs,dict) or not all(isinstance(v,str) for v in inputs.values()),
+                              "Earlier manifest or receipts changed. Inspect the original records.")
+        if not related and current.isdisjoint(inputs.values()):
             continue
         ConfigError.reject_if(log.linked(ledger),"Linked earlier work ledger. Inspect the original receipts.")
         entries = records(ledger)
+        if proof.exists():
+            work_records.checkpoint(folder,known,entries)
         started = {key(r)[0] for r in entries if r["kind"]=="interactive-assigned"}
         if not started or current.intersection(inputs[k] for k in started):
             return "Overlapping earlier work. Read the original ledger and regrade matching products before scheduling only new inputs."
@@ -2613,7 +2647,7 @@ def session(args, root, recipe, spec, directory):
         assets = [__file__, budget.__file__, log.__file__, cli.runner.__file__, root/"scripts/materials/bank.py", root/"scripts/materials/inventory_latency.py",
                   root/"scripts/materials/window_queries.py", root/"AGENTS.md", root/"bench/brief-growth.md"]
         if recipe.get("private_work"):
-            assets.extend((outcome_panel.__file__,work_reading.__file__))
+            assets.extend((outcome_panel.__file__,work_reading.__file__,work_records.__file__))
             study.manifest["work_inputs"] = recipe["work_inputs"]
         if mode=="reports":
             assets.extend(root/("scripts/materials/project_regressions."+ext) for ext in ("py","json"))
@@ -2721,8 +2755,15 @@ def session(args, root, recipe, spec, directory):
     if args.approve and result["state"] == "pending":
         if args.study == "interactive" and not args.reviewed:
             raise ConfigError("Verify pilot fairness, requester exposure, usage and actual ordinary failures first.")
-        run(args, root, recipe, spec, study, skills, launcher, agent, executable, snapshot, snap, result, past)
-        result.update(summary(recipe, args.study, records(ledger), shared=args.shared))
+        try:
+            run(args, root, recipe, spec, study, skills, launcher, agent, executable, snapshot, snap, result, past)
+        finally:
+            if recipe.get("private_work"):
+                after = records(ledger)
+                if after!=rows:
+                    work_records.checkpoint(home,study.manifest,after,before=rows)
+        rows = records(ledger)
+        result.update(summary(recipe, args.study, rows, shared=args.shared))
         result.pop("approval", None)
         known = study.manifest
     result["level"] = "simulation" if result["simulated"] else "development"
@@ -2730,7 +2771,7 @@ def session(args, root, recipe, spec, directory):
         result["use_plan"] = args.use_plan
     if (args.study=="article" and recipe["article"].get("evaluation") or
             args.study=="ordinary" and recipe.get("private_work") and args.retain):
-        ledger_report(root,args,recipe,home,records(ledger) if args.approve else rows,result)
+        ledger_report(root,args,recipe,home,rows,result)
     elif recipe.get("private_work"):
         result["evaluation"] = args.work_link
         result["brief"] = dict(action="defer",adopted=False)

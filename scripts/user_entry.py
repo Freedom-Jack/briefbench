@@ -353,6 +353,10 @@ def article(subject, url, screen, *options):
     for panel,estimate in info.get("diagnostic_estimates",{}).items():
         rows.append(("Diagnostic "+panel,quality.estimate_note(estimate)))
     if plan := info.get("evaluation"):
+        for name,panel in plan.get("panels",{}).items():
+            if pairs:=panel.get("inspect_overlap"):
+                rows.append(("Check overlap",f"{name} · {sum(map(len,pairs.values()))} pairs share terms or values. "
+                             "Review the inputs before counting independent work. See inspect_overlap in --summary --json."))
         if plan.get("editions") and plan["cold"]["assignments"]:
             edition = plan["editions"][-1]
             rows.append(("Shared bank", f"{edition['version']} · {len(edition['core'])} core · {len(edition['specialist'])} specialist"))

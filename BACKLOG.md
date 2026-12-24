@@ -1,6 +1,6 @@
 # Candidate queue
 
-Updated 23 Dec 2026. **This is the standing work queue for upcoming bench candidates.** It holds the five practitioner articles the repository names, three maintainer proposals and the other suggestions recorded elsewhere. Bench work resumes from this list. The sources are recorded here once.
+Updated 24 Dec 2026. **This is the standing work queue for upcoming bench candidates.** It holds the five practitioner articles the repository names, three maintainer proposals and the other suggestions recorded elsewhere. Bench work resumes from this list. The sources are recorded here once.
 
 There are **24 suggestions from the five practitioner case studies, three maintainer proposals, and 33 additional source entries** below. These are **60 source-attributed entries, not 60 independent tricks**: repeated advice retains its source, and some existing claim cards combine more than one entry. This inventory does not filter items out because of age, present skill fit or missing evaluation support. Those remain separate decisions under [the design](docs/design.md). The [new-source intake](#new-source-intake-18-december-2026) holds 16 newer prompting candidates. See the [18 December review](bench/2026-12-18-findings.md) for the status of all 16.
 
@@ -9,6 +9,24 @@ The five-article set comes from [More case studies: famous practitioners](docs/r
 **What is public here.** Entries link public evidence: the [screening log](bench/campaign.md), its [audited evidence](bench/public-evidence.json), claim cards and dated reports. Per-run logs, boards, task-level tables and working records stay on the maintainer's machine. An entry names such a record in plain text, marked "(local only)", and links the matching screening-log entry where there is one. Before 8 December the screening log was called the leaderboard.
 
 ## Resume here
+
+**24 December 2026 · Article research retest.** The
+[return for `02d4909`](https://github.com/Freedom-Jack/briefbench/blob/13d42e11384d6d8426a794230b51de8335bd5123/orders/20261224-165548-1008/RESULT.md)
+reported 204 passes and one failure across 11 selected files. The
+section check passed. A helper expected the wrong response on a timed
+controls preview. A separate inspection found the intended use plan
+with zero calls. The [counterexamples](https://github.com/Freedom-Jack/briefbench/blob/13d42e11384d6d8426a794230b51de8335bd5123/orders/20261224-165548-1008/artifacts/findings.md)
+include altered receipts, four excess control assignments, weak
+outcome checks and both missed and spurious duplicates. One reader
+assessed a new synthetic article. No real models ran.
+
+Next, retest the revised [article workflow](docs/research-agent.md)
+on Computer B with offline stand-ins. Include edited ledgers before
+and after retention, shared budgets, distinct mechanisms, measurement
+contrasts and overlap errors. Review the return on maintainer request.
+Independent readings of unfamiliar natural articles, actual usage
+savings and practical outcomes remain open. No live work, adoption
+or release is authorized.
 
 **24 December 2026 · Retest follow-up.** The
 [targeted return](https://github.com/Freedom-Jack/briefbench/blob/7c0f438872b6b494a387ad329560e72127ef2714/orders/20261224-153623-1226/RESULT.md)
@@ -20,12 +38,8 @@ also found a history mismatch, blanket holds, weak measurement checks
 and double pricing after a label change. The synthetic challenge had
 one reader and one grading dispute remains open.
 
-Next, retest the revised [article workflow](docs/research-agent.md)
-on Computer B with offline stand-ins, including the original failure,
-unmetered stops, false holds and cost counterexamples. Review the
-returned evidence on the next maintainer request. Independent reading,
-actual usage savings and practical outcomes remain unverified.
-No live work, adoption or release is authorized.
+The targeted return above covered stops and false holds using offline
+stand-ins. It supersedes the request to repeat that diagnostic.
 
 **24 December 2026 · Research agent decision and scoring retest.** The
 [returned candidate](https://github.com/Freedom-Jack/briefbench/blob/6e295aceff7660b67fdaa343653663440e6fb7fe/orders/20261224-143801-598/RESULT.md)

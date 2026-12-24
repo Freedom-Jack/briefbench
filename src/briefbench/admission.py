@@ -330,6 +330,15 @@ def design_issues(candidate, text, spec):
             issues.append("weakened ordinary arm")
         if change(candidate["instruction"],candidate["quote"])!="prompt":
             issues.append("check actual activation")
+        # A second consequence can be a new question about an existing action.
+        # Do not turn a declarative benefit into an extra worker instruction.
+        action = candidate["instruction"].strip()
+        claim = re.match(r"(?i)^((?:[\w'-]+\s+){1,8})(?:makes|saves|increases|decreases|reduces|improves|"
+                         r"prevents|eliminates|cuts|leads to|results in)\b",action)
+        if (re.match(EXPLANATION,action,re.I) and not re.search(r"[,，]",action)
+                or claim and not re.search(r"(?i)\b(?:whether|if|that|which|what|where|how|when|why)\b",claim[1])
+                or re.match(r"^(?:这样|这(?:一)?做法|此举|该方法)(?:还|往往|通常)?(?:会|可|能|有助于|使|让)",action)):
+            issues.append("quote the action as the intervention and keep its consequence in the outcome")
     measure = spec.get("measure")
     if spec["primary"]=="correctness" and spec.get("direction")=="less" and "minimum_wins" in spec:
         issues.append("count additional correct results in the positive direction")
@@ -340,26 +349,32 @@ def design_issues(candidate, text, spec):
         # Determine what is being counted, independently of the name of the
         # requested artifact. A separate correctness predicate changes the question.
         production = (r"(?:(?:attach(?:es)?|suppl(?:y|ies))|(?:show|mark|display|print|contain|quote|list|provide|"
-                      r"include|mention|append|cite|emit|flag|label|name|give|record|use)s?)\b")
+                      r"include|mention|append|cite|emit|flag|label|name|give|record)s?)\b")
         passive = (r"(?:appears?|(?:is|are|was|were)\s+(?:present|shown|listed|attached|given|supplied|printed|"
                    r"provided|displayed|cited|included|mentioned|recorded|visible))\b")
         # Presence ratios sometimes put the counted noun after the verb or use a relative clause.
         for phrase in re.split(r"[;:.!?；。！？：\n]",value.casefold()):
             if (re.search(r"(?:包含|含有|附有|列出|展示|显示|出现|给出|提供|标注|写有|带有).{1,36}(?:占比|比例|比率|百分比)",phrase)
-                    and not re.search(r"正确|准确|有效|错误|误导|一致|相关|可验证|完整|遗漏|缺失",phrase)):
+                    and not re.search(r"正确|准确|有效|错误|误导|一致|相关|可验证|完整|遗漏|缺失",
+                                      re.sub(r"(?:格式|样式|排版)(?:是|无误|正确|准确)+","",phrase))):
                 return True
             if (re.search(r"\b(?:anteil|anzahl|prozentsatz)\b.{1,90}\b(?:mit|enthalten|enthält|zeigen|"
                           r"aufgeführt|angegeben|angezeigt|genannt|dargestellt|vorhanden)\b",phrase)
                     and not re.search(r"\b(?:korrekt|richtig|falsch|fehler|gültig|genau|vollständig)\w*",phrase)):
                 return True
+            if (re.search(r"\b(?:propor\w+|pourcentage|porcentaje|fraction|taux|tasa)\s+(?:de|des|d['’]).{1,100}"
+                          r"\b(?:affich\w*|montr\w*|muestr\w*|inclu\w*|indiqu\w*|contien\w*|mentionn\w*|aparec\w*)\b",phrase)
+                    and not re.search(r"\b(?:correct\w*|exact\w*|err\w*|juste\w*|v[ée]rifi\w*|incorrec\w*|fau\w*)\b",phrase)):
+                return True
         for clause in re.split(r"[,;:.!?，；。！？：\n]",value.casefold()):
             counted = (r"(?:\b(?:share|fraction|percentage|proportion|count|number) of\s+|\A\s*)"
                        r"(?:[\w-]+\s+){0,2}[\w-]+s\s+")
             if (re.search(r"\bhow many\b(?:[\s-]+\w+){1,6}\s+"+production,clause)
-                    or re.search(counted+r"(?:that|which)\s+(?:also\s+)?"+production,clause)
+                    or re.search(r"\b(?:whether|each|every|all)\s+(?:[\w-]+\s+){1,5}"+production,clause)
+                    or re.search(counted+r"(?:that|which)\s+(?:(?:also|correctly|accurately)\s+)?"+production,clause)
                     or re.search(counted+r"(?:where|in which)\s+(?:[\w-]+\s+){1,7}"+passive,clause)):
-                if not re.search(r"\b(?:correct(?:ly)?|accurate(?:ly)?|wrong|incorrect(?:ly)?|errors?|valid|"
-                                 r"verified|misleading|false|sufficient|relevant|supported|unsupported)\b",clause):
+                if not re.search(r"\b(?:correct|accurate|wrong|incorrect(?:ly)?|errors?|valid|verified against|"
+                                 r"matches?|misleading|false|sufficient|relevant|supported|unsupported)\b",clause):
                     return True
         for match in MARKS["proxy"].finditer(value):
             # A question may govern a verb outside the matched span. Keep that

@@ -82,12 +82,67 @@ def test_real_planner_repairs_then_uses_only_private_receipts(panel,tmp_path,mon
     assert result["state"]=="complete" and report["claims"]["1"]["threshold_met"]
     assert report["kind"]=="synthetic" and report["claims"]["1"]["inclusion"]=="defer"
     assert call(*selected,"--report")["study_report"]==report
+    retained=call(*selected,"--report","--retain")["study_report"]
+    assert set(retained["receipts"])=={"ordinary","article"}
+    assert call(*selected[:-2],"--regrade",retained["evidence"])["report"]["reuse"]["receipts"]==retained["receipts"]
     assert "PRIVATE_" not in str(result)
     for a in agents():
         assert "imitation" not in str(a) and "PRIVATE_" not in str(a)
     receipt = next(log.data_dir(os.environ).rglob("work.json"))
     write(receipt,{"result.json":"{}"})
     assert "changed" in call(*selected,"--report",fail=True)
+
+
+def test_private_execution_records_are_bound_before_any_review_and_across_resume(panel,tmp_path,monkeypatch):
+    call,agents=panel
+    selected,_=request(call,tmp_path)
+    monkeypatch.setenv("FAKE_INTERACTIVE","work")
+    controls=(*selected,"--controls")
+    def run(*scope):
+        plan=call(*controls,"--account",*scope)
+        return call(*controls,"--approve",plan["approval"],"--reviewed",*scope,*ALLOW)
+    assert run("--limit",1)["state"]=="pending"
+    folder=next(log.data_dir(os.environ).rglob("work-receipt-1.json")).parent
+    manifest,ledger=folder/"experiment.json",folder/"log.jsonl"
+    first=ledger.read_bytes()
+    assert run()["state"]=="complete" and len(agents())==4
+    original=ledger.read_bytes()
+    events=[json.loads(line) for line in original.splitlines()]
+    def check(*flags):
+        return call(*controls,"--report","--retain",*flags,fail=True)
+    def replace(rows):
+        ledger.write_bytes(b"".join(json.dumps(r).encode()+b"\n" for r in rows))
+    changed=next(r for r in events if r["kind"]=="workflow-turn-finish")
+    changed["tokens"]+=1000
+    replace(events)
+    assert "receipts changed" in check()
+    ledger.write_bytes(original)
+    saved=call(*controls,"--report","--retain")["study_report"]
+    assert set(saved["receipts"])=={"ordinary"}
+    changed["tokens"]-=1000
+    replace(events[:-1])
+    assert "receipts changed" in check()
+    ledger.write_bytes(first)
+    assert "receipts changed" in check()
+    ledger.write_bytes(original)
+    checkpoint=folder/"work-receipt-1.json"
+    proof=checkpoint.read_bytes()
+    checkpoint.unlink()
+    assert "receipts changed" in check() and not checkpoint.exists()
+    checkpoint.write_bytes(proof)
+    frozen=manifest.read_bytes()
+    for field in ("work_inputs","control_identity","worker","protocol_sha256"):
+        edited=json.loads(frozen)
+        if field=="worker":
+            edited[field]["model"]="another-model"
+        else:
+            edited[field]={} if field=="work_inputs" else "0"*64
+        write(manifest,edited)
+        assert "receipts changed" in check()
+        assert "receipts changed" in call(*selected,"--plan",fail=True)
+        manifest.write_bytes(frozen)
+    assert call(*controls,"--report","--retain")["study_report"]["evidence"]==saved["evidence"]
+    assert len(agents())==4
 
 
 def test_repair_requires_same_question_and_probes(invoke,tmp_path):
@@ -219,9 +274,28 @@ def test_repeated_work_requires_distinct_traceable_inputs(invoke,tmp_path):
         source = original(task)|dict(url=f"https://example.invalid/source-{index}")
         pin = submit(invoke,tmp_path,source,[],"--save",skipped={"1":"ordinary request"})["revision"]
         cases[index]["origin"] = dict(source=pin,task=task)
-    assert submit_panel()["evaluation"]["cold"]["assignments"]==10
+    # Both cited sources describe the same underlying A/B/C inventory. Two URLs cannot multiply it.
+    blocked=submit_panel()["evaluation"]
+    assert not blocked["cold"]["assignments"] and "Overlapping work" in str(blocked["panels"])
     cases[-1]["origin"]["source"]=cases[0]["origin"]["source"]
     assert "Locate the task" in submit_panel(fail=True)
+    task="Count the clauses still due on orders R and S after a waiver on order T."
+    source=original(task)|dict(url="https://example.invalid/separate")
+    pin=submit(invoke,tmp_path,source,[],"--save",skipped={"1":"separate request"})["revision"]
+    cases[-1].update(prompt=task,origin=dict(source=pin,task=task))
+    assert submit_panel()["evaluation"]["cold"]["assignments"]==10
+
+
+def test_equal_answers_one_shared_location_and_a_rephrased_numeric_task():
+    panel=design()[2]["panels"]["amendments"]
+    a,b=panel["cases"][:2]
+    a["prompt"]="Count trains to Delta arriving from North on 3 May."
+    b["prompt"]="Count evening buses from South on 8 July bound for Delta."
+    meta=outcome_panel.compile_panel("travel",panel,set())[1]
+    assert meta["ready"] and meta["inspect_overlap"]["tally"]==["orders"]
+    a["prompt"]="How much is left after paying 53 out of 55?"
+    b["prompt"]="Return the balance of a 55 credit with 53 debited."
+    assert not outcome_panel.compile_panel("fees",panel,set())[1]["ready"]
 
 
 def readings(packet):
@@ -445,4 +519,5 @@ def test_unmetered_control_is_retained_without_an_answer_or_a_second_attempt(pan
         out,err=io.StringIO(),io.StringIO()
         assert cli.run(["bench",*map(str,controls),"--report",*flags],stdout=out,stderr=err)==0,err.getvalue()
         assert expected in out.getvalue() and "PRIVATE_" not in out.getvalue()
+        assert "improved None" not in out.getvalue() and "Full worker estimate" not in out.getvalue()
     assert len(agents())==1
