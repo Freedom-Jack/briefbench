@@ -96,6 +96,24 @@ def test_reuse_requires_scope_and_keeps_every_generation_separate(invoke,tmp_pat
     assert "scope" in submit(invoke,tmp_path,doc,[item],fail=True)
 
 
+def test_card_can_document_a_mismatch_but_never_supply_a_result(invoke,tmp_path):
+    doc,item = question()
+    key = "ask-questions-first"
+    item["quote"] = "ask questions first"
+    doc["text"] = doc["text"].replace("ask about eligibility",item["quote"])
+    assert key in submit(invoke,tmp_path,doc,[item],"--summary")["questions"]["1"]["look_up"]
+    note = dict(fit="component",gap="different outcome",reason="An earlier topic has no matching acceptance test.")
+    item["value"]["history"] = {key:note}
+    saved = submit(invoke,tmp_path,doc,[item],"--save")
+    r = saved["evaluation"]["claims"]["1"]["research"]
+    assert r["history"][key]["stage"]=="search lead only" and r["value"]=="investigate"
+    assert key in submit(invoke,tmp_path,doc,[item],"--summary")["questions"]["1"]["history"]
+    note["fit"]="same"
+    assert "registered evidence" in submit(invoke,tmp_path,doc,[item],fail=True)
+    note["gap"]="answered"
+    assert "registered evidence" in submit(invoke,tmp_path,doc,[item],fail=True)
+
+
 def test_unverified_outcomes_do_not_earn_gains_and_all_costs_count(invoke,tmp_path):
     doc,item = question()
     data = submit(invoke,tmp_path,doc,[item],"--save")
@@ -134,11 +152,18 @@ def review_fixture(run,bank,item,also=()):
         original = quality.load(log.data_dir(os.environ),"material",task["ordinary"]["packet"])
         examples[name] = dict(excerpt=original["request"].strip().splitlines()[0],
                               check=packet["target_checks"].get(name,packet["checks"][name])[0])
+        if ticket:=packet.get("contrasts",{}).get(name):
+            contrast = quality.load(log.data_dir(os.environ),"contrast",ticket)
+            assert set(contrast)=={"request","measure","products"}
+            assert not any(product in original["request"] for product in contrast["products"])
+            winner = contrast["products"].index("The first and last clauses apply.")
+            examples[name]["contrast"] = dict(ticket=ticket,better=("first","second")[winner])
     value,measure = item["value"],item["evaluation"]["measure"]
     prompt = examples[next(iter(packet["target_checks"]))]["excerpt"]
     bank["decisions"] = {"1":dict(pin=packet["investment"]["pin"],path="compare",change_on="gain",
         closest=None,action=item.get("instruction",item["quote"]),measure=item["evaluation"]["measure"],
-        gap="No paired receipts for this mechanism: "+value["ground"]["link"],fit=measure+" on "+prompt,
+        gap="No paired receipts for this mechanism: "+value["ground"]["link"],
+        fit="Both workers can reach "+measure+" from the same information in "+prompt,
         limit="This can still happen: "+value["ground"]["against"],reason="Test choice: "+value["if_yes"],examples=examples)}
     ready = run("--save")
     assert ready["preview_picks"]==["1"] and ready["lock"]!=held["lock"]

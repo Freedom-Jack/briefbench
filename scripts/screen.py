@@ -259,8 +259,11 @@ def article(args, root, recipe):
     require(not args.summary or not (args.inventory or args.pick or args.admit),"Summarize an original or its host reading without --pick.")
     require(not args.regrade or args.review_file and not (selected or args.save or args.retain),
             "Use --regrade with a saved reading and no worker selection or new generation.")
-    require(not args.retain or args.review_file and (args.observations or selected and args.report) and not args.controls,
+    require(not args.retain or args.review_file and (args.observations or selected and args.report),
             "Retain only the observed work from a private work panel.")
+    require(not (args.controls and args.retain) or selected and args.report and not (
+            args.blind_output or args.observations or args.account or args.approve or args.reading),
+            "Retain the control ledger alone with --controls --report --retain. Request blind packets separately.")
     require(not args.prepare or selected and args.plan and not (args.controls or args.qualification or args.account
             or args.reading or args.subscription_only or args.first_measurement or args.reviewed or args.hard)
             and all(v is None for v in (args.limit,args.tokens,args.week_cap)),
@@ -388,16 +391,10 @@ def article(args, root, recipe):
                        else "needs a separate protocol" if c["kind"] not in ("wording","clarification")
                        else f"check record {same} before planning" if same
                        else "review source, duplicates, task fit and A1 misses")
-        hits = [] if args.pick and not selected else maintenance.search(c["instruction"],8 if host else 4,index=index)
         if host:
-            # Recover short actions diluted by a long quotation, and related work
-            # described in terms of the consequence rather than the technique.
-            aspect = " ".join((c["condition"],c["evaluation"].get("outcome",""),c["evaluation"].get("population","")))
-            hits.extend(maintenance.search(aspect,4,index=index))
-            if c["instruction"]!=c["quote"]:
-                hits.extend(maintenance.search(c["quote"],4,index=index))
-            action = " ".join([c["instruction"],c["quote"],c.get("effect",""),c["kind"]])
-            hits = [{"id":k} for k in maintenance.action_leads(index,action,hits)]
+            hits = [{"id":k} for k in maintenance.action_leads(index,c)]
+        else:
+            hits = [] if args.pick else maintenance.search(c["instruction"],4,index=index)
         if host and c.get("operation") and disposition=="needs a separate protocol":
             disposition = "review effective operation"
         related = list(dict.fromkeys(e["id"] for e in previous+hits))
@@ -813,6 +810,8 @@ def evaluation_plan(root, recipe, bank, doc, items, changes, *, historical=None,
                     decision.update(extra_controls=[k for (k,_),_,_ in extra],
                                     controls_only={k:v+add[k] for k,v in decision["controls_only"].items()},
                                     startup={k:v+add[k] for k,v in decision["cold"].items()})
+            if panel and row["primary"]=="use" and row.get("scale") in ("minutes","seconds"):
+                row.setdefault("readers_per_answer",1)
             research.workload(row,selected)
             custom = {a.get("custom") for a in selected.values()}
             if panel and None not in custom:
@@ -884,9 +883,15 @@ def evaluation_plan(root, recipe, bank, doc, items, changes, *, historical=None,
             item["disposition"] += " · " + row["gap"]
     if host:
         research.reserve(plan["claims"],doc["candidates"])
-        active_jobs = {case[side] for r in plan["claims"].values() if "deferred" not in r["research"]
-                       for case in r.get("cases",{}).values()
-                       for side in ("ordinary","advice")}
+        active_jobs = set()
+        for r in sorted(plan["claims"].values(),key=lambda r:bool(r["research"]["blockers"])):
+            d = r["research"]
+            if "deferred" in d or not r.get("cases"):
+                continue
+            assigned = {case[side] for case in r["cases"].values() for side in ("ordinary","advice")}
+            if r.get("panel"):
+                d["incremental"] = price(work[k] for k in sorted(assigned-active_jobs))
+            active_jobs.update(assigned)
         work = {k:v for k,v in work.items() if k in active_jobs}
     plan.update(cold=price(work.values()), warm_if_compatible=price(j for j in work.values() if j[1] == "advice"))
     if host:
@@ -1164,6 +1169,10 @@ def reviewed_recipe(args, root, recipe, bank, doc, items, origin):
                 result["checks"] = {name:research.checks(a) for name,a in selections[pick].items()}
                 result["target_checks"] = {name:research.observations(a,c["evaluation"]) for name,a in selections[pick].items()
                                            if name in decision["targets"]}
+                result["contrasts"] = {name:research.contrast(home,review["pin"],name,selections[pick][name],
+                                           c["evaluation"],create=True)[0]
+                                       for name,ids in result["target_checks"].items()
+                                       if selections[pick][name].get("custom") and ids==["rubric"]}
                 result["next"] = ("Inspect the ordinary tasks and real checks. In the private bank use decisions for this pick "
                                   "to close, rescore, repair, question transfer, hold or justify a comparison. See docs/research-agent.md. No approval.")
         else:
@@ -1201,6 +1210,8 @@ def reviewed_recipe(args, root, recipe, bank, doc, items, origin):
             and set(spec["targets"])==set(decision["targets"]) and set(spec["guards"])==set(decision["guards"])
             and plan["worker"]==batch["worker"], "The native batch would drop or change part of this comparison.")
     args.evaluation = plan
+    if "use_plan" in decision:
+        args.use_plan = decision["use_plan"]
     spec["minimum"] = link["minimum"]
     if args.controls:
         args.study = "ordinary"
@@ -1210,21 +1221,29 @@ def reviewed_recipe(args, root, recipe, bank, doc, items, origin):
 
 def ledger_report(root, args, recipe, home, rows, result):
     """The ledger alone determines assignments, hard outcomes, attempts and costs. Readers add observations."""
-    link = recipe["article"]["evaluation"]
+    controls_only = args.study=="ordinary"
+    if controls_only:
+        require(recipe.get("private_work") and args.controls and args.report and args.retain
+                and result["state"] in ("locked","complete"),
+                "Retain the original private controls after completion or a stop.")
+    link = args.work_link if controls_only else recipe["article"]["evaluation"]
     pick = link["pick"]
     row = args.evaluation["claims"][pick]
     plan = args.evaluation | dict(claims={pick:row})
-    stamp = paired_session.digest([link,args.shared,rows])
+    controls,advice = (rows,[]) if controls_only else (args.shared,rows)
+    stamp = paired_session.digest([link,controls,advice])
     measurements = read_input(args.observations) if args.observations else {}
     if args.observations:
         require(result["state"] in ("complete","locked"), "Finish the worker batch or inspect its stop before adding observations.")
         require(measurements.keys()-{"ratings","calibration","burden","source_reviews","work_reviews"}=={"batch"}
                 and measurements["batch"]==stamp, "Add only observations for the current frozen batch and its exact returns.")
     charges,outputs,answers = {},{},{}
-    sides = {"A1":"ordinary","advice":"advice"}
+    sides = {"A1":"ordinary"} if controls_only else {"A1":"ordinary","advice":"advice"}
     lookup = {(k,s):case[a] for k,case in row["cases"].items() for s,a in sides.items()}
     events = defaultdict(list)
-    for event in (*args.shared,*rows):
+    for event in (*controls,*advice):
+        ConfigError.reject_if(controls_only and "task" in event and key(event) not in lookup,
+                              "Control assignment outside the original private plan.")
         if "task" in event and key(event) in lookup:
             events[key(event)].append(event)
     if recipe.get("panel")=="sources-1" and events:
@@ -1238,7 +1257,7 @@ def ledger_report(root, args, recipe, home, rows, result):
         charges[job] = dict(calls=usage["calls"],tokens=None if usage["unknown"] else usage["known_tokens"],seconds=usage["seconds"])
         record = next((r for r in records_for_job if r["kind"]=="interactive-result" and r["status"]=="complete"),None)
         if record and recipe.get("private_work") and record["path"] in ("done","unattended"):
-            folder = home if side=="advice" else home.parent/(recipe["name"]+"."+recipe["studies"]["ordinary"]["pool"])
+            folder = home if controls_only or side=="advice" else home.parent/(recipe["name"]+"."+recipe["studies"]["ordinary"]["pool"])
             answers[job] = dict(changes=read_work(folder/record["pair"]/side/"attempt-1"/"worker",cases[name],record))
         elif record and recipe.get("panel")=="sources-1" and task_status(record)!="harm":
             folder = home if side=="advice" else home.parent/(recipe["name"]+"."+recipe["studies"]["ordinary"]["pool"])
@@ -1264,7 +1283,7 @@ def ledger_report(root, args, recipe, home, rows, result):
                               qualified=getattr(args,"qualified",{}))
     if args.retain:
         report["evidence"] = work_records.retain(log.data_dir(os.environ),plan,data,report,
-                                               "private ledger",getattr(args,"qualified",{}))
+                              "private controls" if controls_only else "private ledger",getattr(args,"qualified",{}))
     report["assessment_basis"] = "Private batch receipts and separately supplied observations. Reviewer identity and independence unverified."
     result["panel_check"] = result["check"]
     result["check"] = research.METHOD[link["primary"]]
@@ -1275,7 +1294,10 @@ def ledger_report(root, args, recipe, home, rows, result):
                   brief=dict(action="defer",adopted=False),evaluation=link)
     outcome = report["claims"][pick]
     outcome["conclusion"] = research.conclusion(row,outcome,data["kind"])
-    report["full_control_cost"] = budget.tally(args.shared)
+    report["full_control_cost"] = budget.tally(controls)
+    if controls_only:
+        report["assessment_basis"] = "Ordinary controls only. No treatment or comparison inferred. Original stops still apply."
+        return
     if result["state"]=="complete":
         result["decision"] = outcome["advice"]+". No adoption decision."
     if outcome["blocked_by_harm"]:
@@ -2084,7 +2106,8 @@ def saved_pool(home, recipe, notes=None, *, regrade=False):
     if manifest.exists() and (not isinstance(known,dict) or not {"recipe","limit","weekly_cap"} <= known.keys()):
         raise ConfigError("The pool manifest is incomplete. Preserve its files for review.")
     ConfigError.reject_if(known and known["recipe"] != paired_session.digest(recipe), "Different pool recipe. Read it with its original version."
-                          +(" Use --report --retain and --regrade on identical inputs. Never retry missing usage."
+                          +(" Retain the original --controls --report --retain or treatment --report --retain before "
+                            "using --regrade on identical inputs. Never retry missing usage."
                             if recipe.get("private_work") else ""))
     if (known or ledger.exists() or marker.exists()) and not (known and rows and marker.is_file()):
         raise ConfigError("Frozen pool lost its manifest, start marker or ledger. Preserve its artifacts and inspect.")
@@ -2114,7 +2137,9 @@ def saved_pool(home, recipe, notes=None, *, regrade=False):
 def article_controls(home, base, known, notes=None, *, article=None):
     current = (article or {}).get("outcome")=="delivery/2"
     control, prior = saved_pool(home.parent/(base["name"]+"."+base["studies"]["ordinary"]["pool"]), base, notes, regrade=current)
-    ConfigError.reject_if(prior and summary(base,"ordinary",prior)["state"]=="locked", "Original control ledger locked. Review its receipts first.")
+    ConfigError.reject_if(prior and summary(base,"ordinary",prior)["state"]=="locked",
+                          "Original control ledger locked. Review its receipts first."+
+                          (" Use --controls --report --retain on the original panel." if base.get("private_work") else ""))
     shared = [r for r in prior if r.get("side")=="A1" or r.get("study")=="ordinary"]
     ConfigError.reject_if(known and known["controls"] != paired_session.digest(shared), "Control receipts changed since the comparison was frozen.")
     if "control_manifest_sha256" in known and known["control_manifest_sha256"] != paired_session.digest(control):
@@ -2192,8 +2217,17 @@ def render(result, structured):
     def points(v):
         return f"{v[0]:g}–{v[1]:g} pp" if isinstance(v, list) else f"{v:g} pp" if v is not None else "unknown"
     print("{study} · {level} · {state} · {decision}".format(**result))
-    if link:=result.get("evaluation"):
+    if plan:=result.get("use_plan"):
+        print("Downstream observations ·",plan["observations"],"·",plan["per_answer"],"per answer ·",plan["method"],
+              "·",plan["scale"],"· time and reading cost unknown")
+    if (link:=result.get("evaluation")) and "study_report" not in result:
+        print("Ordinary controls only · frozen study",link["lock"],"· claim",link["pick"],"· no comparison yet")
+    elif link:
         report = result["study_report"]
+        if result["study"]=="ordinary":
+            print(report["assessment_basis"])
+        if evidence:=report.get("evidence"):
+            print("Retained evidence ·",evidence,"· use --regrade on compatible inputs")
         outcome = report["claims"][link["pick"]]
         print("Frozen study ·",link["lock"],"· claim",link["pick"],"· batch",result["batch"])
         print("Primary ·",link["primary"],"· improved",outcome["target_gains"],"· minimum",link["minimum"],
@@ -2326,7 +2360,7 @@ def screen(parser, argv, root, from_article=False, *, inspect=False):
         maintenance.require_review(os.environ)
         log.prepare(os.environ)
     try:
-        with log.exclusive(directory/"screen.lock",wait=False) if args.approve or args.record_quiet or (args.export and directory.is_dir()) else nullcontext():
+        with log.exclusive(directory/"screen.lock",wait=False) if args.approve or args.record_quiet or ((args.export or getattr(args,"retain",False)) and directory.is_dir()) else nullcontext():
             return session(args, root, recipe, spec, directory)
     except FileExistsError:
         raise ConfigError("Refusing to replace a file. Choose a new export path or inspect the original ledger.") from None
@@ -2494,7 +2528,7 @@ def session(args, root, recipe, spec, directory):
         result["article"] = recipe["article"]
         if "targets" in spec:
             result["coverage"] = {k:spec[k] for k in ("targets","guards","prefix")}
-    if args.report and result["interrupted"] and (lock:=directory/"screen.lock").is_file():
+    if args.report and not getattr(args,"retain",False) and result["interrupted"] and (lock:=directory/"screen.lock").is_file():
         try:
             with log.exclusive(lock,wait=False):
                 pass
@@ -2692,7 +2726,10 @@ def session(args, root, recipe, spec, directory):
         result.pop("approval", None)
         known = study.manifest
     result["level"] = "simulation" if result["simulated"] else "development"
-    if args.study=="article" and recipe["article"].get("evaluation"):
+    if getattr(args,"use_plan",None):
+        result["use_plan"] = args.use_plan
+    if (args.study=="article" and recipe["article"].get("evaluation") or
+            args.study=="ordinary" and recipe.get("private_work") and args.retain):
         ledger_report(root,args,recipe,home,records(ledger) if args.approve else rows,result)
     elif recipe.get("private_work"):
         result["evaluation"] = args.work_link

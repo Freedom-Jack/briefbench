@@ -183,12 +183,29 @@ def test_large_sources_keep_every_decision_without_repeating_history_and_fingerp
     sections=review["sections"]
     review["sections"]=[[1,4,"background"]]
     assert "Split section" in submit_review("--seal",fail=True)
+    review["skipped"]={"1":"heading","3":"scope","4":"footer"}
+    assert "Unassigned passages" in submit_review("--seal",fail=True)
+    review["remaining"]={str(doc["text"].index("Another note")):"not a second intervention"}
+    assert submit_review("--seal")["sealed"]
+    del review["remaining"]
+    review["skipped"]={}
     review["sections"]=sections
     review["sections"].append([2,3,"same"])
     assert "overlap" in submit_review(fail=True)
     review["sections"].pop()
     review["sections"].pop()
     assert "every paragraph" in submit_review(fail=True)
+
+
+def test_unresolved_passage_holds_its_claim_but_preserves_other_work(invoke,tmp_path):
+    doc,item,bank=design()
+    second=item|dict(quote="List superseded clauses")
+    doc["text"]+=" A second recommendation is possible.\n\n"+second["quote"]+"."
+    result=submit(invoke,tmp_path,doc,[item,second],"--bank",write(tmp_path/"tasks.json",bank),
+                  "--save",skipped={"1":"task context"})
+    assert result["source_review"]["unassigned"] and result["prepare_picks"]==["2"]
+    assert "unassigned passage" in result["evaluation"]["claims"]["1"]["research"]["blockers"]
+    assert result["evaluation"]["cold"]["assignments"]==8
 
 
 def test_check_the_goal_when_prose_mentions_an_output_without_rewarding_its_presence(invoke,tmp_path):
@@ -203,8 +220,13 @@ def test_check_the_goal_when_prose_mentions_an_output_without_rewarding_its_pres
     result=issues("correct findings, including unresolved questions when the sources are inconclusive")
     assert result["prepare_picks"]==["1"] and result["questions"]["1"]["inspect_measure"]==["measure"]
     for metric in ("number of citations","whether the agent provides evidence","outputs that display metadata",
-                   "how many footnotes a draft lists","fraction of replies in which a footnote appears"):
+                   "how many footnotes a draft lists","fraction of replies in which a footnote appears",
+                   "share of reports where a diagram was included","附有示意图的答复比例",
+                   "Anteil der Berichte, die eine Grafik enthalten"):
         assert not issues(metric)["prepare_picks"]
+    for metric in ("share of reports where an incorrect diagram was included","含有误导性图示的答复比例",
+                   "Anteil der Berichte, die eine falsche Grafik enthalten"):
+        assert issues(metric)["prepare_picks"]==["1"]
 
 
 def test_one_bad_decision_and_a_second_wording_do_not_buy_or_cancel_another_pick(invoke,tmp_path):
@@ -237,6 +259,8 @@ def test_compare_needs_a_decision_and_an_instrument_for_the_actual_endpoint(invo
         return submit(invoke,tmp_path,doc,[item],"--bank",write(tmp_path/"panel.json",bank),*args,skipped={"1":"work"})
     review_fixture(send,bank,item)
     note=bank["decisions"]["1"]
+    bank["decisions"]["1"]=note|dict(reason=item["value"]["if_yes"])
+    assert "beyond copying" in send("--summary")["questions"]["1"]["investment"]["basis"]
     for field in ("gap","reason","limit","fit","closest"):
         bank["decisions"]["1"]=note|{field:"Unrelated assertion"}
         assert not send("--summary")["preview_picks"]
@@ -249,3 +273,69 @@ def test_compare_needs_a_decision_and_an_instrument_for_the_actual_endpoint(invo
     bank["decisions"]={"1":note|dict(pin=packet["investment"]["pin"],measure=new,fit=note["fit"].replace(note["measure"],new))}
     result=send("--summary")
     assert not result["preview_picks"] and "endpoint" in result["questions"]["1"]["investment"]["basis"]
+
+
+def test_cost_follows_measurement_and_opposing_predictions_not_aliases(invoke,tmp_path):
+    doc,item,bank=design()
+    alias="accepted counts"
+    second=item|dict(quote="Rebuild totals from the final order",evaluation=item["evaluation"]|dict(measure=alias))
+    doc["text"]+="\n\n"+second["quote"]+"."
+    endpoints=bank["panels"]["amendments"]["endpoints"]
+    endpoints[alias]=endpoints[item["evaluation"]["measure"]]
+    def send(*args):
+        return submit(invoke,tmp_path,doc,[item,second],"--bank",write(tmp_path/"p.json",bank),*args,skipped={"1":"work"})
+    frozen=review_fixture(send,bank,item,also=("2",))
+    assert frozen["evaluation"]["cold"]["assignments"]==8
+    prepared=send("--pick","2","--plan","--prepare")
+    notes=bank["decisions"]
+    notes["1"]["examples"]["orders"]["forecast"]="gain"
+    other=notes["2"]=json.loads(json.dumps(notes["1"]))
+    other.update(pin=prepared["investment"]["pin"],action=second["quote"],measure=alias,
+                 fit=other["fit"].replace(other["measure"],alias))
+    held=send("--summary")
+    assert held["questions"]["2"]["alternative_to"]=="1" and held["cold"]["assignments"]==8
+    other["examples"]["orders"]["forecast"]="tie"
+    both=send("--summary")
+    assert both["preview_picks"]==["1","2"] and both["cold"]["assignments"]==12
+    assert both["questions"]["2"]["different_predictions"]=={"1":["orders"]}
+    assert both["questions"]["2"]["incremental"]["assignments"]==4
+    assert both["questions"]["2"]["estimate"]["assignments"]==8
+
+
+def test_use_has_its_own_instrument_and_budget(invoke,tmp_path):
+    doc,item,bank=design()
+    spec=item["evaluation"]
+    spec.pop("minimum_wins")
+    spec.update(primary="use",scale="minutes",minimum_delta=1,minimum_gains=2,minimum="one minute",
+                direct_use=True,direction="less",measure="minutes to correct acceptance")
+    endpoint=dict(primary="use",checks=["hard/count"])
+    bank["panels"]["amendments"]["endpoints"]={spec["measure"]:endpoint}
+    def send(*args):
+        return submit(invoke,tmp_path,doc,[item],"--bank",write(tmp_path/"p.json",bank),*args,skipped={"1":"work"})
+    for wrong in ("hard/count","use/seconds"):
+        endpoint["checks"]=[wrong]
+        assert not send("--summary")["cold"]["assignments"]
+    endpoint["checks"]=["use/minutes"]
+    ready=review_fixture(send,bank,item)
+    row=ready["evaluation"]["claims"]["1"]
+    plan=row["research"]["use_plan"]
+    assert plan["observations"]==8 and plan["minutes"] is None and row["readers_per_answer"]==1
+    assert send("--pick","1","--controls","--plan")["use_plan"]==plan
+    assert bank["decisions"]["1"]["examples"]["orders"]["check"]=="use/minutes"
+
+
+def test_blind_comparison_needs_a_criterion_and_a_working_contrast(invoke,tmp_path):
+    doc,item,bank=design("blind")
+    def send(*args):
+        return submit(invoke,tmp_path,doc,[item],"--bank",write(tmp_path/"p.json",bank),*args,skipped={"1":"work"})
+    review_fixture(send,bank,item)
+    vote=bank["decisions"]["1"]["examples"]["orders"]["contrast"]
+    vote["better"]="first" if vote["better"]=="second" else "second"
+    held=send("--summary")
+    assert not held["preview_picks"] and "contrast" in held["questions"]["1"]["investment"]["basis"]
+    bank.pop("decisions")
+    item["evaluation"]["measure"]="number of applications approved within a day"
+    bank["panels"]["amendments"]["endpoints"]={item["evaluation"]["measure"]:dict(primary="correctness",checks=["rubric"])}
+    mismatch=send("--summary")
+    assert mismatch["questions"]["1"]["investment"]["missing"]==["orders","tally"]
+    assert not mismatch["cold"]["assignments"]

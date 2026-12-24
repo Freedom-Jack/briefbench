@@ -326,6 +326,9 @@ def collect(root, directory, digest, search, incoming=None, save=False, admit=No
             signals = suggest(instruction+" "+condition,concepts,settings["retrieval"])
             leads = (ref for hit in hits+suggestions for ref in rules[hit].get("history",[]))
             related = list(dict.fromkeys([*signals,*leads,*(x["id"] for x in matches)]))
+            if "host" in c:
+                # Keep saved leads without reranking the entire public index for every older reading.
+                related = list(dict.fromkeys([*c.get("value",{}).get("history",{}),*related]))
             history = []
             exact = diagnostics.existing(entries,c)
             for ref in dict.fromkeys([c.get("match"),exact,*related]):
@@ -363,7 +366,10 @@ def collect(root, directory, digest, search, incoming=None, save=False, admit=No
             # An original can support research long before a comparable panel exists.
             first = row["sources"][0]
             source = docs[first["revision"]]
-            row["research"] = research.assess(public,bank,source["url"],source["candidates"][first["pick"]-1],settings["quality"])
+            # A saved mismatch stays readable when search ranking changes. No
+            # catalog entry can turn a search hit into a measured comparison.
+            row["research"] = research.assess(public,bank,source["url"],source["candidates"][first["pick"]-1],
+                                               settings["quality"],lookup[1])
             row.update(route=reading["role"],scope=None,diagnosis=dict(action=reading["role"],
                        reason=row["research"]["why"],tasks={},control_leads=[]))
             continue

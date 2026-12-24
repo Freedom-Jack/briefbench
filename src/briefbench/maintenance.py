@@ -249,9 +249,15 @@ def search(query, limit=8, *, root=None, index=None):
                          "relations": [r for r in data["relations"] if key in (r["from"], r["to"])]})
     return sorted(rows, key=lambda r: (-r["score"], r["id"]))[:limit]
 
-def action_leads(index,action,hits):
+def action_leads(index,candidate):
     """Look up short names and nearby claims separately from long prose. No evidence transfer."""
     data,records,words,frequency = index
+    c = candidate
+    action = " ".join([c["instruction"],c["quote"],c.get("effect",""),c["kind"]])
+    aspect = " ".join((c["condition"],c["evaluation"].get("outcome",""),c["evaluation"].get("population","")))
+    hits = search(c["instruction"],8,index=index)+search(aspect,4,index=index)
+    if c["instruction"]!=c["quote"]:
+        hits.extend(search(c["quote"],4,index=index))
     def names(text):
         return set(re.findall(r"(?<![\w:/])/[a-z][\w-]*",text.casefold()))
     def terms(text):
@@ -259,19 +265,23 @@ def action_leads(index,action,hits):
     commands,wanted = names(action),terms(action)
     ranked = []
     for key,(body,_,_) in records.items():
-        literal = len(commands & names(body)) if commands else 0
+        identifiers = names(body)
+        literal = len(commands & identifiers)
+        bare = len({s[1:] for s in identifiers} & wanted)
         common = wanted & terms(key)
-        if literal or common:
-            ranked.append((-literal,-len(common),sum(frequency[t] for t in common),key))
+        if literal or bare or common:
+            ranked.append((-literal,-bare,-len(common),sum(frequency[t] for t in common),key))
     direct = [k for *_,k in sorted(ranked)[:4]]
-    seeds = set(direct+[h["id"] for h in hits[:4]])
+    seeds = list(dict.fromkeys(direct+[h["id"] for h in hits[:4]]))
     adjacent = []
     for r in data["relations"]:
         a,b = r["from"],r["to"]
-        if a in seeds or b in seeds:
-            adjacent.append((r["relation"]!="equivalent",b if a in seeds else a))
+        for seed,other in ((a,b),(b,a)):
+            if seed in seeds and other not in seeds:
+                adjacent.append((seeds.index(seed),r["relation"]!="equivalent",other))
+    neighbors = list(dict.fromkeys(k for _,_,k in sorted(adjacent)))
     return list(dict.fromkeys(direct+[h["id"] for h in hits[:6]]+
-                [key for _,key in sorted(set(adjacent))[:6]]+[h["id"] for h in hits]))
+                neighbors[:6]+[h["id"] for h in hits]))
 
 
 def runnable(claim):

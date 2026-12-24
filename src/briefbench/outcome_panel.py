@@ -6,6 +6,7 @@ import re
 
 from . import log, quality
 from .errors import require
+from .evaluation import USE_UNITS
 from .paired_session import digest
 
 SLUG = re.compile(r"[a-z][a-z0-9-]{1,47}")
@@ -121,7 +122,28 @@ def challenge(test):
     return tests
 
 
-def compile_panel(name, panel, occupied):
+def task_terms(prompt):
+    # Keep short identifiers and split unspaced ideographs. A numeric slot is not provenance.
+    stop = {"a","an","and","as","at","by","for","from","in","is","of","on","or","the","to","with"}
+    return {t.casefold() for t in re.findall(r"[\u3400-\u9fff]|[^\W_\d\u3400-\u9fff]+",prompt) if t not in stop}
+
+
+def provenance(home,case):
+    origin = case.get("origin")
+    if not isinstance(origin,dict):
+        require(origin is None or text(origin),"Identify the work behind this case.")
+        return None  # Legacy titles describe work but cannot resolve suspected overlap.
+    from .maintenance import digest as fingerprint
+    require(home and origin.keys()=={"source","task"} and text(origin["task"]) and
+            origin["task"] in case["prompt"] and text(origin["source"]),
+            "Link the exact task in the request to a saved source revision.")
+    doc = quality.load(home/"maintenance","source",origin["source"],fingerprint)
+    require(doc.get("review") and doc["text"].count(origin["task"])==1,
+            "Locate the task once in its reviewed source.")
+    return doc["url"].split("#")[0].rstrip("/"),family(doc["text"]),family(origin["task"])
+
+
+def compile_panel(name, panel, occupied, *, home=None):
     """Compile a shared group independently of sources and techniques. Keep prompts and keys private."""
     require(SLUG.fullmatch(name) and isinstance(panel,dict) and panel.keys()-{"previous","merge","unattended","endpoints"}==
             {"version","date","purpose","mode","cases"} and text(panel["purpose"]) and panel["mode"] in MODES
@@ -160,10 +182,8 @@ def compile_panel(name, panel, occupied):
             test = {k:case[k] for k in ("rubric",*examples)}
             pattern = test
             observed.add("rubric")
-        require("origin" not in case or text(case["origin"]),"Identify the independent work behind this case.")
-        group = digest([role,case["risk"],pattern])
-        family_rows = families.setdefault(group,{})
-        family_rows[key] = " ".join(case.get("origin","").casefold().split())
+        origin = provenance(home,case)
+        families.setdefault(digest([role,pattern]),[]).append((key,origin,task_terms(case["prompt"])))
         output = OUTPUT[mode]
         contract = ""
         if mode=="facts":
@@ -173,10 +193,17 @@ def compile_panel(name, panel, occupied):
                           prompt=case["prompt"].strip()+contract+"\nDeliver only "+output+" in the working directory.",
                           requester_check="unattended" if "unattended" in panel else "observe",outcome_test=test)
         checks[key] = [role+"/"+case["risk"]]
-    for members in families.values():
-        if len(members)>1 and (not all(members.values()) or len(set(members.values()))!=len(members)):
-            failures.append("Same risk and key on "+", ".join(members)+". Keep one or identify independent origins.")
+    # Ignore vocabulary shared by the entire panel, including common submission instructions.
+    common_terms = set.intersection(*(t for group in families.values() for _,_,t in group))
+    for group in families.values():
+        for i,(key,origin,terms) in enumerate(group):
+            for other,prior,old in group[:i]:
+                a,b = terms-common_terms,old-common_terms
+                if 3*len(a & b)>=min(len(a),len(b)) and not (
+                        origin and prior and all(x!=y for x,y in zip(origin,prior))):
+                    failures.append(f"Overlapping work and key on {other}, {key}. Keep one or link distinct source tasks.")
     endpoints = panel.get("endpoints",{})
+    observed.update("use/"+unit for unit in USE_UNITS)
     require(isinstance(endpoints,dict) and all(text(label) and isinstance(e,dict) and e.keys()=={"primary","checks"}
             and e["primary"] in ("correctness","quality","use") and isinstance(e["checks"],list) and e["checks"]
             and all(isinstance(k,str) and k in observed for k in e["checks"]) for label,e in endpoints.items()),
@@ -242,14 +269,14 @@ def catalog(home, panels, occupied):
         return record["panel"]
     for name,value in panels.items():
         panel = restore(name,value) if isinstance(value,str) else value
-        tasks,meta = compile_panel(name,panel,seen)
+        tasks,meta = compile_panel(name,panel,seen,home=home)
         prompts = {family(c["prompt"]) for c in panel["cases"]}
         require(requests.isdisjoint(prompts),"Overlapping requests in different panels. Share each task only once.")
         requests.update(prompts)
         require("previous" in panel or "merge" not in panel,"Name the prior edition before merging.")
         if "previous" in panel:
             previous = restore(name,panel["previous"])
-            before,_ = compile_panel(name,previous,occupied)
+            before,_ = compile_panel(name,previous,occupied,home=home)
             meta["change"] = revision(previous,panel,tasks,before)
         seen.update(tasks)
         entries[name] = tasks,meta

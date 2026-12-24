@@ -336,8 +336,13 @@ def article(subject, url, screen, *options):
                 if cost:=d.get("startup"):
                     rows.append(("Full control pool",f"{len(d['extra_controls'])} additional ordinary tasks · "
                                  f"{cost['new_tokens']:,} estimated tokens with the treatment if starting cold"))
-                if n:=decision.get("readers_per_answer"):
-                    rows.append(("Reader work",f"{2*n*len(decision['cases'])} readings · {n} per answer · time and review calls extra"))
+                if use:=d.get("use_plan"):
+                    rows.append(("Downstream work",f"{use['observations']} observations · {use['per_answer']} per answer · "
+                                 f"{use['method']} ({use['scale']}) · time and review calls extra"))
+                if "incremental" in d and d["incremental"]!=d["cold"]:
+                    add = d["incremental"]
+                    rows.append(("Added to article",f"{add['assignments']} assignments · up to {add['max_new_calls']} turns · "
+                                 f"{add['new_tokens']:,} reserved tokens with shared controls"))
                 rows += [("Targets",", ".join(d["targets"])),("Guards",", ".join(d["guards"]))]
                 if not d["blockers"]:
                     rows.append(("Batch",f"After --save, append --pick {c['pick']} --plan to the same bench article review."))

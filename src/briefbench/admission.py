@@ -76,7 +76,8 @@ def author_review(packet, text, review):
             "Use up to 256 isolated claims and a reason for each skipped paragraph.")
     parts = packet["paragraphs"]
     sections = review.get("sections",[])
-    require(isinstance(sections,list) and len(sections)<=len(parts),"Account for one section of related material at a time.")
+    # Every section consumes at least one distinct paragraph. Report the offending range.
+    require(isinstance(sections,list),"Account for one section of related material at a time.")
     context = {}
     for section in sections:
         require(isinstance(section,list) and len(section)==3 and type(section[0])==type(section[1])==int and
@@ -186,16 +187,27 @@ def author_review(packet, text, review):
             "Review every paragraph. Give a reason only for unassigned paragraph numbers.")
     notes = review.get("remaining",{})
     if context:
-        residues = {str(a) for a,_ in remaining(packet,text,readings,skipped,{})}
-        by_section = {start:context[p] for start,_,p in passages(text,parts) if p in context and start in residues}
         require(isinstance(notes,dict),"Identify the reasons for individual unassigned passages.")
+        residues = {str(a) for a,_ in remaining(packet,text,readings,skipped,{})}
+        local = {str(a) for a,b,_ in sections if a==b}
+        by_section = {start:context[p] for start,_,p in passages(text,parts)
+                      if p in local and start in residues and start not in notes}
         notes = by_section | notes
     unassigned = remaining(packet,text,readings,skipped,notes)
     omissions = {k:digest(" ".join((skipped[p] if p in skipped else notes[k]).split()))
                  for k,_,p in passages(text,parts) if p in skipped or k in notes}
     if unassigned:
+        # A complete seal still needs every omission. During drafting, hold only the
+        # claims whose action, condition or asserted consequence shares that paragraph.
+        gaps = {a for a,_ in unassigned}
+        counts = {}
+        for start,_,p in passages(text,parts):
+            if int(start) in gaps:
+                counts[p] = counts.get(p,0)+1
         for reading in readings:
-            reading["open_passages"] = len(unassigned)
+            n = sum(counts[p] for p in counts if any(a<parts[p][1] and b>parts[p][0] for a,b in reading["spans"].values()))
+            if n:
+                reading["open_passages"] = n
     for c in normalized:
         if c["host"]["eligible"] and (issues:=design_issues(c,text,c["evaluation"])):
             c["host"]["issues"] = issues
@@ -329,12 +341,23 @@ def design_issues(candidate, text, spec):
         # requested artifact. A separate correctness predicate changes the question.
         production = (r"(?:(?:attach(?:es)?|suppl(?:y|ies))|(?:show|mark|display|print|contain|quote|list|provide|"
                       r"include|mention|append|cite|emit|flag|label|name|give|record|use)s?)\b")
+        passive = (r"(?:appears?|(?:is|are|was|were)\s+(?:present|shown|listed|attached|given|supplied|printed|"
+                   r"provided|displayed|cited|included|mentioned|recorded|visible))\b")
+        # Presence ratios sometimes put the counted noun after the verb or use a relative clause.
+        for phrase in re.split(r"[;:.!?；。！？：\n]",value.casefold()):
+            if (re.search(r"(?:包含|含有|附有|列出|展示|显示|出现|给出|提供|标注|写有|带有).{1,36}(?:占比|比例|比率|百分比)",phrase)
+                    and not re.search(r"正确|准确|有效|错误|误导|一致|相关|可验证|完整|遗漏|缺失",phrase)):
+                return True
+            if (re.search(r"\b(?:anteil|anzahl|prozentsatz)\b.{1,90}\b(?:mit|enthalten|enthält|zeigen|"
+                          r"aufgeführt|angegeben|angezeigt|genannt|dargestellt|vorhanden)\b",phrase)
+                    and not re.search(r"\b(?:korrekt|richtig|falsch|fehler|gültig|genau|vollständig)\w*",phrase)):
+                return True
         for clause in re.split(r"[,;:.!?，；。！？：\n]",value.casefold()):
             counted = (r"(?:\b(?:share|fraction|percentage|proportion|count|number) of\s+|\A\s*)"
                        r"(?:[\w-]+\s+){0,2}[\w-]+s\s+")
             if (re.search(r"\bhow many\b(?:[\s-]+\w+){1,6}\s+"+production,clause)
                     or re.search(counted+r"(?:that|which)\s+(?:also\s+)?"+production,clause)
-                    or re.search(counted+r"(?:where|in which)\s+(?:[\w-]+\s+){1,7}(?:appears?|is present|are present)\b",clause)):
+                    or re.search(counted+r"(?:where|in which)\s+(?:[\w-]+\s+){1,7}"+passive,clause)):
                 if not re.search(r"\b(?:correct(?:ly)?|accurate(?:ly)?|wrong|incorrect(?:ly)?|errors?|valid|"
                                  r"verified|misleading|false|sufficient|relevant|supported|unsupported)\b",clause):
                     return True

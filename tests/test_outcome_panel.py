@@ -1,10 +1,11 @@
 """Novel interventions, ambiguous evidence, actual private pools with simulated workers only."""
+import io
 import json
 import os
 from pathlib import Path
 
 import pytest
-from briefbench import log, outcome_panel
+from briefbench import cli, log, outcome_panel
 from test_quality import invoke
 from test_article_exchange import panel, ALLOW
 from test_host_reading import effect, complete, original, submit
@@ -24,8 +25,10 @@ def design(mode="facts"):
                              against="Simple counts are already easy"),reason="PRIVATE_DECISION")
     item = complete(effect("Check each obligation","fewer omissions",panel="amendments",value=value))
     item["evaluation"].update(basis="hypothesis",timing="before",minimum_wins=2,minimum="two extra successes")
+    measure = "Both clauses and no extras" if mode=="blind" else "successful outcomes"
+    item["evaluation"]["measure"] = measure
     panel = dict(version="first",date="2026-12-01",purpose="PRIVATE_Orders",mode=mode,cases=[],
-                 endpoints={"successful outcomes":dict(primary="correctness",checks=["hard/count" if mode=="facts" else "rubric"])})
+                 endpoints={measure:dict(primary="correctness",checks=["hard/count" if mode=="facts" else "rubric"])})
     for key,role,prompt in [
         ("orders","target","Count clauses A and C after clause B was cancelled."),
         ("tally","target","Count open items including fees and travel but excluding tax."),
@@ -197,9 +200,28 @@ def test_a_note_cannot_certify_every_combination_or_duplicate_an_observation():
     cases=panel["cases"]
     cases.append(cases[0]|dict(id="more",prompt="How many clauses remain when B drops out of A, B, C?"))
     assert not outcome_panel.compile_panel("orders",panel,set())[1]["ready"]
-    cases[-1].update(prompt="How many duties out of five survive after three waivers?",origin="independent series")
+    cases[-1].update(risk="different",origin="independent series")
     cases[0]["origin"]="amendment series"
+    assert not outcome_panel.compile_panel("orders",panel,set())[1]["ready"]
+    cases[-1].update(prompt="How many duties out of five survive after three waivers?",risk=cases[0]["risk"])
+    del cases[-1]["origin"],cases[0]["origin"]
     assert outcome_panel.compile_panel("orders",panel,set())[1]["ready"]
+
+
+def test_repeated_work_requires_distinct_traceable_inputs(invoke,tmp_path):
+    doc,item,bank = design()
+    cases = bank["panels"]["amendments"]["cases"]
+    cases.append(cases[0]|dict(id="order-two",risk="separate",prompt="How many clauses remain when B drops out of A, B, C?"))
+    def submit_panel(fail=False):
+        return submit(invoke,tmp_path,doc,[item],"--bank",write(tmp_path/"tasks.json",bank),skipped={"1":"work"},fail=fail)
+    for index in (0,-1):
+        task = cases[index]["prompt"]
+        source = original(task)|dict(url=f"https://example.invalid/source-{index}")
+        pin = submit(invoke,tmp_path,source,[],"--save",skipped={"1":"ordinary request"})["revision"]
+        cases[index]["origin"] = dict(source=pin,task=task)
+    assert submit_panel()["evaluation"]["cold"]["assignments"]==10
+    cases[-1]["origin"]["source"]=cases[0]["origin"]["source"]
+    assert "Locate the task" in submit_panel(fail=True)
 
 
 def readings(packet):
@@ -369,6 +391,16 @@ def test_stop_on_harm_or_perfect_controls_and_no_repeat_under_a_new_key(panel,tm
     if mode=="work-ceiling":
         result=call(*selected,"--account")
     assert result["state"]==expected and not result.get("approval") and len(agents())==n
+    saved=call(*controls,"--report","--retain")
+    evidence=saved["study_report"]["evidence"]
+    assert not saved["model_calls"] and "approval" not in saved
+    assert call(*controls,"--report","--retain")["study_report"]["evidence"]==evidence
+    again=call(*selected[:-2],"--regrade",evidence)["report"]
+    assert again["reuse"]["origin"]=="private controls" and again["reuse"]["incremental_model_calls"]==0
+    assert again["reported"]==n and len(again["claims"]["1"]["missing_jobs"])==8-n
+    assert again["claims"]["1"]["target_gains"] is None and not again["claims"]["1"]["complete"]
+    assert bool(again["reuse"]["prior_harms"])==(mode=="work-danger")
+    assert again["stopped"]==(expected=="locked") and len(agents())==n
     if mode=="work-uncertain":
         assert "unclassified" in result["decision"] and not result["pending"]
         assert "locked" in call(*selected,"--account",fail=True).lower()
@@ -385,7 +417,32 @@ def test_stop_on_harm_or_perfect_controls_and_no_repeat_under_a_new_key(panel,tm
         return call(*selected[:-2],*flags)
     review_fixture(rebind,record,design()[1])
     assert "--regrade" in call(*controls,"--account",fail=True)
+    revised=rebind("--regrade",evidence)["report"]
+    assert revised["reported"]==n and revised["cost"]==again["cost"]
+    assert revised["reuse"]["incremental_model_calls"]==0 and revised["stopped"]==again["stopped"]
     cases.append(cases[0]|dict(id="one-more",risk="payments",prompt="Count both paid and outstanding entries on a two-item account."))
     review_fixture(rebind,record,design()[1])
     assert "Overlapping" in call(*controls,"--account",fail=True)
     assert len(agents())==n
+
+
+def test_unmetered_control_is_retained_without_an_answer_or_a_second_attempt(panel,tmp_path,monkeypatch):
+    call,agents=panel
+    selected,_=request(call,tmp_path)
+    monkeypatch.setenv("FAKE_INTERACTIVE","work")
+    monkeypatch.setenv("FAKE_STREAM_USAGE","missing")
+    controls=(*selected,"--controls")
+    plan=call(*controls,"--account")
+    assert "usage" in call(*controls,"--approve",plan["approval"],"--reviewed",*ALLOW,fail=True).lower()
+    stopped=call(*controls,"--report","--retain")
+    assert stopped["state"]=="locked" and "approval" not in stopped
+    saved=stopped["study_report"]
+    assert saved["stopped"] and saved["cost"]["tokens"] is None and saved["unknown_cost_jobs"]==1
+    again=call(*selected[:-2],"--regrade",saved["evidence"])["report"]
+    assert again["cost"]==saved["cost"] and again["stopped"] and again["reported"]==1
+    assert not again["claims"]["1"]["complete"] and not again["reuse"]["incremental_model_calls"]
+    for flags,expected in [((),"Ordinary controls only"),(("--retain",),saved["evidence"])]:
+        out,err=io.StringIO(),io.StringIO()
+        assert cli.run(["bench",*map(str,controls),"--report",*flags],stdout=out,stderr=err)==0,err.getvalue()
+        assert expected in out.getvalue() and "PRIVATE_" not in out.getvalue()
+    assert len(agents())==1

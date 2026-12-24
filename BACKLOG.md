@@ -10,6 +10,23 @@ The five-article set comes from [More case studies: famous practitioners](docs/r
 
 ## Resume here
 
+**24 December 2026 · Retest follow-up.** The
+[targeted return](https://github.com/Freedom-Jack/briefbench/blob/7c0f438872b6b494a387ad329560e72127ef2714/orders/20261224-153623-1226/RESULT.md)
+on `8f0ef2b` recorded 197 passes and one reproducible section diagnostic
+failure. Stand-ins stopped on unresolved work. Twenty supplied products
+could be regraded without new calls. The native controls could not be
+retained after a stop. The [review](https://github.com/Freedom-Jack/briefbench/blob/7c0f438872b6b494a387ad329560e72127ef2714/orders/20261224-153623-1226/artifacts/findings.md)
+also found a history mismatch, blanket holds, weak measurement checks
+and double pricing after a label change. The synthetic challenge had
+one reader and one grading dispute remains open.
+
+Next, retest the revised [article workflow](docs/research-agent.md)
+on Computer B with offline stand-ins, including the original failure,
+unmetered stops, false holds and cost counterexamples. Review the
+returned evidence on the next maintainer request. Independent reading,
+actual usage savings and practical outcomes remain unverified.
+No live work, adoption or release is authorized.
+
 **24 December 2026 · Research agent decision and scoring retest.** The
 [returned candidate](https://github.com/Freedom-Jack/briefbench/blob/6e295aceff7660b67fdaa343653663440e6fb7fe/orders/20261224-143801-598/RESULT.md)
 on `1c0203d` recorded 1,890 offline passes, two platform skips and ten
@@ -20,12 +37,9 @@ held-out products still needed interpretation. The same reader's
 revised key does not establish accuracy.
 
 The [counterexamples](https://github.com/Freedom-Jack/briefbench/blob/6e295aceff7660b67fdaa343653663440e6fb7fe/orders/20261224-143801-598/artifacts/findings.md)
-require a targeted offline retest of the revised [article workflow](docs/research-agent.md)
-on Computer B. Check independent picks, measurement fit, skipped
-passages, history, overlapping alternatives, costs and unresolved harm.
-Keep failures and false holds visible. Review the return on the
-maintainer's next request. Research quality, transfer and actual usage
-savings remain open. No live experiment or release authority.
+led to the targeted return above. Its scope was independent picks,
+measurement fit, skipped passages, history, overlapping alternatives,
+costs and unresolved harm.
 
 **Earlier 24 December returns.** The
 [first return](https://github.com/Freedom-Jack/briefbench/blob/a3b81dbff9098fb0ae0fdb0f1ed65b19d65295de/orders/20261224-053347-1433/RESULT.md)
