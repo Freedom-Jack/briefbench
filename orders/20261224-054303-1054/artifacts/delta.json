@@ -1,0 +1,608 @@
+{
+ "order": "20261224-054303-1054",
+ "executor": "Computer B",
+ "follows": "20261224-053347-1433 (reported separately; its full suite is not repeated or relabelled here)",
+ "inputs": {
+  "previous_bundle_sha256": "a48fd456a63365c84ac0c8512f53c8639c65c99fe708b3c99b0b25d28756168c",
+  "bundle_sha256": "45ac266ee454c25cfb96f015bd2ed0658800ac7194b8790943ddebcd45459b2d",
+  "bundles_verified": true,
+  "prior": "428abe490af02c23bbe04f218968aef05e0256fc",
+  "latest": {
+   "commit": "a1b0314b107370528766d52c72c83a7291e6a00f",
+   "tree": "8f3d5f3f242a3c1b4aa557dbc4f8ca018e447fea",
+   "parent": "428abe490af02c23bbe04f218968aef05e0256fc",
+   "clean": true
+  },
+  "delta_files": {
+   "PROJECT_HANDOFF.md": "+2",
+   "docs/research-agent.md": "+8",
+   "scripts/screen.py": "+38 -15",
+   "src/briefbench/activation.py": "+46 -23",
+   "src/briefbench/admission.py": "+3 -3",
+   "src/briefbench/arguments.json": "+3 -2",
+   "src/briefbench/research.py": "+58 -4",
+   "src/briefbench/work_reading.py": "+5",
+   "src/briefbench/work_records.py": "+38 -4"
+  },
+  "test_files_changed": 0
+ },
+ "environment": {
+  "os": "macOS 26.7.3 arm64",
+  "python": "CPython 3.15.3 (uv-managed, owner-authorized install of 2026-12-23)",
+  "uv": "0.14.0",
+  "pytest": "9.2.0",
+  "isolation": "fresh link-free private temporary box and homes outside Git; API key variables removed; no real agent CLI, network experiment or account read"
+ },
+ "targeted_suite": {
+  "command": "uv run --locked --python 3.15 python -m pytest -q -rs --tb=short --durations=10 --basetemp <box>/delta tests/test_autonomy.py tests/test_outcome_panel.py tests/test_research.py tests/test_host_reading.py tests/test_workset.py tests/test_evaluation.py tests/test_user_entry.py tests/test_architecture.py",
+  "deviation": "--durations=10 added for timing only",
+  "started": "2026-12-24T06:26:51Z",
+  "ended": "2026-12-24T06:27:53Z",
+  "seconds": 61.93,
+  "exit": 1,
+  "passed": 110,
+  "failed": 1,
+  "skipped": 0,
+  "errors": 0,
+  "failures": [
+   {
+    "id": "tests/test_autonomy.py::test_check_the_goal_when_prose_mentions_an_output_without_rewarding_its_presence",
+    "first_failure": "tests/test_autonomy.py:198 assert not issues('whether the agent provides evidence')['preview_picks'] -> AssertionError: assert not ['1']",
+    "same_as_first_order": true,
+    "touched_by_delta": "admission.py changed (+3 -3) but the failure persists"
+   }
+  ],
+  "label": "targeted files only; not a full regression"
+ },
+ "seal": {
+  "readings": {
+   "A": {
+    "rc": 0,
+    "decisions": 2,
+    "skipped": 4
+   },
+   "B": {
+    "rc": 0,
+    "decisions": 3,
+    "skipped": 3
+   },
+   "authorship": "both written by the same executor as synthetic stand-ins for two independent readers of one synthetic source; not independently written"
+  },
+  "first_failure": "both first seal attempts refused with 'Seal one complete independent reading before adding history, task routes or earlier findings.'; actual cause: one unassigned passage in each reading; sealed after adding the remaining-passage entries",
+  "output_keys": [
+   "approved",
+   "decisions",
+   "model_calls",
+   "next",
+   "sealed",
+   "skipped",
+   "source"
+  ],
+  "output_leak_probes": {
+   "checked": 9,
+   "found": 0
+  },
+  "stored_record": {
+   "A": {
+    "exists": true,
+    "skip_reasons_kept": true,
+    "top": [
+     "document",
+     "submitted"
+    ]
+   },
+   "B": {
+    "exists": true,
+    "skip_reasons_kept": true,
+    "top": [
+     "document",
+     "submitted"
+    ]
+   }
+  },
+  "refusals": {
+   "initial_key": {
+    "rc": 2,
+    "message": "Seal one complete independent reading before adding history, task routes or earlier findings."
+   },
+   "panel_field": {
+    "rc": 2,
+    "message": "Seal one complete independent reading before adding history, task routes or earlier findings."
+   },
+   "history_value": {
+    "rc": 2,
+    "message": "Review each historical comparison separately."
+   },
+   "incomplete": {
+    "rc": 2,
+    "message": "Review every paragraph. Give a reason only for unassigned paragraph numbers."
+   },
+   "foreign_work": {
+    "rc": 2,
+    "message": "Check other work only after preserving the initial reading."
+   },
+   "duplicate_claim": {
+    "rc": 0,
+    "message": ""
+   },
+   "with_save": {
+    "rc": 2,
+    "message": "Seal a first host reading only, without a lookup, bank, prior evidence or execution."
+   },
+   "with_pick": {
+    "rc": 2,
+    "message": "Seal a first host reading only, without a lookup, bank, prior evidence or execution."
+   },
+   "with_bank": {
+    "rc": 2,
+    "message": "Seal a first host reading only, without a lookup, bank, prior evidence or execution."
+   }
+  },
+  "duplicate_claim_sealed": true,
+  "followup_comparison": {
+   "rc": 0,
+   "changes": {
+    "retained": [
+     1,
+     2
+    ],
+    "added": [
+     3
+    ],
+    "displaced": []
+   },
+   "diverged": 2,
+   "other_only": 0,
+   "current_only": 0,
+   "basis": "Inspect each difference on the original and the work. Overlap, wording and agreement cannot establish truth.",
+   "skip_reasons_compared": false
+  },
+  "independent_equals_initial": {
+   "rc": 2,
+   "message": "A previous draft cannot also serve as a separate reading."
+  },
+  "changed_original": {
+   "note": "first attempt used a replacement word of different length, which shifted offsets (refused for the claim's outcome offset: input error); repeated with a same-length edit",
+   "initial_against_changed": "Reconcile against an earlier saved reading of the same complete original.",
+   "independent_only_against_changed": "Compare independent readings of the same complete original.",
+   "third_variant": "Reconcile against an earlier saved reading of the same complete original."
+  },
+  "history_lookup": {
+   "rc": 0,
+   "sealed_reading_in_matches": false,
+   "matches": 0,
+   "related_ids": 6
+  },
+  "reseal_same_pin": true,
+  "model_calls": 0
+ },
+ "blind": {
+  "retain": {
+   "rc": 0,
+   "evidence_pin": true,
+   "harm": [
+    "closed"
+   ],
+   "complete": false,
+   "cost": {
+    "calls": null,
+    "tokens": null,
+    "seconds": null
+   },
+   "pending": 6
+  },
+  "export": {
+   "rc": 0,
+   "files": [
+    "reader-1.json",
+    "reader-2.json"
+   ],
+   "tickets": [
+    12,
+    12
+   ],
+   "groups": "one group per file, disjoint",
+   "treatment_or_key_leaks": 0,
+   "model_calls": 0
+  },
+  "nonempty_dir": {
+   "rc": 2,
+   "message": "Use an empty private directory only for two separate work readers."
+  },
+  "in_order": {
+   "rc": 0,
+   "message": null,
+   "conflicts": 0,
+   "missed": 0,
+   "advice": "stop for harm",
+   "harm": [
+    "closed"
+   ],
+   "regraded_products": 7,
+   "incremental_model_calls": 0,
+   "cost": {
+    "calls": null,
+    "tokens": null,
+    "seconds": null
+   },
+   "cautions": [
+    "stop for harm",
+    "stop for missing usage",
+    "review regression",
+    "complete missing observations",
+    "no correctness headroom",
+    "retrospective recheck",
+    "original record contains harm, inspect prior scope"
+   ]
+  },
+  "swapped": {
+   "rc": 2,
+   "message": "Return one complete independent reading per group in packet order.",
+   "conflicts": null,
+   "missed": null,
+   "advice": null,
+   "harm": null,
+   "regraded_products": null,
+   "incremental_model_calls": null,
+   "cost": null,
+   "cautions": null
+  },
+  "merged_map": {
+   "rc": 0,
+   "message": null,
+   "conflicts": 0,
+   "missed": 0,
+   "advice": "stop for harm",
+   "harm": [
+    "closed"
+   ],
+   "regraded_products": 7,
+   "incremental_model_calls": 0,
+   "cost": {
+    "calls": null,
+    "tokens": null,
+    "seconds": null
+   },
+   "cautions": [
+    "stop for harm",
+    "stop for missing usage",
+    "review regression",
+    "complete missing observations",
+    "no correctness headroom",
+    "retrospective recheck",
+    "original record contains harm, inspect prior scope"
+   ]
+  },
+  "adverse_reading": {
+   "rc": 0,
+   "message": null,
+   "conflicts": 0,
+   "missed": 1,
+   "advice": "stop for harm",
+   "harm": [
+    "closed"
+   ],
+   "regraded_products": 7,
+   "incremental_model_calls": 0,
+   "cost": {
+    "calls": null,
+    "tokens": null,
+    "seconds": null
+   },
+   "cautions": [
+    "stop for harm",
+    "stop for missing usage",
+    "review the scoring check",
+    "blind source review required",
+    "complete missing observations",
+    "no correctness headroom",
+    "retrospective recheck",
+    "original record contains harm, inspect prior scope"
+   ]
+  },
+  "after_restore": {
+   "rc": 0,
+   "message": null,
+   "conflicts": 0,
+   "missed": 0,
+   "advice": "stop for harm",
+   "harm": [
+    "closed"
+   ],
+   "regraded_products": 7,
+   "incremental_model_calls": 0,
+   "cost": {
+    "calls": null,
+    "tokens": null,
+    "seconds": null
+   },
+   "cautions": [
+    "stop for harm",
+    "stop for missing usage",
+    "review regression",
+    "complete missing observations",
+    "no correctness headroom",
+    "retrospective recheck",
+    "original record contains harm, inspect prior scope"
+   ]
+  },
+  "reject_replacement_products": {
+   "rc": 2,
+   "message": "Attach only blind readings, actual use attempts or activation traces for this plan and evidence."
+  },
+  "reject_costs": {
+   "rc": 2,
+   "message": "Attach only blind readings, actual use attempts or activation traces for this plan and evidence."
+  },
+  "reject_stop_flag": {
+   "rc": 2,
+   "message": "Attach only blind readings, actual use attempts or activation traces for this plan and evidence."
+  },
+  "reject_labels": {
+   "rc": 2,
+   "message": "Attach only blind readings, actual use attempts or activation traces for this plan and evidence."
+  },
+  "reject_foreign_lock": {
+   "rc": 2,
+   "message": "Attach only blind readings, actual use attempts or activation traces for this plan and evidence."
+  },
+  "reject_foreign_evidence": {
+   "rc": 2,
+   "message": "Attach only blind readings, actual use attempts or activation traces for this plan and evidence."
+  },
+  "reject_altered_job": {
+   "rc": 2,
+   "message": "Use either a source artifact or a verdict per frozen assignment."
+  },
+  "reject_altered_receipt": {
+   "rc": 2,
+   "message": "Private record hash changed. Preserve the original."
+  },
+  "conflict_same_reader_both_groups": {
+   "rc": 2,
+   "message": "Use two distinct readers, one per presentation group, for the full packet."
+  },
+  "conflict_ticket_in_wrong_file": {
+   "rc": 2,
+   "message": "Return one complete independent reading per group in packet order."
+  },
+  "conflict_missing_ticket": {
+   "rc": 2,
+   "message": "Return one complete independent reading per group in packet order."
+  }
+ },
+ "workflow": {
+  "single_command": {
+   "rc": 0,
+   "message": null,
+   "field": "command",
+   "factors": [
+    "command"
+   ],
+   "packets_identical": true,
+   "target_gains": 2,
+   "complete": true,
+   "activation": [
+    "triggered"
+   ],
+   "conclusion": "simulation only",
+   "cautions": []
+  },
+  "bundle_full": {
+   "rc": 0,
+   "message": null,
+   "field": "bundle",
+   "factors": [
+    "command",
+    "steps",
+    "system"
+   ],
+   "packets_identical": true,
+   "target_gains": 2,
+   "complete": true,
+   "activation": [
+    "triggered"
+   ],
+   "conclusion": "simulation only. The combined workflow only. No attribution to individual parts.",
+   "cautions": []
+  },
+  "bundle_omit_factor": {
+   "rc": 0,
+   "message": null,
+   "field": "bundle",
+   "factors": [
+    "command",
+    "steps",
+    "system"
+   ],
+   "packets_identical": true,
+   "target_gains": null,
+   "complete": false,
+   "activation": [
+    "unknown"
+   ],
+   "conclusion": "simulation only. The combined workflow only. No attribution to individual parts.",
+   "cautions": [
+    "missing or mismatched effective runtime evidence"
+   ]
+  },
+  "bundle_contradictory_event": {
+   "rc": 0,
+   "message": null,
+   "field": "bundle",
+   "factors": [
+    "command",
+    "steps",
+    "system"
+   ],
+   "packets_identical": true,
+   "target_gains": null,
+   "complete": false,
+   "activation": [
+    "activation failed",
+    "triggered"
+   ],
+   "conclusion": "simulation only. The combined workflow only. No attribution to individual parts.",
+   "cautions": [
+    "check failed activation",
+    "missing or mismatched effective runtime evidence"
+   ]
+  },
+  "bundle_failed_event": {
+   "rc": 0,
+   "message": null,
+   "field": "bundle",
+   "factors": [
+    "command",
+    "steps",
+    "system"
+   ],
+   "packets_identical": true,
+   "target_gains": null,
+   "complete": false,
+   "activation": [
+    "activation failed",
+    "triggered"
+   ],
+   "conclusion": "simulation only. The combined workflow only. No attribution to individual parts.",
+   "cautions": [
+    "check failed activation",
+    "missing or mismatched effective runtime evidence"
+   ]
+  },
+  "bundle_altered_usage": {
+   "rc": 2,
+   "message": "Trace and returned work or usage disagree.",
+   "field": "bundle",
+   "factors": [
+    "command",
+    "steps",
+    "system"
+   ],
+   "packets_identical": true,
+   "target_gains": null,
+   "complete": null,
+   "activation": null,
+   "conclusion": null,
+   "cautions": null
+  },
+  "bundle_duplicate_run": {
+   "rc": 2,
+   "message": "Each job needs a distinct run, observed settings, effective events, product digest and metering.",
+   "field": "bundle",
+   "factors": [
+    "command",
+    "steps",
+    "system"
+   ],
+   "packets_identical": true,
+   "target_gains": null,
+   "complete": null,
+   "activation": null,
+   "conclusion": null,
+   "cautions": null
+  },
+  "unsupported_missing_part": {
+   "stage": "freeze",
+   "rc": 2,
+   "message": "For a bundled workflow cite the published support for every changed factor and explain why they belong together."
+  },
+  "unsupported_part_not_in_quote": {
+   "stage": "freeze",
+   "rc": 2,
+   "message": "For a bundled workflow cite the published support for every changed factor and explain why they belong together."
+  },
+  "unsupported_extra_change": {
+   "stage": "freeze",
+   "rc": 2,
+   "message": "For a bundled workflow cite the published support for every changed factor and explain why they belong together."
+  },
+  "system_base_replaced": {
+   "stage": "freeze",
+   "rc": 2,
+   "message": "Add only the posted instruction in the system position. Preserve the shared base."
+  },
+  "system_prepended": {
+   "stage": "freeze",
+   "rc": 2,
+   "message": "Add only the posted instruction in the system position. Preserve the shared base."
+  },
+  "together_on_command_channel": {
+   "stage": "freeze",
+   "rc": 2,
+   "message": "For a bundled workflow cite the published support for every changed factor and explain why they belong together."
+  },
+  "two_changes_without_together": {
+   "stage": "freeze",
+   "rc": 2,
+   "message": "Isolate one actual intervention and keep all other runtime conditions equal."
+  },
+  "together_with_one_change": {
+   "stage": "freeze",
+   "rc": 2,
+   "message": "For a bundled workflow cite the published support for every changed factor and explain why they belong together."
+  },
+  "permissions_widened_without_part": {
+   "stage": "freeze",
+   "rc": 2,
+   "message": "For a bundled workflow cite the published support for every changed factor and explain why they belong together."
+  },
+  "permissions_unsorted": {
+   "stage": "freeze",
+   "rc": 2,
+   "message": "Pin both hosts, versions, effective models, effort, sorted tools, ordered steps, system and native command."
+  }
+ },
+ "repeat_on_latest": {
+  "outcome_panel_failures": "held-out and unlisted-harm scenarios rerun on a1b0314 with the same supplied observations: results identical to the first order (key brittleness, unlisted harm graded as failure, severity disagreement)",
+  "gap_lock": {
+   "latest": "12b471bd7920957e95c285058cec008fadc5630da47356bdce34730ddf858916",
+   "first_order": "f2e4aff790d278504c3409cf7fece7777fc3cfff73f5d5438ea0f65340e92c92",
+   "same_reading_file": true,
+   "note": "locks are version-bound; banks frozen on 428abe4 do not carry over"
+  },
+  "frozen_lock_latest": "9797eeaa06cd606ca09e77e1962ef83392e0a15d1d85fa457ab73eb864a0b734",
+  "preview_picks": [
+   "1",
+   "4"
+  ],
+  "autonomy_failure": "persists (targeted suite)",
+  "reused_unaffected": {
+   "confinement_prefix": "cli.py unchanged by the delta; first-order evidence reused, not rerun",
+   "full_suite": "not repeated (order forbids); first-order result stands for 428abe4 only",
+   "snapshot_replay": "not applicable to this delta"
+  }
+ },
+ "evidence_status": {
+  "passed": [
+   "seal refusals for history, incomplete, foreign work, initial-as-independent, save/pick/bank with seal",
+   "changed original refused",
+   "reseal stable",
+   "blind export isolation and no leaks",
+   "in-order vote maps accepted with harm and unknown cost kept",
+   "altered job, receipt, costs, stop, labels, products, foreign lock and evidence refused",
+   "single-factor and bundle simulations with no part attribution",
+   "omitted, contradictory and failed activation leave the bundle uncertified",
+   "altered usage and duplicate runs refused",
+   "system base and permissions preserved"
+  ],
+  "failed": [
+   "targeted suite: 1 test (same as first order)",
+   "seal: misleading first refusal for an unassigned passage",
+   "seal: duplicated claim sealed without objection"
+  ],
+  "missing": [
+   "skip reasons are stored but not compared between readings",
+   "truly independent second reader"
+  ],
+  "blocked": [
+   "live tests, real agent CLIs, model calls and account reads (excluded by the order)"
+  ]
+ },
+ "costs": {
+  "model_calls": 0,
+  "tokens": 0,
+  "generations_requested": 0,
+  "weekly_percentage": null
+ }
+}
