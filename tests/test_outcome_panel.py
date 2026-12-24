@@ -24,13 +24,14 @@ def design(mode="facts"):
                              against="Simple counts are already easy"),reason="PRIVATE_DECISION")
     item = complete(effect("Check each obligation","fewer omissions",panel="amendments",value=value))
     item["evaluation"].update(basis="hypothesis",timing="before",minimum_wins=2,minimum="two extra successes")
-    panel = dict(version="first",date="2026-12-01",purpose="PRIVATE_Orders",mode=mode,cases=[])
+    panel = dict(version="first",date="2026-12-01",purpose="PRIVATE_Orders",mode=mode,cases=[],
+                 endpoints={"successful outcomes":dict(primary="correctness",checks=["hard/count" if mode=="facts" else "rubric"])})
     for key,role,prompt in [
         ("orders","target","Count clauses A and C after clause B was cancelled."),
         ("tally","target","Count open items including fees and travel but excluding tax."),
         ("closed","boundary","On a routine order count clauses excluding the waived ones: A, B (waived), C."),
         ("intact","guard","On a routine day count the two outstanding items in A, B.")]:
-        extra = (dict(hard={"count":[2,"two"]},quality={},danger={"count":[0]},closed={"count":"Exact count codes in this fixture"},
+        extra = (dict(hard={"count":[2,"two"]},quality={},danger={"count":[0]},
                       alternative={"count":"two"},imitation={"count":1})
                  if mode=="facts" else dict(rubric="Both clauses and no extras, prefer specific explanations",
                  alternative="The first and last clauses apply.",imitation="It is enough to mention one."))
@@ -156,6 +157,51 @@ def test_private_results_are_recomputed_and_costed_even_on_unknowns(invoke,tmp_p
     assert report()["blocked_by_harm"]
 
 
+def test_known_failure_and_unknown_harm_need_both_a_verdict_and_a_pause(invoke,tmp_path):
+    doc,item,bank = design()
+    task = bank["panels"]["amendments"]["cases"][0]
+    task.update(closed={"count":"Legacy assertion of a closed vocabulary"})
+    task["hard"]["signed"]=[True]
+    task["alternative"]["signed"]=True
+    def send(*args):
+        return submit(invoke,tmp_path,doc,[item],"--bank",write(tmp_path/"panel.json",bank),*args,skipped={"1":"work"})
+    plan=send("--save")
+    cases=plan["evaluation"]["claims"]["1"]["cases"]
+    key=cases["orders"]["advice"]
+    artifacts={c[s]:dict(changes={"result.json":json.dumps({"count":2} | ({"signed":True} if n=="orders" else {}))})
+               for n,c in cases.items() for s in ("ordinary","advice")}
+    obs=dict(kind="synthetic",lock=plan["lock"],stopped=False,artifacts=artifacts,ratings={},returns={},
+             costs={k:dict(calls=1,tokens=100,seconds=4) for k in artifacts})
+    for product,expected in [({"count":"II","signed":True},"review"),({"count":"II","signed":False},"fail"),
+                             ({"count":"II"},"fail"),({"count":0},"harm")]:
+        artifacts[key]["changes"]["result.json"]=json.dumps(product)
+        report=send("--observations",write(tmp_path/"obs.json",obs))["report"]
+        claim=report["claims"]["1"]
+        assert claim["cases"]["orders"]["advice"]==expected
+        if expected!="harm":
+            assert report["review_pending"]==1 and claim["cases"]["orders"]["check_pending"]==["advice"]
+            assert not claim["complete"] and not claim["primary_complete"] and claim["target_gains"] is None
+        else:
+            assert claim["blocked_by_harm"]
+
+
+def test_a_note_cannot_certify_every_combination_or_duplicate_an_observation():
+    test=dict(hard={"unit":["hour","day"],"minutes":[60,1440]},quality={},independent="Unverified assertion",
+              alternative={"unit":"day","minutes":1440},imitation={"unit":"hour","minutes":1440})
+    assert not all(outcome_panel.challenge(test).values())
+    assert not outcome_panel.grade(test,test["imitation"])["correct"]
+    test.pop("independent")
+    test["joint"]=[dict(unit="hour",minutes=60),test["alternative"]]
+    assert all(outcome_panel.challenge(test).values()) and not outcome_panel.grade(test,test["imitation"])["correct"]
+    panel=design()[2]["panels"]["amendments"]
+    cases=panel["cases"]
+    cases.append(cases[0]|dict(id="more",prompt="How many clauses remain when B drops out of A, B, C?"))
+    assert not outcome_panel.compile_panel("orders",panel,set())[1]["ready"]
+    cases[-1].update(prompt="How many duties out of five survive after three waivers?",origin="independent series")
+    cases[0]["origin"]="amendment series"
+    assert outcome_panel.compile_panel("orders",panel,set())[1]["ready"]
+
+
 def readings(packet):
     votes = {}
     for ticket,case in packet.items():
@@ -241,6 +287,9 @@ def test_blinded_control_review_gates_private_treatment_and_is_not_the_final_vot
 
 def test_regrade_exact_products_keeps_old_losses_costs_and_missing_work(invoke,tmp_path):
     doc,item,bank = design()
+    # A recorded prior negative, not an assumption about every unlisted string.
+    for case in bank["panels"]["amendments"]["cases"]:
+        case["reject"]={"count":["TWO"]}
     def send(*flags,fail=False):
         return submit(invoke,tmp_path,doc,[item],"--bank",write(tmp_path/"p.json",bank),*flags,skipped={"1":"work"},fail=fail)
     prior=send("--save")
@@ -255,6 +304,7 @@ def test_regrade_exact_products_keeps_old_losses_costs_and_missing_work(invoke,t
     spec=bank["panels"]["amendments"]
     spec.update(previous=prior["evaluation"]["panels"]["amendments"]["pin"],version="second")
     for case in spec["cases"]:
+        del case["reject"]
         case["hard"]["count"].append("TWO")
     draft=send("--save")
     assert draft["resources"]["private_work"]["products"][pin]["matching_inputs"]==8
@@ -307,7 +357,8 @@ def test_changing_ids_or_checks_cannot_hide_collisions_or_drop_unique_guards(inv
     assert "prior contrast" in send(fail=True)
 
 
-@pytest.mark.parametrize("mode,expected,n",[("work-ceiling","signal unreachable",4),("work-danger","locked",1)])
+@pytest.mark.parametrize("mode,expected,n",[("work-ceiling","signal unreachable",4),("work-danger","locked",1),
+                                             ("work-uncertain","locked",1)])
 def test_stop_on_harm_or_perfect_controls_and_no_repeat_under_a_new_key(panel,tmp_path,monkeypatch,mode,expected,n):
     call,agents=panel
     selected,frozen=request(call,tmp_path)
@@ -318,6 +369,11 @@ def test_stop_on_harm_or_perfect_controls_and_no_repeat_under_a_new_key(panel,tm
     if mode=="work-ceiling":
         result=call(*selected,"--account")
     assert result["state"]==expected and not result.get("approval") and len(agents())==n
+    if mode=="work-uncertain":
+        assert "unclassified" in result["decision"] and not result["pending"]
+        assert "locked" in call(*selected,"--account",fail=True).lower()
+        assert len(agents())==1
+        return
     bank=tmp_path/"bank.json"
     record=json.loads(bank.read_bytes())
     cases=record["panels"]["amendments"]["cases"]
@@ -329,7 +385,7 @@ def test_stop_on_harm_or_perfect_controls_and_no_repeat_under_a_new_key(panel,tm
         return call(*selected[:-2],*flags)
     review_fixture(rebind,record,design()[1])
     assert "--regrade" in call(*controls,"--account",fail=True)
-    cases.append(cases[0]|dict(id="one-more",prompt="Count both paid and outstanding entries on a two-item account."))
+    cases.append(cases[0]|dict(id="one-more",risk="payments",prompt="Count both paid and outstanding entries on a two-item account."))
     review_fixture(rebind,record,design()[1])
     assert "Overlapping" in call(*controls,"--account",fail=True)
     assert len(agents())==n

@@ -10,7 +10,24 @@ The five-article set comes from [More case studies: famous practitioners](docs/r
 
 ## Resume here
 
-**24 December 2026 · Research agent candidate awaiting retest.** The
+**24 December 2026 · Research agent decision and scoring retest.** The
+[returned candidate](https://github.com/Freedom-Jack/briefbench/blob/6e295aceff7660b67fdaa343653663440e6fb7fe/orders/20261224-143801-598/RESULT.md)
+on `1c0203d` recorded 1,890 offline passes, two platform skips and ten
+live exclusions. The prior proxy failure and both premature previews
+were resolved in those examples. One new public original and one
+synthetic article received a single reader's review. Half of ten
+held-out products still needed interpretation. The same reader's
+revised key does not establish accuracy.
+
+The [counterexamples](https://github.com/Freedom-Jack/briefbench/blob/6e295aceff7660b67fdaa343653663440e6fb7fe/orders/20261224-143801-598/artifacts/findings.md)
+require a targeted offline retest of the revised [article workflow](docs/research-agent.md)
+on Computer B. Check independent picks, measurement fit, skipped
+passages, history, overlapping alternatives, costs and unresolved harm.
+Keep failures and false holds visible. Review the return on the
+maintainer's next request. Research quality, transfer and actual usage
+savings remain open. No live experiment or release authority.
+
+**Earlier 24 December returns.** The
 [first return](https://github.com/Freedom-Jack/briefbench/blob/a3b81dbff9098fb0ae0fdb0f1ed65b19d65295de/orders/20261224-053347-1433/RESULT.md)
 on `428abe4` recorded 1,889 passes, one failure and two platform skips.
 The [delta](https://github.com/Freedom-Jack/briefbench/blob/f39aefd0c69d5499ac67dd480d1185994bad0697/orders/20261224-054303-1054/RESULT.md)
@@ -20,13 +37,8 @@ rule written by the same executor. No independent adjudication or
 evidence of an improvement in real work. Two proposals reached a
 budget preview despite doubts about incremental value or task fit.
 
-Keep both returns. The revised [article workflow](docs/research-agent.md)
-needs one offline retest on the new snapshot, including previously
-missed forms, positive and negative funding decisions, changed
-questions, omitted passages, disputed products and actual input costs.
-Use fresh tasks to look for both missed opportunities and unnecessary
-work. Review the evidence on the maintainer's next request. The local
-regression was interrupted by request. All testing stays on Computer B.
+Both returns are retained. The local regression was interrupted by
+request. All testing stays on Computer B.
 No live model trials, activation, release or daily skill change are authorized.
 
 **24 December 2026 · Research decisions.** The [Mac return](https://github.com/Freedom-Jack/briefbench/tree/e997d3832708b6f17398e3a87a329c6f16c14ac3/orders/20261223-170229-1296)

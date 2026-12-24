@@ -255,7 +255,8 @@ def explain_lines(pick, detail):
                           ("counterexample","Alternative success"),("imitation","Looks compliant but fails"),
                           ("harm","Main risk"),("resources","Resources"),("stop","Stop rule")):
             rows.append((label,spec.get(key)))
-        rows.append(("Before spending"," · ".join(d["blockers"]) or "Check controls, human review and budget. Approval still required."))
+        if d.get("next")!="close":
+            rows.append(("Before spending"," · ".join(d["blockers"]) or "Check controls, human review and budget. Approval still required."))
     return rows
 
 
@@ -312,11 +313,15 @@ def article(subject, url, screen, *options):
                 rows.append(("Next step",d["next"]))
             if not detail:
                 rows.extend([("Worth testing",d["value"]+" · "+d["why"]),("Stage",d["status"]+" · planning supplied no new results"),
-                             ("Proposed method"," ".join(d["proposal"])),("Before spending"," · ".join(d["blockers"]))])
+                             ("Proposed method"," ".join(d["proposal"]))])
+                if d.get("next")!="close":
+                    rows.append(("Before spending"," · ".join(d["blockers"])))
                 for ref,r in d["history"].items():
                     rows.append(("History "+ref," · ".join(s for s in (r["fit"],r["gap"],r.get("comparison"),
                                  r.get("finding")," ".join(r.get("latest",()))) if s)))
-            if decision.get("cases"):
+            if d.get("deferred"):
+                rows.append(("New model calls","0 for this step"))
+            elif decision.get("cases"):
                 rows.append(("What the panel checks",d["check"]))
                 if d.get("delivery"):
                     rows.append(("Requester",d["delivery"]))
@@ -354,7 +359,7 @@ def article(subject, url, screen, *options):
                 rows.append(("Product readings",f"{w['tickets']} tickets · {w['controls']} checks · {w['conflicts']} conflicts · "
                              f"{w['minutes'] if w['minutes'] is not None else 'unknown'} reader minutes"))
             if audit:=report.get("review_audit"):
-                uncertain = sum(bool(r.get("check_pending")) and r["verdict"]=="review" for r in report.get("grading",{}).values())
+                uncertain = sum(bool(r.get("check_pending")) and r["verdict"]!="harm" for r in report.get("grading",{}).values())
                 if uncertain:
                     rows.append(("Unclassified wording",f"{uncertain} products need checks for acceptable alternatives and potential harm. Pause new calls."))
                 if report["review_pending"]>uncertain:

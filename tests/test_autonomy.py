@@ -171,7 +171,7 @@ def test_large_sources_keep_every_decision_without_repeating_history_and_fingerp
     doc=original("Background.\n\nKeep the task private. Another note.\n\nLimitations.\n\nEnd.")
     start=invoke("bench article",doc,"--summary")["source_review"]
     assert start["paragraphs"]==4 and start["passages"]==5
-    review=start["review"]|dict(sections=[[1,1,"heading"],[2,3,"scope notes"],[4,4,"footer"]],
+    review=start["review"]|dict(sections=[[1,1,"heading"],[2,2,"scope notes"],[3,3,"limitations"],[4,4,"footer"]],
           candidates=[dict(quote="Keep the task private",kind="wording",evaluation=dict(role="requirement",reason="binding"))])
     def submit_review(*args,fail=False):
         return invoke("bench article",doc,"--review-file",write(tmp_path/"host.json",review),*args,fail=fail)
@@ -180,6 +180,10 @@ def test_large_sources_keep_every_decision_without_repeating_history_and_fingerp
     assert brief["lock"]==full["lock"] and brief["closed"]=={"requirement":["1"]}
     assert "decisions" not in brief["source_review"] and full["source_review"]["assigned"]==1
     assert full["source_review"]["skipped"]==3 and full["source_review"]["covered_by_section"]==1
+    sections=review["sections"]
+    review["sections"]=[[1,4,"background"]]
+    assert "Split section" in submit_review("--seal",fail=True)
+    review["sections"]=sections
     review["sections"].append([2,3,"same"])
     assert "overlap" in submit_review(fail=True)
     review["sections"].pop()
@@ -195,10 +199,53 @@ def test_check_the_goal_when_prose_mentions_an_output_without_rewarding_its_pres
         def send(*flags):
             return submit(invoke,tmp_path,doc,[item],"--bank",write(tmp_path/"task.json",bank),
                           *flags,skipped={"1":"task context"})
-        if send("--summary")["prepare_picks"]:
-            review_fixture(send,bank,item)
         return send("--summary")
     result=issues("correct findings, including unresolved questions when the sources are inconclusive")
-    assert result["preview_picks"]==["1"] and result["questions"]["1"]["inspect_measure"]==["measure"]
-    assert not issues("number of citations")["preview_picks"]
-    assert not issues("whether the agent provides evidence")["preview_picks"]
+    assert result["prepare_picks"]==["1"] and result["questions"]["1"]["inspect_measure"]==["measure"]
+    for metric in ("number of citations","whether the agent provides evidence","outputs that display metadata",
+                   "how many footnotes a draft lists","fraction of replies in which a footnote appears"):
+        assert not issues(metric)["prepare_picks"]
+
+
+def test_one_bad_decision_and_a_second_wording_do_not_buy_or_cancel_another_pick(invoke,tmp_path):
+    doc,item,bank=design()
+    more=item|dict(quote="Verify the duties one by one")
+    doc["text"]+="\n\n"+more["quote"]+"."
+    def send(*args):
+        return submit(invoke,tmp_path,doc,[item,more],"--bank",write(tmp_path/"panel.json",bank),*args,skipped={"1":"work"})
+    ready=review_fixture(send,bank,item,also=("2",))
+    assert ready["evaluation"]["cold"]["assignments"]==8
+    alt=ready["evaluation"]["claims"]["2"]["research"]
+    assert alt["alternative_to"]=="1"
+    notes=bank["decisions"]
+    notes["2"]=dict(pin=alt["investment"]["pin"],path="compare",reason="Incomplete note")
+    result=send("--summary")
+    assert result["preview_picks"]==["1"] and result["cold"]["assignments"]==8
+    issue=result["questions"]["2"]["investment"]
+    assert issue["path"]=="invalid" and "Pick 2" in issue["basis"] and "change_on" in issue["basis"]
+    notes["1"]=dict(pin=notes["1"]["pin"],path="rescore",reason="Use retained products")
+    result=send("--summary")
+    assert not result["preview_picks"] and not result["cold"]["assignments"]
+    assert result["questions"]["1"]["incremental_model_calls"]==0
+    notes["1"]["path"]="transfer"
+    assert not send("--summary")["cold"]["assignments"]
+
+
+def test_compare_needs_a_decision_and_an_instrument_for_the_actual_endpoint(invoke,tmp_path):
+    doc,item,bank=design()
+    def send(*args):
+        return submit(invoke,tmp_path,doc,[item],"--bank",write(tmp_path/"panel.json",bank),*args,skipped={"1":"work"})
+    review_fixture(send,bank,item)
+    note=bank["decisions"]["1"]
+    for field in ("gap","reason","limit","fit","closest"):
+        bank["decisions"]["1"]=note|{field:"Unrelated assertion"}
+        assert not send("--summary")["preview_picks"]
+    item["evaluation"]["measure"]="time to approve a contract"
+    bank.pop("decisions")
+    send("--save")
+    packet=send("--pick","1","--plan","--prepare")
+    assert all(not ids for ids in packet["target_checks"].values())
+    new=item["evaluation"]["measure"]
+    bank["decisions"]={"1":note|dict(pin=packet["investment"]["pin"],measure=new,fit=note["fit"].replace(note["measure"],new))}
+    result=send("--summary")
+    assert not result["preview_picks"] and "endpoint" in result["questions"]["1"]["investment"]["basis"]

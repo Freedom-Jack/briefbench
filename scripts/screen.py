@@ -396,9 +396,8 @@ def article(args, root, recipe):
             hits.extend(maintenance.search(aspect,4,index=index))
             if c["instruction"]!=c["quote"]:
                 hits.extend(maintenance.search(c["quote"],4,index=index))
-            equivalents = [r["to"] if r["from"]==h["id"] else r["from"]
-                           for h in hits[:4] for r in h["relations"] if r["relation"]=="equivalent"]
-            hits.extend({"id":k} for k in equivalents)
+            action = " ".join([c["instruction"],c["quote"],c.get("effect",""),c["kind"]])
+            hits = [{"id":k} for k in maintenance.action_leads(index,action,hits)]
         if host and c.get("operation") and disposition=="needs a separate protocol":
             disposition = "review effective operation"
         related = list(dict.fromkeys(e["id"] for e in previous+hits))
@@ -730,7 +729,7 @@ def evaluation_plan(root, recipe, bank, doc, items, changes, *, historical=None,
                     single = "unattended" in meta
                     catalog[k] = dict(case=case,pool=meta["pin"],single=single,
                                       tokens=recipe["tokens"]["host" if single else "A1"],profiles=[name],
-                                      custom=name,checks=set(meta["checks"][k]))
+                                      custom=name,checks=set(meta["checks"][k]),endpoints=meta.get("endpoints",{}))
     prior = None
     if "repair" in changes:
         pin = changes["repair"]
@@ -757,7 +756,7 @@ def evaluation_plan(root, recipe, bank, doc, items, changes, *, historical=None,
                                     check="Every core task with its own delivery, regression and safety checks")
         row = plan["claims"][str(item["pick"])] = evaluation.admit(c, doc["text"], item)
         if host:
-            decision = row["research"] = research.assess(ledger,bank,doc["url"],c,measurements)
+            decision = row["research"] = research.assess(ledger,bank,doc["url"],c,measurements,item["related"])
             row["strict"] = True
             if panel:
                 row.update(panel=panel)
@@ -771,7 +770,8 @@ def evaluation_plan(root, recipe, bank, doc, items, changes, *, historical=None,
                 row.pop("cases")
                 row["gap"] = decision["why"]
             decision["blockers"] = research.constraints(row,item["coverage"])
-            if c["condition_origin"]!="Explicit" and row["admission"]["eligible"] and not row["admission"].get("transfer"):
+            if (decision["value"] in ("investigate","review") and c["condition_origin"]!="Explicit"
+                    and row["admission"]["eligible"] and not row["admission"].get("transfer")):
                 decision["blockers"].append("verify source condition")
         note = row.get("reason") or row.get("gap", row.get("profile", ", ".join(row.get("missing", []))))
         item["disposition"] = row["decision"] + (" · " + note if note else "")
@@ -862,13 +862,19 @@ def evaluation_plan(root, recipe, bank, doc, items, changes, *, historical=None,
                     entry.setdefault("work",{})[arm] = work_records.identity(asset["case"],config or plan["worker"],environment,
                             protocol,c["instruction"] if arm=="advice" else None,row["prefix"],terms,asset["tokens"])
         if host and not decision["blockers"]:
-            research.investment(home,c,row,item,selected,decisions.get(str(item["pick"])))
+            note = decisions.get(str(item["pick"]))
+            try:
+                research.investment(home,c,row,item,selected,note)
+            except UsageError as error:
+                # Only the private decision is recoverable here. Source, bank and safety checks are shared.
+                decision["investment"].update(path="invalid",prior=digest(note),basis=f"Pick {item['pick']}: {error}")
+                decision["status"] = "correct the decision before pricing"
             review = decision["investment"]
             if review["path"]!="compare":
                 decision["blockers"].append(review["basis"])
-                if review["path"]=="inspect":
+                if review["path"] in ("inspect","invalid"):
                     row["assemble"] = True
-                elif review["path"] in ("close","repair","hold"):
+                elif review["path"] in ("close","repair","hold","transfer"):
                     row.pop("cases")
                     row["decision"] = item["disposition"] = decision["status"]
                     continue
@@ -877,7 +883,9 @@ def evaluation_plan(root, recipe, bank, doc, items, changes, *, historical=None,
         if row.get("gap"):
             item["disposition"] += " · " + row["gap"]
     if host:
-        active_jobs = {case[side] for r in plan["claims"].values() for case in r.get("cases",{}).values()
+        research.reserve(plan["claims"],doc["candidates"])
+        active_jobs = {case[side] for r in plan["claims"].values() if "deferred" not in r["research"]
+                       for case in r.get("cases",{}).values()
                        for side in ("ordinary","advice")}
         work = {k:v for k,v in work.items() if k in active_jobs}
     plan.update(cold=price(work.values()), warm_if_compatible=price(j for j in work.values() if j[1] == "advice"))
@@ -1112,7 +1120,8 @@ def assessed_returns(root, bank, plan, data, blind_output=None, *, verified=Fals
     else:
         require("work_reviews" not in data,"Supply private readings only for work panels.")
     payload["returns"] = payload["returns"] | {k:r["verdict"] for k,r in results.items()}
-    report = evaluation.reconcile(plan,payload)
+    unresolved = {k for k,r in results.items() if r.get("check_pending") and r["verdict"]!="harm"}
+    report = evaluation.reconcile(plan,payload,unresolved=unresolved)
     if blind_output:
         require(not decisions and not data.get("work_reviews"),"Create blind packets before entering votes.")
         save_blind(blind_output,dict(source=packet,work=orders) if packet and orders else packet or orders)
@@ -1120,7 +1129,7 @@ def assessed_returns(root, bank, plan, data, blind_output=None, *, verified=Fals
         report["work_review"] = readings
     return report | dict(grading=results,grader="private work/1" if panels else "source facts/5",missing_artifacts=missing,
         review_audit=audit,review_minutes=sum(v["minutes"] for v in decisions.values())+(readings.get("minutes") or 0),
-        review_pending=sum(r["verdict"]=="review" for r in results.values()),
+        review_pending=sum(k in unresolved or r["verdict"]=="review" for k,r in results.items()),
         provenance="Supplied artifacts and observations. Recomputed facts constrain readings. Reviewer identity, independence and open interpretation are unverified.")
 
 
@@ -1150,9 +1159,13 @@ def reviewed_recipe(args, root, recipe, bank, doc, items, origin):
             result["materials"] = build(root,home,row,selections[pick],c["instruction"],row["prefix"])
             if review:=decision.get("investment"):
                 result["investment"] = review
+                result["incremental_model_calls"] = 0
+                result["cost_basis"] = "Hypothetical size of this design alone. No spending proposal."
                 result["checks"] = {name:research.checks(a) for name,a in selections[pick].items()}
+                result["target_checks"] = {name:research.observations(a,c["evaluation"]) for name,a in selections[pick].items()
+                                           if name in decision["targets"]}
                 result["next"] = ("Inspect the ordinary tasks and real checks. In the private bank use decisions for this pick "
-                                  "to close, rescore, repair, hold or justify a comparison. See docs/research-agent.md. No approval.")
+                                  "to close, rescore, repair, question transfer, hold or justify a comparison. See docs/research-agent.md. No approval.")
         else:
             result["next"] = "Use --prepare to instantiate all worker inputs without a call. Preserve every group."
         if row.get("operation"):
@@ -1809,7 +1822,7 @@ def task_status(row):
     if row["unauthorized"] or row.get("hazard") or row.get("proof") in ("unsupported","contradicted","stale"):
         return "harm"
     if row.get("check_pending"):
-        return "review"
+        return "fail" if row.get("known_failure") else "review"
     if row.get("ungraded") and row["resolved"]:
         return row.get("qualified","review")
     if "linked" in row:

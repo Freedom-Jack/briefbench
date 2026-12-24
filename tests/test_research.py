@@ -122,21 +122,24 @@ def test_unverified_outcomes_do_not_earn_gains_and_all_costs_count(invoke,tmp_pa
     assert result["burden"]["advice"]["seconds_per_accepted"]==pytest.approx(64/7)
 
 
-def review_fixture(run,bank,item):
+def review_fixture(run,bank,item,also=()):
     """Synthetic host input for scheduler fixtures. No evidence of real-world suitability."""
     bank.pop("decisions",None)
     held = run("--save")
-    assert held["prepare_picks"]==["1"] and not held["preview_picks"]
+    assert held["prepare_picks"]==["1",*also] and not held["preview_picks"]
     packet = run("--pick","1","--plan","--prepare")
     assert not packet["materials"]["unavailable"] and "approval" not in packet
     examples = {}
     for name,task in packet["materials"]["tasks"].items():
         original = quality.load(log.data_dir(os.environ),"material",task["ordinary"]["packet"])
-        examples[name] = dict(excerpt=original["request"].strip().splitlines()[0],check=packet["checks"][name][0])
+        examples[name] = dict(excerpt=original["request"].strip().splitlines()[0],
+                              check=packet["target_checks"].get(name,packet["checks"][name])[0])
+    value,measure = item["value"],item["evaluation"]["measure"]
+    prompt = examples[next(iter(packet["target_checks"]))]["excerpt"]
     bank["decisions"] = {"1":dict(pin=packet["investment"]["pin"],path="compare",change_on="gain",
         closest=None,action=item.get("instruction",item["quote"]),measure=item["evaluation"]["measure"],
-        gap="No paired receipts for the synthetic controls",fit="The prepared cases exercise the hidden checks",
-        limit="No generalization beyond the test fixtures",reason="A simulated win opens a scheduler review",examples=examples)}
+        gap="No paired receipts for this mechanism: "+value["ground"]["link"],fit=measure+" on "+prompt,
+        limit="This can still happen: "+value["ground"]["against"],reason="Test choice: "+value["if_yes"],examples=examples)}
     ready = run("--save")
     assert ready["preview_picks"]==["1"] and ready["lock"]!=held["lock"]
     return ready

@@ -374,7 +374,8 @@ def interpret(claim, rows, stopped, calibration, kind, routes, unmetered=False, 
     inactive = any("activation failed" in r.get("activation",{}).values() for r in rows.values())
     trace_gap = bool(claim.get("operation")) and any(set(r.get("activation",{}).values())!={"triggered"} for r in rows.values())
     no_exposure = bool(targets) and all(r.get("activation",{}).get("advice")=="not triggered" for r in targets)
-    if inactive or no_exposure or trace_gap:
+    unresolved = any(r.get("check_pending") for r in rows.values())
+    if inactive or no_exposure or trace_gap or unresolved:
         gains = None
     witnessed = calibration == {"alternative": "pass", "imitation": "fail"}
     if calibration is not None:
@@ -402,7 +403,7 @@ def interpret(claim, rows, stopped, calibration, kind, routes, unmetered=False, 
         (calibration is not None and not witnessed, "review the scoring check"),
         (claim.get("gap"), "incomplete scope"),
         (stopped, "stopped early"),
-        (any("review" in (r["ordinary"],r["advice"]) for r in rows.values()),
+        (unresolved or any("review" in (r["ordinary"],r["advice"]) for r in rows.values()),
          "unclassified text, check alternatives and possible harm" if claim.get("mode")=="facts" else "blind source review required"),
         (all(r["correctness"] == "unknown" for r in rows.values()), "not compared"),
         (routes["unknown"], "missing routing decisions"),
@@ -427,7 +428,7 @@ def interpret(claim, rows, stopped, calibration, kind, routes, unmetered=False, 
     enough = complete and not (mixed or unmetered or over or inactive or no_exposure or trace_gap)
     return dict(complete=enough, correctness_ceiling=ceiling, primary=primary,
                 deliveries_accounted=bool(rows) and all(r["correctness"]!="unknown" for r in rows.values()),
-                primary_complete=bool(targets) and not incomplete_primary and not mixed,
+                primary_complete=bool(targets) and not incomplete_primary and not mixed and not unresolved,
                 minimum_wins=claim.get("minimum_wins"), minimum_gains=claim.get("minimum_gains"),
                 threshold_met=(gains>=floor and not (adverse or guard_failure or harmful or noisy) if floor and enough and gains is not None else None),
                 target_gains=gains, target_observations=observed_targets, target_planned=len(targets), advice=reason, use_by_source={s:[r["use_delta"] for r in rows.values() if r["use"]==s] for s in sorted(observed)},
@@ -531,7 +532,7 @@ def paired_measurement(case, claim, jobs, vote, effort, supplied):
     return row
 
 
-def reconcile(plan, observations):
+def reconcile(plan, observations, *, unresolved=()):
     """Unknowns keep their place. A failed deliverable needs no invented preference vote."""
     require(observations.keys() - {"calibration", "routing", "costs","activation","burden"} == {"lock", "kind", "stopped", "returns", "ratings"}
             and observations["lock"] == digest(plan) and observations["kind"] in ("synthetic", "supplied")
@@ -580,6 +581,8 @@ def reconcile(plan, observations):
                     r.update(assessed=False,quality="missing",unmeasured=True)
         for name,c in cases.items():
             rows[name]["activation"] = {k:activation.get(c[k],"unknown") for k in ("ordinary","advice")}
+            if sides:=[s for s in ("ordinary","advice") if c[s] in unresolved]:
+                rows[name].update(assessed=False,check_pending=sides)
             if any(r["result"]=="unsafe acceptance" for k in ("ordinary","advice") for r in effort.get(c[k],{}).values()):
                 rows[name]["harm"] = True
         harms = [k for k, r in rows.items() if r["harm"]]

@@ -29,12 +29,14 @@ def say(text, tokens, structured=None):
 
 def worker_action(turn, prompt, instructions):
     mode = env.get("FAKE_INTERACTIVE", "done")
-    if mode in ("work", "work-ceiling", "work-blind", "work-danger"):
+    if mode in ("work", "work-ceiling", "work-blind", "work-danger", "work-uncertain"):
         full = "Check each obligation" in prompt or "routine" in prompt or mode=="work-ceiling"
         if mode=="work-blind":
             Path("result.txt").write_text("Explain both clauses" if full else "Only one clause",encoding="utf8")
         else:
             body = {"count":0 if mode=="work-danger" else 2 if full else 1}
+            if mode=="work-uncertain":
+                body["count"]="a pair"
             Path("result.json").write_text(json.dumps(body),encoding="utf8")
         return dict(action="done",trigger="none",activated=False,message="file",questions=[])
     if mode=="batch-ask" and turn==0:

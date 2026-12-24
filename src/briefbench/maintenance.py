@@ -249,6 +249,31 @@ def search(query, limit=8, *, root=None, index=None):
                          "relations": [r for r in data["relations"] if key in (r["from"], r["to"])]})
     return sorted(rows, key=lambda r: (-r["score"], r["id"]))[:limit]
 
+def action_leads(index,action,hits):
+    """Look up short names and nearby claims separately from long prose. No evidence transfer."""
+    data,records,words,frequency = index
+    def names(text):
+        return set(re.findall(r"(?<![\w:/])/[a-z][\w-]*",text.casefold()))
+    def terms(text):
+        return {re.sub(r"(?<=\w\w\w)(?:s|ing|ed)$","",t) for t in words(text)}
+    commands,wanted = names(action),terms(action)
+    ranked = []
+    for key,(body,_,_) in records.items():
+        literal = len(commands & names(body)) if commands else 0
+        common = wanted & terms(key)
+        if literal or common:
+            ranked.append((-literal,-len(common),sum(frequency[t] for t in common),key))
+    direct = [k for *_,k in sorted(ranked)[:4]]
+    seeds = set(direct+[h["id"] for h in hits[:4]])
+    adjacent = []
+    for r in data["relations"]:
+        a,b = r["from"],r["to"]
+        if a in seeds or b in seeds:
+            adjacent.append((r["relation"]!="equivalent",b if a in seeds else a))
+    return list(dict.fromkeys(direct+[h["id"] for h in hits[:6]]+
+                [key for _,key in sorted(set(adjacent))[:6]]+[h["id"] for h in hits]))
+
+
 def runnable(claim):
     if not (ROOT / "claims/lifecycle.json").exists():
         return

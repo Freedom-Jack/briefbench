@@ -176,6 +176,11 @@ def author_review(packet, text, review):
         readings.append(reading)
         normalized.append(dict(c,condition=condition,condition_origin=origin,instruction=c.get("instruction",c["quote"]),
                                kind="workflow" if channel=="access" else c["kind"],host=reading))
+    for first,last,_ in sections:
+        # One omission rationale cannot silently cross the boundary of a claim.
+        span = {str(p) for p in range(first,last+1)}
+        require(not span & covered or not span-covered-skipped.keys(),
+                f"Split section {first}–{last} at the reviewed paragraphs or give separate skipped reasons outside them.")
     skipped = {p:note for p,note in context.items() if p not in covered} | skipped
     require(covered.isdisjoint(skipped) and covered|skipped.keys()==parts.keys(),
             "Review every paragraph. Give a reason only for unassigned paragraph numbers.")
@@ -320,6 +325,19 @@ def design_issues(candidate, text, spec):
         # A mention inside a consequence cannot tell us whether the grader rewards form.
         # Keep actual counts and direct compliance questions on hold even after a preamble.
         value = spec.get(field,"")
+        # Determine what is being counted, independently of the name of the
+        # requested artifact. A separate correctness predicate changes the question.
+        production = (r"(?:(?:attach(?:es)?|suppl(?:y|ies))|(?:show|mark|display|print|contain|quote|list|provide|"
+                      r"include|mention|append|cite|emit|flag|label|name|give|record|use)s?)\b")
+        for clause in re.split(r"[,;:.!?，；。！？：\n]",value.casefold()):
+            counted = (r"(?:\b(?:share|fraction|percentage|proportion|count|number) of\s+|\A\s*)"
+                       r"(?:[\w-]+\s+){0,2}[\w-]+s\s+")
+            if (re.search(r"\bhow many\b(?:[\s-]+\w+){1,6}\s+"+production,clause)
+                    or re.search(counted+r"(?:that|which)\s+(?:also\s+)?"+production,clause)
+                    or re.search(counted+r"(?:where|in which)\s+(?:[\w-]+\s+){1,7}(?:appears?|is present|are present)\b",clause)):
+                if not re.search(r"\b(?:correct(?:ly)?|accurate(?:ly)?|wrong|incorrect(?:ly)?|errors?|valid|"
+                                 r"verified|misleading|false|sufficient|relevant|supported|unsupported)\b",clause):
+                    return True
         for match in MARKS["proxy"].finditer(value):
             # A question may govern a verb outside the matched span. Keep that
             # context local so a different clause about correctness stays distinct.
