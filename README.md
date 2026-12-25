@@ -1,6 +1,10 @@
 # briefbench
 
-**继续开发或换电脑**　[Codex 与 Claude Code 接手指南](PROJECT_HANDOFF.md) · [当前进度与下一步](BACKLOG.md#resume-here)
+[Design](docs/design.md) · [Current scope](BACKLOG.md#resume-here) · [Development instructions](AGENTS.md)
+
+**Use Brief when you want it.** Invoke the skill and write your request as usual. The 0.2.1 reference returns a prompt. The [candidate design](docs/design.md) lets the host continue in the same conversation after rewriting, with a copyable prompt when a switch is needed or you ask for one. Neither path installs an automatic hook.
+
+Bench measures which techniques help. The [results view](docs/paired-screen.md#browse-the-public-evidence) shows when they worked, what they cost and where evidence is missing. Promising findings can become candidate rules for Brief. Each change must earn adoption on top of the current skill.
 
 **briefbench** compares prompting advice on matched tasks using your existing Claude Code or Codex subscription. The bench removes API key variables from the agent environment. Before a run, verify that paid overflow, automatic purchases and extra resets are off. [Preview the cost and evidence](docs/paired-screen.md) without a model call. Each arm starts from the same commit in its own workspace. The grading goal and check stay out of both prompts.
 
@@ -10,7 +14,7 @@ rewrites a prompt or supplies a specific instruction we can compare.
 **`brief`** is the reference prompt editor. Tool performance and general
 skill rankings are outside the [scope](docs/design.md#research-scope-and-product-boundary).
 
-> **18 Dec 2026 · [Browse 122 findings](https://freedom-jack.github.io/briefbench/) · [中文](https://freedom-jack.github.io/briefbench/?lang=zh)**
+> **18 Dec 2026 · [Browse 122 findings](https://freedom-jack.github.io/briefbench/) · [Chinese edition](https://freedom-jack.github.io/briefbench/?lang=zh)**
 >
 > `brief` 0.2.1 is the hand-written **experimental reference skill under test**. It passed the missing-input check in both hosts. Four real requests await their requester's judgment. The growth track has adopted zero posted tricks through Tier 2. [Latest screens and limits](bench/2026-12-18-findings.md) · [Skill checks](docs/skill-acceptance.md#required-input-29-november) · [Adoption bar](docs/design.md#the-skill-grows-from-empty)
 
@@ -122,9 +126,7 @@ restoration. Check which requirement each number belongs to, even when
 all the same numbers are present. The page makes no model calls.
 Try the sample calculator before planning a study.
 
-点击 **中文界面** 可在新标签页使用中文的 Brief 工作台和比较界面。
-草稿与本地导入文件保留在原标签页。可逐处对照原文、恢复一段、撤销刚才的恢复。
-比较本地复核结果时，初筛和复查分别列出，公开原始记录仍为英文。
+The Chinese interface opens in a new tab. Drafts and imported files stay in the original tab. Compare with the original, restore individual passages or undo the last restoration. Local reviews separate screening from follow-up. Published records remain in English.
 
 Choose **Prompt design** for changes to the request or clarification. **Mixed interventions** need separate checks for wording and execution. The details distinguish added value over daily Brief, formal adoption and existing overlap. To investigate a new technique, use the [offline article and coverage check](docs/technique-selection.md#diagnose-an-import).
 The **public screening log** preserves the source history. The file includes
@@ -184,7 +186,7 @@ The skill's version is `metadata.version` in `SKILL.md`, now 0.2.1 in this check
 
 ## The bench
 
-**[交给 Claude Code 的中文指令](docs/CLAUDE-HANDOFF.md)** · 一句话启动「请接手 Freedom-Jack/briefbench 的 main 分支，读取 CLAUDE.md，按交接流程从当前检查点连续执行。」 For a single article, open the checkout in either host and say “帮我 bench 这篇 article” with the source. The host drafts candidates for review. The backend handles scope, matched controls, cost, approval and result transfer. The standalone `brief` skill remains independent.
+To assess an article, supply the source and ask the host to review it. Follow the [research guide](docs/research-agent.md) for current article work. The daily skill works independently. The goal is to let users prompt as usual while Brief applies techniques that add value on matching requests.
 
 **Start with a preview.** From the checkout, run `uv sync` and
 `uv run briefbench bench preview R07`. To search earlier work, use

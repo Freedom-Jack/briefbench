@@ -1,8 +1,10 @@
 # briefbench build plan
 
-Revised 6 December 2026. Use this phase map for the next work and the [standing queue](../BACKLOG.md#resume-here) for its current state. The November work packages below retain their original names for evidence and release-checklist references. Their historical budgets and planned runs do not schedule a second workstream.
+Start from the current request and the [queue](../BACKLOG.md#resume-here). The [engineering rules](#engineering-rules) apply to changes. Use the phase map to find checks for the specific study, product change or release. Its dates, sequence and estimates describe past plans. They neither schedule new work nor authorize spending.
 
 ## 1. Phase map
+
+The following table preserves the plan for the original development cycle. Follow current [engineering requirements](#engineering-rules) when reproducing an older step. Historical runtime versions and estimates apply only to the recorded studies.
 
 | Phase | Work and exit gate | Model-token budget |
 | --- | --- | --- |
@@ -118,12 +120,7 @@ three-question budget. Interpret this as a whole-product comparison.
 
 ### Framework and review · 13 December 2026
 
-Follow the [staged handoff](CLAUDE-HANDOFF.md). Claude Code runs all tests and
-routine repairs, then continues to host checks, queue preparation and a
-consolidated plan. Keep live runs behind their own approval gates. A fresh environment needs
-its own login, owner checks and targeted real-host acceptance before
-scaling up. Synthetic round trips cover review and accounting. The
-owner's P0 judgments, approval of each run, and release gates remain open.
+This checkpoint covered software regression, host checks and preparation. Synthetic round trips covered review and accounting. A new environment needs independent verification of the actual host and subscription before real use. Respect the current task scope, owner judgments, experiment approvals and release gates.
 
 ### Product handoff · 13 December 2026
 
@@ -211,7 +208,7 @@ A review of the private transcripts found that each first worker request matched
 | The skill's own questions, `clarified`, hidden evaluation, tie kinds, fidelity review, failed trials, versions per trial, `--rule fixed:N`, `score --json` | Built 2026-11-05 | Offline tests on Python 3.11 and 3.14; the two headless calls live through Claude Code 2.1.317 and Codex 0.166.0-alpha.6 |
 | Claim cards, community files, CI, skill packaging | Drafted 2026-11-05; four cards from recent sources added 2026-11-06; seven removed 2026-11-18, two for setup advice and five for the project's own suggestions; seven settings cards added 2026-11-20, all deferred | Offline validators; your review before publishing |
 | The method for public results in the bench: Tango's interval, pass rates and cost medians with exact intervals, noise checks as a calibration, kinds of task (`init --strata`), stage, plan and materials (`init --stage`, `--plan-commit`, `--tasks`), the halfway look (`--futility-at`); `scripts/plan_trials.py`, `scripts/audit_check.py` | Built 2026-11-09 | Offline tests on Python 3.11 and 3.14; one live smoke trial of kinds of task (P1, "Smoke trial of kinds of task") |
-| The bench: one fixed set of tasks for every trick (`bench/`, `scripts/bench.py`), the plain prompt's runs shared, a trick's runs of one arm (`ab --task --only`), one table ([bench.md](bench.md)) | Built 2026-11-20; subsequent screens and host revisions are recorded in the article queue record (local only). [The bench workflow](bench.md) defines the current default and opt-in bank | Offline tests on Python 3.11 and 3.14 |
+| Original fixed screening recipe for public comparisons (`bench/`, `scripts/bench.py`), the plain prompt's runs shared, a trick's runs of one arm (`ab --task --only`), one table ([bench.md](bench.md)) | Built 2026-11-20; subsequent screens and host revisions are recorded in the article queue record (local only). [The bench workflow](bench.md) defines the default and opt-in bank. For new comparisons, follow [current scope and gap repair](design.md#current-research-decisions). | Offline tests on Python 3.11 and 3.14 |
 | Plugin install from the repo for Claude Code and Codex (`plugin.json`, the marketplace file), `CHANGELOG.md`, the release workflow | Drafted 2026-11-06 | Offline tests (`tests/test_distribution.py`); installed from a local copy in Claude Code 2.1.317 and Codex 0.167.0-alpha.3.2. Installing from GitHub owed (P0.3); the release workflow has not run |
 
 The baseline for any code change:
@@ -233,7 +230,7 @@ Both `test_live_judge` and `test_live_headless_rewrite` must pass, not skip, for
 
 ## 3. P0 Readiness
 
-The remaining November work packages preserve the original evidence and human release gates. The December phase map above governs new execution.
+The November packages preserve the original evidence and human release gates. Consult those plans when reproducing the corresponding work.
 
 ### P0.1 Real-use skill acceptance
 
@@ -372,7 +369,7 @@ No statistical equivalence verdict or replay engine is added.
 
 For each card in design.md's list ("Posts under test"), in its order, by the method for public results ([experiment-protocol.md](experiment-protocol.md), sections 4, 8, 10, 11 and 12):
 
-1. Check that the list is still recent, and that no newer post makes the same claim.
+1. Verify the source, check for overlapping advice and assess whether the method still applies to the chosen model and task.
 2. Design the [comparison on the card](../claims/README.md#planning-a-new-screen), match the cases to the shared bank and document any gap or [task retirement](bench.md#retiring-a-task). Then write the treatment with the condition its source gives.
 3. **The bench, then calibrate.** First the trick's runs on the bench ([bench.md](bench.md)), labelled development, not evidence, after your yes with their usage stated (until 2026-11-20, a pilot of about 10 trials on tasks of the trick's own). Only for a trick the bench's table marks worth a full test, after your yes and with its expected usage stated first, calibrate. Generate about 20 tasks where the trick should help and 10 where it could hurt, from a seed used only for calibration; freeze them under `init --stage calibration`; run the plain prompt twice on each with `briefbench tasks --aa` (60 runs). Go ahead only if, where the trick should help, the plain prompt fails at least twice the smallest gain worth detecting: 30% with the default 15 points. Otherwise make the materials harder and calibrate again, with a new seed. Then compare the checker with your own labels on 20 reports (`scripts/audit_check.py`), fix it if needed, and record the generator's and the checker's hashes.
 4. **Plan and publish.** Compute N for each kind with `scripts/plan_trials.py`, state the test's expected usage, and, after your yes, commit the plan to the public repository, in the card or a file it links to, naming the beacon round that will give the seed.
@@ -404,7 +401,7 @@ fixture designs, plan the actual matching selection and human review where neede
 state expected usage, and obtain authorization. New confirmation cases must remain
 unseen; numeric variants of inspected designs do not establish broad real-work coverage.
 
-Boris Cherny's talk (July 2026) and the common advice (an expert persona, capitals and CRITICAL) stay untested unless a recent post repeats them ("Posts under test").
+The original plan deferred Boris Cherny's talk and common advice such as expert personas. Apply the [current source policy](design.md#posts-under-test) when reconsidering them.
 
 A trick marked better that fits the skill's boundary becomes a growth candidate in its skill form, a new treatment tested in its own round (P3); the add-on's result motivates it but isn't evidence for it. Tricks needing your picks (controlled language) wait for those.
 
@@ -471,4 +468,42 @@ These are planning ranges, not promises; the pilot replaces them.
 
 ## 11. Next session
 
-Stage 1 closed on 20 December 2026. Start from [the handoff](../PROJECT_HANDOFF.md) and [the standing queue](../BACKLOG.md#resume-here) when a new article or task arrives. Stage 2 describes this next round of work. The [phase map](#1-phase-map) governs the separate product and release gates. Historical budgets and proposed studies remain inactive.
+Use the [research guide](research-agent.md) for a supplied article and the [queue](../BACKLOG.md#resume-here) to resume work. Preserve the revision and scope of an existing assignment. A new request can proceed once its actual prerequisites are met.
+
+## Engineering rules
+
+These requirements apply to the corresponding change or run. Follow the current task for the target environment. Reading this section does not start a test, authorize a paid operation or schedule a release.
+
+### Code, packaging and compatibility
+
+- When a mapped symbol, behavior or file moves, review the [walkthrough](design.md#agent-walkthrough) in the same change. Keep dated evidence and supersession links; do not add exhaustive symbol lists or import all linked documentation into startup context.
+- Use standard CPython 3.15 for development, CI and packaging. The assigned test runner uses `uv sync --locked --python 3.15` before testing and `uv run --locked pytest` for an authorized full offline run. Check an existing return for the same revision and scope first. Use the designated test environment. Keep earlier Python studies historical. CI runs the offline tests on pull requests and pushes to `main`.
+- Offline tests use no real agent CLI, no internet and not `~/.briefbench/`. `tests/conftest.py` clears the key variables, points `HOME` and `BRIEFBENCH_HOME` at temporary folders, and fails the run if the real data folder changes. Stand-in agent CLIs are small scripts (`tests/fake_agent.py`). Live tests run real agent CLIs on the user's subscriptions; they are marked `live` and run only with `-m live`. They keep the real `HOME`, where the CLIs keep their logins, and still point `BRIEFBENCH_HOME` at a temporary folder.
+- Vendor names, agent CLI names and flags, key variables and default model ids live in `src/briefbench/presets.py`. `tests/test_architecture.py` scans every other `.py` module in `src/briefbench/` for known vendor and model names, comments included, and fails if it finds one.
+- The skill's text is what the bench measures: any change to `skills/brief/` starts a new experiment. Bump `metadata.version` with each change, and give `plugin.json` the same version (Claude Code compares it to offer an update; keep it out of the marketplace entry). Add an entry at the top of `CHANGELOG.md` with the folder's bench hash, say so in the commit message, and rebuild the package with `uv run python scripts/package_skill.py`. `tests/test_distribution.py` checks that these agree. Land a skill change on `main` only with its version bump: Codex follows `main` and delivers it as soon as it merges. A release is the tag `brief--v<version>`: pushing it drafts a GitHub release with the ZIP, and the maintainer publishes it.
+- The headless request templates in `treatments.py` and the judge prompt are part of the treatments and the evaluation. `init` freezes their hashes (`templates` in the experiment), and `ab` refuses to run an experiment after they change, so a change needs new experiments: say so in the commit message, and bump `experiment.RENDER` when the way a skill becomes a prompt changes.
+- The log and experiment formats are a contract with later stages ([docs/data-formats.md](data-formats.md)): add fields, but never rename, remove or reinterpret them.
+- Claim cards follow [claims/README.md](../claims/README.md). Research cards may describe prompt-driven workflows and command recommendations. Domain-method and workflow execution instructions cannot enter the brief; any optional command recommendation needs separate conditional fit, host availability and adoption evidence. Format tests do not establish research eligibility or efficacy.
+
+Changing `AGENTS.md` changes the recorded code fingerprint for affected screens. Keep prior runs on their original revision. The discovery starter extracts just the text between the “Natural requests” and “Rules” headings. Preserve both headings and review that text as experimental input.
+
+### Product and experiment boundaries
+
+- **Two public entry points.** `brief` is the only frontend skill; `briefbench` is the only backend executable. Use `uv run briefbench bench ...` for the shared bank and its other subcommands for maintenance/studies. Helper scripts, host manifests and experimental variants are internal support, not separate products. Do not add another public entry point without a demonstrated need and maintainer agreement.
+
+- **Keep the roles separate.** Brief preserves intent, requirements and authority. It prepares the request for the host, which owns task execution. The current 0.2.1 skill returns text. The candidate normally applies the rewrite in the same session after explicit invocation. A handoff may include a short verified suggestion outside the prompt. Brief never activates commands, changes settings, orchestrates agents or manages studies. Bench owns research and evidence. A successful comparison alone cannot establish skill fit or authorize adoption.
+- **Only advice people have posted.** Since the 23 Nov scope expansion, bench research includes publicly documented prompt content, model settings, command recommendations and workflows initiated through prompts. Do not reject advice merely because it changes the execution workflow. Preserve the source's condition, task population and actual intervention, including direct instructions/examples in F24; inspect original advice before classifying it as setup. Distinguish research eligibility, implementation support, evaluation prerequisites and suitability for `brief`. The project's own ideas, 0.2.0's instructions and fixes written after reading losses are not posted tricks. Older out-of-scope decisions remain dated evidence, linked to current reassessments rather than rewritten. Follow the [research scope](design.md#research-scope-and-product-boundary).
+- **Publish the scope of the result.** Use the existing bank update procedure for genuine source-related coverage gaps after a control ceiling. Give every queued source a plain-language reason for its public bench status. Personal learning, workplace time and real owner decisions belong outside the cheap reusable bench. Mock fixtures and independent agent reviewers can supply bounded development evidence; identify their role, scope and cost. Preserve formal human acceptance and release gates.
+
+- **Settings and commands require real activation.** Freeze actual per-arm model and effort settings. "Think harder" is prompt wording. For commands, separate improving arguments/objectives, deciding when to recommend, and activating the native feature. Record host, version and availability; the same spelling across hosts does not establish equivalence. A command string in a prompt or a syntax check is not activation/effectiveness evidence. Reuse compatible setting evidence for commands that only expose those settings, counting shared work once.
+- **Execution and cost.** Only use approved subscription agent CLIs. Never use paid APIs, key fallback or extra usage. Check the actual account and settings. Claude Code bills `ANTHROPIC_API_KEY` when set. Freeze the applicable scope, reuse compatible controls, disclose estimated usage and obtain specific approval before running. Calibration and public tests have separate gates. Follow the [bank procedure](bench.md#design-a-screen-and-update-the-bank) for reusable gaps and the [research decisions](design.md#current-research-decisions) for new studies.
+- **Stay vendor-neutral.** The core must not depend on any one model vendor or agent harness. Vendor-specific runtime details go in `presets.py`, behind one way of running an agent CLI. The skill uses only the standard Agent Skills fields, plus `disable-model-invocation`. Install manifests sit at the repo root, never inside `skills/brief/`. Only Claude Code and Codex are maintained install targets. Settings notes use host-neutral terms; command notes must use verified syntax for the user's actual host and availability conditions. No note applies settings or invokes commands.
+- **Check the dependencies of the current task.** An unrelated historical phase never blocks independent development. Preserve required checks for validity, privacy, spending, adoption and release. Report a gate as passed only with the evidence it requires.
+- **Keep the evaluation hidden and the judge independent.** Neither arm's prompt contains the goal or the check (a Claude Code worker may run exactly the check command, in both arms alike). The judge is always a separate call that can't see which treatment produced which result: it gets the goal, the diffs and the check output, never the prompts, the briefs or the agents' summaries. It comes from neither the worker's vendor nor the rewriter's, and it never decides a trial.
+- **Report results honestly.**
+  - Show wins, losses and ties, with the tie kinds, and failed and excluded trials.
+  - Say whether the results pass the frozen rule's test, and what blocked adoption.
+  - Never present a single run or a single pair as an improvement.
+- **Keep user data local.** Never write the user's prompts, answers or outputs into the repository. One narrow exception, adopted 2026-11-05: deliberately written public examples and properly licensed public fixtures may be committed after human review, with their provenance and license. The bench handles no API keys: it removes key variables from each agent CLI's environment and scrubs their values from what it prints and logs. The judge sends diffs to its vendor only for repos where the user allowed it.
+- **Keep it small.** `SKILL.md` stays at most 150 lines (57 in 0.2.1). Keep the zero-runtime-dependency CLI (`src/briefbench/`) distinct from optional orchestration, study helpers and synthetic task/grader scripts (`scripts/` and `scripts/materials/`). Reuse the existing paths in `docs/design.md`. Avoid one-off article runners. Review duplication, obsolete paths and ease of maintenance before handoff. Explain what was simplified and what compatibility requires keeping. Python has no line quota.
+- **Keep dependencies few.** The bench has none at run time. Add one only when it removes real work.

@@ -497,8 +497,8 @@ The host you ask and the worker a plan would run are separate choices.
 The default paired recipe uses Codex. Select `--worker claude-code`
 explicitly for its Claude Code counterpart. `bench article` selects Claude
 Code for all metered roles. A supplied reading supports a preview only.
-See the [Chinese handoff](CLAUDE-HANDOFF.md) for exact commands, offline
-regression and the separate host check. The new route has simulated coverage.
+See the [article protocol](CLAUDE-HANDOFF.md) for private inputs,
+receipt handling and the separate host check. The new route has simulated coverage.
 Actual subscription and host behavior still need on-device acceptance.
 
 Start from this checkout. Run `uv sync` and `uv run briefbench bench --help`.

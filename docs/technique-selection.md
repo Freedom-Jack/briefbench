@@ -28,7 +28,6 @@ use `bench article FILE --source-url URL --summary --json` for a compact map.
 The map omits the text. Inspect local headings and selected passages directly.
 The source digest covers the URL and decoded text including line endings,
 after removing a leading UTF-8 BOM. No model call is made by this command.
-text, including line endings, after removing a leading UTF-8 BOM.
 
 Record a later page revision separately from the text available for an
 earlier decision. A project heading, translated summary or example added
@@ -263,6 +262,8 @@ never an observed change in subscription consumption.
 
 ### Full regression
 
+This section defines task coverage for a technique comparison. A software regression suite has a different purpose. Use the [research guide](research-agent.md#repair-the-missing-resource-and-return-to-the-question) to address coverage gaps before freezing a new comparison. Frozen studies retain their original coverage.
+
 The [offline bank](../bench/evaluation-bank.json) starts with 17 core
 scenarios and eight specialist scenarios. The core includes complete and
 incomplete requests, true and false premises, small repairs, constraints,
@@ -306,6 +307,8 @@ alone correspond to 34 assignments, at most 100 turns and 5,280,000
 processed tokens in this two-arm rehearsal.
 
 ### Extend and consolidate
+
+Every expansion includes a consolidation review before the updated edition can be frozen. Start with the smallest reusable change. Compare the old and new rosters, preserve distinct decisions and safeguards, merge duplicates and retire tasks that no longer contribute. Record reasons and cost changes even when every case is still needed. These are review obligations. The structural checks below cannot determine semantic equivalence on their own.
 
 Use `--bank FILE` on the same preview, save and results commands. The
 private file has a single `editions` array of prospective snapshots. The
@@ -716,7 +719,7 @@ panel in response to a score.
 
 For Claude Code, pass only the relevant `pending[ID]` entry, its
 original local passage and the `response` contract from `diagnostics/1`.
-Return the [private article JSON](CLAUDE-HANDOFF.md#宿主准备一份私有-json)
+Return the [private article JSON](CLAUDE-HANDOFF.md#private-article-json)
 with the exact quote, one change, condition and origin. Include ordinary
 request, population, metric and risk for a proposed contrast. These
 overrides keep planning on hold. For a new task family return a separate
@@ -1491,7 +1494,7 @@ second claim.
   predictions verified against a directional, harm or equivalent
   reference. Only a matched scope and reliability requirement with a
   positive full cost can yield a saving.
-* The [candidate targets](research/quality-coverage/report.md#候选产品目标)
+* The [candidate targets](research/quality-coverage/report.md#%E5%80%99%E9%80%89%E4%BA%A7%E5%93%81%E7%9B%AE%E6%A0%87)
   remain hypotheses. An audit always returns `accepted: false`.
   Small samples, repeated presentations and simulated votes provide no
   public acceptance, efficacy or release decision.

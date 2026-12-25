@@ -4,6 +4,14 @@ This is an acceptance procedure for maintainers. The product starts when a perso
 
 This full-reading protocol measures the audit workflow. For the everyday selective workflow, judge useful decisions per time and token spent, including false promotions and missed explicit advice. Score incidental discoveries separately. Preserve missing costs as unknown. Differences from a reviewer's top picks warrant examining the reasons and consequences. Ranking agreement alone cannot settle value. Keep user-directed design separate from unaided discovery. Neither `scan` nor `named` readings qualify for the full-source packet below.
 
+## Check what the assignment actually asks
+
+For an independent comparison, keep article-only discovery and named-technique design in separate contexts. Withhold previous candidates, rankings, judgments and study results from each reader until their own decisions are recorded. Use the original request and independent evidence for adjudication. If exposure already occurred, label the work as informed review.
+
+Test whether the proposed change could help someone who prompts as usual. Look for cases where the current skill already does the work, where the technique would fire incorrectly, and where asking the user to supply the technique would defeat its purpose. For any bank expansion, check the smallest useful change and the subsequent consolidation decision. Flag missing safeguards and needless additions.
+
+Challenge both kinds of error. Can a useful, independently predicted benefit survive when the author gave no benefit claim? Can the host reject a convincing prediction about an action nobody supplied? Check how a missing grader or task was handled. Distinguish genuine external limits from work that could have been done. A software pass, a completed order or a regrade cannot prove that a fresh trial ran.
+
 ## Separate the roles before observing results
 
 1. Fix the candidate revision, protocol, resource and correction budgets, failure conditions and finish line. Write down what would disprove the claim. Use distinct people or independently isolated, authorized readers for stronger claims. Declare any shared author, model, prompt, prior exposure, decision rule or authority. A developer can prepare a reference before seeing the run. That does not make the developer an independent user sample.

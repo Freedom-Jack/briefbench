@@ -239,7 +239,7 @@ Q09 与 Q10 的[已公开用量](../../../bench/2026-12-18-findings.md#earlier-c
 
 ### 第一段的具体交接
 
-先读[项目交接](../../../PROJECT_HANDOFF.md)、[当前队列](../../../BACKLOG.md#resume-here)、[方法概览](../../METHODOLOGY.md)及[已有选题设计](../../technique-selection.md)。对照 [intake.py](../../../src/briefbench/intake.py)、[panels.py](../../../src/briefbench/panels.py)、[diagnostics.py](../../../src/briefbench/diagnostics.py) 和[文章覆盖记录](../../../bench/article-coverage.json)，列出现有字段已经回答的问题，仅补足影响判断的缺失信息。优先复用现有入口和输出，维持现有依赖、代码预算及授权边界。
+先读[项目设计](../../design.md#current-research-decisions)、[当前队列](../../../BACKLOG.md#resume-here)、[方法概览](../../METHODOLOGY.md)及[已有选题设计](../../technique-selection.md)。对照 [intake.py](../../../src/briefbench/intake.py)、[panels.py](../../../src/briefbench/panels.py)、[diagnostics.py](../../../src/briefbench/diagnostics.py) 和[文章覆盖记录](../../../bench/article-coverage.json)，列出现有字段已经回答的问题，仅补足影响判断的缺失信息。优先复用现有入口和输出，维持现有依赖、代码预算及授权边界。
 
 建议的用户预览可以短到下面这样。此处仅演示如何表达证据边界，现有工具尚未实现这段输出。
 

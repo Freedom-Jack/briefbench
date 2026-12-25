@@ -11,8 +11,8 @@ Start with [a no-call preview](paired-screen.md). The paired development
 path freezes its own comparison, [subscription guard](subscription-windows.md)
 and result beside the existing banks. See the [design comparison](research/paired-screen.md)
 for the smaller sample, the second control and when to stop. Earlier
-experiments keep their original rules. The [Claude handoff](CLAUDE-HANDOFF.md)
-separates offline regression from any future article work. Use `bench article`
+experiments keep their original rules. The [article protocol](CLAUDE-HANDOFF.md)
+describes private inputs, controls and receipt handling. Use `bench article`
 for intake, `bench screen ordinary --worker claude-code` for its controls and
 `bench receive` to review a sanitized return without starting a host.
 
@@ -212,7 +212,8 @@ for diagnosis only. This bank has no headless plain-versus-rewrite route.
 Start with [choosing tasks for a prompting technique](technique-selection.md).
 `bench article` and `maintenance --intake` can consolidate sources, identify
 gaps and freeze a diagnostic selection without starting a model. The
-ten-task default and every previously recorded decision rule stay in force.
+ten-task default belongs to its original screening protocol. Preserve each
+recorded decision rule for the comparison that used it.
 The short preview shows up to four related records. Inspect `signals` and
 `review_groups` in the [intake JSON](data-formats.md#article-and-diagnostic-records-17-december-2026)
 to compare uncertain passages before spending.
@@ -231,14 +232,24 @@ to compare uncertain passages before spending.
    reusable task or family that fills it. Add it to a newly named shared recipe.
    If an existing task fits and only the comparison or grader is missing, address
    that gap directly. A changed grader needs versioned materials and new controls.
-4. Estimate the work for the selected screen. For a fresh treatment against the
+4. **Consolidate after every expansion.** Review affected old and new tasks
+   together before freezing the next version. Identify the decision or failure
+   that would become invisible without each case. Strengthen a representative
+   and merge overlapping cases when it can preserve every distinct check.
+   Remove obsolete, unreliable or redundant cases from the next active roster
+   once their unique coverage has been restored or explicitly superseded.
+   Keep the prior edition, results and mapping to replacements. Compare costs
+   and coverage before and after. When every case still adds a distinct
+   safeguard, document why the increase is necessary. A deletion quota would
+   risk losing useful distinctions.
+5. Estimate the work for the selected screen. For a fresh treatment against the
    plain prompt, count one treatment worker per selected task plus two plain workers
    per task lacking compatible controls. If the design calls for a different
    baseline, budget that arm explicitly. Add interview, selection or review calls as applicable.
    Check [reuse requirements](#execution-and-reuse) and obtain the usual run approval.
    Adding materials does not expand earlier screens or queue repeat runs.
 
-If both ordinary controls already pass, record that the effect is unknown on those tasks. Check the article again for a plausible mistake the current cases cannot expose. For a genuine gap, follow steps 1–4 above and keep the earlier results. Close a screen when the proposed next task would repeat what is already measured or would require unavailable people, systems or long-term outcomes. Artificially degrading a control would answer a different question.
+If both ordinary controls already pass, record that the effect is unknown on those tasks. Check the article again for a plausible mistake the current cases cannot expose. For a genuine gap, follow steps 1–5 above and keep the earlier results. Close a screen when the proposed next task would repeat what is already measured or would require unavailable people, systems or long-term outcomes. Artificially degrading a control would answer a different question.
 
 ### Article coverage before running controls
 
