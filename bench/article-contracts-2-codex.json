@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "name": "article-contracts-1-codex",
+  "name": "article-contracts-2-codex",
   "about": "Shared coding reports with independent API-behavior and publishing-contract checks.",
   "worker": {
     "agent": "codex",
@@ -11,7 +11,7 @@
   "max_tokens": 6000000,
   "sets": [
     {
-      "set": "report-contracts/1",
+      "set": "report-contracts/2",
       "generator": "scripts/materials/report_contracts.py",
       "seed": 1124103,
       "work": "coding",
@@ -56,5 +56,5 @@
     "sentinels": 0
   },
   "tricks": "bench/article-contracts-tricks.json",
-  "board": "board-article-contracts-1-codex.md"
+  "board": "board-article-contracts-2-codex.md"
 }

@@ -69,6 +69,27 @@ def human_task(tmp_path):
     return tasks.load(evidence.make(23, 0, 1, tmp_path / "repos", tmp_path / "keys")[0])
 
 
+def test_retired_incidents_cannot_start_a_cross_version_run(capsys):
+    recipe = ROOT / "bench/article-incidents-1-codex.json"
+    for args in (["make"], ["run", "affected-runtime-replay", "--plan"]):
+        with pytest.raises(SystemExit) as stopped:
+            bench.main(["--bench", str(recipe), *args])
+        assert stopped.value.code == 2
+        assert "Historical incident comparison retired" in capsys.readouterr().err
+
+
+def test_report_recipes_share_current_api_notes():
+    from briefbench import native_guide
+    report = script("report_contracts", "scripts/materials/report_contracts.py")
+    source = bench.read(ROOT / "bench/article-contracts-2-codex.json")
+    native = bench.read(ROOT / "bench/article-native-guide-2-claude.json")
+    assert native["sets"][0]["reuse_from"] == source["name"]
+    assert native["sets"][0]["set"] == source["sets"][0]["set"] == report.SET == native_guide.MATERIAL
+    series = (ROOT / ".python-version").read_text().strip()
+    assert report.NOTES == f"docs/api/python-{series}.md"
+    assert all(case["source"].startswith(f"https://docs.python.org/{series}/") for case in report.CASES.values())
+
+
 def test_new_recipe_preserves_existing_tasks_and_easy_sentinel_selection():
     old = bench.read(ROOT / "bench/bench-2-codex.json")
     new = bench.read(ROOT / "bench/bench-3-codex.json")

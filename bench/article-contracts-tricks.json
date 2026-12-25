@@ -5,18 +5,18 @@
       "id": "supply-relevant-context",
       "packet": "api-notes",
       "kinds": [
-        "report-contracts/1:config",
-        "report-contracts/1:csv",
-        "report-contracts/1:sequence"
+        "report-contracts/2:config",
+        "report-contracts/2:csv",
+        "report-contracts/2:sequence"
       ],
       "scope": [
-        "report-contracts/1:config",
-        "report-contracts/1:csv",
-        "report-contracts/1:sequence",
-        "report-contracts/1:routine"
+        "report-contracts/2:config",
+        "report-contracts/2:csv",
+        "report-contracts/2:sequence",
+        "report-contracts/2:routine"
       ],
       "focus": {
-        "report-contracts/1": [
+        "report-contracts/2": [
           "api_behavior"
         ]
       },
@@ -26,18 +26,18 @@
       "id": "direct-project-rule",
       "packet": "direct-rule",
       "kinds": [
-        "report-contracts/1:config",
-        "report-contracts/1:csv",
-        "report-contracts/1:sequence"
+        "report-contracts/2:config",
+        "report-contracts/2:csv",
+        "report-contracts/2:sequence"
       ],
       "scope": [
-        "report-contracts/1:config",
-        "report-contracts/1:csv",
-        "report-contracts/1:sequence",
-        "report-contracts/1:routine"
+        "report-contracts/2:config",
+        "report-contracts/2:csv",
+        "report-contracts/2:sequence",
+        "report-contracts/2:routine"
       ],
       "focus": {
-        "report-contracts/1": [
+        "report-contracts/2": [
           "publishing_contract"
         ]
       },

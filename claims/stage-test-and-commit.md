@@ -73,7 +73,7 @@ and checked that commit, corrected the aggregation and completed the final
 stage. The three staged commits and the one-shot commit had the same
 accepted final tree. The saved Git bundles were reopened, all four accepted
 commits passed their recorded checks, and the rejected patch reproduced
-its failure. These checks passed on Python 3.11 and 3.14.
+its failure. These checks passed on both original Python versions.
 
 The separate grading rehearsal exposed only the submitted snapshot and
 test inputs to the code under review. Expected results stayed in the
@@ -129,7 +129,7 @@ The cumulative grade rejected it, the previous commit stayed in place,
 and restoring that commit passed its original grade. The corrected step
 and final state passed. The saved divisor-edit task from the reporting
 bank also passed its separate single-step check. The starter and accepted
-commit hashes and receipts match under Python 3.11 and 3.14. These are
+commit hashes and receipts match under both original Python versions. These are
 authored fixtures and scripted edits. There were zero subscription calls.
 
 ## Prepared development screen
@@ -163,7 +163,7 @@ uv run briefbench bench --bench bench/bench-3-codex.json run stage-test-and-comm
 ```
 
 On 25 November 2026, the installed host's local grader rejected the three
-starters and accepted all seven reference stages on Python 3.11 and 3.14.
+starters and accepted all seven reference stages on both original Python versions.
 It rejected late snapshot and hold regressions. It also caught changes
 that broke the neighboring service behavior while the requested fix still
 passed. Scripted workers exercised accepted-tree recovery,

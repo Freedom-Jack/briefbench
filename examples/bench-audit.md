@@ -18,7 +18,7 @@ During a trial the worker runs in an operating-system sandbox. It cannot read th
 
 ## Regenerate the tasks
 
-From a clone, after `uv sync`:
+From a clone, after `uv sync --locked --python 3.15`:
 
 ```bash
 D=$(mktemp -d)

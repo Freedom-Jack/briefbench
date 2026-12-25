@@ -91,7 +91,7 @@ def guide_trial(repo, tmp_path, monkeypatch):
     runner.git(repo, "add", "docs/publishing.md")
     runner.git(repo, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "Guide")
     path = tmp_path / "task.json"
-    path.write_text(json.dumps({"format": 1, "id": "config", "set": "report-contracts/1", "repo": str(repo),
+    path.write_text(json.dumps({"format": 1, "id": "config", "set": "report-contracts/2", "repo": str(repo),
                                 "prompt": "Write result.txt", "type": "code", "goal": "Produce the result",
                                 "check": "test ! -e CLAUDE.md && test ! -e CLAUDE.local.md && test -f result.txt "
                                          "&& echo '{\"api_behavior\":true,\"publishing_contract\":true}'",

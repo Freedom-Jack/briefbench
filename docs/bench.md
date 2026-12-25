@@ -22,9 +22,13 @@ frozen task lists, fidelity review and confirmation planning. Use `--help` on an
 subcommand. These are operations of one backend. Only `brief` is a frontend skill.
 
 The shared bank and its study helpers need the repository's source checkout and
-public materials: run `uv sync`, then `uv run briefbench bench --help`. An installed
+public materials: run `uv sync --locked --python 3.15`, then `uv run briefbench bench --help`. An installed
 backend without those files explains what is missing. The old `scripts/*.py`
 invocations remain compatible implementation tools, not the recommended user route.
+
+The [affected-runtime replay](../claims/affected-runtime-replay.md) is retired.
+Its two incidents needed distinct interpreter versions. A single runtime cannot
+reproduce that contrast. The original recipe and outcomes remain historical.
 
 **Before backend use:** [maintenance](maintenance.md) checks for due source and
 adopted-instruction reviews. The first use opens a source review; later checks use
@@ -506,12 +510,13 @@ the exact saved control receipts. Estimates and resumed runs skip treatment on
 that evidence, including with `--anyway`. Other materials and controls have
 their own headroom assessment.
 
-The [report-contract recipe](../bench/article-contracts-1-codex.json) shares new
+The 3.15 API notes define `report-contracts/2`. Version 1 results and approvals stay with the original material. New runs need fresh controls and approval.
+
+The [report-contract recipe](../bench/article-contracts-2-codex.json) shares new
 controls across pasted API notes and direct publishing rules. Both arms can read
 the same pinned docs and literal publisher guide. The API and format checks use
-independent inputs to prevent one from masking mistakes in the other. That
-comparison has its own estimate and approval, kept locally; [F23](../bench/campaign.md#f23) and [F24](../bench/campaign.md#f24) give
-its public outcome.
+independent inputs to prevent one from masking mistakes in the other. For the original version, [F23](../bench/campaign.md#f23) and [F24](../bench/campaign.md#f24) give
+the public outcome.
 
 ### Retiring a task
 

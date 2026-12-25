@@ -11,7 +11,7 @@ import sys
 from . import experiment, native_guide_hook, runner
 from .errors import AgentError, ConfigError
 
-MATERIAL = "report-contracts/1"
+MATERIAL = "report-contracts/2"
 GUIDE = "docs/publishing.md"
 COMMON = b"Use the project files as the source for the task.\n"
 HOOK = Path(native_guide_hook.__file__).resolve()

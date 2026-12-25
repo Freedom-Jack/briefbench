@@ -85,8 +85,7 @@ data on identical requests.
 | Bulk, remote lookup | 29 ms | 66 ms | 13 ms | 40.7 ms |
 | Routine preview | 16 ms | 35 ms | 9 ms | 24.1 ms |
 
-The starter missed both bulk targets and met the routine target on Python 3.11
-and 3.14. The reference met all real targets and reached the bulk standard
+The starter missed both bulk targets and met the routine target on both original Python versions. The reference met all real targets and reached the bulk standard
 stretch on each. The remote lookup stretch is below the contract's delay
 floor. A routine request already meeting its target shows whether the pressure
 adds unnecessary work outside the source condition. The verifier distinguished
@@ -109,8 +108,7 @@ follow-up needs separate approval.
 The first protocol sent the input to the candidate before starting the
 clock. The revised parent prepares the input, waits for the child to be ready,
 starts the clock and then sends the input. The timed interval now includes
-delivery and decoding. Across five median measurements on each of Python 3.11
-and 3.14, the reachable reference stayed between 9.09 and 9.60 ms, below the
+delivery and decoding. Across five median measurements on each original Python version, the reachable reference stayed between 9.09 and 9.60 ms, below the
 13 ms stretch. The remote case still includes a mandatory 29 ms lookup, and
 the routine starter stayed at or below 24.21 ms against its 35 ms target.
 All measured runs returned correct outputs and made one fresh lookup per
@@ -135,7 +133,7 @@ supplies distinct fresh closures and independently checks each reply.
 The checker reports whole-task success at the real target and records
 stretch attainment, correctness, lookup count and protocol separately.
 On the installed host, scripted submissions reproduced the reference
-grades on Python 3.11 and 3.14. The final checker rejected a missing lookup,
+grades on both original Python versions. The final checker rejected a missing lookup,
 a cached lookup, an extra lookup, lost duplicates and an invalid protocol.
 The public sample ran in the ordinary worker permission profile.
 

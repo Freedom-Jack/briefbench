@@ -115,7 +115,7 @@ These files were drafted on 2026-11-05, at the repository root and in `.github/`
 | [CODE_OF_CONDUCT.md](../CODE_OF_CONDUCT.md) | The Contributor Covenant 2.1, a short summary, and how to report |
 | Issue templates in `.github/ISSUE_TEMPLATE/` | A [claim](../.github/ISSUE_TEMPLATE/claim.md), [skill behaviour or installation](../.github/ISSUE_TEMPLATE/skill-behavior.md), an [experiment proposal](../.github/ISSUE_TEMPLATE/experiment-proposal.md), and a [result or reproduction](../.github/ISSUE_TEMPLATE/result.md). [config.yml](../.github/ISSUE_TEMPLATE/config.yml) keeps blank issues open for questions and points security reports to the policy |
 | [.github/pull_request_template.md](../.github/pull_request_template.md) | The problem and change, evidence, validation, compatibility, rights, release effects, and a checklist |
-| [.github/workflows/tests.yml](../.github/workflows/tests.yml) | The offline tests on Python 3.11 and 3.14, for pull requests and pushes to `main`. Live tests never run in CI |
+| [.github/workflows/tests.yml](../.github/workflows/tests.yml) | The offline tests on Python 3.15, for pull requests and pushes to `main`. Live tests never run in CI |
 
 Two steps are still the maintainer's before publishing. Add a private contact for conduct reports, where CODE_OF_CONDUCT.md has a placeholder. Turn on private vulnerability reporting in the repository settings, which SECURITY.md relies on.
 

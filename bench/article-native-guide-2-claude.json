@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "name": "article-native-guide-1-claude",
+  "name": "article-native-guide-2-claude",
   "about": "Native project rule placement on the frozen report contract tasks.",
   "worker": {
     "agent": "claude-code",
@@ -12,7 +12,7 @@
   "max_tokens": 6000000,
   "sets": [
     {
-      "set": "report-contracts/1",
+      "set": "report-contracts/2",
       "generator": "scripts/materials/report_contracts.py",
       "seed": 1124103,
       "work": "coding",
@@ -51,13 +51,13 @@
           "about": "Count nonempty strings with the format stated inline."
         }
       ],
-      "reuse_from": "article-contracts-1-codex"
+      "reuse_from": "article-contracts-2-codex"
     }
   ],
   "screen": {
     "sentinels": 0
   },
   "tricks": "bench/article-native-guide-tricks.json",
-  "board": "board-article-native-guide-1-claude.md",
+  "board": "board-article-native-guide-2-claude.md",
   "native_guide": true
 }

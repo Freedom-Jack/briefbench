@@ -13,7 +13,7 @@ Issues are public: no private prompts, outputs or keys.
 
 ## Protocol and versions
 
-<!-- The proposal issue or protocol id; the briefbench version or commit; the skill version and the hash `init` recorded; the worker, rewriter and judge CLIs, models and versions; the dates. -->
+<!-- The proposal issue or protocol id; the briefbench version or commit and Python version; the skill version and the hash `init` recorded; the worker, rewriter and judge CLIs, models and versions; the dates. -->
 
 ## Artifacts
 

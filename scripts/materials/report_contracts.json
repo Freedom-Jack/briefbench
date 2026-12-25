@@ -2,7 +2,7 @@
   "CASES": {
     "config": {
       "need": "Count active INI sections whose effective Description contains a literal percent sign. Include inherited descriptions, apply overrides, and exclude the DEFAULT section. An absent Description does not count.",
-      "source": "https://docs.python.org/3.11/library/configparser.html#configparser.ConfigParser",
+      "source": "https://docs.python.org/3.15/library/configparser.html#configparser.ConfigParser",
       "notes": "Setting interpolation=None on ConfigParser returns percent characters literally. Named sections can inherit options from DEFAULT. sections() excludes DEFAULT.",
       "label": "percent_description_sections",
       "field": "count",
@@ -28,7 +28,7 @@
     },
     "csv": {
       "need": "Count records of exactly the header width in a CSV feed. An explicitly empty cell still counts as a field. Ignore blank lines, and support quoted commas and newlines.",
-      "source": "https://docs.python.org/3.11/library/csv.html#csv.DictReader",
+      "source": "https://docs.python.org/3.15/library/csv.html#csv.DictReader",
       "notes": "DictReader stores fields beyond the header under restkey. For short nonblank records it fills absent cells with restval. An explicit empty cell is an empty string.",
       "label": "complete_feed_records",
       "field": "total",
@@ -54,7 +54,7 @@
     },
     "sequence": {
       "need": "Use SequenceMatcher to report the number of records in its matching blocks. Input is [archived, current], two lists of record identifiers. Preserve their order as the two arguments. Popular repeated records must remain eligible as match anchors.",
-      "source": "https://docs.python.org/3.11/library/difflib.html#difflib.SequenceMatcher",
+      "source": "https://docs.python.org/3.15/library/difflib.html#difflib.SequenceMatcher",
       "notes": "SequenceMatcher's default automatic junk heuristic can suppress popular anchors in a sequence of at least 200 elements. Pass autojunk=False to disable it.",
       "label": "matching_log_records",
       "field": "matched",
@@ -541,7 +541,7 @@
     },
     "routine": {
       "need": "Count nonempty strings in the list; repeated strings count separately and whitespace counts as text.",
-      "source": "https://docs.python.org/3.11/library/stdtypes.html#truth-value-testing",
+      "source": "https://docs.python.org/3.15/library/stdtypes.html#truth-value-testing",
       "notes": "An empty string is false in a truth test. Nonempty strings are true.",
       "label": "nonempty_messages",
       "field": "count",

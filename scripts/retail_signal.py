@@ -147,9 +147,18 @@ class Evaluation:
         self.discovery, self.packet = root / DISCOVERY, root / MATERIALS
         self.home = self.discovery / "paired-evaluation-v1"
         self.paths = json.loads(pinned(self.discovery / "manifest.json", DISCOVERY_MANIFEST))["sha256"]
+        # Keep each reference set together and reject conflicting frozen copies.
+        names = ("final-unlabeled-baseline.csv", "simulation-targets.json", "development-metrics.json")
+        folders = sorted({Path(p).parent for p in self.paths if Path(p).name == names[0]})
+        copies = [{n: (folder / n).as_posix() for n in names} for folder in folders]
+        complete = [copy for copy in copies if all(p in self.paths for p in copy.values())]
+        if len({tuple(self.paths[p] for p in copy.values()) for copy in complete}) != 1:
+            raise ConfigError("Missing or ambiguous retail reference set in the frozen manifest.")
+        self.reference = complete[0]
         self.packet_paths = json.loads(pinned(self.packet / "manifest.json", PACKET_MANIFEST))["files"]
 
     def material(self, relative):
+        relative = self.reference.get(relative, relative)
         return pinned(self.discovery / relative, self.paths[relative])
 
     def helper(self, name):
@@ -162,12 +171,12 @@ class Evaluation:
         reference = {"source": "R09", "anchor": ANCHOR.isoformat(), "days": DAYS,
                      "discovery_sha256": self.packet_paths["prediction/history/history.csv"],
                      "followup_sha256": self.packet_paths[FOLLOWUP],
-                     "baseline_sha256": self.paths["python311/final-unlabeled-baseline.csv"],
-                     "simulation_targets_sha256": self.paths["python311/simulation-targets.json"],
+                     "baseline_sha256": self.paths[self.reference["final-unlabeled-baseline.csv"]],
+                     "simulation_targets_sha256": self.paths[self.reference["simulation-targets.json"]],
                      "evaluator_sha256": sha256(read(Path(__file__))).hexdigest()}
         return {"review_sha256": paired_session.digest(reference), "reference": reference,
-                "discovery_grades": json.loads(self.material("python311/development-metrics.json")),
-                "simulation_targets": json.loads(self.material("python311/simulation-targets.json"))}
+                "discovery_grades": json.loads(self.material("development-metrics.json")),
+                "simulation_targets": json.loads(self.material("simulation-targets.json"))}
 
     def validate_policy(self, policy):
         fields = {"review_sha256", "reviewer", "accepted", "min_lead_days", "seed", "replicates", *LIMITS}
@@ -232,7 +241,7 @@ class Evaluation:
     def forecast_packet(self):
         policy = self.policy()
         capture = self.capture_evidence()
-        baseline = baseline_scores(self.material("python311/final-unlabeled-baseline.csv"))
+        baseline = baseline_scores(self.material("final-unlabeled-baseline.csv"))
         folders = self.home / "submissions"
         forecasts = {side: pinned(folders / f"{side}.csv", capture[side]["artifacts"][f"{side}.csv"]) for side in PAIRS}
         intake = self.helper("check_precommit.py")
@@ -240,7 +249,7 @@ class Evaluation:
         probabilities = {name: intake["predictions"](data, roster) for name, data in forecasts.items()}
         audit = json.loads(read(folders / "signal-review.json"))
         simulation = pinned(folders / "simulation.json", capture["treatment"]["artifacts"]["simulation.json"])
-        targets = json.loads(self.material("python311/simulation-targets.json"))
+        targets = json.loads(self.material("simulation-targets.json"))
         distance = simulation_fit(json.loads(simulation), targets, policy["replicates"])
         expected = {"auditor", "lead_days", "observed_simulation", "new_signal", "no_future_inputs", "reason",
                     "review_sha256", "treatment_sha256", "simulation_sha256", "transcript_sha256"}
@@ -324,8 +333,8 @@ def worker_space(evaluation, env):
         runner.git(work, "init", "-q")
         relative = {"history.csv": "prediction/history/history.csv", "DATA.md": "prediction/history/DATA.md"}
         material = {name: pinned(evaluation.packet / path, evaluation.packet_paths[path]) for name, path in relative.items()}
-        material["baseline.csv"] = evaluation.material("python311/final-unlabeled-baseline.csv")
-        targets = json.loads(evaluation.material("python311/simulation-targets.json"))
+        material["baseline.csv"] = evaluation.material("final-unlabeled-baseline.csv")
+        targets = json.loads(evaluation.material("simulation-targets.json"))
         material["simulation-shape.json"] = json.dumps(empty_bins(targets), sort_keys=True).encode()
         for name, content in material.items():
             (inputs / name).write_bytes(content)
@@ -402,7 +411,7 @@ def capture_one(evaluation, env, side, prompt, identity, agent, executable):
         if reply.error or locations or done.code != 0 or type(reply.tokens) is not int or reply.tokens <= 0:
             raise AgentError("The forecast worker stopped without a successful, metered capture.")
         artifacts = worker_outputs(work, side)
-        roster = set(baseline_scores(evaluation.material("python311/final-unlabeled-baseline.csv")))
+        roster = set(baseline_scores(evaluation.material("final-unlabeled-baseline.csv")))
         evaluation.helper("check_precommit.py")["predictions"](artifacts[f"{side}.csv"], roster)
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     for name, content in artifacts.items():

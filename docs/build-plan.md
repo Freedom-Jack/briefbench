@@ -20,10 +20,10 @@ The following table preserves the plan for the original development cycle. Follo
 - Fix `scripts/materials/task_record.py` and its test to use public base `9c69b7a` and reference `418b5ed`. Each has the same tree as its respective pre-rewrite commit. Verify starter content, reference behavior and hidden checks. Set the history depth in `.github/workflows/tests.yml` so CI exercises the fixture. In a shallow checkout lacking a required object, skip that history-dependent check with a specific reason.
 - In `scripts/bench.py`, compare the maximum reachable net wins to `WORTH=3` before spending. Label one- or two-task recipes `mechanism probe`. Judge a control ceiling on the claim's declared primary metric. A quality ceiling can still leave a cost claim measurable under its quality guard. Select known-harm cases with the existing `sentinel_ids` and `sentinel_families`.
 - In `scripts/plan_trials.py`, distinguish the mathematical limit (true baseline failure rate `f < gain`) from an estimate of `f` and the `2 * gain` budget heuristic. Show power across plausible A/B disagreement rates `q`. At 52 pairs and a 0.15 gain, reproduce about 81% power for `q=0.15` and 29% for `q=0.45`. In `src/briefbench/score.py`, label intervals after a futility stop as descriptive fixed-horizon intervals. They cannot establish formal equivalence after early stopping.
-- Repair the review's 230 broken relative links across 46 targets in public entry docs. Link to public evidence or identify a local-only record in plain text. Render both views and pass both complete offline suites (Python 3.11 and 3.14) from a clean checkout without private artifacts or ignored files.
+- Repair the review's 230 broken relative links across 46 targets in public entry docs. Link to public evidence or identify a local-only record in plain text. Render both views and pass the complete offline suite (Python 3.15) from a clean checkout without private artifacts or ignored files.
 - Compare tracked lines across `src/` and `scripts/` with the Phase 1 base. Combined additions must not exceed deletions. At the December base these directories contain 5,678 and 14,487 Python lines respectively. Reuse or simplify existing code. Add a shared task slot only for a demonstrated coverage gap.
 
-These checks stay as they were set on 6 December. Two facts have changed since, without changing the gate: the evidence file holds 60 entries since I03 was queued on 8 December, and local verification is one `uv run pytest` on the checkout's pinned Python, while CI runs the offline suite on Python 3.11 and 3.14 ([AGENTS.md](../AGENTS.md#working-on-the-code)).
+The evidence file holds 60 entries since I03 was queued on 8 December. The [pre-migration test matrix](https://github.com/Freedom-Jack/briefbench/blob/0a2d70f3eda490fdb77513f06305ae5c1e4f4013/.github/workflows/tests.yml) identifies the two original Python versions in historical results. For current checks, follow the [engineering rules](#engineering-rules) on the designated test machine.
 
 ### Product comparison and gates
 
@@ -211,14 +211,14 @@ A review of the private transcripts found that each first worker request matched
 | Original fixed screening recipe for public comparisons (`bench/`, `scripts/bench.py`), the plain prompt's runs shared, a trick's runs of one arm (`ab --task --only`), one table ([bench.md](bench.md)) | Built 2026-11-20; subsequent screens and host revisions are recorded in the article queue record (local only). [The bench workflow](bench.md) defines the default and opt-in bank. For new comparisons, follow [current scope and gap repair](design.md#current-research-decisions). | Offline tests on Python 3.11 and 3.14 |
 | Plugin install from the repo for Claude Code and Codex (`plugin.json`, the marketplace file), `CHANGELOG.md`, the release workflow | Drafted 2026-11-06 | Offline tests (`tests/test_distribution.py`); installed from a local copy in Claude Code 2.1.317 and Codex 0.167.0-alpha.3.2. Installing from GitHub owed (P0.3); the release workflow has not run |
 
-The baseline for any code change:
+For an authorized full offline run on the designated test machine, use
 
 ```bash
-uv sync
-uv run pytest
+uv sync --locked --python 3.15
+uv run --locked pytest
 ```
 
-That one local run, on the checkout's pinned Python, is the requirement. `.github/workflows/tests.yml` runs the same offline tests on Python 3.11 and 3.14 for every pull request and push to `main`.
+[CI](../.github/workflows/tests.yml) uses the same offline suite on Python 3.15 for pull requests and pushes to `main`.
 
 And the live tests, on your plans, before relying on a change to a CLI role:
 

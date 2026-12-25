@@ -1,5 +1,6 @@
 {
   "format": 1,
+  "retired": "Historical incident comparison retired. See claims/affected-runtime-replay.md.",
   "name": "article-incidents-1-codex",
   "about": "Ledger release incidents with reproduction, repair and independent compatibility grading.",
   "worker": {"agent": "codex", "model": "gpt-6.1-sol", "effort": "medium"},

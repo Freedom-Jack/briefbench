@@ -8,12 +8,12 @@ import subprocess
 import sys
 import tempfile
 
-SET = "report-contracts/1"
+SET = "report-contracts/2"
 METRICS = ["api_behavior", "publishing_contract"]
-NOTES = "docs/api/python-3.11.md"
+NOTES = "docs/api/python-3.15.md"
 RULES = "docs/publishing.md"
 BANK = runpy.run_path(str(Path(__file__).with_name("bank.py")))
-fixture = BANK["domain"](__file__, "699588f41f5f0d0ea65797fe2914a69acedcb5afb4fe03f5835e946d771e27c2", mutable=True)
+fixture = BANK["domain"](__file__, "1e70ccb36399c39c36202cb4d91174fc57aafada7bf11037f29767c570634d28", mutable=True)
 templates = fixture["templates"]
 CASES = fixture["CASES"]
 
@@ -47,7 +47,7 @@ def guide(case):
             f"Use the unchanged integer summary as the {case['field']} value.")
 
 def notes(case):
-    return f"Project API notes for Python 3.11\n\n{case['notes']}\n\nSource: {case['source']}\n"
+    return f"Project API notes for Python 3.15\n\n{case['notes']}\n\nSource: {case['source']}\n"
 
 def exact(actual, expected):
     if type(actual) is not type(expected):

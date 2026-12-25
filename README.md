@@ -188,7 +188,7 @@ The skill's version is `metadata.version` in `SKILL.md`, now 0.2.1 in this check
 
 To assess an article, supply the source and ask the host to review it. Follow the [research guide](docs/research-agent.md) for current article work. The daily skill works independently. The goal is to let users prompt as usual while Brief applies techniques that add value on matching requests.
 
-**Start with a preview.** From the checkout, run `uv sync` and
+**Start with a preview.** From the checkout, run `uv sync --locked --python 3.15` and
 `uv run briefbench bench preview R07`. To search earlier work, use
 `uv run briefbench bench preview --history "planning"`. Neither command
 calls a model. In a connected project, tell the host “Bench this prompt”
@@ -250,7 +250,7 @@ Historical recipes and personal `init` / `ab` experiments retain their own
 limits. They do not provide this percentage guard. Keep all work at preview
 if you cannot verify subscription-only billing, or need a hard in-call limit.
 
-For this checkout use CPython 3.15, [uv](https://docs.astral.sh/uv/), git, and Claude Code or Codex logged in with your plan. briefbench finds each CLI on your PATH, or else the copy inside the Claude or ChatGPT desktop app. From a clone, `uv tool install --editable .` puts `briefbench` on your PATH.
+For this checkout use CPython 3.15, [uv](https://docs.astral.sh/uv/), git, and Claude Code or Codex logged in with your plan. briefbench finds each CLI on your PATH, or else the copy inside the Claude or ChatGPT desktop app. From a clone, `uv tool install --python 3.15 --editable .` puts `briefbench` on your PATH.
 
 | Command | What it does |
 |---|---|

@@ -1473,6 +1473,7 @@ def main(argv=None) -> int:
     invalid(getattr(args, "max_tokens", None) is not None and args.max_tokens <= 0, "--max-tokens must be positive")
     invalid(getattr(args, "limit", 0) < 0, "--limit must be nonnegative")
     recipe = read(args.bench)
+    invalid(recipe.get("retired") and args.command in {"make", "plain", "run", "interactive"}, recipe.get("retired"))
     invalid(recipe.get("interactive_only") and args.command not in ("make","interactive"),
             "This bank needs matched interactive controls. Use interactive --case @panel --plan.")
     tricks = read(ROOT / recipe["tricks"]) if recipe.get("tricks") else read(TRICKS)

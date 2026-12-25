@@ -19,7 +19,7 @@ uv run briefbench bench campaign --estimates
 uv run briefbench bench --bench bench/article-3-codex.json run supply-relevant-context --plan
 ```
 
-On 24 November 2026 both full offline test suites passed 656 tests, on Python 3.11 and 3.14. The four estimate-only commands succeeded against the final private bank. The checkpoint helper was exercised without a model using the installed Codex 0.171.0-alpha.13.2 worker permission profile. The worker submitted its file and received acknowledgement with Git metadata read-only. This checks access and ordering only.
+On 24 November 2026 all 656 offline tests passed on each original Python version. The four estimate-only commands succeeded against the final private bank. The checkpoint helper was exercised without a model using the installed Codex 0.171.0-alpha.13.2 worker permission profile. The worker submitted its file and received acknowledgement with Git metadata read-only. This checks access and ordering only.
 
 A fresh installation can assign a different task-file hash because its private paths differ. The starter commit, content and selected source excerpts still have to match the recipe. A missing historical Git object requires the full repository history. The two local drafts used during preparation have no worker results. The final recipe has its own name after separating the scoring dimensions and replacing a Git commit requirement with an observed file handoff compatible with the worker permissions.
 
@@ -103,7 +103,7 @@ Run `uv run pytest -q tests/test_bench_script.py` for the additional checks on
 exact control compatibility, claim-specific headroom and persistent spending
 and unknown-usage stops.
 
-On 26 November, the full offline suite passed **804 tests on Python 3.11 and 804 on Python 3.14**, with the 10 live-only tests deselected in each run. The public-command rehearsal above verified adding another comparison to a saved control pool, estimating missing work, resuming without duplicate calls and reporting both comparisons. The frozen report-contract checks also stopped all three live placements at their separate ceilings. Recorded outcomes and usage (local only)
+On 26 November, the full offline suite passed **804 tests on each original Python version**, with the 10 live-only tests deselected in each run. The public-command rehearsal above verified adding another comparison to a saved control pool, estimating missing work, resuming without duplicate calls and reporting both comparisons. The frozen report-contract checks also stopped all three live placements at their separate ceilings. Recorded outcomes and usage (local only)
 
 ## First development batch
 
@@ -136,10 +136,10 @@ The later report-contract batch (local only) placed API notes and direct publish
 
 The native Claude Code rehearsal (local only)
 verifies guide discovery and equal rule bytes on those tasks before inference.
-`uv run briefbench bench --bench bench/article-native-guide-1-claude.json run native-project-rule --plan`
+`uv run briefbench bench --bench bench/article-native-guide-2-claude.json run native-project-rule --plan`
 estimates that separate hosted comparison (local only).
 It uses fresh inline controls and checks guide placement and submitted text
-before model inference. All eight inline controls were verified and the publishing ceiling stopped the native treatment. Hosted receipts (local only)
+before model inference. On the original task version, all eight inline controls were verified and the publishing ceiling stopped the native treatment. Hosted receipts (local only)
 
 `uv run briefbench bench run separate-planning-session --plan` shows the
 separate [F16 paired screen](../claims/separate-planning-session.md#status).
@@ -203,9 +203,8 @@ routine command saved in the R10 rehearsal. The ordinary bench records
 shared controls and usage. Its retail board also shows
 observed requests, delivery, final revisions and separate grading signals.
 
-`uv run briefbench bench --bench bench/article-incidents-1-codex.json run affected-runtime-replay --plan`
-shows the separate [R05 incident screen](../claims/affected-runtime-replay.md#status).
-The bank requires the two saved histories and pinned local interpreters.
+The [R05 incident screen](../claims/affected-runtime-replay.md#status) is
+retired. Its cross-version fault cannot be measured on one interpreter.
 The incident board (local only) records
 reproduction and repair receipt delivery separately from the final grade.
 

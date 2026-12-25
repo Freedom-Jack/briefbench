@@ -40,12 +40,12 @@ routine contrast. Stop at the publishing ceiling on the three source cases.
 
 ## Status
 
-The [native recipe](../bench/article-native-guide-1-claude.json) reuses the
+The [native recipe](../bench/article-native-guide-2-claude.json) reuses the
 same task files as the direct-rule comparison. It requires fresh inline
 controls because the worker and delivery differ. Eight controls plus up to
 four treatments cost about 1.8 million processed tokens before stops.
 The control ceiling applies to publishing on the three source projects.
 
-**26 November result.** All eight inline controls returned verified delivery and usage receipts and passed both checks. The publishing grade reached 6/6 on the source projects. The runner skipped the native arm. The controls used 398,225 processed tokens. Hosted control results and usage (local only)
+**26 November result (original task version).** All eight inline controls returned verified delivery and usage receipts and passed both checks. The publishing grade reached 6/6 on the source projects. The runner skipped the native arm. The controls used 398,225 processed tokens. Hosted control results and usage (local only)
 
 briefbench evidence: none yet for the skipped treatment. The control results are reported above.

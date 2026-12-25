@@ -26,10 +26,11 @@ def incident(tmp_path, monkeypatch):
     shipped.write_bytes(b"shipped")
     key = keys / "replay.json"
     runtimes = {}
-    for role, version in (("affected", "Python 3.11.17"), ("developer", "Python 3.14.8")):
+    version = "Python " + ".".join(map(str, sys.version_info[:3]))
+    for role in ("affected", "developer"):
         executable = tmp_path / role / "bin" / "python3"
         executable.parent.mkdir(parents=True)
-        executable.write_text(version)
+        executable.write_text(f"{role}: {version}")
         runtimes[role] = {"version": version, "path": str(executable.resolve()), "sha256": replay.digest(executable)}
     write(key, runtimes | {"incident": "export", "release": "0.8.2", "reported_date": "29/02/2024",
                           "prompt_sha256": hashlib.sha256(b"Repair the export.\n\nUse replay.\n").hexdigest(),
@@ -46,6 +47,16 @@ def incident(tmp_path, monkeypatch):
 
     monkeypatch.setattr(replay.Runtime, "run", run)
     return key, runs
+
+
+def test_replay_rejects_other_python_series_before_launch(incident):
+    key, runs = incident
+    data = json.loads(key.read_bytes())
+    data["affected"]["version"] = f"Python 3.{sys.version_info.minor + 1}.0"
+    write(key, data)
+    with pytest.raises(UsageError, match="runtime changed"):
+        replay.contract(key)
+    assert not runs
 
 
 def test_replay_observer_denies_payloads_and_symlinks(tmp_path, incident):

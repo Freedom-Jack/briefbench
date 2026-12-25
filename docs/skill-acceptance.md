@@ -4,6 +4,8 @@ The local daily skill is [version 0.2.1](../skills/brief/SKILL.md). Its version 
 
 The [0.2.2 daily candidate](#daily-candidate-022-17-december-2026) failed its replacement rule on a necessary input. Keep the [four earlier 0.2.2-rc.1 cases](#faithful-editing-17-december-2026) separate.
 
+For new release checks use standard CPython 3.15. Run `uv sync --locked --python 3.15`, `uv run --locked pytest` and `uv run --locked python scripts/package_skill.py --out dist`. Compare the ZIP and folder hashes with the reviewed release. Historical results below keep their original runtimes.
+
 ## Validation record
 
 **P0.1 status: partly done, and open on purpose.** One of the five real requests has been judged: 0.2.0 failed it in both hosts, and 0.2.1 fixes it and passed its retest. The other four wait for the judgment of the person who wrote them, which no automated check can replace. The requests and replies are real work, so they stay out of this repository; this page records only the aggregate.
@@ -85,7 +87,7 @@ Both hosts asked for the missing input and waited before emitting a brief on the
 
 The check covered the decision to wait or rewrite. Claude Code also asked an unnecessary question about permission to edit on an analysis request. Codex added a request to state assumptions on the supplied-input contrast. The explicit no-questions override had no separate case in this batch. The original 0.2.0 replies are historical references. Full fidelity, owner acceptance of the other original cases, and downstream improvement remain open. The private receipts are under `~/.briefbench/acceptance/2026-11-29/required-input-1/`.
 
-Two builds of 0.2.1 produced the same 6,125-byte ZIP (SHA-256 `e790bcd06995a4928940084db9e3ed732d7412bbbceeb45ae6a412e666c36d3e`). Its two files and both personal skill links matched the [changelog's folder hash](../CHANGELOG.md). The package validator checked the complete skill, including its manual invocation policy. The scaffold validator checked the standard fields on a temporary copy. All 813 offline tests passed on Python 3.11 and again on 3.14. Each run deselected the ten live-only tests.
+Two builds of 0.2.1 produced the same 6,125-byte ZIP (SHA-256 `e790bcd06995a4928940084db9e3ed732d7412bbbceeb45ae6a412e666c36d3e`). Its two files and both personal skill links matched the [changelog's folder hash](../CHANGELOG.md). The package validator checked the complete skill, including its manual invocation policy. The scaffold validator checked the standard fields on a temporary copy. All 813 offline tests passed on both original Python versions. Each run deselected the ten live-only tests.
 
 ### Preserving a clear request, 16 December
 
@@ -320,7 +322,7 @@ change, owner acceptance or downstream improvement follows.
 
 ### Evidence by check
 
-- Packaging validation checks the skill's structure and metadata. `uv run python scripts/package_skill.py` builds the release ZIP and prints the hash the bench records for the folder.
+- Packaging validation checks the skill's structure and metadata. `uv run --locked python scripts/package_skill.py` builds the release ZIP and prints the hash the bench records for the folder.
 - Forward checks and headless runs exercise the instructions on synthetic requests. They can expose boundary and fidelity failures, but don't establish real-world quality or cross-host behaviour.
 - Acceptance requires the same set of at least five real prompts in each of two supported hosts. It checks faithful prompt improvement and the agreed role boundary.
 - Better downstream results need a controlled experiment through the bench ([build-plan.md](build-plan.md), P3). None of the checks above establishes them.

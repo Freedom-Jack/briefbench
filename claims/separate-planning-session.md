@@ -68,7 +68,7 @@ tokens per arm. The continued session reported 462 cumulative tokens at
 execution. The fresh session reported 258. Accounting for the continued
 session's earlier total yielded the same 258 execution tokens. The bench's
 existing usage parser agreed with the fixture's input, cache and output
-counts. The sanitized receipts matched under Python 3.11 and 3.14. All four
+counts. The sanitized receipts matched under both original Python versions. All four
 responses were scripted. Subscription model runs and tokens were zero.
 
 The bench's updated [session collector](stage-test-and-commit.md#shared-usage-collector)
@@ -82,8 +82,7 @@ phases of each arm. The read-only planning turn denied it. The write
 profile allowed it in the continued and fresh execution turns. A second
 rehearsal reused the bench collector with these profiles and two scripted
 responses per turn. It recorded 316 incremental fixture tokens for each
-turn, counting both responses once. Receipts matched under Python 3.11
-and 3.14.
+turn, counting both responses once. Receipts matched under both original Python versions.
 
 ## Shared development cases
 
@@ -134,7 +133,7 @@ HTTP method response. The worker's edited copy of that test had no effect.
 Reopening the rehearsal ledger preserved an unmatched start and a
 reached ceiling. A changed task or clarification invalidated the
 handoff. An empty plan failed acceptance. The sanitized receipts matched
-on Python 3.11 and 3.14. All outcomes came from scripted replies and
+on both original Python versions. All outcomes came from scripted replies and
 authored code changes. Subscription usage was zero.
 
 ## Status
@@ -156,7 +155,7 @@ rejected the two scripted regressions despite the edited test copies.
 For the hidden feature grade, the original assertions stayed in the
 parent process. The confined subprocess received only API inputs, and
 the four reference, starter, and mutation sets produced the expected
-grades. Python 3.11 and 3.14 receipts matched.
+grades. Receipts matched across both original Python versions.
 
 The development screen is available through
 `uv run briefbench bench run separate-planning-session --plan`. Its cold

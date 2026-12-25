@@ -26,7 +26,7 @@ Issues are public: describe private tasks without their prompts, outputs or keys
 
 ## Worker and evaluator
 
-<!-- The agent CLI, model and settings that do the work and write the brief, and how outcomes are judged: a check, a blind pick, a judge. -->
+<!-- The bench Python version (standard CPython 3.15 for new work), any distinct target runtimes, the agent CLI, model and settings that do the work and write the brief, and how outcomes are judged: a check, a blind pick, a judge. -->
 
 ## Sample, stopping rule and primary outcome
 

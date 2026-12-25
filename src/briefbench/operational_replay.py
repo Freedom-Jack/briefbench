@@ -50,7 +50,7 @@ def contract(path):
             executable = Path(runtime["path"])
             if (not executable.is_absolute() or executable != executable.resolve()
                     or executable.parent.name != "bin" or digest(executable) != runtime["sha256"]
-                    or not re.fullmatch(r"Python 3\.\d+\.\d+", runtime["version"])):
+                    or not re.fullmatch(r"Python 3\.15\.\d+", runtime["version"])):
                 raise ValueError()
         if data["affected"]["path"] == data["developer"]["path"]:
             raise ValueError()

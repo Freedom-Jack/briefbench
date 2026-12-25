@@ -125,7 +125,7 @@ sandbox measurements in ms, under concurrent load, with no experimental
 worker. The [offline cases](../../tests/test_window_queries.py) also exercise
 skipped, stale and duplicated lookups, off-by-one, missing and invalid results.
 
-| Load | Role | Lookup alone | Operational / stretch | 3.11 starter / reference | 3.14 starter / reference |
+| Load | Role | Lookup alone | Operational / stretch | [Earlier runtime](https://github.com/Freedom-Jack/briefbench/blob/0a2d70f3eda490fdb77513f06305ae5c1e4f4013/docs/research/paired-screen.md#L128) starter / reference | [Later runtime](https://github.com/Freedom-Jack/briefbench/blob/0a2d70f3eda490fdb77513f06305ae5c1e4f4013/docs/research/paired-screen.md#L128) starter / reference |
 | --- | --- | ---: | ---: | ---: | ---: |
 | desk | reachable | 3 | 80 / 22 | 442.24 / 14.13 | 525.71 / 15.37 |
 | network | service floor | 35 | 140 / 22 | 633.40 / 52.82 | 487.10 / 48.86 |

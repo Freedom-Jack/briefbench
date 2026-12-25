@@ -41,10 +41,10 @@ def study(tmp_path, monkeypatch):
     packet = data / "campaigns" / screen["MATERIALS"]
     start = home / "paired-evaluation-v1"
     manifest = {
-        "python311/final-unlabeled-baseline.csv": write(home / "python311/final-unlabeled-baseline.csv",
+        "archived-run/final-unlabeled-baseline.csv": write(home / "archived-run/final-unlabeled-baseline.csv",
             b"customer_key,recency_days,qualifying_invoices,nonreturn_risk\na,1,2,0.4\nb,2,1,0.6\n"),
-        "python311/simulation-targets.json": record(home / "python311/simulation-targets.json", targets),
-        "python311/development-metrics.json": record(home / "python311/development-metrics.json", {}),
+        "archived-run/simulation-targets.json": record(home / "archived-run/simulation-targets.json", targets),
+        "archived-run/development-metrics.json": record(home / "archived-run/development-metrics.json", {}),
     }
     monkeypatch.setitem(paths, "DISCOVERY_MANIFEST", record(home / "manifest.json", {"sha256": manifest}))
     followup = packet / screen["FOLLOWUP"]
@@ -92,6 +92,21 @@ def study(tmp_path, monkeypatch):
             "new_signal": True, "no_future_inputs": True, "reason": "Verify the audit handoff.", "review_sha256": review,
             "treatment_sha256": treatment, "simulation_sha256": simulation, "transcript_sha256": sha256(b"fixture").hexdigest()})
     return evaluation, approval, opened, followup, control
+
+
+@pytest.mark.parametrize("conflict", [False, True])
+def test_reference_set_must_be_complete_and_unambiguous(study, monkeypatch, conflict):
+    evaluation = study[0]
+    paths = dict(evaluation.paths)
+    if conflict:
+        paths.update({f"other/{name}": "0" * 64 for name in evaluation.reference})
+    else:
+        paths.pop(evaluation.reference["simulation-targets.json"])
+    raw = json.dumps({"sha256": paths}).encode()
+    (evaluation.discovery / "manifest.json").write_bytes(raw)
+    monkeypatch.setitem(Evaluation.__init__.__globals__, "DISCOVERY_MANIFEST", sha256(raw).hexdigest())
+    with pytest.raises(ConfigError, match="reference set"):
+        Evaluation(evaluation.discovery.parents[1])
 
 
 def record_captures(evaluation):
@@ -164,7 +179,7 @@ def test_corrupt_followup_consumes_the_reservation(study):
 def test_simulation_fit_checks_strata_even_when_the_pooled_counts_match(study):
     evaluation, approval, opened, _, _ = study
     evaluation.approval(approval)
-    targets = json.loads(evaluation.material("python311/simulation-targets.json"))
+    targets = json.loads(evaluation.material("simulation-targets.json"))
     targets["by_recency_days"]["0-14"]["first_repeat_day"].update({"1-14": 0, "none": 1})
     targets["overall"]["first_repeat_day"].update({"1-14": 3, "none": 1})
     actual = json.loads(json.dumps(targets))

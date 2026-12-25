@@ -72,7 +72,7 @@ the comparison.
 ### 24 November continuation: pinned API notes
 
 - **Work and comparison.** Implement a report that depends on a lesser-used
-  behavior of a pinned Python 3.11 public API. Both arms receive the same request,
+  behavior of a Python public API pinned in the [original notes](https://github.com/Freedom-Jack/briefbench/blob/0a2d70f3eda490fdb77513f06305ae5c1e4f4013/scripts/materials/report_contracts.json). Both arms receive the same request,
   starter and versioned API notes in the project. B also receives the relevant
   note in the prompt, with no code solution or extra requirement. This isolates
   placement when the documentation is already available. Supplying information

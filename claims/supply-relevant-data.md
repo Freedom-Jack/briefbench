@@ -57,7 +57,7 @@ control reports are captured, both quarterly controls meeting every
 criterion stop treatment. If treatment runs, a second retail reviewer grades
 the matched controls and treatment under fresh random labels. Usage and incomplete
 attempts remain in the ledger. The single source task limits the scope of any result.
-Scripted local rehearsals on Python 3.11 and 3.14 verified the native file
+Scripted local rehearsals on both original Python versions verified the native file
 isolation, usage receipts and blind handoffs. They used zero subscription
 workers and supplied no human grades.
 

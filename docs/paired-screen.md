@@ -501,9 +501,9 @@ See the [article protocol](CLAUDE-HANDOFF.md) for private inputs,
 receipt handling and the separate host check. The new route has simulated coverage.
 Actual subscription and host behavior still need on-device acceptance.
 
-Start from this checkout. Run `uv sync` and `uv run briefbench bench --help`.
+Start from this checkout. Run `uv sync --locked --python 3.15` and `uv run briefbench bench --help`.
 To work from another project, install the checkout with
-`uv tool install --editable .` and verify that `briefbench bench preview R07`
+`uv tool install --python 3.15 --editable .` and verify that `briefbench bench preview R07`
 works from the other directory. Keep the checkout available. Copy the
 **Natural requests** section of `AGENTS.md` into the instructions that
 project loads, dropping `uv run` from commands. Point its rewrite rule
