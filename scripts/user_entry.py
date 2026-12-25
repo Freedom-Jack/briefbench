@@ -249,7 +249,7 @@ def explain_lines(pick, detail):
             rows.append(("Decision after checking the work",note["reason"]))
             if note["path"]=="compare":
                 rows += [("Evidence still needed",note["gap"]),("What the tasks measure",note["fit"]),
-                         ("What remains unknown",note["limit"])]
+                         ("What remains unknown",note["limit"]),("Before the comparison",note.get("expectation"))]
         else:
             rows.append(("Earlier decision","Does not apply to the current comparison. Review the work again."))
     for ref,r in d["history"].items():
@@ -433,7 +433,16 @@ def article(subject, url, screen, *options):
             rows.append(("Shared cost", " · ".join(f"{v if v is not None else 'unknown'} {k}" for k,v in report["cost"].items())))
         for pick, result in info.get("report",{}).get("claims",{}).items():
             if c:=result.get("conclusion"):
-                rows.append(("Decision "+pick,c["basis"]+" · "+c["action"]))
+                after = c.get("review",{})
+                if "label" in after:
+                    rows += [("Recommendation "+pick,after["label"]),("When",after.get("condition")),
+                             ("Reason",after.get("reason")),("Evidence "+pick,c["basis"])]
+                else:
+                    rows.append(("Decision "+pick,c["basis"]+" · "+c["action"]))
+                    if after:
+                        rows.append(("Host review "+pick,after["next"]))
+                for name,pair in after.get("forecasts",{}).items():
+                    rows.append(("Prediction · "+name, f"{pair['expected']} → {pair['observed'] or 'unresolved'} · {pair['delivery']}"))
                 if c.get("measurement_limit"):
                     rows.append(("Check",c["measurement_limit"]))
                 if c.get("unrelated_wins") or c.get("other_facts_lost"):

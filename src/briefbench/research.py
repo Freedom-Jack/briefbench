@@ -1,6 +1,7 @@
 """Find the cheapest observation that could change practice. Keep conjectures out of the evidence."""
 import json
 import re
+from collections import Counter
 
 from . import log, outcome_panel, quality, work_records
 from .evaluation import USE_UNITS, magnitude
@@ -9,6 +10,12 @@ from .paired_session import digest
 
 VALUE = {"frequency":("rare","recurring","unknown"), "stakes":("small","material","severe","unknown"),
          "opportunity":("observed","plausible","saturated","unknown")}
+RECOMMENDATIONS = {"recommend":"Recommend", "conditional":"Recommend under stated conditions",
+                   "skip":"Do not recommend for now"}
+BEFORE = ("What decision could this work change? Inspect ordinary behavior in the actual environment. "
+          "Consider a credible alternative explanation. Even if both deliveries pass, what observation "
+          "would tell them apart? Repair a concrete gap now or narrow the claim. Record your expectation "
+          "in the private decision before freezing the comparison.")
 GAPS = ("answered","rescore","controls","different outcome","different population","confounded","uncertain")
 WHY = {
     "task":"This describes what the recipient needs. Keep it in ordinary work as well.",
@@ -728,6 +735,18 @@ def contrast(home,pin,name,asset,spec,check,*,create):
 def review_work(home, row, selected, note, instruction, supported, spec):
     """Ground the host's argument in prepared tasks, including the work on which it could go wrong."""
     cases,examples = row["cases"],note["examples"]
+    tasks = {name:a["case"] for name,a in selected.items()}
+    # A generator slot describes a draw, not the request the worker actually received.
+    if slots:=[name for name,task in tasks.items() if "slot" in task]:
+        path = home/("prepared-"+row["research"]["investment"]["pin"]+".json")
+        require(path.is_file() and not log.linked(path),"Prepare all generated groups before reviewing the work.")
+        with log.file_in(path,"rb") as f:
+            packets = log.json_object(f.read())
+        row["research"]["investment"]["prepared"] = digest(packets)
+        for name in slots:
+            require(isinstance(packets.get(name),str),"Missing prepared task. Review the full comparison.")
+            original = quality.load(home,"material",packets[name])
+            tasks[name] = dict(prompt=original["request"],files=original["files"])
     require(isinstance(examples,dict) and examples.keys()<=cases.keys(),
             "Point to prepared tasks in this comparison.")
     def group(c):
@@ -737,9 +756,9 @@ def review_work(home, row, selected, note, instruction, supported, spec):
             "Show enough targets for the proposed gain and cover each group, boundary and guard.")
     grounded,forecast,witnesses = False,{},{}
     for name,asset in selected.items():
-        task = asset["case"]
+        task = tasks[name]
         prompt = task["prompt"]
-        advice = "\n\n".join((instruction,prompt) if row["prefix"] else (prompt,instruction))
+        advice = prompt if row.get("operation") else "\n\n".join((instruction,prompt) if row["prefix"] else (prompt,instruction))
         for request in (prompt,advice):
             packet = dict(request=request,files=task.get("files",{}))
             require(log.keep(home/f"material-{digest(packet)}.json",json.dumps(packet,sort_keys=True).encode(),False),
@@ -762,7 +781,7 @@ def review_work(home, row, selected, note, instruction, supported, spec):
                     and w["trigger"] in entry["excerpt"] and w["boundary"] in examples
                     and cases[w["boundary"]]["role"]=="guard",
                     "Link a predicted target to a specific instruction step, task trigger and inspected guard.")
-            boundary = selected[w["boundary"]]["case"]
+            boundary = tasks[w["boundary"]]
             require(w["trigger"].casefold() not in boundary["prompt"].casefold()
                     and all(t in note["fit"] for t in (w["step"],w["trigger"],w["boundary"]))
                     and all(re.search(r"\w",w[k]) for k in ("step","trigger")),
@@ -826,7 +845,11 @@ def investment(home,c,row,item,selected,note):
     require(note.get("change_on") in ("gain","loss","either"),"Use gain, loss or either for change_on.")
     fields = base|{"closest","gap","change_on","action","measure","fit","limit","examples"}
     require(fields<=note.keys(),"Supply the missing comparison fields: "+", ".join(sorted(fields-note.keys())))
-    require(note.keys()==fields,"Remove unsupported comparison fields.")
+    require(note.keys()-{"expectation"}==fields,"Remove unsupported comparison fields.")
+    if "expectation" in note:
+        require(outcome_panel.text(note["expectation"]),"Explain what observation could change your assessment.")
+        # Keep the host's words in the private bank, away from workers and graders.
+        review["expectation"] = digest(note["expectation"])
     require(note["closest"] is None or isinstance(note["closest"],str) and note["closest"] in leads,
             "Use a reviewed history reference for closest, or null if none fits.")
     reasons = ("reason","gap","fit","limit")
@@ -1106,10 +1129,77 @@ def conclusion(row,result,kind,*,recheck=False):
                 implication="No measured improvement to the daily brief. No adoption or deployment.")
 
 
+def forecast_review(row, result):
+    """Compare predictions with the original outcome, without grading the host's explanation."""
+    forecasts = row["research"].get("investment",{}).get("forecast",{})
+    comparisons = {}
+    for name,expected in forecasts.items():
+        case = result["cases"][name]
+        primary = row["primary"]
+        actual = None
+        if (case["assessed"] and not case.get("endpoint_missing") and not case["harm"]
+                and not case.get("check_pending") and
+                (not row.get("operation") or set(case["activation"].values())=={"triggered"})):
+            if primary=="correctness":
+                actual = {"win":"gain","loss":"loss","both passed":"tie","both missed":"tie"}.get(case["correctness"])
+                if actual=="gain" and not case.get("addressed",True):
+                    actual = None
+            elif primary=="quality":
+                if case["quality"] in ("slight gain","clear gain","slight loss","clear loss","tie"):
+                    actual = case["quality"].split()[-1]
+            elif "use_delta" in case and row.get("minimum_delta"):
+                delta = case["use_delta"] * (1 if row["direction"]=="more" else -1)
+                if not delta or abs(delta)>case.get("use_noise",0):
+                    actual = "tie" if abs(delta)<row["minimum_delta"] else "gain" if delta>0 else "loss"
+        comparisons[name] = dict(expected=expected,observed=actual,matched=expected==actual if actual else None,
+                                 delivery=case["correctness"])
+    return comparisons
+
+
+def finish(plan, report, evidence, judgments, *, explain=False, recheck=False):
+    """One reporting path for ledgers and supplied observations. A host decision cannot change a grade."""
+    require(isinstance(judgments,dict) and judgments.keys()<=report["claims"].keys(),
+            "Attach judgments only to picks in this report.")
+    work_records.safe(judgments)
+    for pick,result in report["claims"].items():
+        row = plan["claims"][pick]
+        before = row["research"].get("investment",{})
+        # Pin the inputs and per-case readings, not floating-point totals summed in arbitrary job order.
+        pin = digest([evidence,pick,result["cases"]])
+        summary = result["conclusion"] = conclusion(row,result,report["kind"],recheck=recheck)
+        ordinary = {role:Counter(c["ordinary"] for c in result["cases"].values() if c["role"]==role)
+                    for role in ("target","guard")}
+        review = summary["review"] = dict(pin=pin,expectation=before.get("expectation"),
+            forecasts=forecast_review(row,result),ordinary=ordinary,
+            quality=result["layers_by_role"]["target"]["quality"],activation=result["activation"])
+        if pick not in judgments:
+            review["next"] = ("Revisit your expectation against the work and the strongest contrary evidence. "
+                "Give one scoped recommendation and explain why. Record it under judgments in the private "
+                "observations. End this study without adding trials.")
+            review["choices"] = RECOMMENDATIONS
+            continue
+        note = judgments[pick]
+        require(isinstance(note,dict) and note.get("pin")==pin,
+                "Use the review pin for this exact comparison and evidence.")
+        choice = note.get("recommendation")
+        fields = {"pin","recommendation","reason"}
+        if choice=="conditional":
+            fields.add("condition")
+        require(isinstance(choice,str) and choice in RECOMMENDATIONS and note.keys()==fields
+                and all(outcome_panel.text(note[k]) for k in fields-{"pin","recommendation"}),
+                "Give one recommendation and a reason. Only conditional use needs a condition.")
+        require(choice=="skip" or (report["kind"]=="supplied" and not recheck and result["threshold_met"]
+                and not result["cautions"] and before.get("path")=="compare" and "simulation" not in result["use_evidence"]),
+                "A positive recommendation needs a reviewed comparison meeting its frozen outcome and safeguards.")
+        review.update(recommendation=choice,label=RECOMMENDATIONS[choice],judgment=digest(note))
+        if explain:
+            review.update({k:note[k] for k in ("reason","condition") if k in note})
+
+
 def digest_view(info):
     """A small host handoff. Do not repeat the entire bank and its historical estimates at each step."""
     keep = ("source_review","approved","model_calls","next","lock","revision","preview_picks","prepare_picks","priorities","second_look",
-            "evidence_leads")
+            "evidence_leads","supplied_worker")
     view = {k:info[k] for k in keep if k in info}
     plan = info["evaluation"]
     view["source_review"] = {k:v for k,v in info["source_review"].items() if k not in ("decisions","omissions")}

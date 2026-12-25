@@ -271,7 +271,8 @@ def article(args, root, recipe):
     require(not args.controls or selected and not args.observations and (not args.blind_output or args.report),
             "Choose a saved private work panel with --pick for shared controls.")
     require(not args.qualification or selected and not args.controls,"Use qualification only for a selected comparison.")
-    require(not args.explain or args.review_file and not selected, "Explain a private host reading without --pick.")
+    require(not args.explain or args.review_file and (not selected or args.report and not args.controls),
+            "Explain a private host reading or a selected comparison report.")
     lookup = args.original.startswith(("http://","https://"))
     require(not (lookup and args.summary),"Summarize only a full original.")
     require(not (args.admit or args.save or args.source_url) or not lookup and (args.pick is None or selected and not (args.admit or args.save)), "Import a local file without --pick.")
@@ -709,11 +710,22 @@ def evaluation_plan(root, recipe, bank, doc, items, changes, *, historical=None,
 
     require(isinstance(changes,dict) and (host or not changes.keys()-{"editions"}),
             "Add private work only to a full host reading.")
+    supplied = "supplied_worker" in changes
+    if supplied:
+        # Separate evidence from another environment never runs on the native scheduler.
+        worker = changes["supplied_worker"]
+        require(isinstance(worker,dict) and {"agent","version","model","effort"}<=worker.keys()
+                and all(outcome_panel.text(v) for v in worker.values()),
+                "Identify the supplied worker, version, model, effort and relevant settings.")
+        work_records.safe(worker)
+        plan["worker"] = {"supplied":digest(worker)}
+        plan["protocol"] = protocol = digest([protocol,plan["worker"]])
+        delivery_protocol = digest([delivery_protocol,plan["worker"]])
     decisions = changes.get("decisions",{})
     require(isinstance(decisions,dict) and set(decisions)<={str(item["pick"]) for item in items},
             "Decide only on the numbered questions from this reading.")
     work_records.safe(decisions)
-    plan["editions"] = evaluation.revise({k:v for k,v in changes.items() if k not in ("panels","repair","bindings","decisions")},
+    plan["editions"] = evaluation.revise({k:v for k,v in changes.items() if k not in ("panels","repair","bindings","decisions","supplied_worker")},
                                          registry["baseline"], catalog, cost)
     edition = plan["editions"][-1]
     if historical:
@@ -903,7 +915,7 @@ def evaluation_plan(root, recipe, bank, doc, items, changes, *, historical=None,
                     for field,version in (("work",protocol),("delivery",delivery_protocol)):
                         entry.setdefault(field,{})[arm] = work_records.identity(asset["case"],config or plan["worker"],environment,
                                 version,c["instruction"] if arm=="advice" else None,row["prefix"],terms,asset["tokens"])
-        if host and not decision["blockers"]:
+        if host and (not decision["blockers"] or supplied and row.get("assemble")):
             note = decisions.get(str(item["pick"]))
             try:
                 research.investment(home,c,row,item,selected,note)
@@ -921,6 +933,10 @@ def evaluation_plan(root, recipe, bank, doc, items, changes, *, historical=None,
                     row["decision"] = item["disposition"] = decision["status"]
                     continue
             item["disposition"] += " · "+decision["status"]
+        if supplied and decision.get("investment",{}).get("path")=="compare":
+            row["assemble"] = True
+            decision["status"] = "prepared for supplied observations only"
+            decision["blockers"].append("Separate worker. Verify actual settings and costs. No native execution.")
         item["disposition"] += f" · {len(selected)} planned · primary {row['primary']}"
         if row.get("gap"):
             item["disposition"] += " · " + row["gap"]
@@ -1189,8 +1205,10 @@ def reviewed_recipe(args, root, recipe, bank, doc, items, origin):
         require(not p or not any(os.path.lexists(a/".git") for a in p.resolve().parents),"Keep study inputs outside Git.")
     panels = {}
     selections = {}
-    plan = evaluation_plan(root,recipe,bank,doc,items,read_input(args.bank) if args.bank else {"editions":[]},
-                           panels=panels,selections=selections)
+    changes = read_input(args.bank) if args.bank else {"editions":[]}
+    plan = evaluation_plan(root,recipe,bank,doc,items,changes,panels=panels,selections=selections)
+    require("supplied_worker" not in changes or args.prepare,
+            "A supplied worker allows only --plan --prepare here. Use --observations without --pick for results.")
     pick, index, lock = str(args.pick), args.pick-1, paired_session.digest(plan)
     c, item, row = doc["candidates"][index], items[index], plan["claims"][pick]
     decision = row["research"]
@@ -1207,8 +1225,15 @@ def reviewed_recipe(args, root, recipe, bank, doc, items, origin):
         if args.prepare:
             build = runpy.run_path(str(root/"scripts/workset.py"))["materialize"]
             result["materials"] = build(root,home,row,selections[pick],c["instruction"],row["prefix"])
+            result["before"] = research.BEFORE
             if review:=decision.get("investment"):
                 result["investment"] = review
+                if plan["slots"] and not result["materials"]["unavailable"]:
+                    packets = {k:t["ordinary"]["packet"] for k,t in result["materials"]["tasks"].items()
+                               if k in plan["slots"]}
+                    if packets:
+                        require(log.keep(home/("prepared-"+review["pin"]+".json"),json.dumps(packets,sort_keys=True).encode(),True),
+                                "Generated tasks changed. Preserve the original comparison.")
                 result["incremental_model_calls"] = 0
                 result["cost_basis"] = "Hypothetical size of this design alone. No spending proposal."
                 result["checks"] = {name:research.checks(a) for name,a in selections[pick].items()}
@@ -1228,6 +1253,11 @@ def reviewed_recipe(args, root, recipe, bank, doc, items, origin):
             if row.get("panel_pin"):
                 result["arm_review"] = outcome_panel.arm_review(home,row,c)
                 result["next"] += " "+result["arm_review"]["inspect"]
+            if "supplied_worker" in changes:
+                result["supplied_worker"] = plan["worker"]["supplied"]
+                result["cost_basis"] = "Task sizes only. Price the actual environment separately."
+                if decision.get("investment",{}).get("path")=="compare":
+                    result["next"] = "Use this lock for separate supplied observations only. Verify scope and approvals independently."
         else:
             result["next"] = "Use --prepare to instantiate all worker inputs without a call. Preserve every group."
         if row.get("operation"):
@@ -1264,6 +1294,8 @@ def reviewed_recipe(args, root, recipe, bank, doc, items, origin):
             and set(spec["targets"])==set(decision["targets"]) and set(spec["guards"])==set(decision["guards"])
             and plan["worker"]==batch["worker"], "The native batch would drop or change part of this comparison.")
     args.evaluation = plan
+    if args.explain:
+        args.expectation = changes.get("decisions",{}).get(pick,{}).get("expectation")
     if "use_plan" in decision:
         args.use_plan = decision["use_plan"]
     spec["minimum"] = link["minimum"]
@@ -1287,8 +1319,12 @@ def ledger_report(root, args, recipe, home, rows, result):
     controls,advice = (rows,[]) if controls_only else (args.shared,rows)
     stamp = paired_session.digest([link,controls,advice])
     measurements = read_input(args.observations) if args.observations else {}
+    judgments = measurements.pop("judgments",{})
+    require(not judgments or not args.blind_output, "Keep final judgments separate from blind grading.")
     if args.observations:
-        require(result["state"] in ("complete","locked"), "Finish the worker batch or inspect its stop before adding observations.")
+        require(result["state"] in ("complete","locked") or
+                result["state"] in ("signal unreachable","control ceiling") and judgments and measurements.keys()=={"batch"},
+                "Finish the worker batch or inspect its stop before adding observations.")
         require(measurements.keys()-{"ratings","calibration","burden","source_reviews","work_reviews"}=={"batch"}
                 and measurements["batch"]==stamp, "Add only observations for the current frozen batch and its exact returns.")
     charges,outputs,answers = {},{},{}
@@ -1356,7 +1392,12 @@ def ledger_report(root, args, recipe, home, rows, result):
     result.update(batch=stamp,study_report=report,assignments=row["cases"],
                   brief=dict(action="defer",adopted=False),evaluation=link)
     outcome = report["claims"][pick]
-    outcome["conclusion"] = research.conclusion(row,outcome,data["kind"])
+    if controls_only or result["state"] not in ("complete","locked","control ceiling","signal unreachable"):
+        outcome["conclusion"] = research.conclusion(row,outcome,data["kind"])
+    else:
+        research.finish(plan,report,paired_session.digest([stamp,data]),judgments,explain=args.explain)
+        if getattr(args,"expectation",None):
+            outcome["conclusion"]["review"]["before"] = args.expectation
     report["full_control_cost"] = budget.tally(controls)
     if controls_only:
         report["assessment_basis"] = "Ordinary controls only. No treatment or comparison inferred. Original stops still apply."
@@ -1383,6 +1424,8 @@ def evaluate(args, root, recipe, bank, doc, origin, known, items, *, intent=None
     info = dict(**intake.quality.BOUNDARY, **intake.quality.UNKNOWN, registered=known, candidates=items, evaluation=plan,
                 lock=lock, next="Offline only. Check source fit and gaps. Freeze with --save before checking observations.")
     if host:=doc.get("review"):
+        if "supplied_worker" in changes:
+            info["supplied_worker"] = plan["worker"]["supplied"]
         info["source_review"] = host
         if args.save:
             ledger = read(root/"bench/public-evidence.json")
@@ -1425,7 +1468,14 @@ def evaluate(args, root, recipe, bank, doc, origin, known, items, *, intent=None
         path = home/f"evaluation-{lock}.json"
         require(not any(os.path.lexists(p/".git") for p in path.resolve().parents), "Keep plans outside Git.")
         observations = read_input(args.observations) if args.observations else None
+        judgments = observations.pop("judgments",{}) if observations is not None else {}
+        if observations is not None and "supplied_worker" in changes and not args.regrade:
+            require(observations.pop("supplied_worker",None)==changes["supplied_worker"],
+                    "Reported worker settings must match the frozen supplied worker.")
+        require(not judgments or doc.get("review") and not args.blind_output,
+                "Keep final judgments separate from blind grading and historical drafts.")
         if observations and observations.get("lock") != lock and not args.bank and not args.regrade:
+            require(not judgments, "Keep historical observations on their original protocol.")
             require(not args.blind_output, "No anonymous export for a historical plan.")
             archived = intake.quality.load(home, "evaluation", observations["lock"])
             require(archived["format"] in ("evaluation/1","evaluation/2") and archived["revision"] == plan["revision"],
@@ -1440,6 +1490,8 @@ def evaluate(args, root, recipe, bank, doc, origin, known, items, *, intent=None
             require(log.keep(path,json.dumps(plan,sort_keys=True).encode(),args.save), "Missing or changed frozen plan.")
             info["next"] = "Frozen offline plan. No execution or adoption authority."
             if args.regrade:
+                if judgments and observations=={"lock":lock,"evidence":args.regrade}:
+                    observations = None
                 observations,reuse = work_records.reuse(home,args.regrade,plan,observations)
                 report = info["report"] = assessed_returns(root,bank,plan,observations,args.blind_output,panels=panels)
                 work_records.compare(report,reuse)
@@ -1464,6 +1516,8 @@ def evaluate(args, root, recipe, bank, doc, origin, known, items, *, intent=None
             info["next"] = ("Repeat this review with --save first. " if not args.save else "Frozen locally. ")+(
                 "Use the same bench article inputs without --save and with --pick N --plan for "+", ".join(ready)+
                 ". Verify the actual controls and reader costs before approval. No experiment has run.")
+        elif "supplied_worker" in changes and info["prepare_picks"]:
+            info["next"] = "Separate supplied observations only. Verify settings and costs independently. No native execution."
         elif not info.get("diagnostic_estimates"):
             info["next"] = "No batch ready. Check the decision, existing evidence and remaining design gaps for each question."
             if filtering and (first:=info["priorities"]["first"]):
@@ -1486,8 +1540,12 @@ def evaluate(args, root, recipe, bank, doc, origin, known, items, *, intent=None
         if not scope and info["second_look"]["suggested"] and not info["priorities"]["work"]:
             info["next"] += " Before closing the article, inspect second_look. "+info["second_look"]["scope"]
     if (report:=info.get("report")) and doc.get("review"):
-        for k,result in report["claims"].items():
-            result["conclusion"] = research.conclusion(plan["claims"][k],result,report["kind"],recheck=bool(args.regrade))
+        research.finish(plan,report,paired_session.digest([lock,observations,args.regrade]),judgments,
+                        explain=args.explain,recheck=bool(args.regrade))
+        if not args.blind_output and not args.regrade:
+            info["next"] = ("Review the outcome against the frozen expectations. No additional trials."
+                            if report["claims"].keys()-judgments.keys() else
+                            "Research judgments recorded. No further trials or changes to Brief.")
     if args.inspect:
         return dict(info, origin=origin)
     print(json.dumps(research.digest_view(info) if args.summary else info, ensure_ascii=not args.explain, indent=None if args.json else 2))
@@ -2324,6 +2382,11 @@ def render(result, structured):
         if evidence:=report.get("evidence"):
             print("Retained evidence ·",evidence,"· use --regrade on compatible inputs")
         outcome = report["claims"][link["pick"]]
+        review = outcome["conclusion"].get("review",{})
+        if "label" in review:
+            print("Research recommendation ·",review["label"],review.get("condition",""),review.get("reason",""))
+        elif review:
+            print("Review ·",review["pin"],review["next"])
         print("Frozen study ·",link["lock"],"· claim",link["pick"],"· batch",result["batch"])
         print("Primary ·",link["primary"],"· improved",outcome["target_gains"],"· minimum",link["minimum"],
               "· observed",outcome["target_observations"],"of",outcome["target_planned"],"·",outcome["advice"])
@@ -2331,7 +2394,10 @@ def render(result, structured):
             print("Other changes ·",outcome["unrelated_wins"],"delivery wins outside the measure ·",
                   outcome["other_facts_lost"],"previously correct facts lost")
         if finding:=outcome.get("conclusion"):
-            print("Decision ·",finding["action"],"·",finding["basis"])
+            if "label" in review:
+                print("Evidence ·",finding["basis"])
+            else:
+                print("Decision ·",finding["action"],"·",finding["basis"])
             if finding.get("measurement_limit"):
                 print("Check ·",finding["measurement_limit"])
         print("Burden ·",display(outcome["burden"]))

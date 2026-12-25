@@ -2,6 +2,8 @@
 
 Your main decision is whether Brief should learn a technique so people can keep prompting as usual. Identify the change the skill could make and the requests it should leave alone. Run the research yourself through the last justified step. The CLI is your local record, task builder and checker. A user who hands you an article should never have to identify the techniques, write review files, design a test, invent a rubric or explain a failed preview. Keep research separate from changing the daily Brief.
 
+Make two judgments for a study. [Before spending](#before-asking-for-budget), make the comparison informative enough to settle a practical choice. [After grading](#finish-the-study), revisit that choice against the actual work and finish. Use the same approach on any authorized host. The host researcher owns both judgments. No extra agent or round of generation is needed for either.
+
 Start with the [product decision](design.md#current-research-decisions) and the evidence requested. For independent discovery, save your own reading and choices before retrieving other judgments or old results. If an assignment supplies only a named technique, design from that input in isolation. Keep its provenance unverified until the source is checked in the permitted phase. Never invent a source or claim unaided discovery for a supplied idea.
 
 ## Filtering starts with the supplied material
@@ -99,6 +101,12 @@ Only `products` indicates matching inputs. Use `--regrade` with one specific evi
 
 ### Before asking for budget
 
+Start from the decision, including the possibility that the best choice is to leave the request alone. Look at an ordinary worker's actual opportunities and relevant past work. Preserve useful behavior that the installed environment supplies in daily use. Check whether the experiment itself added a cue. If the available records cannot separate the model and its environment, assess their combined behavior.
+
+Imagine a plausible result that would be hard to interpret. Which observation would distinguish the explanations that matter **here**? For example, if both products pass, an execution record might show whether a reminder changed anything. A later edit might reveal a maintenance cost hidden by the first check. Use your own alternatives. If they imply the same action, avoid extra measurement.
+
+Try the cheapest independent challenge to the evidence. If the comparison cannot answer the question, [repair the specific gap](#repair-the-missing-resource-and-return-to-the-question) before freezing. Check that the repaired work exposes the intended consequence and still represents the population. Leave the case alone if it already answers the question. A desired failure rate is never a reason to weaken ordinary work or keep replacing tasks.
+
 For a private panel, `--prepare` includes `arm_review`. Read the actual `material-<packet>.json` files privately. Compare the ordinary request, starter files, visible fields and the worker's role against the advice. Identify what a competent ordinary worker could already infer. If a quotation directs an author or operator, check who would receive it. Where a faithful prompt is possible, keep `quote` and give the worker-facing `instruction` with `rendering.preserved`, `excluded` and `risk`. Keep changes to runtime behavior in their own protocol. If the comparison is ambiguous, hold it. The tool describes shared cues and cannot determine their meaning.
 
 If the response fields give away the decision and a free response would preserve the work, a factual correctness comparison can supply `arm_review.response_draft`. Open `response-draft-<pin>.json` only in the private bench home. It links the original panel and question. Check each original prompt, risk and hazard again. Copy its `panel` into a **separate** private bank under the same key. Complete the blank rubric (including the exact criterion on its own line), valid alternative and plausible failure for each case from independent facts. Retain all guards and account for additional blind readers. Prepare a new plan and compare the packets again. Do not use `previous` across modes, transfer approvals, combine results, or accept an empty draft as a repaired study. Reuse of past deliveries requires compatible worker inputs. Stop if the cheaper test cannot isolate the action or the additional review is unjustified.
@@ -137,6 +145,7 @@ Only consider `path` of `compare` if there is a concrete choice worth the cost. 
 
 For `compare`, supply the same three fields plus the following in the private decision.
 
+* For new studies include `expectation`, a short statement of your current view and what observable evidence would change it. Use your own words. Add a `forecast` on informative target examples where a direction is meaningful. Earlier decisions without these fields still work. Keep the statement out of worker and reader inputs.
 * Use `action` equal to the isolated instruction and `measure` equal to the evaluation measure. Set `change_on` to `gain`, `loss` or `either`. Explain the choice in `reason`, quoting `value.if_yes`, `value.if_no` or both respectively. Explain why a cheaper step would leave the decision open.
 * Name the `closest` registered result assessed as `same` or `component` in `value.history`. If neither exists use JSON null. Explain the missing evidence in `gap`, quoting that history reason or, absent a match, `value.ground.link`. In `limit` address the strongest challenge by quoting `ground.against`, `evaluation.counterexample` or `evaluation.harm`. Explain each judgment in your own words alongside the citations.
 * Map `examples` by task ID to `{"excerpt":"exact part of the ordinary task or supplied public file","check":"one check ID from the prepared output"}`. For private work quote the original request, excluding generated files and response instructions. Use `target_checks` on targets and `checks` on guards. Include enough distinct targets to reach the declared minimum and cover each group and role, including boundaries and guards. In `fit` explain how a concrete opportunity would affect the result, quoting a target excerpt and the exact measure. Inspect the remaining tasks too.
@@ -153,6 +162,8 @@ Both groups can normally ask for clarification. Only if the actual workflow is s
 
 ### Preserve the comparison on review
 
+For separately authorized work on a different host, start a separate private bank with `supplied_worker` giving `agent`, `version`, `model`, `effort` and relevant additional settings as strings. This describes the shared environment. Keep actual changes between arms in `operation` with their traces. Inspect the new `--plan --prepare` packets, reassess the decision and freeze again. This route cannot start a native worker. Price and authorize the actual setup separately. Apply the same control and stopping rules. Include the observed `supplied_worker` record in the frozen plan's `--observations` file. A match checks consistency only. Verify the original records. Never substitute workers in a native run or transfer approvals.
+
 Keep the entire private directory. Each native private execution or resume now records a `work-receipt-N.json` checkpoint binding the manifest, that session's ledger and its predecessor. A report checks the chain before retaining products. A missing or changed receipt, an interrupted write or a legacy batch without checkpoints needs review with its original version. Never manufacture a replacement or repeat uncertain usage. `study_report.receipts` identifies the checked batches. `report.reuse.receipts` carries these references on regrading a retained snapshot. Regrading does not reread a mutable live ledger. These local checks cannot authenticate a coordinated replacement of all records.
 
 On the original saved private panel, append `--pick N --controls --report --retain --json` after the controls finish or lock, including when the first assignment stopped for harm or missing usage. For a treatment batch use `--pick N --report --retain --json`. Keep `study_report.evidence` before revising the key. Request blind packets separately. Save the revised plan and use `--regrade EVIDENCE` without `--pick`. Missing treatment work stays missing. A stopped ledger stays stopped. Regrading grants no permission to retry or to claim a gain from controls alone.
@@ -160,6 +171,22 @@ On the original saved private panel, append `--pick N --controls --report --reta
 For a blind work panel, `--blind-output` also accepts an existing empty private directory outside Git. Give each reader only their own file. Return the two complete ticket maps in file order as an array for `work_reviews` or the qualification input. A single merged ticket map remains supported. To add readings after `--regrade EVIDENCE`, pass `--observations FILE` with the current `lock`, the retained `evidence` pin and `work_reviews`, `burden` or `traces`. Do not supply replacement products, labels, costs or stop flags. Compare changed judgments, prior harms, missing work and historical costs in `report.reuse`. Report the result as retrospective.
 
 When public workflow advice inherently changes multiple factors, keep `kind` as `workflow` and add `operation.together` with `reason` and `parts`. Map every changed settings field to its supporting exact passage within the action quote. Verify a distinct effective event per changed field in both arms. Preserve the common system instructions and append only the stated addition. For a single setting keep the original one-change protocol. A bundled result can support only the whole process. Neither design runs a native command.
+
+## Finish the study
+
+Read the private decision and the paired results. With `--summary` see `results[PICK].review`. A native `--pick N --report` returns the same review under `study_report.claims[PICK].conclusion`. Compare forecasts with the named measure and actual deliveries. A null observation cannot settle that forecast. Check the strongest contrary evidence, including unexpected successes. Explain any change of view in terms of the work.
+
+Ordinary means the same task and normal working environment without the proposed addition. Check targets separately from guards. If ordinary work left no room for the planned benefit and the treatment stopped before it ran, say so. If both arms passed, examine the outcomes actually specified before the study. Neither observation by itself tells you why the worker succeeded.
+
+Give **one** recommendation for the studied use. Use `recommend` (推荐使用), `conditional` (特定条件下推荐) or `skip` (暂不建议使用). State the reason separately. Retaining ordinary practice, advising against an addition and declining further investment all use `skip`. Make any harm clear. Distinguish a measured lack of benefit from an untested claim. A positive recommendation needs a reviewed comparison meeting the frozen criteria. It changes no skill or release.
+
+Keep the decision with the private observations. After grading, add `judgments` by pick to a copy of the unchanged observations. For a native report include its original `batch` and any existing measurements. For a regrade retain the `lock`, `evidence` and any readings. Use the corresponding `review.pin` as shown in this example.
+
+```json
+{"judgments":{"1":{"pin":"<review.pin>","recommendation":"conditional","condition":"When a separate reviewer needs to verify the handoff","reason":"The reviewer could recover the evidence without changing the deliverable."}}}
+```
+
+Only `conditional` takes a `condition`. Read the same report with `--observations FILE` to check the decision locally. Use `--explain` privately for the wording. If no comparison was possible, give the practical recommendation and its limit directly. End this study. A new idea can be recorded for separate consideration. Do not add trials, change the outcome or relaunch to resolve an unexpected result.
 
 ## Tell the reader what changed
 

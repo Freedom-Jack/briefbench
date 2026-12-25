@@ -18,6 +18,8 @@ Measure correctness, quality among acceptable results and actual use where obser
 
 Use the simplest method that can support the intended conclusion. Include cost and harm in the comparison. Keep run-specific limits separate from measured costs.
 
+For a technique study on any host, [inspect the actual work](docs/research-agent.md#before-asking-for-budget) and record what would change your judgment. Resolve gaps before freezing. [Revisit that judgment](docs/research-agent.md#finish-the-study) after grading or a stop. Give one scoped recommendation with reasons. Never extend a study just to break a tie.
+
 [Maintain the shared bank](docs/bench.md#design-a-screen-and-update-the-bank). Reuse or repair first. Add the smallest reusable coverage needed, then consolidate every expansion before freezing the next edition. Merge duplication and remove cases that no longer add useful evidence while preserving unique checks, safeguards and past results.
 
 ## Natural requests
