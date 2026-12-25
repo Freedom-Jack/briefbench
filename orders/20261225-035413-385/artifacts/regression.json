@@ -1,0 +1,102 @@
+{
+ "format": "regression-report/1",
+ "run_count": 1,
+ "note": "Exactly one full offline suite was run for this order; it was not repeated.",
+ "revision": "476fb6749c6bbd202a41ca6778e3d3d56f1910ac",
+ "tree": "ff4b8eaa4ec605b73c8525fa623300797144934f",
+ "checkout": {
+  "verified_before_run": true,
+  "clean_after_run": true,
+  "source": "the order helper's candidate snapshot of the pinned revision"
+ },
+ "versions": {
+  "python": "CPython 3.15.3 (uv-managed)",
+  "uv": "0.14.0",
+  "pytest": "9.2.0",
+  "packages_installed_from_lock": [
+   "briefbench 0.2.0 (local build)",
+   "iniconfig 2.3.1",
+   "packaging 26.3",
+   "pluggy 1.7.0",
+   "pygments 2.21.0",
+   "pytest 9.2.0"
+  ],
+  "os": "macOS on Apple silicon"
+ },
+ "command": {
+  "sync": "uv sync --locked --python 3.15 --offline --no-python-downloads",
+  "test": "uv run --locked --python 3.15 python -m pytest -q -rs --tb=short -m \"not live\" --basetemp <fresh temporary folder outside the checkout>",
+  "environment": {
+   "UV_OFFLINE": "1",
+   "UV_PYTHON_DOWNLOADS": "never"
+  },
+  "network_or_model_calls": "none; offline suite with stand-in agent CLIs"
+ },
+ "timing": {
+  "script_start_utc": "2026-12-25T04:23:04Z",
+  "pytest_start_utc": "2026-12-25T04:23:05Z",
+  "end_utc": "2026-12-25T04:42:57Z",
+  "pytest_reported_seconds": 1191.13,
+  "pytest_reported_wall": "0:19:51"
+ },
+ "exit": 0,
+ "counts": {
+  "passed": 1939,
+  "failed": 0,
+  "errors": 0,
+  "skipped": 2,
+  "deselected": 10,
+  "xfailed": 0,
+  "xpassed": 0,
+  "collected_inferred": 1951,
+  "collected_basis": "inferred as passed + skipped + deselected from the run's summary line"
+ },
+ "skips": [
+  {
+   "location": "tests/test_platform.py:150",
+   "reason": "Native Windows share modes",
+   "impact": "platform-specific check not applicable on macOS; expected"
+  },
+  {
+   "location": "tests/test_platform.py:167",
+   "reason": "Native Windows share modes",
+   "impact": "platform-specific check not applicable on macOS; expected"
+  }
+ ],
+ "deselections": {
+  "count": 10,
+  "by": "-m \"not live\" (also the project default)",
+  "inferred_source": "tests/test_live.py: five functions marked live, each parametrized over two agent hosts (inferred from source, not from run output)",
+  "impact": "real agent-CLI tests were intentionally not run; no subscription use"
+ },
+ "first_failure": null,
+ "distinct_causes": [],
+ "named_files": {
+  "evidence_limit": "The run used -q, which prints no per-test names; per-file outcomes are inferred from the summary line (no failures, the only two skips located elsewhere) together with a static reading of the two files.",
+  "tests/test_filtering.py": {
+   "cases_inferred": 16,
+   "basis": "4 plain test functions plus 1 function parametrized over 12 mutations (static count)",
+   "live_marked": false,
+   "skip_marked": false,
+   "outcome_inferred": "all passed"
+  },
+  "tests/test_filter_review.py": {
+   "cases_inferred": 3,
+   "basis": "3 plain test functions (static count)",
+   "live_marked": false,
+   "skip_marked": false,
+   "outcome_inferred": "all passed"
+  }
+ },
+ "home_isolation": "the suite's own fixtures point HOME and the data folder at temporary folders; the pytest temporary root was outside the checkout",
+ "warnings": "none reported in the summary",
+ "stand_in_usage": {
+  "model_calls": 0,
+  "tokens": 0,
+  "note": "offline tests use small stand-in scripts in place of agent CLIs"
+ },
+ "real_usage": {
+  "model_calls": 0,
+  "tokens": 0
+ }
+}

@@ -1,0 +1,392 @@
+{
+ "format": "effort-report/1",
+ "order": "20261225-035413-385",
+ "roles": {
+  "dispatcher": "Computer A",
+  "executor": "Computer B"
+ },
+ "roster": {
+  "ids": 24,
+  "batch_A": 12,
+  "batch_B": 12,
+  "read": 24,
+  "missing": 0,
+  "unavailable_live": [
+   "B03 (roster URL returned 404; one public web-archive copy of the same URL, captured 2026-04-26, was read; the input keeps the exact roster URL)"
+  ]
+ },
+ "batches": {
+  "manifests_sealed_utc": "2026-12-25T04:26:02Z",
+  "manifest_A_sha256": "bacd8ddcc0558a676db2a43cb57dc2fb4d6da9da057956fb925abcbe41139d51",
+  "manifest_B_sha256": "c4093d7334cb317e96bd5bc0a49789360d031ae0067cff897153d1237a6feb1d",
+  "order": "both batches fetched, trimmed and sealed before any product output; batch A then batch B, IDs in order"
+ },
+ "blind_bundle": {
+  "commitment_sha256": "9c1f9e93dd03f812e99f761a275bc8b4a0ce19f0bc49c535c475139f257102bd",
+  "sampling_protocol_sha256": "0fb017d170d7bd5b8d5e14d9f0c9786a53542c9c6e9d80c74fde503fcf6c325d",
+  "reference_sought": false,
+  "fingerprint": "7db082d12ec208a2ec5e0205f0daecd62fb04d251d3a4148f40a3be819237b08",
+  "packaging_errors": null
+ },
+ "timing": {
+  "clock": "host UTC clock read by command; windows include the executor's own reading and writing time between commands",
+  "pickup_utc": "2026-12-25T04:22:52Z",
+  "shared_prep": {
+   "fetch_extract_manifest": {
+    "start_utc": "2026-12-25T04:23:22Z",
+    "end_utc": "2026-12-25T04:26:02Z",
+    "seconds": 160
+   },
+   "source_maps": {
+    "end_utc": "2026-12-25T04:27:02Z"
+   },
+   "cap_minutes": 35,
+   "within_cap": true
+  },
+  "articles": {
+   "A01": {
+    "start_utc": "2026-12-25T04:27:04Z",
+    "sealed_utc": "2026-12-25T04:27:39Z",
+    "end_utc": "2026-12-25T04:28:00Z",
+    "to_seal_s": 35,
+    "total_s": 56,
+    "local_history_previews": 1,
+    "outside_lookups": [
+     {
+      "target": "arXiv abstract 2508.00614",
+      "http": 200
+     }
+    ]
+   },
+   "A02": {
+    "start_utc": "2026-12-25T04:28:06Z",
+    "sealed_utc": "2026-12-25T04:29:19Z",
+    "end_utc": "2026-12-25T04:29:32Z",
+    "to_seal_s": 73,
+    "total_s": 86,
+    "local_history_previews": 1,
+    "outside_lookups": []
+   },
+   "A03": {
+    "start_utc": "2026-12-25T04:29:34Z",
+    "sealed_utc": "2026-12-25T04:30:00Z",
+    "end_utc": "2026-12-25T04:30:34Z",
+    "to_seal_s": 26,
+    "total_s": 60,
+    "local_history_previews": 1,
+    "outside_lookups": [
+     {
+      "target": "public notebook mirror (raw file)",
+      "http": 403
+     },
+     {
+      "target": "public notebook mirror (repository page)",
+      "http": 404
+     }
+    ]
+   },
+   "A04": {
+    "start_utc": "2026-12-25T04:30:36Z",
+    "sealed_utc": "2026-12-25T04:31:13Z",
+    "end_utc": "2026-12-25T04:31:33Z",
+    "to_seal_s": 37,
+    "total_s": 57,
+    "local_history_previews": 1,
+    "outside_lookups": []
+   },
+   "A05": {
+    "start_utc": "2026-12-25T04:31:35Z",
+    "sealed_utc": "2026-12-25T04:32:03Z",
+    "end_utc": "2026-12-25T04:32:14Z",
+    "to_seal_s": 28,
+    "total_s": 39,
+    "local_history_previews": 0,
+    "outside_lookups": []
+   },
+   "A06": {
+    "start_utc": "2026-12-25T04:32:16Z",
+    "sealed_utc": "2026-12-25T04:32:47Z",
+    "end_utc": "2026-12-25T04:32:56Z",
+    "to_seal_s": 31,
+    "total_s": 40,
+    "local_history_previews": 1,
+    "outside_lookups": []
+   },
+   "A07": {
+    "start_utc": "2026-12-25T04:32:58Z",
+    "sealed_utc": "2026-12-25T04:33:40Z",
+    "end_utc": "2026-12-25T04:33:41Z",
+    "to_seal_s": 42,
+    "total_s": 43,
+    "local_history_previews": 0,
+    "outside_lookups": []
+   },
+   "A08": {
+    "start_utc": "2026-12-25T04:33:43Z",
+    "sealed_utc": "2026-12-25T04:34:53Z",
+    "end_utc": "2026-12-25T04:35:23Z",
+    "to_seal_s": 70,
+    "total_s": 100,
+    "local_history_previews": 0,
+    "outside_lookups": [
+     {
+      "target": "publisher article page",
+      "http": 503
+     },
+     {
+      "target": "Europe PMC record for doi 10.1038/s41598-023-41032-5",
+      "http": 200
+     }
+    ]
+   },
+   "A09": {
+    "start_utc": "2026-12-25T04:35:25Z",
+    "sealed_utc": "2026-12-25T04:35:49Z",
+    "end_utc": "2026-12-25T04:35:49Z",
+    "to_seal_s": 24,
+    "total_s": 24,
+    "local_history_previews": 0,
+    "outside_lookups": []
+   },
+   "A10": {
+    "start_utc": "2026-12-25T04:37:01Z",
+    "sealed_utc": "2026-12-25T04:38:35Z",
+    "end_utc": "2026-12-25T04:39:04Z",
+    "to_seal_s": 94,
+    "total_s": 123,
+    "local_history_previews": 2,
+    "outside_lookups": [
+     {
+      "target": "vendor cookbook prompting guide",
+      "http": 200
+     }
+    ]
+   },
+   "A11": {
+    "start_utc": "2026-12-25T04:39:06Z",
+    "sealed_utc": "2026-12-25T04:39:29Z",
+    "end_utc": "2026-12-25T04:39:57Z",
+    "to_seal_s": 23,
+    "total_s": 51,
+    "local_history_previews": 2,
+    "outside_lookups": [
+     {
+      "target": "vendor long-context documentation (redirected to current best-practices page)",
+      "http": 200
+     }
+    ]
+   },
+   "A12": {
+    "start_utc": "2026-12-25T04:40:00Z",
+    "sealed_utc": "2026-12-25T04:40:32Z",
+    "end_utc": "2026-12-25T04:40:55Z",
+    "to_seal_s": 32,
+    "total_s": 55,
+    "local_history_previews": 2,
+    "outside_lookups": []
+   },
+   "B01": {
+    "start_utc": "2026-12-25T04:40:58Z",
+    "sealed_utc": "2026-12-25T04:41:32Z",
+    "end_utc": "2026-12-25T04:41:57Z",
+    "to_seal_s": 34,
+    "total_s": 59,
+    "local_history_previews": 2,
+    "outside_lookups": [
+     {
+      "target": "arXiv abstract 2402.01727",
+      "http": 200
+     }
+    ]
+   },
+   "B02": {
+    "start_utc": "2026-12-25T04:41:57Z",
+    "sealed_utc": "2026-12-25T04:42:19Z",
+    "end_utc": "2026-12-25T04:42:37Z",
+    "to_seal_s": 22,
+    "total_s": 40,
+    "local_history_previews": 1,
+    "outside_lookups": []
+   },
+   "B03": {
+    "start_utc": "2026-12-25T04:42:37Z",
+    "sealed_utc": "2026-12-25T04:43:05Z",
+    "end_utc": "2026-12-25T04:43:05Z",
+    "to_seal_s": 28,
+    "total_s": 28,
+    "local_history_previews": 1,
+    "outside_lookups": []
+   },
+   "B04": {
+    "start_utc": "2026-12-25T04:43:05Z",
+    "sealed_utc": "2026-12-25T04:43:32Z",
+    "end_utc": "2026-12-25T04:43:47Z",
+    "to_seal_s": 27,
+    "total_s": 42,
+    "local_history_previews": 1,
+    "outside_lookups": []
+   },
+   "B05": {
+    "start_utc": "2026-12-25T04:43:47Z",
+    "sealed_utc": "2026-12-25T04:44:05Z",
+    "end_utc": "2026-12-25T04:44:25Z",
+    "to_seal_s": 18,
+    "total_s": 38,
+    "local_history_previews": 1,
+    "outside_lookups": [
+     {
+      "target": "arXiv abstract 2402.11597",
+      "http": 200
+     }
+    ]
+   },
+   "B06": {
+    "start_utc": "2026-12-25T04:44:25Z",
+    "sealed_utc": "2026-12-25T04:44:45Z",
+    "end_utc": "2026-12-25T04:44:46Z",
+    "to_seal_s": 20,
+    "total_s": 21,
+    "local_history_previews": 0,
+    "outside_lookups": []
+   },
+   "B07": {
+    "start_utc": "2026-12-25T04:44:46Z",
+    "sealed_utc": "2026-12-25T04:45:11Z",
+    "end_utc": "2026-12-25T04:45:33Z",
+    "to_seal_s": 25,
+    "total_s": 47,
+    "local_history_previews": 2,
+    "outside_lookups": []
+   },
+   "B08": {
+    "start_utc": "2026-12-25T04:45:33Z",
+    "sealed_utc": "2026-12-25T04:45:51Z",
+    "end_utc": "2026-12-25T04:46:04Z",
+    "to_seal_s": 18,
+    "total_s": 31,
+    "local_history_previews": 1,
+    "outside_lookups": []
+   },
+   "B09": {
+    "start_utc": "2026-12-25T04:46:04Z",
+    "sealed_utc": "2026-12-25T04:46:18Z",
+    "end_utc": "2026-12-25T04:46:19Z",
+    "to_seal_s": 14,
+    "total_s": 15,
+    "local_history_previews": 0,
+    "outside_lookups": []
+   },
+   "B10": {
+    "start_utc": "2026-12-25T04:46:19Z",
+    "sealed_utc": "2026-12-25T04:46:45Z",
+    "end_utc": "2026-12-25T04:47:03Z",
+    "to_seal_s": 26,
+    "total_s": 44,
+    "local_history_previews": 1,
+    "outside_lookups": []
+   },
+   "B11": {
+    "start_utc": "2026-12-25T04:47:03Z",
+    "sealed_utc": "2026-12-25T04:47:33Z",
+    "end_utc": "2026-12-25T04:47:33Z",
+    "to_seal_s": 30,
+    "total_s": 30,
+    "local_history_previews": 0,
+    "outside_lookups": []
+   },
+   "B12": {
+    "start_utc": "2026-12-25T04:47:33Z",
+    "sealed_utc": "2026-12-25T04:47:55Z",
+    "end_utc": "2026-12-25T04:47:56Z",
+    "to_seal_s": 22,
+    "total_s": 23,
+    "local_history_previews": 0,
+    "outside_lookups": []
+   }
+  },
+  "article_cap_minutes": 6,
+  "articles_over_cap": [],
+  "regression": {
+   "start_utc": "2026-12-25T04:23:04Z",
+   "end_utc": "2026-12-25T04:42:57Z",
+   "pytest_seconds": 1191.13,
+   "ran_in_parallel_with": "fetching and article readings"
+  },
+  "packaging": {
+   "start_utc": "2026-12-25T04:48:00Z",
+   "end_utc": null,
+   "cap_minutes": 20,
+   "note": "end recorded in RESULT.md at submission"
+  }
+ },
+ "checks": [
+  "every first reading sealed with the product's seal before any history preview or outside lookup (24/24)",
+  "every final reading names the seal pin as initial and was summarised without saving (24/24)",
+  "unassigned passages empty in every final summary (24/24)",
+  "approved false and model_calls 0 in every seal and summary (checked again by the bundle function)",
+  "closed, held and open together cover every pick (checked by the bundle function)",
+  "input text hashes matched the sealed manifests",
+  "privacy scan of every returned file for machine paths, account names, e-mail addresses and tool names"
+ ],
+ "counts": {
+  "picks_total": 99,
+  "first_shortlisted": 27,
+  "final_open": 6,
+  "final_stopped": 86,
+  "final_task_or_new": 7,
+  "picks_with_findings": 26
+ },
+ "lookups": {
+  "outside_attempts": 9,
+  "outside_successful": 6,
+  "articles_with_outside_lookups": 7,
+  "max_per_article": 2,
+  "local_history_previews": 21,
+  "local_record_reads": "claim cards and backlog rows read in the pinned checkout (not counted as outside lookups)"
+ },
+ "fetches": {
+  "source_pages": 24,
+  "archive_availability_query": 1,
+  "archive_copy": 1,
+  "bytes_downloaded_sources": 11142520
+ },
+ "blocked": [
+  "B03 live page gone (404); archive copy used",
+  "A03 public notebook mirror refused (403) and missing (404); which prompt produced the reported failure stays unverified",
+  "A08 publisher page unavailable (503); an open bibliographic record was used instead"
+ ],
+ "corrections": [
+  "A10: the product rejected the first seal attempt because the shortlist was given as strings; corrected to integers before any seal existed",
+  "repeated quotes needed explicit start offsets; found in the product's admission code and applied before sealing",
+  "leftover passages inside claim paragraphs needed single-paragraph sections; applied before sealing"
+ ],
+ "resources": {
+  "disk_temporary_mb": 19,
+  "network": "source fetches plus 9 lookup requests; no downloads executed",
+  "cpu": "one offline test suite (about 20 minutes) plus local product commands"
+ },
+ "usage": {
+  "experimental": {
+   "model_calls": 0,
+   "tokens": 0,
+   "experiments": 0,
+   "note": "no bench runs, previews were no-call"
+  },
+  "product_commands": {
+   "model_calls": 0
+  },
+  "regression_stand_ins": {
+   "model_calls": 0,
+   "tokens": 0
+  },
+  "host_effort": {
+   "tokens": null,
+   "cost": null,
+   "note": "the executor's own reading and writing effort is not metered here; unknown"
+  }
+ },
+ "missing_costs": [
+  "host tokens and wall time per article beyond the clock windows",
+  "network bytes for lookups"
+ ]
+}
