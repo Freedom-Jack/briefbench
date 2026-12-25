@@ -299,6 +299,8 @@ def collect(root, directory, digest, search, incoming=None, save=False, admit=No
             basis = [instruction,condition,c["kind"],effect,c.get("match"),key,unknown,contrast]
             if "host" in c:
                 basis.append([c["evaluation"],c.get("diagnostic")])
+                if "filter" in c:
+                    basis.append(c["host"]["filter"])
                 if c.get("panel") or c.get("source_condition"):
                     basis.append([c.get("panel"),c.get("source_condition")])
                 if c.get("core") or c.get("borrow"):
@@ -370,7 +372,8 @@ def collect(root, directory, digest, search, incoming=None, save=False, admit=No
             # catalog entry can turn a search hit into a measured comparison.
             row["research"] = research.assess(public,bank,source["url"],source["candidates"][first["pick"]-1],
                                                settings["quality"],lookup[1])
-            row.update(route=reading["role"],scope=None,diagnosis=dict(action=reading["role"],
+            route = row["research"]["rule"] if "filter" in reading and not reading["eligible"] else reading["role"]
+            row.update(route=route,scope=None,diagnosis=dict(action=route,
                        reason=row["research"]["why"],tasks={},control_leads=[]))
             continue
         if reading.get("mapping"):

@@ -290,7 +290,7 @@ def enrich(root, settings, claims, docs, home):
             if local!=c["quote"]:
                 c = c | dict(context=[dict(kind="explanation",text=local.replace(c["quote"],"",1))])
         a,bank = resolve(c,row["diagnosis"],row["admission"])
-        if (d:=row.get("research")) and ("value" in c or c["host"]["role"]=="prediction") and (d["value"]!="investigate" or d["review_history"]):
+        if (d:=row.get("research")) and ("value" in c or "filter" in c or c["host"]["role"]=="prediction") and (d["value"]!="investigate" or d["review_history"]):
             a.update(execution="blocked",next=d["why"])
         row["quality"] = a
         family,size = a["family"],a["variant"]

@@ -2,13 +2,50 @@
 
 You are the host working on a decision for the reader. Run the research yourself through the last justified step. The CLI is your local record, task builder and checker. A user who hands you an article should never have to identify the techniques, write review files, design a test, invent a rubric or explain a failed preview. Keep research separate from changing the daily Brief.
 
+## Filtering starts with the supplied material
+
+One host decides what the article teaches and what would be worth learning. Read across headings, examples and exceptions before committing to either judgment. Revisit an earlier interpretation when checking value reveals a missed step. Do not source a stream of articles or wait for the user to separate methods from use cases.
+
+* State what the recipient needs, including any required process, permissions, information and audience. Keep all of it in ordinary work. What specific operation in the source could a competent alternative vary? If removing it changes the assignment itself, preserve that requirement. Ask the question again of any remaining optional steps. A use case can demonstrate a technique. A tips article can contain just a request.
+* Locate the author's action. Distinguish explicit advice, a method actually shown and an interpretation that would need an extra step supplied by you. A clever experimental contrast does not establish authorship. Check how a later step uses an earlier result. Preserve conditional advice and bundles. Model settings, native commands and workflows can be real interventions.
+* Identify the best reason ordinary work might already suffice. Is there a credible mistake or burden, a situation where it matters and a decision that new evidence could change? You may infer the benefit. Consider a serious rare miss alongside routine costs. If the next useful observation is cheaper than a trial, obtain it. If no plausible result changes practice, say why and stop. Keep genuine uncertainty visible.
+
+Use the [short Filtering record](#short-filtering-record) for new articles. Preserve the independent first reading before consulting matches. Inspect an easily overlooked passage once. Pursue the highest-value question through the cheapest disconfirming step. Account for what you found, how it changes the decision and what remains unknown. Give the reader a short recommendation, its source, the strongest reason to doubt it, and the real costs or a scoped preview. No internal forms for the user.
+
+## Short Filtering record
+
+Start from `source_review.review`. Add `intent` in your own words about the whole article. `shortlist` optionally ranks one-based picks by the value of resolving them, including checks that later justify stopping. An empty list is valid. Preserve purposeful omissions under `skipped`, `sections` or `remaining` as below. Each candidate needs `quote`, `kind` and `filter`. Use `wording` for prompt text. Keep `condition`, `instruction` and other existing fields where applicable. Use `at.quote` when a quote repeats.
+
+| Inside `filter` | Host judgment |
+| --- | --- |
+| `origin`, `reason` | `taught`, `shown`, `task`, `unclear` or `new`. Explain what the author supplies. `new` identifies an operation you would have to invent. A task or invention cannot advance to a study. |
+| `fixed`, `ordinary` | For taught or shown choices, describe what both approaches must do and a credible ordinary way to do it. A missing effect claim is fine. |
+| `parts` | Optional list of additional exact excerpts forming this one action. Use `at.part1`, `at.part2` etc. to locate repeats. Split distinct optional choices. |
+| `check` | For a cheap check, give `seek` (where and what to observe) and `flip` (what would change your decision). An unclear origin warrants checking the source first. |
+| `stop` | Instead of a check, explain the marginal value and what would reopen a real technique. Do not manufacture two identical action fields. |
+| `finding` | After sealing, link the initial reading. Give `ref`, `fact`, `limit` from the work actually inspected. A finding without a next step parks a method with unresolved uncertainty. A declared finding is still a host account. |
+
+For example, suppose a post demonstrates calculating a route with the same stops in reverse order to catch a missed segment. The route is required. The reverse traversal is one possible method. A compact private candidate might read as follows.
+
+```json
+{"kind":"workflow","quote":"traverse the stops in reverse",
+ "filter":{"origin":"shown","reason":"A second traversal is discretionary.",
+ "fixed":"Return a valid route covering the same stops.","ordinary":"Inspect the proposed route directly.",
+ "check":{"seek":"Inspect a logged skipped stop and a correct direct route.",
+          "flip":"If the missing segment came from an unavailable map, another traversal cannot recover it."}}}
+```
+
+A method without a next step stays open for a value decision. Use the same record with top-level `initial` on the follow-up. Inspect `evidence_leads` after sealing, verify the original scope, and check omissions and contrary evidence even when no hits appear. These suggestions search public material by action, work and possible failure. They provide no credit. If you learn enough to compare, replace `check` or `stop` with the existing candidate-level `evaluation` and `value` described below, keeping the filter and the actual observation. Use `role: effect`. Identify your own prospective benefit with `basis: hypothesis` and `timing: before`. Preserve the original condition separately from any extrapolation. Use `rendering` to account for rewritten or combined prompt steps. The study still needs a viable outcome, affordable design and authorization.
+
+Older evaluation files remain readable. A role like `method` in those files alone cannot capture the current value judgment. Keep the old record and use a linked Filtering reading if new evidence warrants revisiting it. For independent product acceptance see [the separate review procedure](filtering-review.md).
+
 ## Choose the next observation
 
 Work from the decision backward. What would you do tomorrow under ordinary practice, always following this advice, or using it only on a signal you can recognize beforehand? Keep the actual intervention and the outcome distinct. A user can value a consequence the author never mentions. Give the strongest alternative explanation an honest chance to win.
 
 After preserving your first reading, work back from ordinary successes, failures and downstream handoffs as well. Examine at least one plausible missed opportunity outside your shortlist when the source permits. Consider harm, the evidence for demand and how cheaply you can disprove your preferred explanation. A potentially severe loss can warrant investigating a rare case. If no plausible result changes a decision, close the question and say what could reopen it.
 
-Use `priorities` for leads. Several picks may tie for first inspection. The order favors reported losses and reusable evidence. It cannot know the cost of a mistake to the reader. Choose which uncertainty to resolve first, obtain that evidence, then reconsider the remaining work. A small disconfirming check may save a full comparison. Do not use an exploratory subset to claim general improvement.
+Use `priorities` for leads. An active host shortlist takes precedence. Compare it with `evidence_first`, which favors reported losses and reusable evidence and can include ties. Neither can know the cost of a mistake to the reader. Choose which uncertainty to resolve first, obtain that evidence, then reconsider the remaining work. A small disconfirming check may save a full comparison. Do not use an exploratory subset to claim general improvement.
 
 When looking back at a saved first reading, inspect `source_review.changes`. A change of trigger, population, intervention, measurement, threshold or harm can give a new question. `review_changes` highlights unambiguous pairs from the same passage. Account for displaced questions even when no pairing can be inferred. If finding usable work required changing the question, state what remains unknown about the original.
 

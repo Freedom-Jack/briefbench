@@ -10,6 +10,15 @@ The five-article set comes from [More case studies: famous practitioners](docs/r
 
 ## Resume here
 
+**25 December 2026 · Filtering candidate.** Use the [host workflow](docs/research-agent.md)
+for new submissions. Source discovery is outside the product. The earlier six
+readings exposed a review problem. An interesting experiment can be invented
+for an ordinary request. It cannot prove that the author supplied a method.
+The [separate acceptance procedure](docs/filtering-review.md) keeps first readings,
+actual follow-through and independent references apart. Await the bounded
+external run for this candidate. No old article replay, automatic extensions,
+live trials, adoption or release.
+
 **24 December 2026 · Bounded acceptance.** The [single regression and two batches](https://github.com/Freedom-Jack/briefbench/blob/d0241ad6a036606cf9d3c6165ca797cbbd54c35c/orders/20261224-223104-552/RESULT.md)
 on `72b3905` found one failure and no difference in the six final decisions.
 The prior version reused the host's readings. Unassisted discovery, benefits

@@ -339,12 +339,16 @@ def article(args, root, recipe):
                     research.bind_work(candidate,doc,reading)
                 log.prepare(os.environ)
                 sealed = research.seal(home,doc,submitted)
+                if "filtering" in host:
+                    sealed["filtering"] = host["filtering"]
                 sealed["second_look"] = research.second_look(host,{},packet["passages"])
                 print(json.dumps(sealed,indent=None if args.json else 2))
                 return None
             for candidate in doc["candidates"]:
                 research.bind_work(candidate,doc,reading)
             if "initial" in submitted:
+                require("filtering" not in earlier["initial"]["review"] or "filtering" in host,
+                        "Keep the source intent and attribution when following up a Filtering decision.")
                 host.update(initial=submitted["initial"],changes=research.revisit(earlier["initial"],doc))
             if "independent" in submitted:
                 other = submitted["independent"]
@@ -370,7 +374,7 @@ def article(args, root, recipe):
     index = maintenance.search_index(root) if (not args.pick or selected) and doc["candidates"] else None
     for i, c in enumerate(doc["candidates"],1):
         context = {"ordinary","metric","risk","population","mechanism"}
-        if (not isinstance(c,dict) or set(c)-{"kind","quote","condition","instruction","match","effect","condition_origin","context","evaluation"}-context-({"at","host","diagnostic","value","panel","source_condition","core","borrow","operation","placement","rendering","exposed"} if host else set())
+        if (not isinstance(c,dict) or set(c)-{"kind","quote","condition","instruction","match","effect","condition_origin","context","evaluation"}-context-({"at","host","diagnostic","value","panel","source_condition","core","borrow","operation","placement","rendering","exposed","filter"} if host else set())
                 or not automatic and "context" in c
                 or any(not isinstance(c[k],str) or not c[k].strip() for k in (context|{"effect","match"}) & c.keys())
                 or not all(isinstance(c.get(k),str) and 0<len(c[k].strip())<=2048 for k in ("quote","condition","instruction"))
@@ -416,6 +420,8 @@ def article(args, root, recipe):
             c_key = paired_session.digest(claim)
         if annotated:
             claim += (paired_session.digest(c["evaluation"]),)
+            if "filter" in c:
+                claim += (c["host"]["filter"]["pin"],)
             if host and (c.get("value") or c.get("diagnostic")):
                 claim += (paired_session.digest([c.get("value"),c.get("diagnostic")]),)
         reading = {} if annotated else admission.read(c,doc["text"])
@@ -453,7 +459,8 @@ def article(args, root, recipe):
         require(not (args.account or args.approve is not None or args.report or args.record_quiet or args.export),
                 "Select one local candidate with --pick before planning a run.")
         if annotated:
-            return evaluate(args, root, recipe, bank, doc, origin, known, items)
+            return evaluate(args, root, recipe, bank, doc, origin, known, items,
+                            intent=submitted.get("intent") if host else None)
         returned, runs = [], []
         if recipe and (log.data_dir(os.environ)/"bench"/"inbox").is_dir():
             runs = exchange(root).receive(None,False)["runs"]
@@ -765,6 +772,8 @@ def evaluation_plan(root, recipe, bank, doc, items, changes, *, historical=None,
         row = plan["claims"][str(item["pick"])] = evaluation.admit(c, doc["text"], item)
         if host:
             decision = row["research"] = research.assess(ledger,bank,doc["url"],c,measurements,item["related"])
+            if "filter" in c and c["host"]["filter"]["stage"]!="design":
+                row.update(decision=decision["value"],reason=decision["why"])
             row["strict"] = True
             if pick in binding_errors:
                 # The shared revision and registries were checked above. An unusable
@@ -780,7 +789,8 @@ def evaluation_plan(root, recipe, bank, doc, items, changes, *, historical=None,
                     row.update(panel_pin=panels[panel][1]["pin"],mode=panels[panel][1]["mode"])
             if (decision["value"] not in ("investigate","review") or decision["rule"] in ("unanchored","check signal") or
                     decision["rule"]=="check opportunity" and any(r["gap"]=="answered" for r in decision["history"].values())
-                    or row["admission"]["role"]=="prediction" and decision["value"]!="investigate") and "cases" in row:
+                    or (row["admission"]["role"]=="prediction" or "filter" in c)
+                    and decision["value"]!="investigate") and "cases" in row:
                 row.pop("cases")
                 row["gap"] = decision["why"]
             decision["blockers"] = research.constraints(row,item["coverage"])
@@ -1346,7 +1356,7 @@ def ledger_report(root, args, recipe, home, rows, result):
         result.pop("approval",None)
 
 
-def evaluate(args, root, recipe, bank, doc, origin, known, items):
+def evaluate(args, root, recipe, bank, doc, origin, known, items, *, intent=None):
     """Freeze the reviewed scope before accounting for any results or possible control savings."""
     require(not (args.reading or args.subscription_only or args.first_measurement or args.reviewed or args.hard)
             and all(v is None for v in (args.limit, args.tokens, args.week_cap)), "Evaluation accepts no runtime or budget overrides.")
@@ -1377,9 +1387,11 @@ def evaluate(args, root, recipe, bank, doc, origin, known, items):
                 details[k]["binding"] = note
             for k,note in changes.get("decisions",{}).items():
                 details[k]["submitted_decision"] = note
-            body = json.dumps(details,ensure_ascii=False)
+            body = json.dumps([intent,details],ensure_ascii=False)
             require(scrub(body,presets.secret_values(os.environ))==body,"Remove secrets before explaining private source material.")
             info["explanations"] = details
+            if intent:
+                info["source_intent"] = intent
         revision = info["revision"] = maintenance.digest(doc)
         inventory = maintenance.catalog(os.environ,doc,save=args.save,root=root)
         if any(c.get("diagnostic") is not None for c in doc["candidates"]):
@@ -1425,7 +1437,10 @@ def evaluate(args, root, recipe, bank, doc, origin, known, items):
                 if args.retain:
                     info["report"]["evidence"] = work_records.retain(home,plan,observations,info["report"],"supplied work")
     if doc.get("review") and not (args.observations or args.regrade):
-        info["priorities"] = research.priorities(plan,info.get("resources",{}))
+        filtering = doc["review"].get("filtering")
+        info["priorities"] = research.priorities(plan,info.get("resources",{}),filtering)
+        if filtering:
+            info["evidence_leads"] = research.evidence_leads(read(root/"bench/public-evidence.json"),doc["candidates"])
         spans = admission.source(doc["text"],doc["url"])["passages"]
         review = info["second_look"] = research.second_look(doc["review"],plan["claims"],spans)
         ready = [k for k,row in plan["claims"].items() if row.get("cases") and not row["research"]["blockers"]]
@@ -1437,6 +1452,13 @@ def evaluate(args, root, recipe, bank, doc, origin, known, items):
                 ". Verify the actual controls and reader costs before approval. No experiment has run.")
         elif not info.get("diagnostic_estimates"):
             info["next"] = "No batch ready. Check the decision, existing evidence and remaining design gaps for each question."
+            if filtering and (first:=info["priorities"]["first"]):
+                info["next"] = ("Start at pick "+first[0]+". Check the private reason and named disconfirmation. "
+                    "Consult evidence_leads and an ordinary example. Record the finding and its limit, then stop, "
+                    "retain uncertainty or advance a supported question. No run authorized.")
+            elif filtering:
+                info["next"] = ("Report the source choices, ordinary requests, scoped stops and unknowns separately. "
+                                "No comparison selected.")
         if more:=[k for k in info["prepare_picks"] if k not in ready]:
             info["next"] += (" After --save, use --pick N --plan --prepare to inspect every group for "+", ".join(more)
                              +". Review incremental value and task fit in the private bank before requesting any budget.")

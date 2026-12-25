@@ -11,6 +11,14 @@ VALUE = {"frequency":("rare","recurring","unknown"), "stakes":("small","material
          "opportunity":("observed","plausible","saturated","unknown")}
 GAPS = ("answered","rescore","controls","different outcome","different population","confounded","uncertain")
 WHY = {
+    "task":"This describes what the recipient needs. Keep it in ordinary work as well.",
+    "new":"The proposed operation came from the reader. Do not attribute it to this source.",
+    "unclear":"The source does not yet establish the operation or its scope. Preserve that uncertainty.",
+    "verify source":"Check what the author actually does in context before assessing a possible benefit.",
+    "weigh":"A source action is identifiable. Find a consequential difference from ordinary work or stop.",
+    "check":"Inspect the named evidence first. Record what it can rule out before designing a study.",
+    "park":"The check left material uncertainty. Keep this finding without proposing further work.",
+    "stop":"The host found insufficient incremental value under the stated conditions. Keep the reason and reopening condition.",
     "requirement":"Preserve this constraint on both sides. Compliance alone is not a gain.",
     "preference":"Honor this preference. No independent benefit has been established as the question.",
     "delivery":"Count this as additional work. Its presence does not measure its effect.",
@@ -96,7 +104,7 @@ def bind_work(c, original, load):
         spans[key] = [i,i+len(phrase)]
     if same:
         require("loss" not in work and all(spans["task"][1]<=a or b<=spans["task"][0]
-                for k,(a,b) in c["host"]["spans"].items() if k in ("quote","outcome")),
+                for k,(a,b) in c["host"]["spans"].items() if k in ("quote","outcome") or k.startswith("part")),
                 "A promotional claim or action cannot double as a work example. Treat frequency as unknown.")
     elif "loss" in work:
         a,b = sorted(spans.values())
@@ -118,6 +126,36 @@ def work_examples(ledger):
                            limit=r.get("probe_limit"),pool=r.get("control_pool_id"),
                            evidence="Historical sample only",treatment=r.get("treatment_ran"))
     return result
+
+
+def evidence_leads(ledger, candidates):
+    """Surface actual public findings, including contrary and control-only results, after sealing.
+
+    Search the work and the suspected failure separately. A match cannot change a decision,
+    the plan lock, the observed loss count or the authority to run.
+    """
+    def terms(text):
+        return set(re.findall(r"[^\W_]{3,}",re.sub(r"[\u3400-\u9fff]"," ",text.casefold()))) | set(
+            re.findall(r"(?=([\u3400-\u9fff]{2}))",text))
+    updates = ledger["updates"]["entries"]
+    index = {k:terms(" ".join(row["topic"]+row["note"])) for k,row in updates.items()}
+    common = {w:sum(w in words for words in index.values()) for w in set().union(*index.values())}
+    result = {}
+    for i,c in enumerate(candidates,1):
+        f = c["filter"]
+        if f["origin"] not in ("taught","shown") or "stop" in f:
+            continue
+        queries = [terms(" ".join([c["instruction"],*f.get("parts",[])])),
+                   terms(" ".join([f["fixed"],f.get("check",{}).get("seek",""),c["evaluation"].get("outcome","")]))]
+        ranked = []
+        for k,words in index.items():
+            scores = [sum(1/common[w] for w in sorted(q & words) if common[w]*2<=len(index)) for q in queries]
+            if any(scores):
+                ranked.append((-max(scores),-sum(scores),k))
+        result[str(i)] = {k:{field:updates[k][field] for field in ("stage","topic","note","source")}
+                          for _,_,k in sorted(ranked)[:3]}
+    return dict(picks=result,basis="Public search leads only. Check the actual intervention, ordinary arm, scope and "
+                "endpoint before reusing anything. No match does not settle the question.")
 
 
 def sensitivity(spec, scenario):
@@ -212,6 +250,18 @@ def records(ledger, bank, url, c, links, catalog, leads=()):
 
 def decide(c, evidence, data, scenario):
     role = c["host"]["role"]
+    if choice:=c["host"].get("filter"):
+        stage = choice["stage"]
+        if stage=="check" and choice["origin"]=="unclear":
+            return "review","verify source"
+        if stage in ("check","weigh"):
+            return "review",stage
+        if stage=="stop":
+            return "deprioritize",stage
+        if stage=="park":
+            return "hold",stage
+        if stage!="design":
+            return ("hold" if stage=="unclear" else "leave out"),stage
     if c["evaluation"].get("timing")=="after":
         return "hold","after"
     followup = role=="hypothesis" and any(v.get("treatment_ran") and v["fit"] in ("same","component")
@@ -291,6 +341,8 @@ def constraints(row, fit):
     if decision["followup"]:
         decision["status"] = "separate historical follow-up"
         return ["historical lead only, predeclare a fresh prediction before selecting work"]
+    if reading.get("filter",{}).get("stage") in ("check","weigh","unclear","park"):
+        return [decision["why"]]
     if not reading["eligible"]:
         return ["no supported effect"]
     gaps = list(reading.get("issues",()))
@@ -325,7 +377,7 @@ def explain(c, row):
     spec = c["evaluation"]
     return dict(quote=c["quote"],condition=c["condition"],source_condition=c.get("source_condition"),
                 placement=c.get("placement"),rendering=c.get("rendering"),operation=c.get("operation"),
-                instruction=c["instruction"],
+                instruction=c["instruction"],**({"filter":c["filter"]} if "filter" in c else {}),
                 host_reason=spec["reason"],design={k:v for k,v in spec.items() if k not in ("role","reason")},
                 value_basis=c.get("value",{}),assessment=row["research"])
 
@@ -342,7 +394,7 @@ def seal(home,doc,review):
     seen = {}
     for n,c in enumerate(doc["candidates"],1):
         key = digest([c["host"]["spans"],c["kind"],c["instruction"],c["condition"],c.get("placement"),
-                      {k:v for k,v in c["evaluation"].items() if k!="reason"}])
+                      {k:v for k,v in c["evaluation"].items() if k!="reason"},choice_basis(c)])
         first = seen.setdefault(key,n)
         require(first==n,f"Duplicate reading of claims {first} and {n}. Keep distinct outcomes separate.")
     record = dict(document=doc,submitted=review)
@@ -373,7 +425,7 @@ def compare_readings(prior,doc):
             "Compare independent readings of the same complete original.")
     def topics(c):
         return (c["host"]["role"],c["host"]["change"],c["condition"],c["instruction"],
-                c["evaluation"].get("primary"),c["evaluation"].get("outcome"))
+                c["evaluation"].get("primary"),c["evaluation"].get("outcome"),choice_basis(c))
     current = list(enumerate(doc["candidates"],1))
     earlier = list(enumerate(prior["candidates"],1))
     other_only, diverged, shared = [],[],set()
@@ -397,8 +449,18 @@ QUESTION = ("population","signal","ordinary","scope","affected","primary","outco
             "observer","readers_per_answer","direct_use","caps","timing","basis")
 
 
+def choice_basis(c):
+    """A change in the published steps or the comparison matters even at the same anchor."""
+    if "filter" in c:
+        steps = {k:v for k,v in c["host"]["spans"].items() if k.startswith("part")}
+        return dict({k:c["filter"].get(k) for k in ("origin","parts","fixed","ordinary")},steps=steps)
+
+
 def question_id(c,anchor):
-    return digest([anchor,{k:c.get(k) for k in INTERVENTION},{k:c["evaluation"].get(k) for k in QUESTION}])
+    basis = [anchor,{k:c.get(k) for k in INTERVENTION},{k:c["evaluation"].get(k) for k in QUESTION}]
+    if "filter" in c:
+        basis.append(choice_basis(c))
+    return digest(basis)
 
 
 def revisit(first, current):
@@ -429,10 +491,18 @@ def revisit(first, current):
         b = current["candidates"][after-1]
         fields = [k for k in QUESTION if a["evaluation"].get(k)!=b["evaluation"].get(k)]
         fields.extend(k for k in INTERVENTION if a.get(k)!=b.get(k))
+        if choice_basis(a)!=choice_basis(b):
+            fields.append("filter contrast")
         changed.append(dict(before=before,after=after,fields=fields))
+    movement = []
+    for key in sorted(new.keys() & old.keys(),key=new.get):
+        a,b = (doc["candidates"][table[key]-1]["host"].get("filter") for doc,table in ((first,old),(current,new)))
+        if a and b and a!=b:
+            movement.append(dict(before=old[key],after=new[key],was=a["stage"],now=b["stage"],finding=b["finding"]))
     later = {c["quote"] for c in first["candidates"] if c["evaluation"].get("timing")=="after"}
     return dict(retained=sorted(new[k] for k in new.keys() & old.keys()),
-                added=additions,displaced=missing,**({"review_changes":changed} if changed else {}),**omissions(first,current),
+                added=additions,displaced=missing,**({"review_changes":changed} if changed else {}),
+                **({"filter_changes":movement} if movement else {}),**omissions(first,current),
                 **({"followups":[i for i,c in enumerate(current["candidates"],1)
                                  if c["quote"] in later and c["evaluation"].get("timing")=="before"]} if later else {}))
 
@@ -490,7 +560,7 @@ def audit_sample(packet, review, claims):
         group = "proposed" if not d["blockers"] else "dropped" if d["value"] in ("leave out","deprioritize") else "pending"
         groups.setdefault(group,[]).append(k)
     sample = {g:min(ids,key=lambda k:digest([packet["source"],g,k])) for g,ids in groups.items()}
-    spans = [r["spans"]["quote"] for r in review["decisions"]]
+    spans = [v for d in review["decisions"] for k,v in d["spans"].items() if k=="quote" or k.startswith("part")]
     uncovered = [span for span in starts.values() if not any(a<span[1] and b>span[0] for a,b in spans)]
     # Give a longer passage a chance alongside short advice. Do not exclude headings,
     # bylines or terse instructions from the uniform sample on the strength of their length.
@@ -827,6 +897,9 @@ def agenda(plan):
             step = {"inspect":"inspect actual work and history","repair":"repair coverage","hold":"hold for evidence"}[path]
         elif d["rule"]=="check signal":
             step = "verify trigger on unseen work"
+        elif d["rule"] in ("verify source","check","weigh"):
+            step = {"verify source":"inspect source context","check":"check the proposed evidence",
+                    "weigh":"compare ordinary work"}[d["rule"]]
         elif d["value"] in ("leave out","deprioritize","reuse","hold"):
             step = "close" if d["value"]!="reuse" else "use scoped record"
         elif d["value"]=="reuse first":
@@ -857,8 +930,10 @@ def second_look(review, claims, passages):
     same = [k for k,row in claims.items() if row["research"]["rule"]=="same choice"]
     for d in review["decisions"]:
         span = d["spans"]["quote"]
-        if d["role"] in ("method","input","delivery") and tuple(span) not in examined:
+        if not d.get("filter") and d["role"] in ("method","input","delivery") and tuple(span) not in examined:
             alternatives.setdefault(d["role"],[]).append(dict(pick=str(d["claim"]),span=span))
+        elif (f:=d.get("filter")) and f["stage"] in ("task","new","unclear","stop","park"):
+            alternatives.setdefault(f["stage"],[]).append(dict(pick=str(d["claim"]),span=span))
     # One rationale can hide an entire section. Sample within the largest
     # groups across the source, independently of the existing uniform audit.
     omissions = {}
@@ -875,13 +950,14 @@ def second_look(review, claims, passages):
         inspect_omissions=[dict(count=len(group),spans=spread(group,3)) for group in groups[:3]],
         same_choice=same,questions=sum(d["eligible"] for d in review["decisions"]),
         scope="Decisions apply to individual questions. An empty agenda cannot establish that the article has no value.",
-        next="Inspect once for a different action inside an example. Keep the goal, facts and permissions fixed. "
+        next="Inspect once for a missed action inside an example or a choice the reader supplied. "
+             "Which step survives in the original if the reader's own proposal is removed? Keep the goal, facts and permissions fixed. "
              "What could the recipient lose under one approach? Check an ordinary success and a plausible failure. "
              "Add a supported prediction to a follow-up reading using initial, or explain the scoped stop. "
              "These offsets provide no evidence of demand, benefit or permission.")
 
 
-def priorities(plan, resources):
+def priorities(plan, resources, filtering=None):
     """Offer falsifiable next observations, never spend or choose a winner on a host's assumed stakes."""
     private = resources.get("private_work",{})
     work = []
@@ -895,7 +971,9 @@ def priorities(plan, resources):
         products = hints.get("products",{})
         methods = hints.get("methods",[])
         action = step["action"]
-        if action=="use scoped record":
+        if d["rule"] in ("verify source","weigh","check"):
+            task = d["why"]
+        elif action=="use scoped record":
             task = "Check whether the recorded population, comparison and outcome already settle this decision."
         elif action in ("hold for evidence","check transfer"):
             task = "Preserve the original scope. Identify the missing independent evidence before reopening this decision."
@@ -926,7 +1004,10 @@ def priorities(plan, resources):
                 not (item["records"] or item["action"]=="use scoped record"),not item["severe_if_true"])
     work.sort(key=order)
     best = order(work[0]) if work else None
-    return dict(first=[x["pick"] for x in work if order(x)==best],work=work,
+    first = [x["pick"] for x in work if order(x)==best]
+    nominated = filtering and [k for k in filtering["shortlist"] if any(x["pick"]==k for x in work)]
+    return dict(first=nominated[:1] if nominated else first,work=work,
+                **({"evidence_first":first,"selection":"host shortlist"} if nominated else {}),
                 basis="Investigation leads only. Check relevance, risk and the cheapest way to change a decision. "
                       "Use the whole source and unselected passages to challenge the shortlist.",
                 authority="No spending or deployment. No assumption about demand or subscription savings.")
@@ -982,7 +1063,8 @@ def conclusion(row,result,kind,*,recheck=False):
 
 def digest_view(info):
     """A small host handoff. Do not repeat the entire bank and its historical estimates at each step."""
-    keep = ("source_review","approved","model_calls","next","lock","revision","preview_picks","prepare_picks","priorities","second_look")
+    keep = ("source_review","approved","model_calls","next","lock","revision","preview_picks","prepare_picks","priorities","second_look",
+            "evidence_leads")
     view = {k:info[k] for k in keep if k in info}
     plan = info["evaluation"]
     view["source_review"] = {k:v for k,v in info["source_review"].items() if k not in ("decisions","omissions")}
@@ -1037,7 +1119,7 @@ def digest_view(info):
                     retained_only=len(reuse["retained_only"]),unmatched=len(reuse["unmatched"]),
                     ambiguous=len(reuse["ambiguous"]),prior_harms=reuse["prior_harms"],delivery_only=len(reuse["delivery_only"]),
                     incremental_model_calls=reuse["incremental_model_calls"],scope=reuse["scope"])
-    for k in ("explanations","diagnostic_estimates"):
+    for k in ("explanations","diagnostic_estimates","source_intent"):
         if k in info:
             view[k] = info[k]
     return view

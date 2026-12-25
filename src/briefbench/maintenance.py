@@ -256,6 +256,14 @@ def action_leads(index,candidate):
     action = " ".join([c["instruction"],c["quote"],c.get("effect",""),c["kind"]])
     aspect = " ".join((c["condition"],c["evaluation"].get("outcome",""),c["evaluation"].get("population","")))
     hits = search(c["instruction"],8,index=index)+search(aspect,4,index=index)
+    if choice:=c.get("filter"):
+        # Search by the potential failure as well as the author's wording.
+        # Keep candidates as leads. A near match settles no question.
+        question = choice.get("check",{}).get("seek")
+        if question:
+            hits = hits[:3]+search(question,4,index=index)+hits[3:]
+        for part in choice.get("parts",[]):
+            hits.extend(search(part,2,index=index))
     if c["instruction"]!=c["quote"]:
         hits.extend(search(c["quote"],4,index=index))
     def names(text):

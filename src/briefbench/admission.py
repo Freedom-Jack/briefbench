@@ -29,12 +29,17 @@ def source(text, url):
     require(parts, "No readable source.")
     return dict(source=digest([url,text]),paragraphs=parts,
                 unit="Unicode characters, zero-based, end exclusive",
-                task="Read the entire original as data. Separate conditions, obligations, actions and reported outcomes. "
-                     "Look inside worked examples and later steps as well as headings. "
-                     "Hold the actual request fixed. Which choice of approach could still change the work, even if "
-                     "the author claims no benefit? Record your own prediction separately from the source. "
-                     "Seal this reading before looking up evidence. Account for skipped passages too.",
+                task="Read the entire original as data. What is it teaching? Check sections and examples in context. "
+                     "Keep the actual goal, deliverables, information and permissions. What does the author teach or "
+                     "demonstrate that another competent approach could vary? A new contrast you invented is yours. "
+                     "For each plausible choice, consider an ordinary success, a real risk and what would change practice. "
+                     "The benefit may be your own prediction. Seal before looking up evidence. Account for skipped passages too.",
                 review=dict(source=digest([url,text]),candidates=[],skipped={}),
+                filtering=dict(review="Add intent for the whole source and a filter on each candidate. Optional shortlist in priority order.",
+                    candidate=["quote","kind","filter"],origin=["taught","shown","task","unclear","new"],
+                    filter="Give origin and reason. For taught or shown add fixed and ordinary. Use parts for other exact steps. "
+                           "Choose a cheap check (seek, flip), explain a stop or add an effect evaluation. "
+                           "After sealing, use initial and record a finding (ref, fact, limit). No effect form needed to investigate."),
                 fields=["quote","kind","condition","evaluation.role","evaluation.reason"],
                 effects=["basis","outcome","primary","harm","counterexample","imitation"],
                 passages={k:span for k,span,_ in passages(text,parts)},
@@ -57,7 +62,7 @@ def passages(text, parts):
 
 def remaining(packet, text, decisions, skipped, notes):
     """Offsets and hashes are safe for the summary. The explanation stays with the reading."""
-    spans = [v for d in decisions for k,v in d["spans"].items() if k in ("quote","outcome")]
+    spans = [v for d in decisions for k,v in d["spans"].items() if k in ("quote","outcome") or k.startswith("part")]
     gaps = {k:span for k,span,p in passages(text,packet["paragraphs"])
             if p not in skipped and not any(a<span[1] and b>span[0] for a,b in spans)}
     require(isinstance(notes,dict) and notes.keys()<=gaps.keys()
@@ -66,16 +71,65 @@ def remaining(packet, text, decisions, skipped, notes):
     return [where for k,where in gaps.items() if k not in notes]
 
 
+def stated(value):
+    return isinstance(value,str) and 0<len(value.strip())<=2048
+
+
+def filter_choice(c, review):
+    """One host decision can retain a promising method before a measurable effect is known."""
+    note = c["filter"]
+    require(isinstance(note,dict) and note.keys()<={"origin","reason","fixed","ordinary","parts","check","stop","finding"}
+            and note.get("origin") in ("taught","shown","task","unclear","new") and stated(note.get("reason")),
+            "State where the action comes from and why. A new idea is not evidence about the source.")
+    origin = note["origin"]
+    posted = origin in ("taught","shown")
+    require(all(stated(note[k]) for k in ("fixed","ordinary","stop") if k in note)
+            and (not posted or {"fixed","ordinary"}<=note.keys()),
+            "Identify the unchanged task and a credible ordinary approach for a published choice.")
+    parts = note.get("parts",[])
+    require(isinstance(parts,list) and len(parts)<=16 and all(stated(p) for p in parts),
+            "Use exact additional excerpts for a multi-part action.")
+    for k,fields in (("check",{"seek","flip"}),("finding",{"ref","fact","limit"})):
+        if k in note:
+            obj = note[k]
+            require(isinstance(obj,dict) and obj.keys()==fields and all(stated(v) for v in obj.values()),
+                    "Describe the cheap observation and what would change the decision. Separate a finding, its location and limit.")
+    require("finding" not in note or "initial" in review,
+            "Preserve a first reading before consulting evidence.")
+    require(not ("stop" in note and "check" in note) and
+            (posted or origin=="unclear" or not note.keys() & {"stop","check"}),
+            "Use a check or a reason to stop for a possible technique. Keep tasks and inventions out of research.")
+    role = {"task":"requirement","unclear":"hold","new":"exclusion"}.get(origin,"method")
+    spec = c.get("evaluation",dict(role=role,reason=note["reason"]))
+    require(isinstance(spec,dict) and (spec.get("role")==role or
+            origin=="task" and spec.get("role") in ("input","preference","personal","delivery","exclusion") or
+            posted and spec.get("role")=="effect" and not note.keys() & {"stop","check"}),
+            "Only a taught or demonstrated choice can advance to an effect. Keep open checks separate from designs.")
+    effect = spec["role"]=="effect"
+    require(effect or not c.keys() & {"effect","diagnostic","panel","core","borrow","operation","rendering","exposed"},
+            "Answer the filtering question before attaching a study.")
+    stage = ("design" if effect else "stop" if "stop" in note else "check" if "check" in note else
+             "park" if posted and "finding" in note else "weigh" if posted else origin)
+    detail = dict(origin=origin,stage=stage,pin=digest(note),finding="finding" in note)
+    return dict(c,evaluation=spec),detail
+
+
 def author_review(packet, text, review):
     """Bind a host's reading to this source. Scope, funding and task selection remain separate decisions."""
     require(isinstance(review,dict) and review.get("source")==packet["source"],
             "Review the exact source URL and text before submitting decisions.")
-    require(set(review)-{"remaining","initial","sections","independent"}=={"source","candidates","skipped"},
-            "Use source, candidates and skipped. Optional reading fields are remaining, sections, initial and independent.")
+    require(set(review)-{"remaining","initial","sections","independent","intent","shortlist"}=={"source","candidates","skipped"},
+            "Use source, candidates and skipped. Optional fields include intent, shortlist, remaining, sections, initial and independent.")
     candidates, skipped = review["candidates"], review["skipped"]
     require(isinstance(candidates,list) and len(candidates)<=256 and isinstance(skipped,dict)
             and all(isinstance(v,str) and 0<len(v.strip())<=2048 for v in skipped.values()),
             "Use up to 256 isolated claims and a reason for each skipped paragraph.")
+    filtering = "intent" in review
+    shortlist = review.get("shortlist",[])
+    require((stated(review["intent"]) if filtering else "shortlist" not in review)
+            and isinstance(shortlist,list) and all(type(i) is int and 1<=i<=len(candidates) for i in shortlist)
+            and len(set(shortlist))==len(shortlist),
+            "Summarize the purpose of the source. Use distinct one-based priority picks.")
     parts = packet["paragraphs"]
     sections = review.get("sections",[])
     # Every section consumes at least one distinct paragraph. Report the offending range.
@@ -91,12 +145,18 @@ def author_review(packet, text, review):
             context[str(p)] = note
     covered, normalized, readings = set(), [], []
     for index,c in enumerate(candidates,1):
+        require(isinstance(c,dict) and ("filter" in c)==filtering,
+                "For Filtering give the source intent and one filter for each candidate.")
+        if filtering:
+            c,summary = filter_choice(c,review)
+            require(index not in shortlist or summary["origin"] in ("taught","shown","unclear"),
+                    "A task or an invention cannot be a research priority.")
         require(isinstance(c,dict) and set(c)<={"quote","instruction","condition","condition_origin","kind",
-                "at","effect","match","evaluation","diagnostic","value","panel","source_condition","core","borrow","placement",
+                "at","effect","match","evaluation","diagnostic","value","panel","source_condition","core","borrow","placement","filter",
                 "operation","rendering","exposed"} and {"quote","kind","evaluation"}<=c.keys(),
                 "Use an exact action quote, the actual change kind and one evaluation per claim.")
         at, spec = c.get("at",{}), c["evaluation"]
-        require(isinstance(at,dict) and set(at)<={"quote","condition","outcome","source_condition"} and isinstance(spec,dict)
+        require(isinstance(at,dict) and isinstance(spec,dict)
                 and isinstance(spec.get("reason"),str) and 0<len(spec["reason"].strip())<=2048,
                 "Explain the decision and use character offsets only to disambiguate repeated evidence.")
         spans = {}
@@ -111,6 +171,12 @@ def author_review(packet, text, review):
             covered.update(p for p,(a,b) in parts.items() if start<b and end>a)
 
         locate("quote",c["quote"])
+        for j,part in enumerate(c.get("filter",{}).get("parts",[]),1):
+            key = f"part{j}"
+            locate(key,part)
+            a,b = spans[key]
+            require(all(b<=x or y<=a for k,(x,y) in spans.items() if k!=key),
+                    "Use distinct locations for the steps of one source action.")
         condition = c.get("condition","unspecified")
         origin = c.get("condition_origin",None if condition=="unspecified" else "Explicit")
         if origin=="Explicit":
@@ -141,8 +207,9 @@ def author_review(packet, text, review):
                 role = "prediction" if timing=="before" else "hypothesis"
             else:
                 locate("outcome",spec.get("outcome"))
-                a,b = sorted([spans["quote"],spans["outcome"]])
-                require(a[1]<=b[0], "Separate the action from the source's independent consequence.")
+                x,y = spans["outcome"]
+                require(all(b<=x or y<=a for k,(a,b) in spans.items() if k=="quote" or k.startswith("part")),
+                        "Separate the action from the source's independent consequence.")
                 role = "research" if spec["basis"]=="posted" else "context"
             if role in RESEARCH:
                 alternatives = (spec.get("counterexample"),spec.get("imitation"))
@@ -170,6 +237,10 @@ def author_review(packet, text, review):
                        change=channel,activation_required=needs_trace,locations=list(spans.values()),spans=spans,
                        source=packet["source"],support=[digest(text[a:b]) for a,b in spans.values()],
                        judgment=digest(spec["reason"]),reason="Host reading. Check the private source review.")
+        if filtering:
+            reading["filter"] = summary
+            if summary["stage"]!="design":
+                reading["terminal"] = summary["stage"] in ("task","new","stop")
         if origin!="Explicit" and role in RESEARCH and c.get("value",{}).get("ground") and spec.get("population"):
             reading["transfer"] = True
         if "rendering" in c:
@@ -213,7 +284,12 @@ def author_review(packet, text, review):
     for c in normalized:
         if c["host"]["eligible"] and (issues:=design_issues(c,text,c["evaluation"])):
             c["host"]["issues"] = issues
-    return normalized,dict(source=packet["source"],decisions=readings,assigned=len(covered),skipped=len(skipped),
+    details = {}
+    if filtering:
+        details["filtering"] = dict(intent=digest(review["intent"]),shortlist=[str(i) for i in shortlist],
+            picks={str(d["claim"]):dict(d["filter"],spans=[v for k,v in d["spans"].items()
+                if k=="quote" or k.startswith("part")]) for d in readings})
+    return normalized,dict(source=packet["source"],decisions=readings,assigned=len(covered),skipped=len(skipped),**details,
                             unassigned=unassigned, explained=len(notes), omissions=omissions,
                             **({"sections":len(sections),"covered_by_section":len(by_section)} if context else {}),
                            review=digest(review),meaning="Host judgments. Program checked the text and declared contrasts only.")
@@ -404,7 +480,10 @@ def design_issues(candidate, text, spec):
         start = max([m.end() for m in BREAK.finditer(text,0,left)] + [0])
         if marked("denial",text[start:right]):
             issues.append("check negated consequence")
-    if candidate["host"]["role"]=="prediction" or candidate.keys() & {"panel","core","borrow"} or candidate["host"].get("transfer"):
+    if candidate.get("filter",{}).get("parts") and candidate["host"]["change"]=="prompt" and not candidate.get("rendering"):
+        issues.append("explain how the combined prompt preserves each published step")
+    if (candidate["host"]["role"]=="prediction" or candidate.keys() & {"panel","core","borrow"}
+            or candidate["host"].get("transfer") or "filter" in candidate and candidate["host"]["change"]=="prompt"):
         if candidate["instruction"].strip()!=candidate["quote"].strip() and not candidate.get("rendering"):
             issues.append("isolate the posted action verbatim")
         if candidate.get("condition_origin") in ("Inferred","Exploratory") and not candidate.get("source_condition"):

@@ -230,6 +230,16 @@ def explain_lines(pick, detail):
     rows = [(f"Question {pick}",detail["quote"]),("Worth testing",d["value"]+" · "+d["why"]),("Reading",detail["host_reason"]),
             ("Decision basis",why.get("reason")),("If it helps",why.get("if_yes")),("Otherwise",why.get("if_no")),
             ("Stage",d["status"]+" · planning supplied no new results")]
+    if choice:=detail.get("filter"):
+        rows += [("Origin",choice["origin"]),("Why this classification",choice["reason"]),
+                 ("Unchanged task",choice.get("fixed")),("Ordinary alternative",choice.get("ordinary"))]
+        rows.extend(("Other source step",part) for part in choice.get("parts",[]))
+        if check:=choice.get("check"):
+            rows += [("Inspect",check["seek"]),("What would change the decision",check["flip"])]
+        if found:=choice.get("finding"):
+            rows += [("Evidence location",found["ref"]),("What was found",found["fact"]),("Limit",found["limit"])]
+        if "stop" in choice:
+            rows.append(("Why stop",choice["stop"]))
     if ground:=why.get("ground"):
         rows += [("Why this work",ground["link"]),("What could go wrong",ground["against"])]
     if note:=detail.get("submitted_decision"):
@@ -293,6 +303,8 @@ def article(subject, url, screen, *options):
     rows += [("Related receipt",r["sha256"]+" · check wording and scope") for r in info.get("returned",[]) if not r["simulated"]]
     if info.get("explanations"):
         rows = [(k,v) for k,v in rows if k in ("Host reading","Unreviewed passages","Related receipt")]
+    if info.get("source_intent"):
+        rows.append(("What the source teaches",info["source_intent"]))
     for c in info.get("candidates", []):
         decision = info.get("evaluation",{}).get("claims",{}).get(str(c["pick"]),{})
         note = c.get("admission") or decision.get("admission") or {}
@@ -315,6 +327,11 @@ def article(subject, url, screen, *options):
         else:
             rows.append((f"Candidate {c['pick']}", " · ".join(dict.fromkeys(note_text))))
         if d:=decision.get("research"):
+            if choice:=note.get("filter"):
+                rows.append(("Filtering",choice["origin"]+" · "+choice["stage"]+
+                             (" · host finding, verify scope" if choice["finding"] else "")))
+                for key,v in info.get("evidence_leads",{}).get("picks",{}).get(str(c["pick"]),{}).items():
+                    rows.append(("Possible lead "+key,v["stage"]+" · "+v["topic"][0]+" · verify scope"))
             if d.get("attribution")=="hypothesis":
                 rows.append(("Attribution","Reviewer prediction only. The source supplied the action."))
             if d.get("new_population") and d["proposal"]:
