@@ -10,6 +10,16 @@ The five-article set comes from [More case studies: famous practitioners](docs/r
 
 ## Resume here
 
+**25 December 2026 · Filtering review.** The [bounded return](https://github.com/Freedom-Jack/briefbench/tree/27a268913cbf36580aa15099ac8a15becb8391c8/orders/20261225-035413-385)
+for `476fb67` closed the one full offline run. Both batches missed the follow-through
+criterion, including every implicit target. Some early stops treated a tool
+limit or analogous work as sufficient. The single corrective change separates
+unresolved gaps, exposes overlooked context and routes a reported observation
+back to a decision. Allow one targeted offline return for the affected paths
+on the second machine only, then close with the original product verdict.
+No more full suites, article runs, extra samples, live work or automatic extensions.
+Only new authorization for independent evidence can establish a change in host behavior.
+
 **25 December 2026 · Filtering candidate.** Use the [host workflow](docs/research-agent.md)
 for new submissions. Source discovery is outside the product. The earlier six
 readings exposed a review problem. An interesting experiment can be invented

@@ -131,3 +131,79 @@ def test_lookup_is_not_a_new_observation_and_can_discover_a_counterexample_in_an
     result = research.evidence_leads(ledger,[c])
     assert list(result["picks"]["1"])==["a"] and result["picks"]["1"]["a"]["stage"]=="control"
     assert "observed_frequency" not in result["picks"]["1"]["a"]
+
+
+def test_a_constraint_keeps_the_question_without_forcing_a_finding_or_a_trial(invoke,tmp_path):
+    doc,review = article(invoke)
+    method = review["candidates"][1]["filter"]
+    original = method.pop("check")
+    method["gap"] = dict(kind="resources",resume="PRIVATE_find an independently dated calendar")
+    first = send(invoke,tmp_path,doc,review,"--seal")
+    review.update(initial=first["sealed"])
+    held = send(invoke,tmp_path,doc,review,"--save","--summary")
+    assert held["held"]=={"workflow":["2"]} and set(held["closed"])=={"task","new"}
+    assert not held["questions"] and not held["cold"]["assignments"]
+    assert held["source_review"]["filtering"]["picks"]["2"]["gap"]=="resources"
+    method["gap"]["kind"] = "adoption"
+    method["check"] = original
+    active = send(invoke,tmp_path,doc,review,"--summary")
+    assert active["priorities"]["first"]==["2"] and not active["preview_picks"]
+    assert "PRIVATE_find an independently dated calendar" in str(send(invoke,tmp_path,doc,review,"--explain",card=True))
+    method.pop("check")
+    method.update(finding=finding(),gap=dict(kind="transfer",resume="PRIVATE_establish local comparability"))
+    assert send(invoke,tmp_path,doc,review,"--summary")["held"]=={"workflow":["2"]}
+    method["stop"] = "PRIVATE_the other site ran something similar"
+    assert send(invoke,tmp_path,doc,review,fail=True)
+    del method["stop"]
+    for invalid in (None,{},dict(kind="authority",resume=" "),dict(kind="PRIVATE_bad",resume="test")):
+        method["gap"] = invalid
+        assert send(invoke,tmp_path,doc,review,fail=True)
+
+
+def test_a_finding_changes_the_next_step_without_answering_the_question(invoke,tmp_path):
+    doc,review = article(invoke)
+    first = send(invoke,tmp_path,doc,review,"--seal")
+    review["initial"] = first["sealed"]
+    method = review["candidates"][1]["filter"]
+    method["finding"] = finding()
+    review["candidates"].append(review["candidates"].pop(0))
+    review["shortlist"] = [1]
+    last = send(invoke,tmp_path,doc,review,"--summary")
+    assert last["source_review"]["changes"]["checked"]==["1"]
+    assert last["agenda"][0]["action"]==last["priorities"]["work"][0]["action"]=="resolve the finding"
+    assert "Do not repeat" in last["next"] and "1" in last["questions"] and not last["preview_picks"]
+    assert last["questions"]["1"]["why"]==last["priorities"]["work"][0]["inspect"]
+    method["check"]["seek"] = "PRIVATE_verify an exception against a second site"
+    different = send(invoke,tmp_path,doc,review,"--summary")
+    assert different["agenda"][0]["action"]=="check the proposed evidence"
+    assert "checked" not in different["source_review"]["changes"]
+
+
+def test_context_crosses_a_dropped_passage_without_exposing_text_or_manufacturing_a_method(invoke,tmp_path):
+    parts = ["PRIVATE_return the list","PRIVATE_the second attempt used a separate ledger","PRIVATE_keep all columns"]
+    doc = original("\n\n".join(parts))
+    draft = invoke("bench article",doc)["source_review"]["review"]
+    review = dict(draft,intent="PRIVATE_listing",skipped={"2":"PRIVATE_aside"},
+                  candidates=[dict(quote=s,kind="wording",filter=dict(origin="task",reason="PRIVATE_given"))
+                              for s in (parts[0],parts[2])])
+    first = send(invoke,tmp_path,doc,review,"--seal")
+    pairs = first["second_look"]["adjacent"]
+    assert [[doc["text"][a:b] for a,b in pair] for pair in pairs]==[parts[:2],parts[1:]]
+    assert "evidence_leads" not in first
+    last = send(invoke,tmp_path,doc,dict(review,initial=first["sealed"]),"--summary")
+    assert not last["second_look"]["suggested"] and not last["evidence_leads"]["reconsider"]
+    assert last["closed"]=={"task":["1","2"]} and not last["priorities"]["work"]
+
+
+def test_discarded_leads_are_bounded_separate_and_do_not_imply_transfer():
+    words = ["opal","flint","citrine","topaz","obsidian"]
+    ledger = dict(updates=dict(entries={str(k):dict(stage="control",topic=[w],note=["unmeasured"],source="public")
+                  for k,w in enumerate(words,1)}))
+    choices = [dict(instruction=w,evaluation={},filter=dict(origin="shown",fixed="inventory",stop="PRIVATE_value"))
+               for w in [*words,words[0]]]
+    choices[0]["filter"]["finding"] = finding()
+    choices[1]["filter"] = dict(origin="task",reason="PRIVATE_required")
+    result = research.evidence_leads(ledger,choices)
+    assert not result["picks"] and len(result["reconsider"])==3
+    assert not {"1","2"} & result["reconsider"].keys() and "PRIVATE_" not in str(result)
+    assert len({next(iter(v)) for v in result["reconsider"].values()})==3

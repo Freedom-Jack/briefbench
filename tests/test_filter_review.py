@@ -78,3 +78,26 @@ def test_no_candidate_is_a_returned_decision_not_an_absent_article(invoke,tmp_pa
     last = send(invoke,tmp_path,doc,dict(first,initial=seal["sealed"]),"--summary")
     row = audit["capture"](doc["url"],doc,seal,last)
     assert row["first"]["picks"]==row["final"]["picks"]=={} and not row["open"]
+
+
+def test_blind_return_distinguishes_a_gap_from_a_finding_or_dismissal(invoke,tmp_path):
+    doc,review = article(invoke)
+    method = review["candidates"][1]["filter"]
+    method.pop("check")
+    method["gap"] = dict(kind="authority",resume="PRIVATE_permission for records")
+    first = send(invoke,tmp_path,doc,review,"--seal")
+    last = send(invoke,tmp_path,doc,dict(review,initial=first["sealed"]),"--summary")
+    row = audit["capture"](doc["url"],doc,first,last)
+    pick = row["first"]["picks"]["2"]
+    assert row["held"]==["2"] and pick["gap"]=="authority" and not pick["finding"]
+    assert "PRIVATE_" not in json.dumps(row)
+    misreported = copy.deepcopy(last)
+    misreported["closed"]["stop"] = misreported["held"].pop("workflow")
+    with pytest.raises(ValueError):
+        audit["capture"](doc["url"],doc,first,misreported)
+    raw = first["filtering"]["picks"]["2"]
+    for bad in [dict(raw,gap="PRIVATE_untrusted"),dict(raw,stage="stop"),dict(raw,origin="task",stage="task"),
+                {k:v for k,v in raw.items() if k!="gap"}]:
+        first["filtering"]["picks"]["2"] = bad
+        with pytest.raises(ValueError):
+            audit["capture"](doc["url"],doc,first,last)

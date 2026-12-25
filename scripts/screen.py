@@ -342,6 +342,8 @@ def article(args, root, recipe):
                 if "filtering" in host:
                     sealed["filtering"] = host["filtering"]
                 sealed["second_look"] = research.second_look(host,{},packet["passages"])
+                if "filtering" in host and sealed["second_look"]["suggested"]:
+                    sealed["next"] += " Before consulting history, challenge your priorities once using second_look."
                 print(json.dumps(sealed,indent=None if args.json else 2))
                 return None
             for candidate in doc["candidates"]:
@@ -350,6 +352,8 @@ def article(args, root, recipe):
                 require("filtering" not in earlier["initial"]["review"] or "filtering" in host,
                         "Keep the source intent and attribution when following up a Filtering decision.")
                 host.update(initial=submitted["initial"],changes=research.revisit(earlier["initial"],doc))
+                for pick in host["changes"].get("checked",()):
+                    doc["candidates"][int(pick)-1]["host"]["check_reported"] = True
             if "independent" in submitted:
                 other = submitted["independent"]
                 require(other!=submitted.get("initial"), "A previous draft cannot also serve as a separate reading.")
@@ -1453,9 +1457,9 @@ def evaluate(args, root, recipe, bank, doc, origin, known, items, *, intent=None
         elif not info.get("diagnostic_estimates"):
             info["next"] = "No batch ready. Check the decision, existing evidence and remaining design gaps for each question."
             if filtering and (first:=info["priorities"]["first"]):
-                info["next"] = ("Start at pick "+first[0]+". Check the private reason and named disconfirmation. "
-                    "Consult evidence_leads and an ordinary example. Record the finding and its limit, then stop, "
-                    "retain uncertainty or advance a supported question. No run authorized.")
+                step = next(x for x in info["priorities"]["work"] if x["pick"]==first[0])
+                info["next"] = ("Start at pick "+first[0]+". "+step["inspect"]+
+                    " Separate evidence for the reader's task from a related record or constraints on adoption. No run authorized.")
             elif filtering:
                 info["next"] = ("Report the source choices, ordinary requests, scoped stops and unknowns separately. "
                                 "No comparison selected.")
@@ -1464,6 +1468,9 @@ def evaluate(args, root, recipe, bank, doc, origin, known, items, *, intent=None
                              +". Review incremental value and task fit in the private bank before requesting any budget.")
         if any(r["research"].get("investment",{}).get("path")=="inspect" for r in plan["claims"].values()):
             info["next"] += " The cold total describes possible designs, including unreviewed work. Never request that total."
+        if filtering and info["evidence_leads"]["reconsider"] and not any(
+                entry["finding"] for entry in filtering["picks"].values()):
+            info["next"] += " Inspect the strongest contrary lead in evidence_leads.reconsider once before dismissing it."
         if review["suggested"] and not info["priorities"]["work"]:
             info["next"] += " Before closing the article, inspect second_look. "+review["scope"]
     if (report:=info.get("report")) and doc.get("review"):

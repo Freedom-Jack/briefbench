@@ -1,5 +1,7 @@
 # BriefBench 开发交接
 
+**2026-12-25 · Filtering 定向修复候选。** `476fb67` 的[一次离线回归](https://github.com/Freedom-Jack/briefbench/blob/27a268913cbf36580aa15099ac8a15becb8391c8/orders/20261225-035413-385/artifacts/regression.json)通过 1,939 项，跳过 2 项，排除 10 项。[两批文章](https://github.com/Freedom-Jack/briefbench/blob/27a268913cbf36580aa15099ac8a15becb8391c8/orders/20261225-035413-385/artifacts/articles.md)的首读各辨认出 3/4 个预留重点做法，但每批实际优先跟进均少于 3 个，四个隐含做法均未进入查证。两批的追查均未通过。日用 Brief 能力和跨任务旧记录影响了部分止步决定。此后的一次修复区分限制和低价值，给出被忽略的相邻段落与反证线索，已查的观察回到决定。保留旧成绩。B 机仅一次离线定向复测，到限收尾。禁止重测文章、追加全量、自动续派或启动实测。
+
 **2026-12-25 · Filtering 候选。** 收到材料后由同一主持者辨认做法和判断价值。按[研究指南](docs/research-agent.md)先封存初读，做一次能改变判断的查证，再交代依据、代价和仍然未知的事。[独立验收](docs/filtering-review.md)在日常流程以外选文、预留参照并复核。不要用旧六篇、表单完整度或软件通过数证明发现能力。当前状态见[队列](BACKLOG.md#resume-here)。
 
 **2026-12-24 · 本轮收尾。** [两批自然文章和一次离线回归](https://github.com/Freedom-Jack/briefbench/blob/d0241ad6a036606cf9d3c6165ca797cbbd54c35c/orders/20261224-223104-552/RESULT.md)覆盖 `72b3905`。六篇的最终选择没有变化，对照版本复用了同一份初读。不能据此认定独立发现能力提升。一次集中修复只针对错误的质量指标样例、遗漏的操作和普通组受到的提示。见[研究指南](docs/research-agent.md)。仅由 B 机定向复测一次，回传即收尾。旧记录中的后续工作不自动启动。

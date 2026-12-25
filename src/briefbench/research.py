@@ -17,8 +17,10 @@ WHY = {
     "verify source":"Check what the author actually does in context before assessing a possible benefit.",
     "weigh":"A source action is identifiable. Find a consequential difference from ordinary work or stop.",
     "check":"Inspect the named evidence first. Record what it can rule out before designing a study.",
-    "park":"The check left material uncertainty. Keep this finding without proposing further work.",
-    "stop":"The host found insufficient incremental value under the stated conditions. Keep the reason and reopening condition.",
+    "resolve":"Compare the observation to the original reversal condition. Do not repeat this lookup. "
+              "Decide now, retain an explicit gap or name a different check that could change the decision.",
+    "park":"Keep the unresolved question and its limits. A constraint says nothing about the benefit.",
+    "stop":"The host would not spend more on this question. This is a value judgment, not an effectiveness result.",
     "requirement":"Preserve this constraint on both sides. Compliance alone is not a gain.",
     "preference":"Honor this preference. No independent benefit has been established as the question.",
     "delivery":"Count this as additional work. Its presence does not measure its effect.",
@@ -140,22 +142,41 @@ def evidence_leads(ledger, candidates):
     updates = ledger["updates"]["entries"]
     index = {k:terms(" ".join(row["topic"]+row["note"])) for k,row in updates.items()}
     common = {w:sum(w in words for words in index.values()) for w in set().union(*index.values())}
-    result = {}
+    result, alternatives = {}, []
     for i,c in enumerate(candidates,1):
         f = c["filter"]
-        if f["origin"] not in ("taught","shown") or "stop" in f:
+        if f["origin"] not in ("taught","shown"):
+            continue
+        deferred = "stop" in f or "gap" in f and "check" not in f
+        if deferred and "finding" in f:
             continue
         queries = [terms(" ".join([c["instruction"],*f.get("parts",[])])),
-                   terms(" ".join([f["fixed"],f.get("check",{}).get("seek",""),c["evaluation"].get("outcome","")]))]
+                   terms(" ".join([f["fixed"],f.get("check",{}).get("seek",""),
+                                   f.get("gap",{}).get("resume",""),c["evaluation"].get("outcome","")]))]
         ranked = []
         for k,words in index.items():
             scores = [sum(1/common[w] for w in sorted(q & words) if common[w]*2<=len(index)) for q in queries]
             if any(scores):
                 ranked.append((-max(scores),-sum(scores),k))
+        if deferred:
+            if ranked:
+                alternatives.append((*min(ranked),str(i)))
+            continue
         result[str(i)] = {k:{field:updates[k][field] for field in ("stage","topic","note","source")}
                           for _,_,k in sorted(ranked)[:3]}
-    return dict(picks=result,basis="Public search leads only. Check the actual intervention, ordinary arm, scope and "
-                "endpoint before reusing anything. No match does not settle the question.")
+    # A bounded countercheck of discarded methods, separate from the host's active priorities.
+    # A record gets one slot even if many passages mention the same topic.
+    reconsider,seen = {},set()
+    for _,_,k,pick in sorted(alternatives):
+        if k not in seen:
+            reconsider[pick] = {k:{field:updates[k][field] for field in ("stage","topic","note","source")}}
+            seen.add(k)
+            if len(seen)==3:
+                break
+    return dict(picks=result,reconsider=reconsider,
+                basis="Only leads. Check the work, action, ordinary alternative, outcome and whether a comparison ran. "
+                      "A related record may suggest a cheaper check. It cannot settle a different question. "
+                      "Compare the strongest overlooked loss with the shortlist once, even with no hits.")
 
 
 def sensitivity(spec, scenario):
@@ -252,6 +273,8 @@ def decide(c, evidence, data, scenario):
     role = c["host"]["role"]
     if choice:=c["host"].get("filter"):
         stage = choice["stage"]
+        if stage=="check" and c["host"].get("check_reported"):
+            return "review","resolve"
         if stage=="check" and choice["origin"]=="unclear":
             return "review","verify source"
         if stage in ("check","weigh"):
@@ -494,15 +517,19 @@ def revisit(first, current):
         if choice_basis(a)!=choice_basis(b):
             fields.append("filter contrast")
         changed.append(dict(before=before,after=after,fields=fields))
-    movement = []
+    movement,checked = [],[]
     for key in sorted(new.keys() & old.keys(),key=new.get):
         a,b = (doc["candidates"][table[key]-1]["host"].get("filter") for doc,table in ((first,old),(current,new)))
         if a and b and a!=b:
             movement.append(dict(before=old[key],after=new[key],was=a["stage"],now=b["stage"],finding=b["finding"]))
+        if a and b and b["stage"]=="check" and b["finding"]:
+            old_check,now = (doc["candidates"][table[key]-1]["filter"].get("check") for doc,table in ((first,old),(current,new)))
+            if old_check==now:
+                checked.append(str(new[key]))
     later = {c["quote"] for c in first["candidates"] if c["evaluation"].get("timing")=="after"}
     return dict(retained=sorted(new[k] for k in new.keys() & old.keys()),
                 added=additions,displaced=missing,**({"review_changes":changed} if changed else {}),
-                **({"filter_changes":movement} if movement else {}),**omissions(first,current),
+                **({"filter_changes":movement} if movement else {}),**({"checked":checked} if checked else {}),**omissions(first,current),
                 **({"followups":[i for i,c in enumerate(current["candidates"],1)
                                  if c["quote"] in later and c["evaluation"].get("timing")=="before"]} if later else {}))
 
@@ -897,8 +924,8 @@ def agenda(plan):
             step = {"inspect":"inspect actual work and history","repair":"repair coverage","hold":"hold for evidence"}[path]
         elif d["rule"]=="check signal":
             step = "verify trigger on unseen work"
-        elif d["rule"] in ("verify source","check","weigh"):
-            step = {"verify source":"inspect source context","check":"check the proposed evidence",
+        elif d["rule"] in ("verify source","check","weigh","resolve"):
+            step = {"verify source":"inspect source context","check":"check the proposed evidence","resolve":"resolve the finding",
                     "weigh":"compare ordinary work"}[d["rule"]]
         elif d["value"] in ("leave out","deprioritize","reuse","hold"):
             step = "close" if d["value"]!="reuse" else "use scoped record"
@@ -943,17 +970,26 @@ def second_look(review, claims, passages):
         n = min(len(items),limit)
         return [items[i*(len(items)-1)//max(1,n-1)] for i in range(n)]
     groups = sorted(omissions.values(),key=lambda spans:(-len(spans),spans[0]))
+    # A method may depend on an adjacent correction or exception filed as background.
+    # Sample across that boundary even if its omission group contains just one passage.
+    edges = []
+    if "filtering" in review:
+        keys = list(passages)
+        for a,b in zip(keys,keys[1:]):
+            if (a in review["omissions"]) != (b in review["omissions"]):
+                edges.append([passages[a],passages[b]])
     return dict(
         suggested=not review.get("initial") and bool(alternatives or groups or same),
         actions={role:dict(total=len(items),inspect=spread(items,4)) for role,items in alternatives.items()},
         omitted=sum(map(len,groups)),rationales=len(groups),
         inspect_omissions=[dict(count=len(group),spans=spread(group,3)) for group in groups[:3]],
+        **({"adjacent":spread(edges,3)} if edges else {}),
         same_choice=same,questions=sum(d["eligible"] for d in review["decisions"]),
         scope="Decisions apply to individual questions. An empty agenda cannot establish that the article has no value.",
-        next="Inspect once for a missed action inside an example or a choice the reader supplied. "
-             "Which step survives in the original if the reader's own proposal is removed? Keep the goal, facts and permissions fixed. "
-             "What could the recipient lose under one approach? Check an ordinary success and a plausible failure. "
-             "Add a supported prediction to a follow-up reading using initial, or explain the scoped stop. "
+        next="Read across the sampled boundaries once. Trace what changed after a failure and what a later step used. "
+             "Subtract your additions and keep the goal, facts and permissions fixed. Compare the strongest passed-over "
+             "risk with the shortlist. Which cheap observation would most change the reader's choice, even if the "
+             "daily skill cannot implement it? Revise with initial or explain why the choice stands. "
              "These offsets provide no evidence of demand, benefit or permission.")
 
 
@@ -971,7 +1007,7 @@ def priorities(plan, resources, filtering=None):
         products = hints.get("products",{})
         methods = hints.get("methods",[])
         action = step["action"]
-        if d["rule"] in ("verify source","weigh","check"):
+        if d["rule"] in ("verify source","weigh","check","resolve"):
             task = d["why"]
         elif action=="use scoped record":
             task = "Check whether the recorded population, comparison and outcome already settle this decision."

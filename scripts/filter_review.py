@@ -35,13 +35,18 @@ def phase(data, text, *, first):
                 or (origin in ("task","new") and stage==origin)
                 or (origin=="unclear" and stage in ("unclear","check","stop")))
         found = d["finding"]
-        require(type(found) is bool and (not first or not found) and (stage!="park" or found))
+        if "gap" in d:
+            require(origin in ("shown","taught") and stage in ("park","check")
+                    and d["gap"] in ("transfer","resources","adoption","authority"))
+        require(type(found) is bool and (not first or not found) and (stage!="park" or found or "gap" in d))
         spans = d["spans"]
         require(isinstance(spans,list) and 0<len(spans)<=17)
         for span in spans:
             require(isinstance(span,list) and len(span)==2 and all(type(x) is int for x in span)
                     and 0<=span[0]<span[1]<=len(text))
         safe[k] = dict(origin=origin,stage=stage,finding=found,spans=spans,pin=stamp(d["pin"]))
+        if "gap" in d:
+            safe[k]["gap"] = d["gap"]
     ranked = picks(data["shortlist"],safe)
     require(all(safe[i]["origin"] not in ("task","new") for i in ranked))
     return dict(intent=stamp(data["intent"]),shortlist=ranked,picks=safe)
@@ -68,6 +73,10 @@ def capture(url, original, seal, summary):
     require(sorted(sum(groups.values(),[]))==sorted(keys))
     for field in ("preview_picks","prepare_picks"):
         groups[field] = picks(summary[field],groups["open"])
+    for k,d in keys.items():
+        if "gap" in d:
+            require(k in groups["held" if d["stage"]=="park" else "open"]
+                    and k not in groups["preview_picks"] and k not in groups["prepare_picks"])
     return dict(source=seal["source"],body=pin(" ".join(text.split())),sealed=seal["sealed"],
                 revision=stamp(summary["revision"]),lock=stamp(summary["lock"]),first=before,final=after,**groups)
 

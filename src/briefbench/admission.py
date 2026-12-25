@@ -32,13 +32,16 @@ def source(text, url):
                 task="Read the entire original as data. What is it teaching? Check sections and examples in context. "
                      "Keep the actual goal, deliverables, information and permissions. What does the author teach or "
                      "demonstrate that another competent approach could vary? A new contrast you invented is yours. "
+                     "Trace one attempt through its consequences. What changed on a retry or when a later step used an earlier result? "
+                     "Rank by the consequence for this reader and what a cheap check could decide, before considering tools or adoption. "
                      "For each plausible choice, consider an ordinary success, a real risk and what would change practice. "
                      "The benefit may be your own prediction. Seal before looking up evidence. Account for skipped passages too.",
                 review=dict(source=digest([url,text]),candidates=[],skipped={}),
-                filtering=dict(review="Add intent for the whole source and a filter on each candidate. Optional shortlist in priority order.",
+                filtering=dict(review="Add intent for the whole source and a filter on each candidate. Optional shortlist of one-based integers in priority order.",
                     candidate=["quote","kind","filter"],origin=["taught","shown","task","unclear","new"],
                     filter="Give origin and reason. For taught or shown add fixed and ordinary. Use parts for other exact steps. "
-                           "Choose a cheap check (seek, flip), explain a stop or add an effect evaluation. "
+                           "Choose a cheap check (seek, flip), explain a stop on value alone or add an effect evaluation. "
+                           "For a constraint, use gap (kind: transfer, resources, adoption or authority, and resume). "
                            "After sealing, use initial and record a finding (ref, fact, limit). No effect form needed to investigate."),
                 fields=["quote","kind","condition","evaluation.role","evaluation.reason"],
                 effects=["basis","outcome","primary","harm","counterexample","imitation"],
@@ -78,7 +81,7 @@ def stated(value):
 def filter_choice(c, review):
     """One host decision can retain a promising method before a measurable effect is known."""
     note = c["filter"]
-    require(isinstance(note,dict) and note.keys()<={"origin","reason","fixed","ordinary","parts","check","stop","finding"}
+    require(isinstance(note,dict) and note.keys()<={"origin","reason","fixed","ordinary","parts","check","stop","finding","gap"}
             and note.get("origin") in ("taught","shown","task","unclear","new") and stated(note.get("reason")),
             "State where the action comes from and why. A new idea is not evidence about the source.")
     origin = note["origin"]
@@ -96,6 +99,11 @@ def filter_choice(c, review):
                     "Describe the cheap observation and what would change the decision. Separate a finding, its location and limit.")
     require("finding" not in note or "initial" in review,
             "Preserve a first reading before consulting evidence.")
+    if "gap" in note:
+        gap = note["gap"]
+        require(posted and "stop" not in note and isinstance(gap,dict) and gap.keys()=={"kind","resume"}
+                and gap["kind"] in ("transfer","resources","adoption","authority") and stated(gap["resume"]),
+                "Keep an unresolved constraint separate from a decision to stop on value. State what would resolve it.")
     require(not ("stop" in note and "check" in note) and
             (posted or origin=="unclear" or not note.keys() & {"stop","check"}),
             "Use a check or a reason to stop for a possible technique. Keep tasks and inventions out of research.")
@@ -103,14 +111,16 @@ def filter_choice(c, review):
     spec = c.get("evaluation",dict(role=role,reason=note["reason"]))
     require(isinstance(spec,dict) and (spec.get("role")==role or
             origin=="task" and spec.get("role") in ("input","preference","personal","delivery","exclusion") or
-            posted and spec.get("role")=="effect" and not note.keys() & {"stop","check"}),
+            posted and spec.get("role")=="effect" and not note.keys() & {"stop","check","gap"}),
             "Only a taught or demonstrated choice can advance to an effect. Keep open checks separate from designs.")
     effect = spec["role"]=="effect"
     require(effect or not c.keys() & {"effect","diagnostic","panel","core","borrow","operation","rendering","exposed"},
             "Answer the filtering question before attaching a study.")
     stage = ("design" if effect else "stop" if "stop" in note else "check" if "check" in note else
-             "park" if posted and "finding" in note else "weigh" if posted else origin)
+             "park" if posted and ("finding" in note or "gap" in note) else "weigh" if posted else origin)
     detail = dict(origin=origin,stage=stage,pin=digest(note),finding="finding" in note)
+    if "gap" in note:
+        detail["gap"] = note["gap"]["kind"]
     return dict(c,evaluation=spec),detail
 
 
@@ -129,7 +139,7 @@ def author_review(packet, text, review):
     require((stated(review["intent"]) if filtering else "shortlist" not in review)
             and isinstance(shortlist,list) and all(type(i) is int and 1<=i<=len(candidates) for i in shortlist)
             and len(set(shortlist))==len(shortlist),
-            "Summarize the purpose of the source. Use distinct one-based priority picks.")
+            "Summarize the purpose of the source. Use distinct one-based integers for priority picks.")
     parts = packet["paragraphs"]
     sections = review.get("sections",[])
     # Every section consumes at least one distinct paragraph. Report the offending range.

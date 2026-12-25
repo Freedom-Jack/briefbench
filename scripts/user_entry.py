@@ -238,6 +238,8 @@ def explain_lines(pick, detail):
             rows += [("Inspect",check["seek"]),("What would change the decision",check["flip"])]
         if found:=choice.get("finding"):
             rows += [("Evidence location",found["ref"]),("What was found",found["fact"]),("Limit",found["limit"])]
+        if gap:=choice.get("gap"):
+            rows += [("Unresolved constraint",gap["kind"]),("What could resolve it",gap["resume"])]
         if "stop" in choice:
             rows.append(("Why stop",choice["stop"]))
     if ground:=why.get("ground"):
@@ -293,6 +295,8 @@ def article(subject, url, screen, *options):
                 rows.append(("Other possible actions","Review picks "+", ".join(picks)))
             if omitted:
                 rows.append(("Skipped material","Read the source at "+", ".join(omitted)))
+            if look.get("adjacent"):
+                rows.append(("Read together",", ".join(f"{a}–{b}" for (a,_),(_,b) in look["adjacent"])))
         for change in review.get("changes",{}).get("review_changes",[]):
             rows.append(("Question changed",f"Earlier {change['before']} to current {change['after']} · "
                          +", ".join(change["fields"])+". Keep the earlier question open unless separately settled."))
@@ -329,9 +333,12 @@ def article(subject, url, screen, *options):
         if d:=decision.get("research"):
             if choice:=note.get("filter"):
                 rows.append(("Filtering",choice["origin"]+" · "+choice["stage"]+
+                             (" · unresolved "+choice["gap"] if "gap" in choice else "")+
                              (" · host finding, verify scope" if choice["finding"] else "")))
                 for key,v in info.get("evidence_leads",{}).get("picks",{}).get(str(c["pick"]),{}).items():
                     rows.append(("Possible lead "+key,v["stage"]+" · "+v["topic"][0]+" · verify scope"))
+                for key,v in info.get("evidence_leads",{}).get("reconsider",{}).get(str(c["pick"]),{}).items():
+                    rows.append(("Check the dismissal "+key,v["stage"]+" · "+v["topic"][0]+" · no transfer assumed"))
             if d.get("attribution")=="hypothesis":
                 rows.append(("Attribution","Reviewer prediction only. The source supplied the action."))
             if d.get("new_population") and d["proposal"]:
