@@ -11,7 +11,7 @@ from time import monotonic, time
 from typing import Callable, Mapping
 from uuid import UUID
 
-from .errors import invalid_if
+from .errors import ConfigError, invalid_if
 from .log import json_object
 from .redact import MIN_SECRET
 
@@ -24,7 +24,7 @@ _ROUTING = ("ANTHROPIC_BASE_URL", "OPENAI_BASE_URL", "CLAUDECODE", "OPENAI_API_B
             "CODEX_ACCESS_TOKEN", "CHATGPT_BASE_URL", "OPENAI_API_HOST", "OPENAI_ACCESS_TOKEN")
 _KEEP = ("CLAUDE_CODE_OAUTH_TOKEN",)
 HOST_HOME = ("CODEX_HOME",)
-SKILL_DIRS = ("~/.claude/skills/brief", "~/.agents/skills/brief")    # where `brief` looks, in order
+SKILL_DIRS = ("~/.claude/skills/brief", "~/.agents/skills/brief")    # aliases to compare, never a priority list
 # Only the shipped, manual-invocation interface may travel with a study draft.
 BRIEF_INTERFACE = "agents/openai.yaml"
 BRIEF_INTERFACE_SHA256 = "2ba262c1589fc43b1a068eb3b0e4a88d45f467c0a4e79f8cdef89ca3fe0891a6"
@@ -119,6 +119,36 @@ class Agent:
     allowance: Callable | None = None
     review_rates: dict | None = None
     panel: Callable | None = None
+    screen_modes: tuple[str, ...] = ()
+    timing: tuple[str, str] | None = None  # interpreter in task instructions, measurement protocol
+
+    def require_roles(self, *roles):
+        missing = sorted(set(roles) - self.roles.keys())
+        if missing:
+            raise ConfigError(f"{self.name} lacks the required roles: {', '.join(missing)}. No worker substitution.")
+
+    def screen_gaps(self, mode):
+        """Static protocol check only. A registered role never proves an account or budget."""
+        required = {"task-session-worker", "task-interviewer", "answerer"}
+        if not self.panel:
+            required.add("task-requester")
+        missing = sorted(required - self.roles.keys())
+        if mode not in self.screen_modes:
+            missing.append(mode)
+        if not self.confines_reads:
+            missing.append("read isolation")
+        if not self.allowance:
+            missing.append("subscription metering")
+        if not (self.interactive_session if self.panel else self.session and self.session_version):
+            missing.append("session protocol")
+        if mode == "batch" and (not self.timing or self.timing[1] not in ("isolated_measure", "local_measure") or
+                self.timing[1] == "isolated_measure" and "confined-grader" not in self.roles):
+            missing.append("timing grader")
+        return missing
+
+    def capabilities(self):
+        return dict(roles=sorted(self.roles), confined_reads=self.confines_reads,
+                    metering=bool(self.allowance), screens=[m for m in self.screen_modes if not self.screen_gaps(m)])
 
     def find(self) -> str | None:
         for name in self.commands:
@@ -134,6 +164,7 @@ class Agent:
         blind = bool(slots.get("blind"))
         if self.panel and slots.get("panel"):
             return self.panel(executable, role, slots)
+        self.require_roles(role)
         if self.slots:
             slots |= self.slots(role, slots)
         out = [executable]
@@ -809,6 +840,7 @@ def _claude_message(prompt):
 
 # Restricted panel roles run on a single subscription. There is no API, model or CLI fallback.
 ARTICLE_WORKER = "claude-code"
+ARTICLE_MODEL = "claude-opus-5-5"
 
 REPORT_CHECK = "python3 -B -m unittest"
 REPORT_PANELS = ("reports-1","reports-2")
@@ -938,7 +970,7 @@ def _claude_panel(executable, role, s):
 
 def _claude_allowance(executable, environ, model, effort, salt):
     """Auth status proves a local subscription, never the state of the user's usage-credit switch."""
-    if (environ.get("CLAUDE_CODE_OAUTH_TOKEN") or model != AGENTS[ARTICLE_WORKER].default_model or effort != "medium"):
+    if (environ.get("CLAUDE_CODE_OAUTH_TOKEN") or model != ARTICLE_MODEL or effort != "medium"):
         raise ValueError("use a local plan login with the supported settings")
     status = subprocess.run([executable, "auth", "status"], capture_output=True, stdin=subprocess.DEVNULL,
                             env=agent_env(environ), timeout=30, text=True)
@@ -1200,14 +1232,15 @@ AGENTS: dict[str, Agent] = {a.name: a for a in (
                            "--no-chrome", "--permission-prompts", "none", "--model", "{model}"),
            "task-rewriter": (*_STREAM_OUT, "--tools", _READ_TOOLS, *_READ_FLAGS, *_PROMPT),
            "answerer": (*_JSON, "--tools", "", *_SCHEMA, *_LOCAL, *_NO_SESSION, *_PROMPT)},
-          _claude_reply, default_model="claude-opus-5-5", confines_reads=True, temp_env="CLAUDE_CODE_TMPDIR",
+          _claude_reply, default_model=ARTICLE_MODEL, confines_reads=True, temp_env="CLAUDE_CODE_TMPDIR",
           system_append_flag="--append-system-prompt", tool_count=_claude_tool_count,
           actions=_claude_actions, chat_stream=_ClaudeChatStream, chat_version="system-chat/2",
           retry_receipt=_claude_retry_receipt,
           native_guide=(("CLAUDE.md", "CLAUDE.local.md"), _claude_native_guide),
           message=_claude_message, interactive_session=_ClaudeTaskSession,
           metered_parse=lambda stdout: _claude_reply(stdout, strict=True),
-          turn_done=_claude_turn_done, configure_effort=_claude_effort, panel=_claude_panel, allowance=_claude_allowance),
+          turn_done=_claude_turn_done, configure_effort=_claude_effort, panel=_claude_panel, allowance=_claude_allowance,
+          screen_modes=("delivery","batch","reports","sources"), timing=("python3","local_measure")),
     Agent("codex", "openai", ("codex",),
           ("/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex",),
           ("login", "status"), lambda report: report.strip().lower() == "logged in using chatgpt",
@@ -1232,5 +1265,6 @@ AGENTS: dict[str, Agent] = {a.name: a for a in (
           _codex_reply, confines_reads=True, actions=_codex_actions, message=lambda prompt: prompt,
           session=_CodexSession, slots=_codex_slots, session_version="json-rpc/2",
           review_rates={"gpt-6.3-astra": {"input":200,"cache_read":10,"cache_write":0,"output":1000}},
-          configure_effort=_codex_effort, readonly_worker_inputs=True, allowance=_codex_allowance),
+          configure_effort=_codex_effort, readonly_worker_inputs=True, allowance=_codex_allowance,
+          screen_modes=("delivery","batch","discovery"), timing=("python","isolated_measure")),
 )}

@@ -139,7 +139,7 @@ class Exchange:
         require(meta["skills"].keys()==recipe["skills"].keys() and all(HEX.fullmatch(v) for v in meta["skills"].values()))
         if worker["agent"]==presets.ARTICLE_WORKER:
             recipe = recipe | {"worker":recipe["worker"] | {"agent":presets.ARTICLE_WORKER,
-                                       "model":presets.AGENTS[presets.ARTICLE_WORKER].default_model}}
+                                       "model":presets.ARTICLE_MODEL}}
         require(worker==recipe["worker"])
         a = meta["article"]
         if study=="article":

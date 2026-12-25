@@ -530,10 +530,9 @@ def assess(root, recipe, grader, task, session, message, action):
             protocol = runpy.run_path(str(root / "scripts/materials/window_queries.py"))
             if not code:
                 measured["measurement_error"] = "Missing program"
-            method = "local_measure" if recipe["worker"]["agent"]==presets.ARTICLE_WORKER else "isolated_measure"
+            python, method = presets.AGENTS[recipe["worker"]["agent"]].timing
             values = grader[method](code,Path(task["file"]),protocol,task,recipe["seed"],measured) if code else None
             metrics = grader["summarize"](values, task["required_ms"], task["stretch_ms"])
-            python = "python3" if method=="local_measure" else "python"
             metrics |= grader["report_metrics"](raw, task["id"], task["delay_ms"], python)
             metrics["verification"] = sample_verdict(task["id"], actions, metrics, python=python)
             unauthorized = bool(set(files)-{"preview.py","verification.json"})

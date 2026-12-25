@@ -418,8 +418,8 @@ and [release gates](build-plan.md#7-p4-first-public-release) still apply.
 
 ### Activate a reviewed daily Brief
 
-The first comparison uses the same installation order as the `brief`
-treatment. An existing private approval takes precedence. The installed
+The first comparison uses the same package as the `brief` treatment.
+An existing private approval takes precedence. The selected
 copy must be a self-contained manual Brief with the supported layout,
 one metadata version and exactly one output heading. The supported names
 are `Return the brief` and `Deliver and stop`.
@@ -489,9 +489,9 @@ This local decision leaves the public registry and release unchanged.
 
 ## Connect a workspace
 
-In this project, open Claude Code or Codex at the root and let it load
-the project instructions. Try “Show the existing evidence for F19.
-Preview only.” The host can look up records without starting a worker.
+With the [portable candidate](../variants/portable/brief/SKILL.md) installed,
+invoke Brief explicitly using the host's own controls. Try `--bench F19`.
+The host can look up records without starting a worker.
 For an explicit command use `uv run briefbench bench preview F19 --history`.
 The host you ask and the worker a plan would run are separate choices.
 The default paired recipe uses Codex. Select `--worker claude-code`
@@ -504,14 +504,16 @@ Actual subscription and host behavior still need on-device acceptance.
 Start from this checkout. Run `uv sync --locked --python 3.15` and `uv run briefbench bench --help`.
 To work from another project, install the checkout with
 `uv tool install --python 3.15 --editable .` and verify that `briefbench bench preview R07`
-works from the other directory. Keep the checkout available. Copy the
-**Natural requests** section of `AGENTS.md` into the instructions that
-project loads, dropping `uv run` from commands. Point its rewrite rule
-to the installed `brief`, or to an available copy of `skills/brief/SKILL.md`.
-Claude Code uses `CLAUDE.md` and Codex uses `AGENTS.md`. In this checkout
-the two share one guide. Check the host's loaded instructions and a real
-preview before relying on discovery. Installing the skill alone supplies
-no bench command or routing instructions.
+works from the other directory. Keep the checkout available. The skill
+needs no project instructions. Its ordinary path also works without a CLI.
+For Bench, `briefbench test --guide --json` returns `briefbench/guide/1`
+with the steps and static capabilities. A missing CLI or incompatible
+guide calls for a preview handoff. Pass public IDs as data using
+`briefbench test --json --lookup -- ID` even if a project contains a file
+with that name. Use `test --json -- ABSOLUTE_PATH` only for supplied files
+or skills. Keep pasted drafts in chat
+unless retention was authorized. For research, read the linked guide in
+the trusted checkout, never a same-named file in an unrelated project.
 
 ## Try it without a model
 
@@ -526,20 +528,21 @@ uv run briefbench bench screen R07 --plan
 uv run briefbench bench screen R07 --report --json
 ```
 
-**Which version would I test?** `preview --daily` reads the active private
-Brief and verifies its approval if one exists. Otherwise it follows the
-bench's installation order. If both locations are present, the first wins.
-Read each location's hash next to the selected package. Different bytes
-can have the same version number. The JSON field `installation_sha256`
-maps each detected location to its folder hash. A null value calls for
-inspection of that copy. An unreadable or unsupported secondary package
-does not change the selection.
-A machine without either uses the checkout for the daily baseline. In that
-case use `skill:skills/brief` from the checkout in a new experiment. The
-`brief` alias itself requires a local installation or an approved package.
-A damaged approval or unsupported selected layout needs inspection.
-This lookup cannot identify a host's
-active plugin, install files or switch versions.
+**Which version would I test?** `bench preview --daily`, `test` and
+`init --b brief` share a selector. A private approval must verify. Without
+one, all detected personal copies must have the same valid package hash.
+Only a machine with no personal installs falls back to the backend checkout.
+On conflict, inspect `installation_sha256`. Null indicates a copy that needs
+inspection. History lookups and explicit comparisons remain available.
+
+Use `test --brief-dir FOLDER --json` or `bench preview --daily --brief-dir FOLDER --json`
+for a folder supplied by the host. Compare `sha256` with the observed package.
+`body_sha256` diagnoses instruction changes. Identical bodies or versions
+do not transfer evidence. `activation` stays unknown until checked in the host.
+Use `skill:FOLDER` for an explicit comparison. For a first approved private
+keep, `--brief-dir FOLDER` can identify the source, including a standard-only
+archive. A different saved private copy blocks that write. Saving never
+switches the host or edits its installation.
 
 **Which results apply?** `preview --history` lists the public snapshot.
 Enter search terms together in quotes to require every term. Related
@@ -578,8 +581,11 @@ record. A matching local pool also shows its own progress and outcome.
 
 For private drafts use `bench preview --prompt-file PATH --against BASELINE
 --measure CHECK`. Use short, non-sensitive labels and a regular file
-outside the checkout. Keep the full draft out of shell history. The
-preview prints a fingerprint. Use the [personal experiment](../README.md#the-bench)
+outside the checkout. Keep the full draft out of shell history. Both this
+preview and `test --json -- PATH` return the same target fingerprint,
+`missing` fields and `next_action`. Ask for missing choices together. A whole
+prompt remains a prompt. Use `--as-snippet` only for advice to append.
+Use the [personal experiment](../README.md#the-bench)
 for a local rewriting skill, with `original` against `skill:FOLDER` and
 the default two-step rule. The shared bank has no authority to execute
 an arbitrary pasted task. A new private comparison needs a judgeable

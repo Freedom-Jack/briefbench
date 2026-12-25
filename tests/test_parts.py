@@ -315,12 +315,14 @@ def test_treatments_are_frozen_by_content(tmp_path):
     assert treatments.render(snippet, "Do X", {}, None) == "Do X\n\nThink step by step.\n"
 
 
-def test_brief_needs_the_installed_skill(tmp_path):
-    with pytest.raises(ConfigError, match="installed brief skill"):
+def test_brief_uses_the_trusted_checkout_only_without_an_installation(tmp_path, monkeypatch):
+    assert treatments.parse("brief", {"HOME": str(tmp_path)}, tmp_path)["path"] == str(SKILL.resolve())
+    monkeypatch.setattr(treatments, "ROOT", tmp_path)
+    with pytest.raises(ConfigError, match="supported manual package"):
         treatments.parse("brief", {"HOME": str(tmp_path)}, tmp_path)
     installed = tmp_path / ".agents" / "skills" / "brief"
     installed.mkdir(parents=True)
-    (installed / "SKILL.md").write_text("---\nname: brief\n---\n")
+    (installed / "SKILL.md").write_text("---\nname: brief\ndisable-model-invocation: true\n---\n")
     assert treatments.parse("brief", {"HOME": str(tmp_path)}, tmp_path)["path"] == str(installed.resolve())
 
 

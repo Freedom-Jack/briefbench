@@ -52,18 +52,21 @@ def test_a_public_id_gets_the_fixed_result_card_and_search_words_get_a_list():
 def test_private_materials_get_a_test_card_and_pasted_text_stays_private(tmp_path):
     folder = ROOT / "skills" / "brief"
     skill = card(str(folder))
-    assert lines(skill)["Detected"] == "private rewriting skill" and skill["missing"] == ["success check"]
-    command = shlex.split(lines(skill)["Next"].split(" · ", 1)[0])
+    assert lines(skill)["Detected"] == "private rewriting skill" and skill["missing"] == ["measure"]
+    assert skill["next_action"] == "ask" and "briefbench init" not in lines(skill)["Next"]
+    command = shlex.split(lines(card(str(folder), "--measure", "tests pass"))["Next"].split(" · ", 1)[0])
     assert command[-2:] == ["--b", f"skill:{folder}"]
     assert "Nothing runs" in lines(skill)["Approval"]
     pasted = card("-", "--measure", "tests pass", stdin="Write the plan before any code.\n")
     saved = log.data_dir(os.environ) / "inputs"
     path, = saved.iterdir()
-    assert path.read_text() == "Write the plan before any code.\n" and not pasted["missing"]
+    assert path.read_text() == "Write the plan before any code.\n" and pasted["missing"] == ["control"]
     assert_private(saved)
     assert_private(path)
     assert lines(pasted)["Detected"].startswith("private prompt") and "F19" in lines(pasted)["Similar records"]
-    assert str(path) in lines(pasted)["Next"] and run("-", stdin=" \n")[0] == 2
+    assert "briefbench init" not in lines(pasted)["Next"] and run("-", stdin=" \n")[0] == 2
+    snippet = card(str(path), "--as-snippet", "--measure", "tests pass", "--against", "original")
+    assert shlex.split(lines(snippet)["Next"].split(" · ", 1)[0])[-1] == f"snippet:{path}"
 
 
 def test_an_article_link_lists_its_recorded_advice_without_calls():

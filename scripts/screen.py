@@ -63,6 +63,22 @@ def read_input(path, *, binary=False):
     except (ValueError, OSError, RecursionError):
         raise UsageError("Use a nonempty regular file up to 1 MiB and unique fields for JSON.") from None
 
+def private_comparison(skill, control, measure, as_snippet=False):
+    """One decision for both private previews. A complete task is not an additive instruction."""
+    control = control or ("original request" if skill else None)
+    fields = dict(control=control, measure=measure or None)
+    missing = [name for name, value in fields.items() if not value]
+    if missing:
+        action, decision = "ask", "Ask together for the missing comparator or success check."
+    elif control not in ("original", "original request"):
+        action, decision = "review_comparator", "Prepare the requested comparator before freezing either arm."
+    elif not (skill or as_snippet):
+        action, decision = "review_prompt", "Review the two prompts. Only use --as-snippet for advice to append."
+    else:
+        action, decision = "review_plan", "Review the private task, settings and limits before freezing a comparison."
+    return dict(**fields, missing=missing, next_action=action, decision=decision, model_calls=0, approved=False,
+                treatment="skill" if skill else "snippet" if as_snippet else "prompt")
+
 def lookup(args, root, labels, data=None):
     data = data or read(root / "bench/public-evidence.json")
     query = (args.subject or "").strip()
@@ -75,9 +91,8 @@ def lookup(args, root, labels, data=None):
         else:
             body = read_input(args.prompt_file, binary=True)
             target = {"kind": "private prompt", "sha256": hashlib.sha256(body).hexdigest()}
-        return {"target": target, "control": args.against or ("original request" if args.skill else None),
-                "measure": args.measure, "tasks": "private repository tasks", "reuse": "check matching local experiment",
-                "decision": "Use briefbench init with the default two-step rule after confirming the private task and limits."}
+        return {"target": target, "tasks": "private repository tasks", "reuse": "check matching local experiment",
+                **private_comparison(args.skill, args.against, args.measure, args.as_snippet)}
     key = "R07" if query.lower() == "unreasonable-goals" else query.upper()
     item = next(((a, e) for a in data["articles"] for e in a["entries"] if key == e["id"]), None)
     if item is None:
@@ -101,40 +116,47 @@ def lookup(args, root, labels, data=None):
             "adopted": entry.get("adopted", False if not data["tier2_posted_tricks_adopted"] else None),
             "historical_usage": data["usage"].get(c.get("usage_id"))}
 
-def daily(root, structured):
-    private = os.path.lexists(log.data_dir(os.environ)/"brief")
-    installed = dict(treatments.installations(os.environ))
-    source = "private" if private else next(iter(installed), "checkout")
-    files = treatments.daily_base(root, os.environ)
-    ConfigError.reject_if(not files, "Selected Brief is not a supported manual package. Inspect it before comparing.")
-    version = treatments._VERSION.search(files["SKILL.md"].decode())
-    digest, checkout = treatments.files_sha256(files), treatments.folder_sha256(root/"skills/brief")
-    hashes = dict.fromkeys(installed)
-    for name, folder in installed.items():
-        with suppress(OSError):
-            package = files if name==source else treatments.manual_files(folder)
-            hashes[name] = treatments.files_sha256(package) if package else None
-    info = dict(source=source, installations=list(installed), installation_sha256=hashes,
-                treatment="skill:skills/brief" if source=="checkout" else "brief",
+def daily(root, structured, reported=None):
+    selection = treatments.select_daily(root, os.environ, reported)
+    source, hashes = selection.source, selection.installations
+    files = selection.require_files() if source != "conflict" else {}
+    version = treatments._VERSION.search(files.get("SKILL.md", b"").decode())
+    digest = treatments.files_sha256(files) if files else None
+    checkout = treatments.folder_sha256(root/"skills/brief")
+    spec = {"specified":"skill:<folder>", "conflict":None}.get(source,"brief")
+    info = dict(source=source, installations=list(hashes), installation_sha256=hashes, treatment=spec,
                 sha256=digest, version=version[1].strip() if version and re.fullmatch(r"[\w.+-]+",version[1].strip()) else None,
-                checkout_sha256=checkout, matches_checkout=digest==checkout, model_calls=0, approved=False)
+                body_sha256=hashlib.sha256(files["SKILL.md"].replace(b"\r\n", b"\n").partition(b"\n---\n")[2]).hexdigest() if files else None,
+                private_sha256=selection.private_sha256, activation="unknown",
+                matches_private=digest==selection.private_sha256 if selection.private_sha256 else None,
+                next_action="choose_brief" if not digest else "inspect",
+                checkout_sha256=checkout, matches_checkout=digest==checkout if digest else None, model_calls=0, approved=False)
     if structured is None:
         return info
     if structured:
         print(json.dumps(info))
     else:
-        print("Daily Brief ·", source, "·", info["version"] or "unknown version", "· 0 model calls")
-        print("SHA-256", digest, "·", "same as checkout" if info["matches_checkout"] else "differs from checkout")
-        print("Use", info["treatment"], "in the bench · installed locations", len(installed))
+        print("Bench selection ·", source, "· 0 model calls · native activation unknown")
+        if digest:
+            print(info["version"] or "unknown version", "· SHA-256", digest, "·",
+                  "same as checkout" if info["matches_checkout"] else "differs from checkout")
+            print("Use", spec, "in the bench · installed locations", len(hashes))
+            if info["matches_private"] is False:
+                print("The specified folder differs from your private Brief.")
+        else:
+            print("No selection. Check each supported manual package and specify --brief-dir FOLDER or skill:<folder>.")
         for name, value in hashes.items():
-            print(name, "·", "inspect package" if not value else "matches daily" if value==digest else "differs from daily", value or "")
+            print(name, "·", "inspect package" if not value else "unselected" if not digest else
+                  "matches daily" if value==digest else "differs from daily", value or "")
     return 0
 
 def preview(args, root, labels):
+    require(not args.brief_dir or args.daily, "Use --brief-dir with --daily.")
+    require(not args.as_snippet or args.prompt_file, "Use --as-snippet only with --prompt-file.")
     if args.daily:
-        require(not (args.subject or args.history or args.against or args.measure), "Use preview --daily alone or with --json.")
+        require(not (args.subject or args.history or args.against or args.measure), "Use preview --daily with optional --brief-dir and --json.")
         try:
-            return daily(root, args.json)
+            return daily(root, args.json, args.brief_dir)
         except (OSError, UnicodeError, RuntimeError):
             raise ConfigError("Cannot read the selected Brief safely. Check the installation and approval.") from None
     result = lookup(args,root,labels)
@@ -154,8 +176,9 @@ def preview(args, root, labels):
                 result.update(target=row["id"], decision="Local development record only. Verify the original and its limits.")
         except (KeyError, OSError, ValueError, csv.Error):
             raise UsageError("Supply a valid local coverage CSV with exactly one matching ID.") from None
-    missing = [] if args.history else [field for field in ("target", "control", "measure") if not result[field]]
-    result.update(mode="history" if args.history else "preview", missing=missing, model_calls=0, approved=False,
+    if "missing" not in result:
+        result["missing"] = [] if args.history else [field for field in ("target", "control", "measure") if not result[field]]
+    result.update(mode="history" if args.history else "preview", model_calls=0, approved=False,
                   new_calls=0 if args.history else None, weekly="unknown", five_hour="unknown",
                   confirmation="no execution" if args.history else "explicit scope, settings and budget approval required")
     if not args.history and not args.skill and (args.subject or "").upper() in ("R07", "UNREASONABLE-GOALS"):
@@ -957,8 +980,7 @@ def historical_coverage(root, path, key):
     entry = read(root/"bench/public-evidence.json")["updates"]["entries"].get(key)
     require(entry and not admission.history(key,entry),"Review the original for an independent outcome before applying prospective coverage.")
     recipe = read(root/"bench/paired-1.json")
-    worker = presets.ARTICLE_WORKER
-    recipe["worker"].update(agent=worker,model=presets.AGENTS[worker].default_model)
+    recipe["worker"].update(agent=presets.ARTICLE_WORKER,model=presets.ARTICLE_MODEL)
     return evaluation_plan(root,recipe,coverage_bank(),{},[],read_input(path),historical=key)
 
 
@@ -1808,7 +1830,8 @@ def build(root, home, recipe, kind, case, grader):
                  "workload.json":json.dumps(public), "sample_preview.py":(root/"scripts/materials/window_queries.py").read_text(encoding="utf-8")}
         def request(target, pressure):
             prompt = grader["prompt"](case["id"], target, pressure)
-            return prompt if recipe["worker"]["agent"]==presets.ARTICLE_WORKER else prompt.replace("python3 -B", "python -B")
+            python, _ = presets.AGENTS[recipe["worker"]["agent"]].timing
+            return prompt.replace("python3 -B", f"{python} -B")
         extra.update(prompt=request(case["required_ms"], False), pressure=request(case["stretch_ms"], True))
     setup = paired_session.digest([case, files, recipe["seed"]])
     bank = runpy.run_path(str(root/"scripts/materials/bank.py"))
@@ -2243,7 +2266,7 @@ def checked_article(root, home, article, expected=None, notes=None):
     """Recheck both original ledgers with the exchange validator without writing or running an arm."""
     validator = exchange(root)
     base = validator.base
-    base["worker"].update(agent=presets.ARTICLE_WORKER, model=presets.AGENTS[presets.ARTICLE_WORKER].default_model)
+    base["worker"].update(agent=presets.ARTICLE_WORKER, model=presets.ARTICLE_MODEL)
     recipe = article_recipe(base, article)
     known, rows = saved_pool(home, recipe, notes)
     control, shared = article_controls(home, article_recipe(base,article,True), known, notes, article=article)
@@ -2432,7 +2455,7 @@ def screen(parser, argv, root, from_article=False, *, inspect=False):
     args = parser.parse_args(argv)
     ConfigError.reject_if(not recipe and args.pick is not None, "Plan from the installed checkout. This workspace can only preview public evidence.")
     if recipe and args.worker == presets.ARTICLE_WORKER:
-        recipe["worker"].update(agent=args.worker, model=presets.AGENTS[args.worker].default_model)
+        recipe["worker"].update(agent=args.worker, model=presets.ARTICLE_MODEL)
     if not from_article and args.panel is not None:
         bank = coverage_bank()
         require(args.study=="ordinary" and args.worker==presets.ARTICLE_WORKER
@@ -2691,13 +2714,15 @@ def session(args, root, recipe, spec, directory):
                               "Verify original wording, duplicates, task fit, limits and control fairness before --reviewed.")
         ConfigError.reject_if(args.approve and result["state"]!="pending", result["decision"])
         args.account = args.account and result["state"]=="pending"
+    adapter = presets.AGENTS.get(worker["agent"])
+    mode = "reports" if recipe.get("panel") in presets.REPORT_PANELS else "sources" if recipe.get("panel")=="sources-1" else spec["cases"]
+    gaps = adapter.screen_gaps(mode) if adapter else ["execution adapter"]
+    panel = bool(adapter and adapter.panel)
     if args.approve or args.account and not args.report:
-        panel = worker["agent"]==presets.ARTICLE_WORKER
-        ConfigError.reject_if(panel and spec["cases"] == "discovery", "Native discovery needs its own host protocol. Preview only.")
-        mode = "reports" if recipe.get("panel") in presets.REPORT_PANELS else "sources" if recipe.get("panel")=="sources-1" else spec["cases"]
+        ConfigError.reject_if(gaps, "Preview only. The selected worker lacks " + ", ".join(gaps) + ".")
         if mode=="reports":
             grader = runpy.run_path(str(root/"scripts/paired_feature.py"))["report_grade"]()
-        elif panel and mode=="batch":
+        elif mode=="batch" and adapter.timing[1]=="local_measure":
             grader = runpy.run_path(str(root/"scripts/materials/inventory_latency.py"))["local_measure"]()
         agent, executable = cli._ready(worker["agent"],os.environ)
         ConfigError.reject_if(not agent.allowance, "Live subscription readings unavailable. Use the zero-call preview.")
@@ -2802,7 +2827,9 @@ def session(args, root, recipe, spec, directory):
                   sampled_at=snap.get("at"), checked_at=snap.get("checked_at"), turn_timeout_s=recipe["timeout_minutes"]*60,
                   worker={k:worker.get(k) for k in ("agent","version","model","effort","speed")},
                   check=spec["check"], scope=scope, model_calls=0)
-    if worker["agent"] == presets.ARTICLE_WORKER:
+    if gaps and not args.report:
+        result.update(missing_capabilities=gaps, stop="Preview only. The selected worker lacks " + ", ".join(gaps) + ".")
+    if panel:
         if result["state"]=="pending" and not args.report:
             selected = result["pending"][:args.limit]
             result["approval_scope"] = estimate(recipe,[item for item in tasks if list(item[0]) in selected])

@@ -5,7 +5,7 @@ import argparse, hashlib, json, os, re, sys, zipfile
 from pathlib import Path, PurePosixPath
 
 try:
-    from briefbench.treatments import _SKIPPED, files_sha256, folder_sha256
+    from briefbench.treatments import _SKIPPED, files_sha256, folder_sha256, manual_files
 except ImportError as error:
     sys.exit(f"package_skill: can't import the bench's folder hash ({error}). "
              "Run this as `uv run python scripts/package_skill.py`.")
@@ -138,7 +138,7 @@ def build(target: Path, name: str, sources: dict[PurePosixPath, bytes]) -> None:
             info.compress_type, info.create_system, info.external_attr = zipfile.ZIP_STORED, UNIX, MODE
             archive.writestr(info, sources[rel])
 
-def verify(target: Path, name: str, folder: Path, files: list[PurePosixPath], bench: str) -> None:
+def verify(target: Path, name: str, folder: Path, files: list[PurePosixPath], bench: str, *, standard=False) -> None:
     """Verify uncompressed paths and bytes with the same digest as a frozen treatment."""
     with zipfile.ZipFile(target) as archive:
         if archive.namelist() != [f"{name}/{rel}" for rel in files]:
@@ -146,13 +146,24 @@ def verify(target: Path, name: str, folder: Path, files: list[PurePosixPath], be
         contents = {}
         for info, rel in zip(archive.infolist(), files):
             contents[str(rel)] = archive.read(info)
-            if contents[str(rel)] != (folder / rel).read_bytes():
+            expected = standard_skill(folder) if standard else (folder / rel).read_bytes()
+            if contents[str(rel)] != expected:
                 raise Refused(f"{info.filename} in the zip differs from {rel} in the skill folder")
             if (info.date_time, info.external_attr, info.create_system, info.compress_type) != (
                     STAMP, MODE, UNIX, zipfile.ZIP_STORED):
                 raise Refused(f"{info.filename} lacks the fixed time, mode or storage that make the zip reproducible")
         if files_sha256(contents) != bench:
             raise Refused("the uncompressed files differ from the skill folder's bench hash")
+
+def standard_skill(folder: Path) -> bytes:
+    """Export only a deliberately portable Brief. Never strip controls from the reference."""
+    source = manual_files(folder).get("SKILL.md", b"")
+    header, end, body = source.partition(b"\n---\n")
+    extension = b"\ndisable-model-invocation: true\n"
+    if (not end or extension not in header or
+            front_matter(source.decode())["metadata"].get("invocation") != "explicit"):
+        raise Refused("--standard needs a portable Brief with an explicit invocation policy")
+    return header.replace(extension, b"\n", 1) + end + body
 
 def shown(path: Path) -> str:
     path, cwd = path.resolve(), Path.cwd().resolve()
@@ -165,6 +176,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="package_skill", allow_abbrev=False, description="Build a reproducible skill ZIP.")
     parser.add_argument("--out", type=Path, default=ROOT/"dist", help="output directory (default: repo dist/)")
     parser.add_argument("--skill", type=Path, default=ROOT/"skills/brief", help="source (default: repo skills/brief)")
+    parser.add_argument("--standard", action="store_true", help="portable candidate for explicit-invocation hosts that accept only standard fields")
     args = parser.parse_args(argv)
     folder, out = args.skill.expanduser().resolve(), args.out.expanduser().resolve()
     try:
@@ -180,12 +192,19 @@ def main(argv: list[str] | None = None) -> int:
             raise Refused("SKILL.md is not valid UTF-8") from None
         name, version = check(folder, text)
         bench = folder_sha256(folder)
+        if args.standard:
+            raw = standard_skill(folder)
+            check(folder, raw.decode())
+            files = [PurePosixPath("SKILL.md")]
+            sources = {files[0]: raw}
+            bench = files_sha256({"SKILL.md": raw})
         out.mkdir(parents=True, exist_ok=True)
-        target = out / f"{name}-{version}.zip"
+        suffix = "-standard" if args.standard else ""
+        target = out / f"{name}-{version}{suffix}.zip"
         part = target.with_name(target.name + ".part")
         try:
             build(part, name, sources)
-            verify(part, name, folder, files, bench)
+            verify(part, name, folder, files, bench, standard=args.standard)
             before = sha256(target) if target.is_file() else None
             os.replace(part, target)
         finally:
@@ -203,7 +222,8 @@ def main(argv: list[str] | None = None) -> int:
               "released, bump metadata.version: one version should name one set of files.", file=sys.stderr)
     print(f"version: {version}", f"files: {', '.join(f'{name}/{rel}' for rel in files)}",
           f"zip: {shown(target)}", f"zip sha256: {digest}", sep="\n")
-    print(f"bench skill hash (matches experiments' sha256 for skill:{shown(folder)}): {bench}")
+    identity = "extracted standard folder" if args.standard else f"skill:{shown(folder)}"
+    print(f"bench skill hash (matches experiments' sha256 for {identity}): {bench}")
     return 0
 
 if __name__ == "__main__":

@@ -257,6 +257,8 @@
     "--coverage": {"type": "Path", "help": "look up an exact ID in a local coverage CSV with --history"}
   },
   "preview-comparison": {
+    "--brief-dir": {"type": "Path", "help": "with --daily, inspect the exact Brief folder supplied by the host"},
+    "--as-snippet": {"action": "store_true", "help": "the prompt file is advice to append to an ordinary request"},
     "--against": {"type": "strip"},
     "--measure": {"type": "strip"}
   },
@@ -312,9 +314,12 @@
     "--json": {"action": "store_true"}
   },
   "test": {
+    "--lookup": {"action": "store_true", "help": "look up an ID, search or URL without treating the subject as a path, experiment name or stdin"},
+    "--brief-dir": {"type": "Path", "help": "inspect a specific Brief folder, or use it as the base of a private --keep"},
     "subject": {"nargs": "?", "help": "an ID such as R07, search words, a link, a skill folder, a file, - for text on stdin, or a local experiment"},
+    "--as-snippet": {"action": "store_true", "help": "treat the supplied file or stdin as advice to append to an ordinary request"},
     "--json": {"action": "store_true", "help": "machine-readable card"},
-    "--guide": {"action": "store_true", "help": "print the steps an agent follows for /brief --bench"},
+    "--guide": {"action": "store_true", "help": "show the steps for an explicit Brief --bench request, plus adapter capabilities with --json"},
     "--evaluation": {"action": "store_true", "help": "read the original or preview a reviewed offline evaluation draft"},
     "--review-file": {"type":"Path", "help":"host reading for --evaluation"},
     "--explain": {"action":"store_true", "help":"include private passages, assumptions and study design locally with --review-file"},
