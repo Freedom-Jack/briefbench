@@ -50,3 +50,9 @@ artifact artifacts/usage.md
 * `artifacts/articles.md` 和 `artifacts/techniques.md` 分别保留两组固定的初判。注明来源序号或输入行号，允许相反判断。
 * `artifacts/studies.md` 写初判后的变化、去重关系、各项三层证据和限制。明确有无新配对。
 * `artifacts/usage.md` 写两份初判固定时间和摘要值、各组预计及实际成本、共用项、缺口与停止原因。主审将在回传后独立核对。
+
+## 版本说明（仅供协调者）
+
+两组初判都固定后，协调者可查阅[更新后的研究说明](https://github.com/Freedom-Jack/briefbench/blob/08acd9f0916151aac0cbd89ff166138ef9454782/docs/research-agent.md)和[产品设计](https://github.com/Freedom-Jack/briefbench/blob/08acd9f0916151aac0cbd89ff166138ef9454782/docs/design.md)。不要将此说明、项目文档或历史判断交给两组独立阅读者。
+
+本单继续使用上方 `source` 指定的 `a3353118`。新版文档仅供理解产品目标，原实验版本、两组输入、研究范围、验收条件和用量授权均保持不变。不要因文档更新切换版本、重做初判或重跑实验。
