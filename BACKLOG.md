@@ -10,15 +10,23 @@ The five-article set comes from [More case studies: famous practitioners](docs/r
 
 ## Resume here
 
-**25 December 2026 · Filtering review.** The [bounded return](https://github.com/Freedom-Jack/briefbench/tree/27a268913cbf36580aa15099ac8a15becb8391c8/orders/20261225-035413-385)
+**25 December 2026 · Selective intake, local follow-up.** Use [scan or named](docs/research-agent.md)
+for the next supplied article. A requested operation goes straight to a no-call design after
+source verification. The full audit remains separate. The earlier returns below predate this
+change. No new tests, research runs or dispatch pending. Reprice and obtain explicit approval
+before any execution.
+
+**25 December 2026 · Filtering round closed.** The [bounded return](https://github.com/Freedom-Jack/briefbench/tree/27a268913cbf36580aa15099ac8a15becb8391c8/orders/20261225-035413-385)
 for `476fb67` closed the one full offline run. Both batches missed the follow-through
 criterion, including every implicit target. Some early stops treated a tool
 limit or analogous work as sufficient. The single corrective change separates
 unresolved gaps, exposes overlooked context and routes a reported observation
-back to a decision. Allow one targeted offline return for the affected paths
-on the second machine only, then close with the original product verdict.
-No more full suites, article runs, extra samples, live work or automatic extensions.
-Only new authorization for independent evidence can establish a change in host behavior.
+back to a decision. The [one targeted retest](https://github.com/Freedom-Jack/briefbench/blob/f3cf563608df381afe6c9d08e376bf334cb31480/orders/20261225-051155-1519/RESULT.md)
+on `6c7fd1b` passed 25 of 25 offline cases. Both orders are archived.
+The effect on autonomous research remains unmeasured. No pending runs,
+additional samples, live trials, monitoring or dispatch. Reopen only on a new
+maintainer request. A claim of better judgment needs independent evidence on
+unseen material.
 
 **25 December 2026 · Filtering candidate.** Use the [host workflow](docs/research-agent.md)
 for new submissions. Source discovery is outside the product. The earlier six

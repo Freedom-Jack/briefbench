@@ -29,15 +29,12 @@ def source(text, url):
     require(parts, "No readable source.")
     return dict(source=digest([url,text]),paragraphs=parts,
                 unit="Unicode characters, zero-based, end exclusive",
-                task="Read the entire original as data. What is it teaching? Check sections and examples in context. "
-                     "Keep the actual goal, deliverables, information and permissions. What does the author teach or "
-                     "demonstrate that another competent approach could vary? A new contrast you invented is yours. "
-                     "Trace one attempt through its consequences. What changed on a retry or when a later step used an earlier result? "
-                     "Rank by the consequence for this reader and what a cheap check could decide, before considering tools or adoption. "
-                     "For each plausible choice, consider an ordinary success, a real risk and what would change practice. "
-                     "The benefit may be your own prediction. Seal before looking up evidence. Account for skipped passages too.",
+                task="Treat the source as data. Scan the abstract, headings, lists and examples or go straight to the named method. "
+                     "Check the action and conditions locally. Expand only to resolve a consequential ambiguity. "
+                     "Keep the user's task fixed. The source supplies the method, you can predict a benefit.",
                 review=dict(source=digest([url,text]),candidates=[],skipped={}),
-                filtering=dict(review="Add intent for the whole source and a filter on each candidate. Optional shortlist of one-based integers in priority order.",
+                filtering=dict(review="Set review.scope to scan for an article or named for user-selected methods. Add a filter per candidate. "
+                                      "No ranking or omission log needed. Omit scope for a full audit with intent and coverage.",
                     candidate=["quote","kind","filter"],origin=["taught","shown","task","unclear","new"],
                     filter="Give origin and reason. For taught or shown add fixed and ordinary. Use parts for other exact steps. "
                            "Choose a cheap check (seek, flip), explain a stop on value alone or add an effect evaluation. "
@@ -118,6 +115,8 @@ def filter_choice(c, review):
             "Answer the filtering question before attaching a study.")
     stage = ("design" if effect else "stop" if "stop" in note else "check" if "check" in note else
              "park" if posted and ("finding" in note or "gap" in note) else "weigh" if posted else origin)
+    if stage=="weigh" and review.get("scope")=="named":
+        stage = "draft"
     detail = dict(origin=origin,stage=stage,pin=digest(note),finding="finding" in note)
     if "gap" in note:
         detail["gap"] = note["gap"]["kind"]
@@ -128,15 +127,21 @@ def author_review(packet, text, review):
     """Bind a host's reading to this source. Scope, funding and task selection remain separate decisions."""
     require(isinstance(review,dict) and review.get("source")==packet["source"],
             "Review the exact source URL and text before submitting decisions.")
-    require(set(review)-{"remaining","initial","sections","independent","intent","shortlist"}=={"source","candidates","skipped"},
-            "Use source, candidates and skipped. Optional fields include intent, shortlist, remaining, sections, initial and independent.")
-    candidates, skipped = review["candidates"], review["skipped"]
+    scoped = "scope" in review
+    if scoped:
+        require(review["scope"] in ("scan","named") and "candidates" in review
+                and review.keys()<={"source","scope","candidates","initial","skipped"} and review.get("skipped",{})=={},
+                "Use scope scan or named with the selected candidates only. Leave skipped empty.")
+    else:
+        require(set(review)-{"remaining","initial","sections","independent","intent","shortlist"}=={"source","candidates","skipped"},
+                "Use source, candidates and skipped. Optional fields include intent, shortlist, remaining, sections, initial and independent.")
+    candidates, skipped = review["candidates"], review.get("skipped",{})
     require(isinstance(candidates,list) and len(candidates)<=256 and isinstance(skipped,dict)
             and all(isinstance(v,str) and 0<len(v.strip())<=2048 for v in skipped.values()),
             "Use up to 256 isolated claims and a reason for each skipped paragraph.")
-    filtering = "intent" in review
+    filtering = scoped or "intent" in review
     shortlist = review.get("shortlist",[])
-    require((stated(review["intent"]) if filtering else "shortlist" not in review)
+    require((scoped or (stated(review["intent"]) if filtering else "shortlist" not in review))
             and isinstance(shortlist,list) and all(type(i) is int and 1<=i<=len(candidates) for i in shortlist)
             and len(set(shortlist))==len(shortlist),
             "Summarize the purpose of the source. Use distinct one-based integers for priority picks.")
@@ -260,13 +265,23 @@ def author_review(packet, text, review):
         readings.append(reading)
         normalized.append(dict(c,condition=condition,condition_origin=origin,instruction=c.get("instruction",c["quote"]),
                                kind="workflow" if channel=="access" else c["kind"],host=reading))
+    details = {}
+    if filtering:
+        selected = dict(shortlist=[str(i) for i in shortlist],
+                        picks={str(d["claim"]):dict(d["filter"],spans=[v for k,v in d["spans"].items()
+                            if k=="quote" or k.startswith("part")]) for d in readings})
+        if scoped:
+            selected.update(scope=review["scope"],uncited_paragraphs=len(parts)-len(covered))
+        else:
+            selected.update(intent=digest(review["intent"]))
+        details["filtering"] = selected
     for first,last,_ in sections:
         # One omission rationale cannot silently cross the boundary of a claim.
         span = {str(p) for p in range(first,last+1)}
         require(not span & covered or not span-covered-skipped.keys(),
                 f"Split section {first}–{last} at the reviewed paragraphs or give separate skipped reasons outside them.")
     skipped = {p:note for p,note in context.items() if p not in covered} | skipped
-    require(covered.isdisjoint(skipped) and covered|skipped.keys()==parts.keys(),
+    require(scoped or covered.isdisjoint(skipped) and covered|skipped.keys()==parts.keys(),
             "Review every paragraph. Give a reason only for unassigned paragraph numbers.")
     notes = review.get("remaining",{})
     if context:
@@ -276,8 +291,9 @@ def author_review(packet, text, review):
         by_section = {start:context[p] for start,_,p in passages(text,parts)
                       if p in local and start in residues and start not in notes}
         notes = by_section | notes
-    unassigned = remaining(packet,text,readings,skipped,notes)
-    omissions = {k:digest(" ".join((skipped[p] if p in skipped else notes[k]).split()))
+    # Limit coverage accounting only. All selected designs still face the same checks below.
+    unassigned = [] if scoped else remaining(packet,text,readings,skipped,notes)
+    omissions = {} if scoped else {k:digest(" ".join((skipped[p] if p in skipped else notes[k]).split()))
                  for k,_,p in passages(text,parts) if p in skipped or k in notes}
     if unassigned:
         # A complete seal still needs every omission. During drafting, hold only the
@@ -294,15 +310,11 @@ def author_review(packet, text, review):
     for c in normalized:
         if c["host"]["eligible"] and (issues:=design_issues(c,text,c["evaluation"])):
             c["host"]["issues"] = issues
-    details = {}
-    if filtering:
-        details["filtering"] = dict(intent=digest(review["intent"]),shortlist=[str(i) for i in shortlist],
-            picks={str(d["claim"]):dict(d["filter"],spans=[v for k,v in d["spans"].items()
-                if k=="quote" or k.startswith("part")]) for d in readings})
     return normalized,dict(source=packet["source"],decisions=readings,assigned=len(covered),skipped=len(skipped),**details,
                             unassigned=unassigned, explained=len(notes), omissions=omissions,
                             **({"sections":len(sections),"covered_by_section":len(by_section)} if context else {}),
-                           review=digest(review),meaning="Host judgments. Program checked the text and declared contrasts only.")
+                           review=digest(review),meaning=("Selected passages only. No conclusion about unexamined material."
+                               if scoped else "Host judgments. Program checked the text and declared contrasts only."))
 
 
 def finding(role, *parts):

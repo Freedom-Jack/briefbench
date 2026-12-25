@@ -1,6 +1,10 @@
 # BriefBench 开发交接
 
-**2026-12-25 · Filtering 定向修复候选。** `476fb67` 的[一次离线回归](https://github.com/Freedom-Jack/briefbench/blob/27a268913cbf36580aa15099ac8a15becb8391c8/orders/20261225-035413-385/artifacts/regression.json)通过 1,939 项，跳过 2 项，排除 10 项。[两批文章](https://github.com/Freedom-Jack/briefbench/blob/27a268913cbf36580aa15099ac8a15becb8391c8/orders/20261225-035413-385/artifacts/articles.md)的首读各辨认出 3/4 个预留重点做法，但每批实际优先跟进均少于 3 个，四个隐含做法均未进入查证。两批的追查均未通过。日用 Brief 能力和跨任务旧记录影响了部分止步决定。此后的一次修复区分限制和低价值，给出被忽略的相邻段落与反证线索，已查的观察回到决定。保留旧成绩。B 机仅一次离线定向复测，到限收尾。禁止重测文章、追加全量、自动续派或启动实测。
+**2026-12-25 · 最后一次简化，开发树未实测。** [单篇研究](docs/research-agent.md)默认选读（`scan`），点名技巧时直接做对照方案（`named`）。全文审计单列。先交一份零调用方案，说明什么结果会改变选择、已有证据能复用到哪里、一次公平对照能测到哪几层及成本。旧版前两名跟进率衡量与预选机会的重合程度，不能单独证明研究判断优劣。下方回传只覆盖旧版。没有待执行的回归、派单或真实实验。
+
+**2026-12-25 · Filtering 本轮已收尾。** `476fb67` 的[单次离线全量](https://github.com/Freedom-Jack/briefbench/blob/27a268913cbf36580aa15099ac8a15becb8391c8/orders/20261225-035413-385/artifacts/regression.json)通过 1,939 项，跳过 2 项，排除 10 项。[两批共 24 篇文章](https://github.com/Freedom-Jack/briefbench/blob/27a268913cbf36580aa15099ac8a15becb8391c8/orders/20261225-035413-385/artifacts/articles.md)中，首读各识别 3/4 个重点做法，优先追查分别为 2/4 和最多 1/4。四个隐含做法均未进入优先追查。普通需求与低增量做法分项达标，自主追查未过。
+
+**修复后的证据边界。** `6c7fd1b` 区分研究价值与暂时限制，提示被略过的上下文及相关线索，已有查证时引导主持者做决定。[最后一次定向复测](https://github.com/Freedom-Jack/briefbench/blob/f3cf563608df381afe6c9d08e376bf334cb31480/orders/20261225-051155-1519/RESULT.md)通过 25/25。未重跑文章或全套，真实判断是否改善仍未知。两张工单均已归档，本轮无待派工作。未经新指示不续派、不重测、不监控、不实测、不发布。
 
 **2026-12-25 · Filtering 候选。** 收到材料后由同一主持者辨认做法和判断价值。按[研究指南](docs/research-agent.md)先封存初读，做一次能改变判断的查证，再交代依据、代价和仍然未知的事。[独立验收](docs/filtering-review.md)在日常流程以外选文、预留参照并复核。不要用旧六篇、表单完整度或软件通过数证明发现能力。当前状态见[队列](BACKLOG.md#resume-here)。
 

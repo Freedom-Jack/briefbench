@@ -26,6 +26,7 @@ def picks(values, keys):
 
 def phase(data, text, *, first):
     """Copy only allowed codes, hashes and verified offsets. Never publish host strings or questions."""
+    require("scope" not in data)
     rows = data["picks"]
     require(isinstance(rows,dict) and set(rows)=={str(i+1) for i in range(len(rows))})
     safe = {}

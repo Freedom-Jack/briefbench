@@ -282,11 +282,14 @@ def article(subject, url, screen, *options):
     if info.get("unreviewed"):
         rows.append(("Inventory","Legacy pattern diagnostics only. Read the complete original before deciding what to compare."))
     if review:
-        rows.append(("Host reading",f"{len(review['decisions'])} claims · {review['assigned']} assigned paragraphs · {review['skipped']} skipped with reasons"))
+        if scope:=review.get("filtering",{}).get("scope"):
+            rows.append(("Host reading",f"{scope} · {len(review['decisions'])} selected · {review['assigned']} cited paragraphs · no full audit"))
+        else:
+            rows.append(("Host reading",f"{len(review['decisions'])} claims · {review['assigned']} assigned paragraphs · {review['skipped']} skipped with reasons"))
         if priorities:=info.get("priorities"):
             for step in priorities["work"]:
                 if step["pick"] in priorities["first"]:
-                    rows.append(("Investigate "+step["pick"],step["inspect"]))
+                    rows.append((("Requested " if scope=="named" else "Investigate ")+step["pick"],step["inspect"]))
         if (look:=info.get("second_look")) and look["suggested"]:
             picks = [p["pick"] for group in look["actions"].values() for p in group["inspect"]]
             omitted = [f"{a}–{b}" for group in look["inspect_omissions"] for a,b in group["spans"]]

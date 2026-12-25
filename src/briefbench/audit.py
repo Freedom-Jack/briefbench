@@ -64,9 +64,10 @@ def freeze(doc, settings, root, home, public, reports):
         tags.add(body)
         if mode=="host":
             original = quality.load(home.parent/"maintenance","source",item["revision"],maintenance.digest)
-            require(original.get("review") and (original["url"],original["text"])==(item["source"],text)
+            require(original.get("review") and "scope" not in original["review"].get("filtering",{})
+                    and (original["url"],original["text"])==(item["source"],text)
                     and original["review"]["source"]==digest([item["source"],text]),
-                    "Use the saved host reading of this exact original.")
+                    "Use a full host reading of this exact original. Selected passages cannot establish discovery.")
             candidates = original["candidates"]
             burden.update(decisions=len(candidates),assigned=original["review"]["assigned"],skipped=original["review"]["skipped"])
         else:

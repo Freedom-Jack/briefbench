@@ -301,7 +301,7 @@ def article(args, root, recipe):
                 if args.summary:
                     packet = packet | dict(paragraphs=len(packet["paragraphs"]),passages=len(packet["passages"]))
                 info = dict(**intake.quality.BOUNDARY,registered={},candidates=[],cold_controls=[],source_review=packet,
-                            next="Have the host read the original and supply decisions in a private --review-file. No comparison selected.")
+                            next="Use a private --review-file with scope scan or named. Only the cited passages need decisions.")
                 if args.inspect:
                     return dict(info, origin=origin)
                 print(json.dumps(info,indent=None if args.json else 2))
@@ -331,6 +331,9 @@ def article(args, root, recipe):
                                 f"Use the same complete original as the {key} reading before resolving passage offsets.")
             doc["candidates"],host = admission.author_review(packet,doc["text"],submitted)
             doc["review"] = host
+            scope = host.get("filtering",{}).get("scope")
+            require(all(p["review"].get("filtering",{}).get("scope")==scope for p in earlier.values()),
+                    "Keep the reading scope when linking records. Start a separate reading for a different scope.")
             if args.seal:
                 require(all(not (g:=c.get("value",{}).get("ground")) or
                             isinstance(g["work"],dict) and g["work"]["source"]=="original" for c in doc["candidates"]),
@@ -341,9 +344,12 @@ def article(args, root, recipe):
                 sealed = research.seal(home,doc,submitted)
                 if "filtering" in host:
                     sealed["filtering"] = host["filtering"]
-                sealed["second_look"] = research.second_look(host,{},packet["passages"])
-                if "filtering" in host and sealed["second_look"]["suggested"]:
-                    sealed["next"] += " Before consulting history, challenge your priorities once using second_look."
+                if scope:
+                    sealed["next"] = "Selected passages only. To record a finding, link this pin as initial in the same scope."
+                else:
+                    sealed["second_look"] = research.second_look(host,{},packet["passages"])
+                    if "filtering" in host and sealed["second_look"]["suggested"]:
+                        sealed["next"] += " Before consulting history, challenge your priorities once using second_look."
                 print(json.dumps(sealed,indent=None if args.json else 2))
                 return None
             for candidate in doc["candidates"]:
@@ -939,7 +945,9 @@ def evaluation_plan(root, recipe, bank, doc, items, changes, *, historical=None,
                     changes={k:dict(before=prior["claims"][k]["research"]["blockers"],after=r["research"]["blockers"],
                                     question=r["research"]["question"]) for k,r in plan["claims"].items()})
         plan["agenda"] = research.agenda(plan)
-        plan["audit"] = research.audit_sample(admission.source(doc["text"],doc["url"]),host,plan["claims"])
+        scope = host.get("filtering",{}).get("scope")
+        plan["audit"] = (dict(scope=scope,status="Selected passages only. No whole-source audit.")
+                         if scope else research.audit_sample(admission.source(doc["text"],doc["url"]),host,plan["claims"]))
     return plan
 
 
@@ -1442,11 +1450,13 @@ def evaluate(args, root, recipe, bank, doc, origin, known, items, *, intent=None
                     info["report"]["evidence"] = work_records.retain(home,plan,observations,info["report"],"supplied work")
     if doc.get("review") and not (args.observations or args.regrade):
         filtering = doc["review"].get("filtering")
+        scope = (filtering or {}).get("scope")
         info["priorities"] = research.priorities(plan,info.get("resources",{}),filtering)
         if filtering:
-            info["evidence_leads"] = research.evidence_leads(read(root/"bench/public-evidence.json"),doc["candidates"])
-        spans = admission.source(doc["text"],doc["url"])["passages"]
-        review = info["second_look"] = research.second_look(doc["review"],plan["claims"],spans)
+            info["evidence_leads"] = research.evidence_leads(read(root/"bench/public-evidence.json"),doc["candidates"],scoped=bool(scope))
+        if not scope:
+            spans = admission.source(doc["text"],doc["url"])["passages"]
+            info["second_look"] = research.second_look(doc["review"],plan["claims"],spans)
         ready = [k for k,row in plan["claims"].items() if row.get("cases") and not row["research"]["blockers"]]
         info["preview_picks"] = ready
         info["prepare_picks"] = [k for k,row in plan["claims"].items() if row.get("assemble") or k in ready]
@@ -1460,6 +1470,8 @@ def evaluate(args, root, recipe, bank, doc, origin, known, items, *, intent=None
                 step = next(x for x in info["priorities"]["work"] if x["pick"]==first[0])
                 info["next"] = ("Start at pick "+first[0]+". "+step["inspect"]+
                     " Separate evidence for the reader's task from a related record or constraints on adoption. No run authorized.")
+            elif scope:
+                info["next"] = "No comparison selected in this scope. Report the relevant limits without judging unread material."
             elif filtering:
                 info["next"] = ("Report the source choices, ordinary requests, scoped stops and unknowns separately. "
                                 "No comparison selected.")
@@ -1471,8 +1483,8 @@ def evaluate(args, root, recipe, bank, doc, origin, known, items, *, intent=None
         if filtering and info["evidence_leads"]["reconsider"] and not any(
                 entry["finding"] for entry in filtering["picks"].values()):
             info["next"] += " Inspect the strongest contrary lead in evidence_leads.reconsider once before dismissing it."
-        if review["suggested"] and not info["priorities"]["work"]:
-            info["next"] += " Before closing the article, inspect second_look. "+review["scope"]
+        if not scope and info["second_look"]["suggested"] and not info["priorities"]["work"]:
+            info["next"] += " Before closing the article, inspect second_look. "+info["second_look"]["scope"]
     if (report:=info.get("report")) and doc.get("review"):
         for k,result in report["claims"].items():
             result["conclusion"] = research.conclusion(plan["claims"][k],result,report["kind"],recheck=bool(args.regrade))

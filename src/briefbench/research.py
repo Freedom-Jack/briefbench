@@ -16,6 +16,8 @@ WHY = {
     "unclear":"The source does not yet establish the operation or its scope. Preserve that uncertainty.",
     "verify source":"Check what the author actually does in context before assessing a possible benefit.",
     "weigh":"A source action is identifiable. Find a consequential difference from ordinary work or stop.",
+    "draft":"Draft the requested comparison against ordinary work. Name the decision, primary outcome, harm and cost. "
+            "Use evaluation.role effect for the design. No ranking or extra search required to propose it.",
     "check":"Inspect the named evidence first. Record what it can rule out before designing a study.",
     "resolve":"Compare the observation to the original reversal condition. Do not repeat this lookup. "
               "Decide now, retain an explicit gap or name a different check that could change the decision.",
@@ -130,7 +132,7 @@ def work_examples(ledger):
     return result
 
 
-def evidence_leads(ledger, candidates):
+def evidence_leads(ledger, candidates, *, scoped=False):
     """Surface actual public findings, including contrary and control-only results, after sealing.
 
     Search the work and the suspected failure separately. A match cannot change a decision,
@@ -148,7 +150,7 @@ def evidence_leads(ledger, candidates):
         if f["origin"] not in ("taught","shown"):
             continue
         deferred = "stop" in f or "gap" in f and "check" not in f
-        if deferred and "finding" in f:
+        if deferred and (scoped or "finding" in f):
             continue
         queries = [terms(" ".join([c["instruction"],*f.get("parts",[])])),
                    terms(" ".join([f["fixed"],f.get("check",{}).get("seek",""),
@@ -176,7 +178,7 @@ def evidence_leads(ledger, candidates):
     return dict(picks=result,reconsider=reconsider,
                 basis="Only leads. Check the work, action, ordinary alternative, outcome and whether a comparison ran. "
                       "A related record may suggest a cheaper check. It cannot settle a different question. "
-                      "Compare the strongest overlooked loss with the shortlist once, even with no hits.")
+                      + ("" if scoped else "Compare the strongest overlooked loss with the shortlist once, even with no hits."))
 
 
 def sensitivity(spec, scenario):
@@ -277,7 +279,7 @@ def decide(c, evidence, data, scenario):
             return "review","resolve"
         if stage=="check" and choice["origin"]=="unclear":
             return "review","verify source"
-        if stage in ("check","weigh"):
+        if stage in ("check","weigh","draft"):
             return "review",stage
         if stage=="stop":
             return "deprioritize",stage
@@ -364,7 +366,7 @@ def constraints(row, fit):
     if decision["followup"]:
         decision["status"] = "separate historical follow-up"
         return ["historical lead only, predeclare a fresh prediction before selecting work"]
-    if reading.get("filter",{}).get("stage") in ("check","weigh","unclear","park"):
+    if reading.get("filter",{}).get("stage") in ("check","weigh","draft","unclear","park"):
         return [decision["why"]]
     if not reading["eligible"]:
         return ["no supported effect"]
@@ -924,6 +926,8 @@ def agenda(plan):
             step = {"inspect":"inspect actual work and history","repair":"repair coverage","hold":"hold for evidence"}[path]
         elif d["rule"]=="check signal":
             step = "verify trigger on unseen work"
+        elif d["rule"]=="draft":
+            step = "draft requested comparison"
         elif d["rule"] in ("verify source","check","weigh","resolve"):
             step = {"verify source":"inspect source context","check":"check the proposed evidence","resolve":"resolve the finding",
                     "weigh":"compare ordinary work"}[d["rule"]]
@@ -1007,7 +1011,7 @@ def priorities(plan, resources, filtering=None):
         products = hints.get("products",{})
         methods = hints.get("methods",[])
         action = step["action"]
-        if d["rule"] in ("verify source","weigh","check","resolve"):
+        if d["rule"] in ("verify source","weigh","draft","check","resolve"):
             task = d["why"]
         elif action=="use scoped record":
             task = "Check whether the recorded population, comparison and outcome already settle this decision."
@@ -1038,6 +1042,11 @@ def priorities(plan, resources, filtering=None):
     def order(item):
         return (not (item["loss_lead"] and item["severe_if_true"]),not item["loss_lead"],
                 not (item["records"] or item["action"]=="use scoped record"),not item["severe_if_true"])
+    scope = (filtering or {}).get("scope")
+    if scope=="named":
+        return dict(first=[x["pick"] for x in work],work=work,selection="user selection",
+                    basis="Only requested methods, in supplied order. No independent discovery or ranking.",
+                    authority="No spending or deployment.")
     work.sort(key=order)
     best = order(work[0]) if work else None
     first = [x["pick"] for x in work if order(x)==best]
@@ -1045,7 +1054,7 @@ def priorities(plan, resources, filtering=None):
     return dict(first=nominated[:1] if nominated else first,work=work,
                 **({"evidence_first":first,"selection":"host shortlist"} if nominated else {}),
                 basis="Investigation leads only. Check relevance, risk and the cheapest way to change a decision. "
-                      "Use the whole source and unselected passages to challenge the shortlist.",
+                      + ("" if scope else "Use the whole source and unselected passages to challenge the shortlist."),
                 authority="No spending or deployment. No assumption about demand or subscription savings.")
 
 
