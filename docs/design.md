@@ -75,6 +75,8 @@ Current product decisions guide development. A dated review describes its own sn
 
 **Report evidence at the right level.** Distinguish a historical result, regrading retained work, a prepared experiment and an executed comparison. A request for fresh measurements stays open until they exist. A successful implementation check alone cannot establish that the skill should change.
 
+The [original proposal](technique-evaluation-proposal.md), [baseline review and clarifications](technique-evaluation-baseline-review.md) and [first-principles research design](technique-evaluation-first-principles.md) trace how these decisions evolved.
+
 ### Prompting techniques, 17 December 2026
 
 Check installation and loading on both supported hosts. Use a single
