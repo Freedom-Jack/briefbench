@@ -227,6 +227,31 @@ The page cannot certify the evidence or authorize any next step.
 
 ## Review a Brief candidate
 
+### Reviewed article comparisons
+
+For a native `evaluation/4` study, start with the [prospective fit](research-agent.md#prospective-brief-fit) and [finish the study](research-agent.md#finish-the-study). The original report is read-only. An eligible result needs a complete, metered comparison, at least two named target gains, the frozen threshold, safeguards and a positive judgment on those exact returns. A conditional judgment must reuse the original signal or condition. A stop, simulated run, imported receipt, supplied-worker result or retrospective rescore cannot prepare this pair.
+
+When `brief.action` offers a fit review, inspect the source, unchanged task, checks, predicted behavior and limits. To preserve a private pair, repeat that same report with `--prepare-brief`. Keep the original `--source-url` and `--qualification` if applicable.
+
+```text
+uv run briefbench bench article ORIGINAL --review-file READING --bank BANK --pick N --report --observations JUDGED --prepare-brief --json
+uv run briefbench init NAME --from-screen POOL --daily --preview
+```
+
+Use the returned `brief.pool` or copy `brief.daily.preview`. The second command replays the verification locally and identifies missing comparison inputs. Inspect `daily-base/` and `brief-candidate/` in the private pool. Only the conditional advice and study version should differ. If the selected daily package changes, prepare a new pair on it and review the new hashes. Preserve every prior experiment.
+
+Build a fresh ordered check-scored list with the [task file format](data-formats.md#task-files-format-1). Use independent requests that omit the advice. Mark each file with `brief_case` and its `stratum`. Use `match` for the benefit stratum, `unrelated` and `ambiguous` for the harm stratum. An ambiguous case lacks enough evidence to apply this rule. Include all three in the first planned trials. Use reserves only for the same kind of case. Inspect semantic overlap, hidden checks and the consequences of extra questions or obligations yourself.
+
+```text
+uv run briefbench init NAME --from-screen POOL --daily --preview --tasks LIST --seed-source ORIGIN --scoring check --rule fixed:COUNT --net-min 0 --strata inside,outside --cap PERCENT --worker WORKER --worker-model MODEL --rewriter REWRITER --rewriter-model WRITER_MODEL --judge none
+```
+
+Replace placeholders with the planned values. Here `inside` means match and `outside` covers both other groups. Check `blocked_by`, warnings, model settings, sample size and harm bound. The median overhead cap compares B with A. Price the full run, retries, subscription windows and human checks separately. Neither command approves work. Only after the applicable approvals, omit `--preview` to freeze and use the normal `tasks` path with that list. Keep calibration, published test and replication gates separate. Stop on missing usage.
+
+Use `briefbench review --experiment NAME` before reading outcomes. Record whether the behavior was used, skipped or unknown for each rewrite in random order. Then review B for fidelity. In `score NAME --json` compare `routing` across request groups, including missed and incorrect triggers, changes, questions, gains, losses and overhead. Check `comparison_usage` for all attempts. Neither a correct trigger nor a changed rewrite establishes a benefit. Development cannot qualify a change for adoption. Activation in the user's host remains a separate check.
+
+### Earlier article screens
+
 On a real completed article screen, a qualifying wording or clarification
 signal can create a private `growth/SKILL.md` and `growth.json` under the
 original pool. The approval manifest binds the folder hash of the conditional

@@ -270,6 +270,7 @@
     "--controls": {"action":"store_true", "help":"select the shared ordinary side of a saved private work panel with --pick"},
     "--qualification": {"type":"Path", "help":"blind readings of the ordinary side before a private work comparison"},
     "--prepare": {"action":"store_true", "help":"construct the full frozen worker inputs locally with --pick N --plan, without execution"},
+    "--prepare-brief": {"action":"store_true", "help":"with --pick N --report --observations, preserve a qualifying one-rule daily comparison privately, without calls"},
     "--retain": {"action":"store_true", "help":"preserve local work products and attempts from observations or a selected ledger report"},
     "--regrade": {"metavar":"EVIDENCE", "help":"recheck preserved private products without generation, optionally attach new measurements with --observations"},
     "--summary": {"action":"store_true", "help":"compact host queue and results for a reading without --pick"},

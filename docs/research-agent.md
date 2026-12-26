@@ -152,6 +152,18 @@ For `compare`, supply the same three fields plus the following in the private de
 
 Repeat the reading with the updated bank and `--save`. Inspect the new decision, limits, estimates and `preview_picks`. If a question, intervention, measure or task changes, reassess it against the new materials. Copying IDs or matching a phrase cannot demonstrate semantic fit. The program checks the records and examples, the host owns this judgment, and actual spending still needs separate approval.
 
+### Prospective Brief fit
+
+For an optional follow-up on wording or clarification, name the signal in `evaluation.signal` before the study. A person must be able to recognize it in ordinary requests without seeing the answer, private checks or added delivery contract. As part of the private `decisions[PICK]` entry with `path` set to `compare`, add a `brief` object. For a signal such as “The request asks for a count after items were cancelled or explicitly withdrawn”, two target requests could support this entry.
+
+```json
+{"brief":{"cues":{"tickets":"cancelled","orders":"withdrawn"},"unchanged":"Count the remaining items under the original rules. No extra report.","behavior":"The questions or rewrite call for checking which entries still count after the change."}}
+```
+
+Use a short, non-sensitive phrase from each target request that also occurs in the signal and is absent from all guards and the intervention. A cue can recur on multiple targets. The text check only verifies the examples. Inspect the meaning against the closest counterexample, the source condition and the actual inputs. Keep the task, evidence and authority unchanged. Describe what a blind reader could see in either version's questions or rewrite. Omit `brief` if this would require guessing from a successful outcome. Extra deliverables, requirements, preferences and changes of runtime stay separate.
+
+Check `investment.brief` before freezing. A missing or ineligible proposal leaves the technique study available. Never retrofit one to completed work or repeat locked work for this reason.
+
 ### Check what could go wrong
 
 If multiple fields have alternatives, add `joint` to the case with coherent complete objects covering all allowed values. All submitted fields must agree with one object. Include all permitted combinations, up to 64. Use a different instrument when enumeration is impractical. A legacy `independent` explanation cannot waive this check. For checks obtained separately, add `probes` entries like `{"answer":{"result":false},"expected":"fail"}`. Use `pass`, `fail` or `harm`. A disagreement holds the panel. Check plausible mistakes outside the declared alternatives before trusting any score. Passing constructed examples alone cannot validate the key.
@@ -194,6 +206,8 @@ Keep the decision with the private observations. After grading, add `judgments` 
 ```
 
 Only `conditional` takes a `condition`. Read the same report with `--observations FILE` to check the decision locally. Use `--explain` privately for the wording. If no comparison was possible, give the practical recommendation and its limit directly. End this study. A new idea can be recorded for separate consideration. Do not add trials, change the outcome or relaunch to resolve an unexpected result.
+
+After a qualifying native result, use the [separate daily comparison](paired-screen.md#reviewed-article-comparisons) only if there is a real decision left for Brief. The judged report shows `brief.action` and `brief.reason`. Even a positive recommendation leaves the increment unmeasured.
 
 ## Tell the reader what changed
 

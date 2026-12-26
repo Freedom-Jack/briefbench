@@ -3,7 +3,7 @@ import json
 import re
 from collections import Counter
 
-from . import log, outcome_panel, quality, work_records
+from . import admission, log, outcome_panel, quality, work_records
 from .evaluation import USE_UNITS, magnitude
 from .errors import require
 from .paired_session import digest
@@ -796,12 +796,51 @@ def review_work(home, row, selected, note, instruction, supported, spec):
         if name in supported:
             grounded |= entry["excerpt"] in note["fit"] and bool(re.search(r"\w",entry["excerpt"]))
         if asset.get("custom"):
-            prompt = prompt.split("\nReturn one JSON object. Required fields: ")[0].split("\nDeliver only result.")[0]
+            prompt = ordinary_request(prompt)
         sources = (prompt,) if asset.get("custom") else (prompt,*task.get("files",{}).values())
         require(any(entry["excerpt"] in s for s in sources if isinstance(s,str)),
                 "Locate the excerpt in the ordinary task or its files, excluding the generated output contract.")
     require(grounded and note["measure"] in note["fit"],"Explain fit using a target excerpt and the actual measure.")
     return forecast,witnesses
+
+
+def ordinary_request(prompt):
+    return prompt.split("\nReturn one JSON object. Required fields: ")[0].split("\nDeliver only result.")[0]
+
+
+def brief_fit(c, row, prompts, proposal):
+    """Check witnesses in the incoming requests only. No answer, key or post-study label is a cue."""
+    action, signal = c["instruction"], c["evaluation"].get("signal","")
+    def hold(reason):
+        return dict(eligible=False, reason=reason)
+    if (row["role"]!="effect" or row["admission"]["activation_required"]
+            or c["kind"] not in ("wording","clarification") or row.get("operation")):
+        return hold("Keep the original requirement or separate intervention outside Brief.")
+    if any(admission.marked(k,action) for k in ("delivery","requirement","preference")):
+        return hold("Review the added obligation, deliverable or preference separately. Leave Brief unchanged.")
+    if not proposal:
+        return hold("No prospective request cues. Keep the technique finding separate.")
+    require(isinstance(proposal,dict) and proposal.keys()=={"cues","unchanged","behavior"}
+            and all(outcome_panel.text(proposal[k]) for k in ("unchanged","behavior"))
+            and isinstance(proposal["cues"],dict) and all(outcome_panel.text(v) for v in proposal["cues"].values()),
+            "For Brief, describe the unchanged task, observable behavior and exact request cues.")
+    targets = set(row["research"]["targets"])
+    guards = set(row["research"]["guards"])
+    cues = proposal["cues"]
+    if not targets or not guards or cues.keys()!=targets or not (targets|guards)<=prompts.keys():
+        return hold("Identify a visible cue for every target and a contrast outside the condition.")
+    if any(len(s.splitlines())!=1 or s!=s.strip() or re.search(r"\x60{3}|~{3}",s)
+           for s in (signal,action,c["condition"])):
+        return hold("A single rule needs an identifiable condition in the request and one isolated action.")
+    prompts = {k:ordinary_request(s) for k,s in prompts.items()}
+    if any(action.casefold() in prompts[name].casefold() for name in targets|guards):
+        return hold("Exclude tasks that already ask for the intervention.")
+    for name, cue in cues.items():
+        if (not re.search(r"\w",cue) or cue not in prompts[name] or cue.casefold() not in signal.casefold()
+                or cue.casefold() in action.casefold() or any(cue.casefold() in prompts[g].casefold() for g in guards)):
+            return hold("Use visible cues from the frozen signal and the ordinary requests, absent from guards and advice.")
+    return dict(eligible=True, pin=digest(proposal), signal=digest(signal), behavior=digest(proposal["behavior"]),
+                targets=len(targets), guards=len(guards))
 
 
 def investment(home,c,row,item,selected,note):
@@ -845,7 +884,7 @@ def investment(home,c,row,item,selected,note):
     require(note.get("change_on") in ("gain","loss","either"),"Use gain, loss or either for change_on.")
     fields = base|{"closest","gap","change_on","action","measure","fit","limit","examples"}
     require(fields<=note.keys(),"Supply the missing comparison fields: "+", ".join(sorted(fields-note.keys())))
-    require(note.keys()-{"expectation"}==fields,"Remove unsupported comparison fields.")
+    require(note.keys()-{"expectation","brief"}==fields,"Remove unsupported comparison fields.")
     if "expectation" in note:
         require(outcome_panel.text(note["expectation"]),"Explain what observation could change your assessment.")
         # Keep the host's words in the private bank, away from workers and graders.
@@ -884,6 +923,9 @@ def investment(home,c,row,item,selected,note):
     review.update(path=path,reason=digest(note),closest=note["closest"],change_on=note["change_on"],
                   inspected=sorted(note["examples"]),forecast=forecast,witnesses=witnesses,
                   basis="Host assessment on prepared work. Relevance and independence still require scrutiny.")
+    if "brief" in note:
+        prompts = {k:a["case"].get("prompt","") for k,a in selected.items()}
+        review["brief"] = brief_fit(c,row,prompts,note["brief"])
     d["status"] = "ready for batch preview"
 
 

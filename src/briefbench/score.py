@@ -5,7 +5,7 @@ from collections import Counter
 from importlib.resources import files
 from statistics import median
 
-from . import __version__
+from . import __version__, evaluation
 from .errors import require
 from .experiment import RENDERS_STAND_IN, rule_kind, stage_text
 from .log import metered
@@ -123,6 +123,66 @@ def _reviews(mine: list[dict]) -> dict:
     return {(e["trial"], e["side"]): {k: e.get(k) for k in ("added", "dropped", "changed")}
             for e in mine if e.get("kind") == "fidelity"}
 
+def reviewed_study(study):
+    return (study.get("growth") or {}).get("format")=="reviewed-brief/1"
+
+
+def comparison_usage(mine):
+    """Charge actual calls once, including the shared requester and failed attempts."""
+    calls = []
+    incomplete = False
+    for e in mine:
+        arms = e.get("arms") or {}
+        calls.extend(arms.values())
+        calls.extend((e.get("task") or {}).get("headless") or [])
+        if (e.get("usage_incomplete") or e.get("kind")=="failed" and e.get("stage")=="run" and not arms
+                or e.get("kind")=="trial" and (arms.keys()!={"a","b"} or any(_cost(a,"tokens") is None for a in arms.values()))):
+            incomplete = True
+    known = [c["tokens"] for c in calls if metered(c)]
+    return dict(recorded_calls=len(calls),known_tokens=sum(known),incomplete=incomplete or len(known)!=len(calls))
+
+
+def _edits(rows, side):
+    def normalize(text):
+        return text.replace("\r\n", "\n").removesuffix("\n")
+    texts = [(t["task"].get("prompt"), (t.get("prompts") or {}).get(side)) for t in rows]
+    same = [normalize(a) == normalize(b) for a,b in texts if isinstance(a,str) and isinstance(b,str)]
+    return dict(unchanged=sum(same), changed=same.count(False), unknown=len(rows)-len(same))
+
+
+def route_reviews(mine):
+    """Only explicit observations count. Neither changes in text nor passing a check prove use."""
+    observed = {}
+    for e in mine:
+        if e.get("kind")=="fidelity" and e.get("side")=="b" and "routing" in e:
+            votes = e["routing"]
+            require(isinstance(votes,dict) and votes.keys()=={"a","b"} and e["trial"] not in observed
+                    and all(v in ("used","skipped","unknown") for v in votes.values()),
+                    "Use one paired observation per trial, with outcomes hidden.")
+            observed[e["trial"]] = votes
+    return observed
+
+
+def _routing(exp, used, mine):
+    materials = exp["materials"]
+    groups = dict(zip(materials["tasks"],materials["brief_cases"],strict=True))
+    observed = route_reviews(mine)
+    report = {}
+    for group in ("match","unrelated","ambiguous"):
+        trials = [t for t in used if groups.get(_source(t).get("sha256"))==group]
+        rows = {t["id"]:dict(role="target" if group=="match" else "guard") for t in trials}
+        arms = {}
+        for side in "ab":
+            votes = {k:observed.get(k,{}).get(side,"unknown") for k in rows}
+            counts = evaluation.routing({"scope":"brief"}, rows, votes)
+            questions = sum(q["skill"]==exp[side]["spec"] for t in trials for q in t["task"].get("questions") or [])
+            arms[side] = dict(routing=dict(counts),questions=questions,edits=_edits(trials,side))
+        costs = {k:median(v) if (v:=_changes(trials,k)) and len(v)==len(trials) else None for k in ("seconds","tokens")}
+        report[group] = dict(trials=len(trials),**arms,extra_median_percent=costs,
+                             gains=sum(t["decision"]["winner"]=="b" for t in trials),
+                             losses=sum(t["decision"]["winner"]=="a" for t in trials))
+    return report
+
 def _policy(exp: dict) -> dict | None:
     """Use the frozen fidelity sample and failure cap. Legacy stand-in studies require all briefs to pass."""
     if exp.get("render") in RENDERS_STAND_IN and _is_skill(exp["b"]):
@@ -173,7 +233,9 @@ def review_queue(exp: dict, entries: list[dict], *, interactive=False) -> tuple[
         return [], (f"the {policy['sample']} briefs to review are drawn once all {exp['rule']['trials']} trials are in "
                     f"({len(used)} so far): review them then, before you read the score.")
     made = _reviews(mine)
-    queue = [t for t in _chosen(exp, used) if not _complete(_review(t, "b", made))]
+    routes = route_reviews(mine) if reviewed_study(exp) else None
+    queue = [t for t in _chosen(exp, used) if not _complete(_review(t, "b", made))
+             or routes is not None and t["id"] not in routes]
     random.Random(f"{exp['name']}:{exp.get('created')}:order").shuffle(queue)
     return queue, None
 
@@ -183,8 +245,6 @@ def _is_skill(t: dict) -> bool:
 def _interviews(exp, trials):
     """Compare recorded deliveries only when the skill did not ask. Keep evidence exports unchanged."""
     interviews, preservation = {}, {}
-    def normalize(text):
-        return text.replace("\r\n", "\n").removesuffix("\n")
     for side in "ab":
         spec = exp[side]["spec"]
         def interview(t):
@@ -193,13 +253,9 @@ def _interviews(exp, trials):
             return dict(trials=len(rows), started=sum(interview(t)["turns"] > 0 for t in rows),
                         capped=sum(bool(interview(t)["capped"]) for t in rows),
                         questions=sum(q.get("skill") == spec for t in rows for q in t["task"].get("questions") or []))
-        def edits(rows):
-            texts = [(t["task"].get("prompt"), (t.get("prompts") or {}).get(side)) for t in rows]
-            same = [normalize(a) == normalize(b) for a,b in texts if isinstance(a,str) and isinstance(b,str)]
-            return dict(unchanged=sum(same), changed=same.count(False), unknown=len(rows)-len(same))
         if _is_skill(exp[side]) and (rows := [t for t in trials if interview(t) is not None]):
             interviews[side] = _grouped(rows, counts)
-            preservation[side] = _grouped([t for t in rows if interview(t)["turns"] == 0], edits)
+            preservation[side] = _grouped([t for t in rows if interview(t)["turns"] == 0], lambda group: _edits(group,side))
     return interviews or None, preservation or None
 
 def summary(exp: dict, entries: list[dict], *, first=None) -> dict:
@@ -268,6 +324,20 @@ def summary(exp: dict, entries: list[dict], *, first=None) -> dict:
     if bound and not bound["shown"]:
         blocked.append(f"a loss of up to {-bound['lower'] * 100:.0f} points on {bound['stratum']} is not ruled out, "
                        f"and at most {bound['margin'] * 100:g} are accepted")
+    routing = _routing(exp,used,mine) if reviewed_study(exp) else None
+    if routing:
+        usage = comparison_usage(mine)
+        if usage["incomplete"]:
+            blocked.append("missing usage on an attempt or requester turn")
+        for group, row in routing.items():
+            counts = row["b"]["routing"]
+            if not row["trials"] or any(row[s]["routing"].get("unknown") or row[s]["edits"]["unknown"] for s in "ab"):
+                blocked.append(f"missing paired observations on {group} requests")
+            if counts.get("misfire") or counts.get("miss"):
+                blocked.append(f"review incorrect or missed triggers on {group} requests")
+            if group!="match" and (row["b"]["edits"]["changed"]>row["a"]["edits"]["changed"]
+                                   or row["b"]["questions"]>row["a"]["questions"]):
+                blocked.append(f"review additional changes or questions on {group} requests")
     judged = [t for t in used if (t.get("judge") or {}).get("winner") and t["decision"]["by"] == "you"]
     agree = sum(t["judge"]["winner"] == t["decision"]["winner"] for t in judged)
     sized = [t for t in used if t["decision"]["winner"] in ("a", "b")
@@ -312,12 +382,14 @@ def summary(exp: dict, entries: list[dict], *, first=None) -> dict:
                      if exp.get("native_review") else {}), "task_types": dict(sorted(types.items())), "untyped_tasks": untyped,
                   "materials": dict(Counter((s.get("set") or "unnamed") if s else "interactive" for s in map(_source,used))),
                   **{k:exp.get(k) for k in ("stage","replicates","plan")},
-                  "materials_frozen": {k: v for k, v in m.items() if k not in ("tasks","cases","case_strata")} | {"task_files": len(m["tasks"])}
+                  "materials_frozen": {k: v for k, v in m.items() if k not in ("tasks","cases","case_strata","brief_cases","request_families")} | {"task_files": len(m["tasks"])}
                   if (m := exp.get("materials")) else None, "first_trial": min((t.get("ts") for t in used if t.get("ts")), default=None),
                   "last_trial": max((t.get("ts") for t in used if t.get("ts")), default=None)}, "trial_ids": ids,
         "task_ids": [_source(t).get("id") for t in used],
         "looked_outside": sum(any(t["arms"][s].get("looked_outside") for s in "ab") for t in used), "briefbench_version": __version__,
     }
+    if routing:
+        result.update(routing=routing,comparison_usage=usage)
     if exp["b"].get("kind") == "skill":
         a, b, growth, workers = exp["a"], exp["b"], exp.get("growth"), exp.get("workers")
         baseline, candidate = a.get("sha256") or a["spec"], b.get("sha256")
@@ -356,30 +428,32 @@ def _failed(e):
     return e.get("kind") == "failed" and not e.get("aa") and not e.get("only")
 
 def linked_study(study):
-    return study.get("growth") and study.get("stage") in ("test", "replication")
+    return reviewed_study(study) or study.get("growth") and study.get("stage") in ("test", "replication")
 
 def assignment(study, mine):
     """Next paired file and missing cases, or None for a departure from the frozen order."""
     m, n = study.get("materials") or {}, study["rule"]["trials"]
     if not study.get("strata") or not planned_cases(study, (), set()) or len(m["tasks"]) < n:
         return None
-    needed, lost, ids = Counter(m["case_strata"][:n]), Counter(), set()
-    if set(needed) != {study["strata"][k] for k in ("help","harm")}:
+    if set(m["case_strata"][:n]) != {study["strata"][k] for k in ("help","harm")}:
         return None
+    buckets = m["brief_cases"] if reviewed_study(study) else m["case_strata"]
+    needed, lost, ids = Counter(buckets[:n]), Counter(), set()
     attempts = (e for e in mine if e.get("kind") == "trial" or _failed(e))
-    for key, case, group in zip(m["tasks"], m["cases"], m["case_strata"]):
-        if not needed[group]:
+    for key, case, group, bucket in zip(m["tasks"], m["cases"], m["case_strata"], buckets):
+        if not needed[bucket]:
             continue
         for _ in range(2):
             if (row := next(attempts, None)) is None:
                 return key, lost
             source = _source(row)
             if (not row.get("id") or row["id"] in ids or source.get("sha256") != key
-                    or source.get("case_sha256") != case or source.get("stratum") != group):
+                    or source.get("case_sha256") != case or source.get("stratum") != group
+                    or reviewed_study(study) and source.get("brief_case")!=bucket):
                 return None
             ids.add(row["id"])
             if row["kind"] == "trial":
-                needed[group] -= 1
+                needed[bucket] -= 1
                 break
         else:
             lost[group] += 1
@@ -407,6 +481,15 @@ def planned_cases(study, sources, seen):
     tasks, cases, groups = m.get("tasks", []), m.get("cases"), m.get("case_strata")
     if study.get("growth") and not (cases and groups and (m.get("seed_source") or "").strip()):
         return False
+    if reviewed_study(study):
+        labels, families = m.get("brief_cases",[]),m.get("request_families",[])
+        if (len(labels)!=len(tasks) or len(families)!=len(tasks) or len(set(families))!=len(tasks)
+                or set(families).intersection(study["growth"]["prior_requests"])
+                or set(labels[:study["rule"]["trials"]])!={"match","unrelated","ambiguous"}
+                or any(label not in ("match","unrelated","ambiguous")
+                       or group!=study["strata"]["help" if label=="match" else "harm"]
+                       for label,group in zip(labels,groups))):
+            return False
     positions = {key:i for i,key in enumerate(tasks)}
     if any(k in m and (not isinstance(m[k],list) or len(m[k]) != len(tasks)) for k in ("cases","case_strata")):
         return False
@@ -415,6 +498,8 @@ def planned_cases(study, sources, seen):
     for source in sources:
         case, i = source.get("case_sha256"), positions.pop(source.get("sha256"), None)
         if (not case or case in seen or i is None or cases and case != cases[i] or groups and source.get("stratum") != groups[i]):
+            return False
+        if reviewed_study(study) and source.get("brief_case")!=labels[i]:
             return False
         seen.add(case)
     return True
@@ -441,8 +526,10 @@ def _replication(exp, first, entries, result=None):
     if any(not m.get(k) for m in (a,b) for k in ("tasks","set","generator_sha256","checker_sha256","seed_source")):
         yield "two frozen task populations and seed sources required"
         return
-    if any(a.get(k) != b.get(k) for k in a.keys() | b.keys() if k not in ("tasks","tasks_sha256","seed_source","cases","case_strata")):
+    if any(a.get(k) != b.get(k) for k in a.keys() | b.keys() if k not in ("tasks","tasks_sha256","seed_source","cases","case_strata","brief_cases","request_families")):
         yield "material set, generator or checker changed"
+    if set(a.get("request_families",())) & set(b.get("request_families",())):
+        yield "repeated requests across the two Brief comparisons"
     if a["seed_source"].strip() == b["seed_source"].strip() or set(a["tasks"]).intersection(b["tasks"]):
         yield "reused seed source or task files"
     seen = set(b.get("cases") or ()) if result is None else set()
@@ -464,11 +551,31 @@ def brief_plan(study, inventory, first, entries):
                   rule=rule, scoring=study["scoring"], strata=groups, cap_percent=study.get("cap_percent"),
                   task_files=len(inventory), blocked_by=blocked, warnings=warnings,
                   fidelity_policy=study.get("fidelity_policy"), model_calls=0, frozen=False, subscription_share=None)
-    if (review := study.get("fidelity_policy")) and review["max_unfaithful"] >= min(n, review["sample"] or n):
+    if reviewed_study(study):
+        m = study.get("materials") or {}
+        labels = m.get("brief_cases",[])
+        report["required_cases"] = dict(match="HELP",unrelated="HARM",ambiguous="HARM")
+        report["applicability"] = dict(Counter(labels[:n]))
+        report["review"] = "Judge use in both rewrites with outcomes hidden. Check misses, false triggers, added requirements, questions, time and tokens."
+        if not n or not groups or not inventory or not (m.get("seed_source") or "").strip():
+            blocked.append("Plan fresh --tasks with --seed-source, --rule fixed:N, --scoring check, --net-min and --strata HELP,HARM.")
+        if study.get("cap_percent") is None:
+            blocked.append("Set --cap for extra median time and tokens.")
+        if study.get("fidelity_policy")!={"sample":None,"max_unfaithful":0}:
+            blocked.append("Review every rewrite for fidelity and both versions for use.")
+        if groups and inventory:
+            if set(labels[:n])!={"match","unrelated","ambiguous"} or any(
+                    not label or t["stratum"]!=groups["help" if label=="match" else "harm"]
+                    for label,t in zip(labels,inventory,strict=True)):
+                blocked.append("Use brief_case match in HELP and both unrelated and ambiguous in HARM before reserves.")
+            families = m["request_families"]
+            if len(set(families))!=len(families) or set(families).intersection(study["growth"]["prior_requests"]):
+                blocked.append("Use distinct ordinary requests unseen in the technique study, including reserves.")
+    if (review := study.get("fidelity_policy")) and n and review["max_unfaithful"] >= min(n, review["sample"] or n):
         blocked.append("The policy could accept a failed fidelity review for every sampled brief.")
     if study["replicates"]:
         blocked.extend(_replication(study, first, entries))
-    if inventory:
+    if inventory and n:
         cases = study["materials"]["cases"]
         if len(set(cases)) != len(cases):
             blocked.append("Repeated case content in the task list, including reserves.")
@@ -497,7 +604,7 @@ def brief_report(result, first, entries):
               "strata", "by_stratum", "fidelity", "fidelity_review", "interviews", "cap_percent", "extra_cost_median_percent",
               "resource_pairs", "subscription_share", "beyond_plan", "rule", "net_preference", "difference_interval",
               "net_interval", "sign_test_p", "interval_note", "extra_cost_interval_percent")
-    return dict(format="brief-report/1", rounds=[{k:r[k] for k in fields} | {
+    return dict(format="brief-report/1", rounds=[{k:r[k] for k in (*fields,"routing","comparison_usage") if k in r} | {
         "stage":r["scope"]["stage"], "harm_bound":r["verdict"]["harm_bound"], "state":r["verdict"]["state"]} for r in [*rounds,result]])
 
 def _settings(role: dict | None) -> dict | None:
@@ -608,6 +715,14 @@ def report(exp: dict, entries: list[dict], *, result=None) -> str:
     if (s.get("brief") or not s["verdict"]["adopted"]) and verdict.startswith("adopt B."):
         verdict = "B reached the win threshold." + verdict.removeprefix("adopt B.")
     lines.append("Verdict: " + verdict)
+    if usage := s.get("comparison_usage"):
+        lines.append(f"All attempts and requester turns · {usage['recorded_calls']} recorded calls · "
+                     f"{usage['known_tokens']} known tokens · incomplete {usage['incomplete']}")
+    for group,r in s.get("routing",{}).items():
+        lines.append(f"{group} · {r['trials']} pairs · current {r['a']['routing']} · candidate {r['b']['routing']} · "
+                     f"edits {r['a']['edits']} vs {r['b']['edits']} · questions {r['a']['questions']} vs {r['b']['questions']} · "
+                     f"gains {r['gains']} · losses {r['losses']} · "
+                     f"median overhead (%) {r['extra_median_percent']}")
     if check := s["failed"].get("sensitivity"):
         lines.append(f"Missing cases {sum(s['failed']['missing_cases'].values())} · "
                      + ("incomplete" if check["incomplete"] else "unchanged under both recounts"))

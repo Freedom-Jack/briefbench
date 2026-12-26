@@ -585,6 +585,8 @@ the approval, raw events and private source on the execution machine.
 
 ## Local Brief plans and aggregate reports
 
+- For native `evaluation/4` follow-up, the optional private `decisions[PICK].brief` contains `cues` by target, `unchanged` and `behavior`. The frozen investment records eligibility, a reason for a hold or hashes and counts. An explicit `--prepare-brief` creates a separate `bench/interactive/brief-…/` pool. Its `growth.json` uses `reviewed-brief/1` and binds the research pool, article and evaluation lock, manifest, ledgers, batch, review, judgment, input digest, prior request fingerprints and both daily package hashes. `readings.json` keeps the proposal, source revision, article link, observations and any qualification votes privately. Verification also needs the original saved records and protocol. These files confer no execution authority.
+- The new pair requires `--daily`. Ordered task files add `brief_case` (`match`, `unrelated` or `ambiguous`) and the experiment freezes `materials.brief_cases` and `request_families` alongside the case and file hashes. A trial records `task.source.brief_case`. A B fidelity record adds `routing` with one `used`, `skipped` or `unknown` vote per side (`a` and `b`). The score and aggregate report add `routing` by group and `comparison_usage` including recorded calls, known tokens and incomplete usage across attempts. Original task, experiment and report versions remain readable.
 - An eligible article approval can also bind `daily.incumbent` and
   `daily.candidate` to the folder hashes for `daily-base/` and
   `brief-candidate/`. They cover the exact same interface and differ by
