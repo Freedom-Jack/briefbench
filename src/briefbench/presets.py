@@ -465,6 +465,13 @@ def _codex_usage(total, *, stream=False, legacy=False):
         return None
     return {"input": inputs - cached - written, "cache_write": written, "cache_read": cached, "output": output}
 
+def acceptance_context():
+    """Pin applicable global instructions for isolated subscription sessions."""
+    path = Path(os.environ.get("CODEX_HOME") or Path.home()/".codex")/"AGENTS.md"
+    invalid_if(path.is_symlink(), "Unexpected linked global instruction file.")
+    return hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
+
+
 class _CodexSession:
     """One ephemeral thread over the subscription CLI's stdio app server; no SDK or paid API client."""
     def __init__(self, cwd, slots):
@@ -478,6 +485,7 @@ class _CodexSession:
         self.discovery = bool(slots.get("backend"))
         self.blind = slots.get("blind")
         self.global_sha = slots.get("global_sha")
+        self.images = ()
         self.actions = []
 
     def request(self, method, params):
@@ -487,6 +495,8 @@ class _CodexSession:
     def turn(self):
         options = {"threadId": self.thread, "input": [{"type": "text", "text": self.prompt}], "effort": self.effort,
                    "serviceTier": "default"}
+        if self.images:
+            options["input"].extend({"type":"localImage", "path":str(p)} for p in self.images)
         if self.schema is not None:
             options["outputSchema"] = self.schema
         if self.permissions:

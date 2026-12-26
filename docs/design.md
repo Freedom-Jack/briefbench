@@ -543,6 +543,8 @@ Everything stays under `~/.briefbench/`, created at mode 0700, which keeps every
 
 ### Agent walkthrough
 
+For a [complete local assignment](acceptance.md), `bench acceptance` dispatches through `scripts/bench.py` to `scripts/acceptance.py`. The original lists, frozen scope and coverage checks live in `briefbench.acceptance`. `scripts/acceptance_tasks.py` renders separate work and review contexts. See [offline regressions](../tests/test_acceptance.py).
+
 The [portable candidate](../variants/portable/brief/SKILL.md) routes deliberate invocations without project instructions. [Native acceptance](skill-acceptance.md#portable-candidate) covers each host separately. [Offline cases](../tests/test_portability.py) follow these paths from an empty workspace.
 
 | Request | Implementation |

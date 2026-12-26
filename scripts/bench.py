@@ -601,7 +601,11 @@ def run(recipe: dict, tricks: dict, args) -> int:
     todo = scope_tasks
     own = [t for t in todo if kind_of(t) in trick["kinds"]]
     def treatment_limit(snapshot, pending=False):
-        return treatment_stop(trick, own, plains, snapshot, recipe, args.anyway, pending)
+        stop = treatment_stop(trick, own, plains, snapshot, recipe, args.anyway, pending)
+        if stop and stop[0] == 0:
+            return (0, stop[1] + " This screening stop does not establish delivery quality. "
+                    "For a complete assignment, preserve the inputs and preview bench acceptance.")
+        return stop
     if len(own) < WORTH:
         print(probe_note(len(own)))
     name = trick_name(recipe, trick, treatment)
@@ -1408,6 +1412,17 @@ def interactive_screen(recipe, tasks, args):
 
 def main(argv=None) -> int:
     argv = sys.argv[1:] if argv is None else argv
+    if argv and argv[0]=="acceptance":
+        run_acceptance = load_script("acceptance.py")["main"]
+        if "--report" in argv and not {"--json", "--help", "-h"} & set(argv):
+            from contextlib import redirect_stdout
+            output = io.StringIO()
+            with redirect_stdout(output):
+                code = run_acceptance(argv[1:], ROOT)
+            if not code:
+                print(load_script("acceptance_report.py")["render"](json.loads(output.getvalue())))
+            return code
+        return run_acceptance(argv[1:], ROOT)
     if argv and argv[0]=="quality":
         return load_script("quality_flow.py")["main"](argv[1:])
     if argv and argv[0] in ("preview", "screen", "article", "receive"):

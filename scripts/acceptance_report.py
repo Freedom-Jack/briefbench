@@ -1,0 +1,87 @@
+"""Human-readable view of a validated local ledger. No grading or calls here."""
+from collections import Counter
+import html
+import re
+
+
+def literal(value):
+    # Keep source labels and worker evidence inert in private Markdown reports.
+    line = html.escape(" ".join(str(value).split()), quote=False)
+    return re.sub(r"([\\|*\[\]{}\x60_!])", r"\\\1", line)
+
+
+def render(report):
+    studies = report["studies"]
+    rows = [r for s in studies.values() for r in s["cases"].values()]
+    pairs = sum(len(row["delivered"]) == 2 for row in rows)
+    quality = Counter(r["quality"] for r in rows if r["state"] == "both pass")
+    state = "完成" if report["complete"] else "未完成"
+    lines = [
+        "# 本机成品对照验收",
+        "",
+        f"**{state}**　共 {report['total']} 项，符合验收条件 {report['finished']} 项。"
+        f"双侧交付 {pairs}/{len(rows)} 对，两份均合格并比较质量 {sum(quality.values())} 对。",
+        "",
+        "各项对应一项预先指定的比较。文章的其他内容仍需单独判断。"
+        "这份报告未衡量当前日用版的增益，也不批准变更。",
+        "",
+    ]
+    end = report.get("receipt")
+    if end:
+        lines += [f"启动 {end['started']} 次，取得计量 {end['finished']} 次。"
+                  f"已核对 {end['tokens']:,} 个处理 token。", ""]
+    lines += ["| 项目 | 状态 | 双侧交付 | 双合格 | 仅普通合格 | 仅对照合格 | 双失败 | 普通更好 | 对照更好 | 持平 | 分歧 |",
+              "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
+    for key, s in studies.items():
+        counts = Counter(s["correctness"])
+        marks = Counter(s["quality"])
+        paired = sum(len(c["delivered"]) == 2 for c in s["cases"].values())
+        status = "完成" if s["complete"] else "未完成"
+        lines.append(f"| {key} | {status} | {paired}/{len(s['cases'])} | {counts['both pass']} | "
+                     f"{counts['ordinary only']} | {counts['advice only']} | {counts['both fail']} | "
+                     f"{marks['ordinary']} | {marks['advice']} | {marks['tie']} | {marks['disputed']} |")
+    statuses = {
+        "both pass":"两份均合格", "both fail":"两份均失败",
+        "ordinary only":"仅普通组合格", "advice only":"仅对照组合格",
+        "missing side":"缺成品", "missing reader":"缺评审", "unverified reader":"评审校验不足",
+        "qualification disputed":"是否合格有分歧", "quality missing":"缺质量记录",
+        "insufficient qualified comparisons":"双合格比较不足",
+    }
+    marks = {"ordinary":"普通组更好", "advice":"对照组更好", "tie":"持平", "disputed":"分歧",
+             "ineligible":"未进入双合格比较"}
+    decisions = {
+        "repair measurement":"证据不足，保留未完成状态",
+        "retain ordinary":"出现退步，保留普通做法",
+        "uncertain":"结论不确定",
+        "investigate separately":"主要场景出现重复收益，仍需另验成本与适用性",
+        "insufficient incremental evidence":"未观察到足够的重复收益",
+    }
+    for key, s in studies.items():
+        lines += ["", f"## {key}　{literal(s['subject'])}", "",
+                  literal(s["action"]), "", literal(s["limit"]), "",
+                  literal(s["quality_question"]), "", "**"+decisions[s["decision"]]+"**", ""]
+        if not s["verified_reading"]:
+            lines += ["原始阅读记录缺失或不合格。", ""]
+        if not s["quality_observed"]:
+            lines += ["没有可用于质量比较的双合格成品。", ""]
+        elif not s["target_quality_observed"]:
+            lines += ["主要场景缺少双合格成品，其他场景的质量结果不能外推。", ""]
+        costs = s.get("cost", {})
+        for arm, label in [("ordinary","普通组"),("advice","对照组"),("private","阅读与盲评")]:
+            if arm in costs:
+                v = costs[arm]
+                lines.append(f"- {label}用量为 {v['tokens']:,} token，"
+                             f"累计调用 {v['seconds']:.1f} 秒，缺计量 {v['unverified']} 次。")
+        for name, c in s["cases"].items():
+            role = {"target":"主要","guard":"保护","boundary":"边界"}[c["role"]]
+            result = statuses[c["state"]]
+            if "quality" in c:
+                result += "，"+marks[c["quality"]]
+            lines += ["",f"### {role} · {literal(name)}　{result}", ""]
+            for n, vote in enumerate(c["reviews"].values(),1):
+                flag = "" if vote["calibrated"] else "（校验未通过，不计票）"
+                text = marks.get(vote["better"],"待核")
+                if not vote["ordinary"] or not vote["advice"]:
+                    text = "合格判断"
+                lines.append(f"- 评审 {n}{flag} · {text}　{literal(vote['evidence'])}")
+    return "\n".join(lines)

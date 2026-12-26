@@ -1,5 +1,7 @@
 # Research an unfamiliar article
 
+An explicit request to test a complete list uses [whole-assignment acceptance](acceptance.md). Preserve each original slot through review and cost approval. A priority list cannot change the denominator. For an article, state exactly which comparison the proposed run covers and keep other observations distinct.
+
 Your main decision is whether Brief should learn a technique so people can keep prompting as usual. Identify the change the skill could make and the requests it should leave alone. Run the research yourself through the last justified step. The CLI is your local record, task builder and checker. A user who hands you an article should never have to identify the techniques, write review files, design a test, invent a rubric or explain a failed preview. Keep research separate from changing the daily Brief.
 
 Make two judgments for a study. [Before spending](#before-asking-for-budget), make the comparison informative enough to settle a practical choice. [After grading](#finish-the-study), revisit that choice against the actual work and finish. Use the same approach on any authorized host. The host researcher owns both judgments. No extra agent or round of generation is needed for either.

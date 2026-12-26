@@ -10,6 +10,8 @@ The five-article set comes from [More case studies: famous practitioners](docs/r
 
 ## Resume here
 
+**Whole-assignment comparisons.** The [private acceptance route](docs/acceptance.md) preserves duplicate inputs, requires separate work on both sides and checks quality among eligible deliveries. The source review found that some named operations extend the original advice, especially model substitutions, role placement, review criteria and who asks a follow-up. Keep those differences visible in the preview. Verify the source passage, related or retired advice, delivery conditions and independent quality checks before each separate study. A measured application on a different host cannot activate a daily change.
+
 Use this checkout's [article workflow](docs/research-agent.md#filtering-starts-with-the-supplied-material). The daily Brief remains 0.2.1. Selective reading and named requests are available here. Prior full audits do not establish their accuracy or savings. [Independent acceptance](docs/filtering-review.md) is a separate task.
 
 **Development focus.** Determine whether a technique improves Brief on ordinary requests and whether it stays out of unrelated ones. Keep findings traceable to their comparisons, candidate rules and adoption decisions. Use the assigned study record for its inputs, progress, reviews and approvals.

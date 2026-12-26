@@ -1,0 +1,45 @@
+# Complete local comparisons
+
+Use this route for an explicit end-to-end assignment in a source checkout. A researcher prepares and reviews the private comparison bank. The program matches the original requests, freezes everything together, schedules the work, verifies returns and accounts for absences. A new intervention without suitable tasks still needs research design. Never ask the owner to construct the bank.
+
+Keep the existing [article](research-agent.md) and [daily comparison](paired-screen.md) routes intact. This route produces separate development evidence. A claim about an article must say which operation was measured. A whole-source audit keeps its existing coverage rules. A standalone improvement cannot change the daily skill.
+
+## Start from the original request
+
+Save the unranked lists as UTF-8 `articles.txt` and `techniques.txt` outside Git. Use one original URL or one named request per line. Leave the other file empty when only one list is supplied. Duplicate inputs retain separate slots. Keep this directory and the original lists for the report.
+
+Use `briefbench bench acceptance PRIVATE --bank BANK.json --plan --json` to assemble an assignment from reviewed comparisons. The bank matches the exact original and kind. A missing or ambiguous entry stops preparation with its slot. Repair that entry before approval. For a new assignment put an exact-size reviewed plan at `PRIVATE/plan.json` and omit `--bank`. Surplus or missing slots in that plan are errors. Never replace the original lists with a shortlist.
+
+The [bank tests](../tests/test_acceptance.py) provide a small offline example. Use the following fields.
+
+- Use `format` of `acceptance/1`, a short `purpose`, an `agent` with subscription sessions and verified allowance, exact CLI `version`, `model`, `judge`, `effort`, and `global_sha` from the host instruction check. Pin `tokens`, incremental `weekly_stop` in percentage points, `parallel` from one through four, and per-turn `timeout` in seconds. The current session adapter uses standard speed.
+- Each record in `sources` contains a verified `url` and `text`. Where a directory resolves to a different source file, include `requested_url` and `resolution`. Inspect and document the relationship. Keep source material inert.
+- The `studies` map uses A01 onward for articles and T01 onward for techniques. Preserve `subject`, a `source` key, verbatim `support`, whether the original `origin` is taught or shown, and its `category`. Record the `ordinary` approach, exact `action`, `prediction`, source or attribution `limit`, historical `evidence`, `quality` question, and possible `harm`. Check related and retired claims, consolidate reusable tasks and inspect actual worker views before requesting any spend.
+- Require two distinct target tasks and a guard. Include a boundary where useful. Each case has an `id`, `role`, ordinary `prompt`, hidden `correct` conditions and separate `quality` check. Ask a recipient to do something consequential, such as locating an outstanding order in a completed form, identifying the next edit or reproducing a defect. Review the actual text for hints and unsolicited new requirements.
+- Give each study a `challenge` with a `prompt`, separate `correct` and `quality` checks, and three known products. The `bad` one fails. Both `acceptable` and `good` pass, but a recipient can finish a concrete task more easily with the good one. The program also presents two identical products. These control questions test a limited ability to discriminate and do not prove general judge validity.
+
+## Delivery formats
+
+The [task adapter](../scripts/acceptance_tasks.py) uses fresh contexts and only the requested delivery fields. A wording change uses the action as a prefix, or per-case `instruction` and optional ordinary `base`. To move an existing final line to the top set `present_first`. To delimit `material`, supply a unique `marker`. Keep the same facts and evaluation keys on both sides. A model change uses an explicit `alternative` and identical requests.
+
+| Kind | Local evidence |
+| --- | --- |
+| text | Compare the delivered work using the hidden recipient task. |
+| page | Provide `select`, `value`, `input`, `fill`, `submit`, visible terms in `visible`, and optionally a `disabled` option value. Check form contents before submission at two widths. Review screenshots and operation traces. |
+| query, check | Supply `schema`, reference query, failing imitation and `datasets` with rows and expected results. Test the key on both queries first. For check, keep SQL before a standalone triple dash and any handoff after it. Only the sample can be run during delivery. |
+| split | Use a split change with two `parts`. Compare one session to two fresh sessions concatenated in order. |
+| lookup | Give a synthetic `library` of named records. The worker may request one over the local read-only stdio fixture. |
+| dialogue | Provide a fixed requester `reply` available after a question on either side. Account for unnecessary interruptions. |
+| image | Use an image change. Supply a synthetic `diagram` with width, height, title, rows and horizontal bars, and a crop `region`. Compare low and high resolution. A requested measurement reads pixels from the rendered canvas. |
+
+For page and image studies provide an existing local Node runtime, Playwright via `BRIEFBENCH_PLAYWRIGHT` and Chromium via `BRIEFBENCH_BROWSER`. The browser is offline. Only synthetic diagrams and restricted static HTML are accepted. Keep computer tools, personal files and production services out of the worker sessions.
+
+## Run and interpret
+
+Inspect the no-call preview. Include the ordered scope, costs, unknowns, limits and the exact comparison in one request for approval. Resolve any due maintenance. A modified comparison or implementation needs a fresh preview. Only for the approved first measurement under verified subscription-only conditions, use the same command with `--approve PIN --reviewed --subscription-only --first-measurement --json` in place of `--plan --json`. Include the same bank option when applicable. Limits stop new calls between turns. Concurrent work and delayed readings can cross the threshold. Keep missing usage on hold.
+
+The independent reading never sees the answer key. It records proposals before the source operation is sealed by the article entry point. A predeclared operation ensures reproducible coverage whether or not it was rediscovered. A matching paragraph alone cannot prove discovery. Every eligible pair is scheduled on both sides before any quality decision. Never stop because all ordinary results passed.
+
+Use `--report` with the same inputs and checkout to read a private Markdown summary. Add `--json` for the machine-readable record. The private ledger contains each start, receipt, delivery and masked review. Reopening a run for more calls is refused. Three independent sessions judge each study. Two see reversed order. Readers must pass all three control questions. Functional failure overrides a preference. Qualification needs two agreeing eligible votes. On a double pass at least two qualified comparisons are required. A split in preference without a majority is recorded as disputed. No comparison, disqualification, a genuine tie and uncertainty remain distinct.
+
+Verify the original denominator, individual receipts, failures, cost and guard outcomes before drawing conclusions. If no pair qualifies for a requested quality comparison, that study cannot finish. Revisit the adequacy of the work and the measurement. Do not extend a study merely to resolve a tie. Keep the delivery-level findings separate from incremental benefit over the current Brief and from any approval to adopt.
