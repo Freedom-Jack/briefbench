@@ -554,6 +554,10 @@ remain bound to the full plan. `research.endpoint` freezes the selected checks.
 `outcome_panel.room` and `measure` read the same evidence for a control and a
 completed pair. `work_reading.focus` separates blind questions about shared work.
 `evaluation.reconcile` reports the whole delivery alongside the named outcome.
+`activation.check_worker` checks the shared settings before freezing an external
+comparison. `research.finish` compares forecasts to the named scores and checks
+the judgment against the observations before retaining any products. A change
+in the named score alone cannot turn a failed delivery into a win.
 See [decision counterexamples](../tests/test_research_decisions.py).
 
 Use these routes after reading the applicable rules and work package. They are

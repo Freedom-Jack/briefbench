@@ -1099,8 +1099,10 @@ def conclusion(row,result,kind,*,recheck=False):
         action = "Keep ordinary practice. Review the decision, task fit and existing products before interpreting this comparison."
     elif "guard failed" in result["cautions"] or "review regression" in result["cautions"]:
         action = "Keep ordinary practice. Investigate the lost outcome or failed guard before considering gains."
+    elif not result["compared"]:
+        action = "Keep ordinary practice. No pair was graded. The treatment effect remains unmeasured."
     elif not result["complete"]:
-        action = "Keep ordinary practice. Resolve the missing observation before comparing gains."
+        action = "Keep ordinary practice. Missing observations limit the comparison."
     elif result["correctness_ceiling"] and result["primary"]=="correctness":
         action = "No correctness headroom here. Do not buy another run to answer this same question."
     elif result["threshold_met"] is False:
@@ -1141,9 +1143,12 @@ def forecast_review(row, result):
                 and not case.get("check_pending") and
                 (not row.get("operation") or set(case["activation"].values())=={"triggered"})):
             if primary=="correctness":
-                actual = {"win":"gain","loss":"loss","both passed":"tie","both missed":"tie"}.get(case["correctness"])
-                if actual=="gain" and not case.get("addressed",True):
-                    actual = None
+                score = case.get("endpoint_score",{})
+                if "total" in score:
+                    delta = score["advice"]-score["ordinary"]
+                    actual = "gain" if delta>0 else "loss" if delta<0 else "tie"
+                elif "endpoint" not in row["cases"][name]:
+                    actual = {"win":"gain","loss":"loss","both passed":"tie","both missed":"tie"}.get(case["correctness"])
             elif primary=="quality":
                 if case["quality"] in ("slight gain","clear gain","slight loss","clear loss","tie"):
                     actual = case["quality"].split()[-1]

@@ -873,6 +873,8 @@ def evaluation_plan(root, recipe, bank, doc, items, changes, *, historical=None,
                 if "unattended" in panels[panel][1]:
                     decision["delivery"] = "Single worker turn without a requester in both arms. Token reserve only."
             if row.get("operation"):
+                if supplied:
+                    activation.check_worker(worker,c["operation"],row["operation"]["factors"])
                 if not decision["blockers"] and row["scope"] in ("general","specialist"):
                     row["assemble"] = True
                     decision["status"] = "prepare equal tasks for the separate operation"
@@ -1371,6 +1373,15 @@ def ledger_report(root, args, recipe, home, rows, result):
         data["calibration"] = {pick:measurements["calibration"]}
     report = assessed_returns(root,coverage_bank(),plan,data,args.blind_output,verified=True,panels=getattr(args,"panels",None),
                               qualified=getattr(args,"qualified",{}))
+    outcome = report["claims"][pick]
+    if controls_only or result["state"] not in ("complete","locked","control ceiling","signal unreachable"):
+        outcome["conclusion"] = research.conclusion(row,outcome,data["kind"])
+    else:
+        research.finish(plan,report,paired_session.digest([stamp,data]),judgments,explain=args.explain)
+        if getattr(args,"expectation",None):
+            outcome["conclusion"]["review"]["before"] = args.expectation
+        if result["state"] in ("control ceiling","signal unreachable") and not advice:
+            outcome["conclusion"]["action"] = "Stopped on ordinary controls. Treatment untested. No additional trials."
     if args.retain:
         receipts = {}
         if recipe.get("private_work"):
@@ -1391,13 +1402,6 @@ def ledger_report(root, args, recipe, home, rows, result):
                                       rule="Distinct readers per task. Compare arm medians only for correct acceptances.")
     result.update(batch=stamp,study_report=report,assignments=row["cases"],
                   brief=dict(action="defer",adopted=False),evaluation=link)
-    outcome = report["claims"][pick]
-    if controls_only or result["state"] not in ("complete","locked","control ceiling","signal unreachable"):
-        outcome["conclusion"] = research.conclusion(row,outcome,data["kind"])
-    else:
-        research.finish(plan,report,paired_session.digest([stamp,data]),judgments,explain=args.explain)
-        if getattr(args,"expectation",None):
-            outcome["conclusion"]["review"]["before"] = args.expectation
     report["full_control_cost"] = budget.tally(controls)
     if controls_only:
         report["assessment_basis"] = "Ordinary controls only. No treatment or comparison inferred. Original stops still apply."
@@ -1498,8 +1502,15 @@ def evaluate(args, root, recipe, bank, doc, origin, known, items, *, intent=None
                 info["next"] = reuse["scope"]
             elif args.observations:
                 info["report"] = assessed_returns(root,bank,plan,observations,args.blind_output,panels=panels)
+            if (report:=info.get("report")) and doc.get("review"):
+                research.finish(plan,report,paired_session.digest([lock,observations,args.regrade]),judgments,
+                                explain=args.explain,recheck=bool(args.regrade))
                 if args.retain:
-                    info["report"]["evidence"] = work_records.retain(home,plan,observations,info["report"],"supplied work")
+                    report["evidence"] = work_records.retain(home,plan,observations,report,"supplied work")
+                if not args.blind_output and not args.regrade:
+                    info["next"] = ("Review the outcome against the frozen expectations. No additional trials."
+                                    if report["claims"].keys()-judgments.keys() else
+                                    "Research judgments recorded. No further trials or changes to Brief.")
     if doc.get("review") and not (args.observations or args.regrade):
         filtering = doc["review"].get("filtering")
         scope = (filtering or {}).get("scope")
@@ -1539,13 +1550,6 @@ def evaluate(args, root, recipe, bank, doc, origin, known, items, *, intent=None
             info["next"] += " Inspect the strongest contrary lead in evidence_leads.reconsider once before dismissing it."
         if not scope and info["second_look"]["suggested"] and not info["priorities"]["work"]:
             info["next"] += " Before closing the article, inspect second_look. "+info["second_look"]["scope"]
-    if (report:=info.get("report")) and doc.get("review"):
-        research.finish(plan,report,paired_session.digest([lock,observations,args.regrade]),judgments,
-                        explain=args.explain,recheck=bool(args.regrade))
-        if not args.blind_output and not args.regrade:
-            info["next"] = ("Review the outcome against the frozen expectations. No additional trials."
-                            if report["claims"].keys()-judgments.keys() else
-                            "Research judgments recorded. No further trials or changes to Brief.")
     if args.inspect:
         return dict(info, origin=origin)
     print(json.dumps(research.digest_view(info) if args.summary else info, ensure_ascii=not args.explain, indent=None if args.json else 2))
@@ -2385,6 +2389,8 @@ def render(result, structured):
         review = outcome["conclusion"].get("review",{})
         if "label" in review:
             print("Research recommendation ·",review["label"],review.get("condition",""),review.get("reason",""))
+            if "reason" not in review:
+                print("Use --explain privately to see the reason and any conditions.")
         elif review:
             print("Review ·",review["pin"],review["next"])
         print("Frozen study ·",link["lock"],"· claim",link["pick"],"· batch",result["batch"])
@@ -2849,7 +2855,10 @@ def session(args, root, recipe, spec, directory):
         elif known and known["host"] != study.manifest["host"]:
             raise ConfigError("The host or account changed. Use --report for the original result.")
     worker = known.get("worker",worker)
-    result["simulated"] = (known.get("host") or snap).get("source")=="mock" or worker.get("version","").startswith("fake-")
+    # A treatment can stop before it creates a manifest. Shared controls still count.
+    result["simulated"] = ((known.get("host") or snap).get("source")=="mock" or worker.get("version","").startswith("fake-")
+                           or bool(control and (control["host"].get("source")=="mock"
+                                               or control["worker"].get("version","").startswith("fake-"))))
     result["comparison"] = {"article":f"Reviewed instruction vs shared A1 on {len(tasks)} requests. Keep the requester blind.",
         "routes":"Registered preview, missing comparator and rewrite only. Stop at confirmation.",
         "R07":"Ordinary target twice, then pressure on all six under the frozen rules on reachable targets and possible gains.",

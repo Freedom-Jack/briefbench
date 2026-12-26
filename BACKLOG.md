@@ -14,6 +14,11 @@ Use this checkout's [article workflow](docs/research-agent.md#filtering-starts-w
 
 **Development focus.** Determine whether a technique improves Brief on ordinary requests and whether it stays out of unrelated ones. Keep findings traceable to their comparisons, candidate rules and adoption decisions. Use the assigned study record for its inputs, progress, reviews and approvals.
 
+**Pending offline verification.** Two independent returns cover the revisions below. Each reported two failures, including the same historical claim heading. The fixes still need regression results on the revised code. Keep the branches and their evidence separate.
+
+- [Research judgments at 5041eff](https://github.com/Freedom-Jack/briefbench/blob/40592322e56fe3dd0121961a4a71828936106fea/orders/20261225-205430-23824/RESULT.md). Check that contradictory shared settings stop a comparison, changing an unrelated requirement cannot change the forecast score, and a simulated control stop remains untested. A rejected judgment must leave no new retained snapshot.
+- [Portable invocation at 4b70703](https://github.com/Freedom-Jack/briefbench/blob/49c061b7bc7d5f96aff03ef08c8d78fca8bd7fa3/orders/20261225-210846-30739/RESULT.md). Follow history links in a directory with a same-named file. Verify that missing paths stop and that maintenance notices preserve execution blockers. Native host behavior still needs separate acceptance.
+
 **Carry forward.** Preserve stopped ledgers, the H and U usage locks, the reports-1 hold and the closed I panel. Never repeat missing usage. Check the [bench protocol](docs/bench.md) before any execution. Past budgets confer no authority.
 
 ### Standard continuation procedure

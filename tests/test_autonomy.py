@@ -119,6 +119,29 @@ def test_scope_treatment_channels_and_actual_activation_are_independent(invoke,t
     assert "Isolate" in submit_one(fail=True)
 
 
+def test_supplied_worker_matches_shared_operation_settings(invoke,tmp_path):
+    doc,item,bank = design()
+    doc["text"] = doc["text"].replace(item["quote"],"Activate /inspect")
+    worker = bank["supplied_worker"] = dict(agent="fixture",version="v1",model="base",effort="normal")
+    a = dict(host="fixture",version="v1",model="base",effort="normal",tools=[],steps=[],command="none",system="none")
+    item.update(kind="command",quote="Activate /inspect",operation=dict(ordinary=a,advice=a|dict(command="/inspect")))
+    def freeze(**options):
+        return submit(invoke,tmp_path,doc,[item],"--bank",write(tmp_path/"work.json",bank),"--save",
+                      skipped={"1":"work"},**options)
+    assert freeze()["prepare_picks"]==["1"]
+    for field in worker:
+        original = worker[field]
+        worker[field] = "other"
+        assert "disagree on shared" in freeze(fail=True)
+        worker[field] = original
+    # An intentional model comparison keeps the ordinary model as the worker default.
+    item["operation"]["advice"] = a|dict(model="another")
+    item["kind"] = "setting"
+    item["quote"] = "Use another model"
+    doc["text"] = doc["text"].replace("Activate /inspect",item["quote"])
+    assert freeze()["prepare_picks"]==["1"]
+
+
 def test_placement_and_source_translation_remain_visible(invoke,tmp_path):
     doc,item,bank = design()
     item.update(placement="before",instruction="Check every obligation.",

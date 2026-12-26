@@ -80,6 +80,10 @@ def test_one_private_judgment_follows_the_actual_evidence(invoke,tmp_path):
     note["recommendation"]="skip"
     next(iter(data["costs"].values()))["seconds"]+=1
     assert "review pin" in assess(fail=True)
+    home = log.data_dir(os.environ)
+    snapshots = set(home.glob("work-evidence-*.json"))
+    assert "review pin" in send("--observations",str(tmp_path/"data.json"),"--retain",fail=True)
+    assert set(home.glob("work-evidence-*.json"))==snapshots
     data.pop("judgments")
     missing = frozen["evaluation"]["claims"]["1"]["cases"]["orders"]["advice"]
     data["artifacts"].pop(missing)
@@ -122,6 +126,10 @@ def test_another_worker_uses_the_same_review_without_native_execution(invoke,tmp
     assert "condition" in assess(fail=True)
     note["condition"]="When a reviewer needs the basis"
     assert assess()["results"]["1"]["review"]["recommendation"]=="conditional"
+    card = send("--observations",str(tmp_path/"observations.json"),card=True)
+    lines = dict(card["lines"])
+    assert "--explain" in lines["Details"] and note["condition"] not in str(card)
+    assert not lines.keys() & {"Batch","Full batch","Before spending","Next step","Cold estimate"}
     note.pop("condition")
     note["recommendation"]="recommend"
     assert assess()["results"]["1"]["review"]["recommendation"]=="recommend"
@@ -154,12 +162,26 @@ def test_improving_an_unrelated_mandatory_field_does_not_prove_the_named_gain(in
         task["hard"]["signed"]=[True]
         task["alternative"]["signed"]=True
     send = inputs(invoke,tmp_path,doc,bank,item)
+    review_fixture(send,bank,item)
+    bank["decisions"]["1"]["examples"]["orders"]["forecast"] = "tie"
     frozen = send("--save")
-    data = observations(frozen,lambda name,side:dict(count=2,signed=side=="advice"))
-    report = send("--observations",write(tmp_path/"results.json",data))["report"]["claims"]["1"]
+    def compare(before,after):
+        data = observations(frozen,lambda name,side:before if side=="ordinary" else after)
+        return send("--observations",write(tmp_path/"results.json",data))["report"]["claims"]["1"]
+    passed, unsigned = dict(count=2,signed=True), dict(count=2,signed=False)
+    report = compare(unsigned,passed)
     assert report["correctness"]=={"win":4} and report["unrelated_wins"]==2
     assert report["target_gains"]==0 and report["threshold_met"] is False
     assert not report["cases"]["orders"]["addressed"]
+    def prediction(result):
+        return result["conclusion"]["review"]["forecasts"]["orders"]
+    assert prediction(report)==dict(expected="tie",observed="tie",matched=True,delivery="win")
+    loss = compare(passed,unsigned)
+    assert prediction(loss)==dict(expected="tie",observed="tie",matched=True,delivery="loss")
+    assert "review regression" in loss["cautions"] and not loss["threshold_met"]
+    missed = compare(dict(count=1,signed=True),unsigned)
+    assert prediction(missed)==dict(expected="tie",observed="gain",matched=False,delivery="both missed")
+    assert missed["target_gains"]==0 and not missed["threshold_met"]
 
 
 def test_missing_endpoint_is_not_a_fallback_to_total_and_an_impossible_threshold_is_free(invoke,tmp_path):
@@ -196,11 +218,14 @@ def test_ordinary_controls_saturate_only_the_named_measure(panel,tmp_path,monkey
     assert result["state"]=="signal unreachable" and result["eligible_targets"]==[]
     assert not result.get("approval") and len(agents())==4
     stopped = send("--pick","1","--report")
-    review = stopped["study_report"]["claims"]["1"]["conclusion"]["review"]
-    note = dict(pin=review["pin"],recommendation="skip",reason="The original handoff already preserves the basis.")
+    finding = stopped["study_report"]["claims"]["1"]["conclusion"]
+    assert stopped["simulated"] and stopped["level"]=="simulation" and stopped["study_report"]["kind"]=="synthetic"
+    assert "Treatment untested" in finding["action"]
+    note = dict(pin=finding["review"]["pin"],recommendation="skip",reason="The original handoff already preserves the basis.")
     data = dict(batch=stopped["batch"],judgments={"1":note})
     final = send("--pick","1","--report","--observations",write(tmp_path/"judged.json",data))
     outcome = final["study_report"]["claims"]["1"]
+    assert final["simulated"] and final["study_report"]["kind"]=="synthetic"
     assert outcome["conclusion"]["review"]["recommendation"]=="skip" and not outcome["compared"]
     assert final["state"]=="signal unreachable" and not final.get("approval") and len(agents())==4
 

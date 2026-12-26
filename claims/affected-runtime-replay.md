@@ -31,7 +31,9 @@ Provisioning tools, accessing affected systems and running checks belong
 to the downstream workflow. The brief preserves access and verification
 requirements supplied by the requester.
 
-## Historical comparison
+## Proposed comparison
+
+This was the design for the historical screen reported below.
 
 - **Work and control.** Both arms get the same symptom summary, release
   history, contract and checkout. Both can run the ordinary developer

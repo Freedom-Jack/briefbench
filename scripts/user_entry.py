@@ -224,12 +224,12 @@ def material(args, screen, labels, skill=None, prompt=None):
 def record_hint(screen,key):
     return ("private record" if key in screen["private"] else "public record")+" · briefbench test "+key
 
-def explain_lines(pick, detail):
+def explain_lines(pick, detail, *, reported=False):
     """Show the decision before identifiers. Never expose passages without --explain."""
     d,why,spec = detail["assessment"],detail["value_basis"],detail["design"]
     rows = [(f"Question {pick}",detail["quote"]),("Worth testing",d["value"]+" · "+d["why"]),("Reading",detail["host_reason"]),
             ("Decision basis",why.get("reason")),("If it helps",why.get("if_yes")),("Otherwise",why.get("if_no")),
-            ("Stage",d["status"]+" · planning supplied no new results")]
+            ("Stage",None if reported else d["status"]+" · planning supplied no new results")]
     if choice:=detail.get("filter"):
         rows += [("Origin",choice["origin"]),("Why this classification",choice["reason"]),
                  ("Unchanged task",choice.get("fixed")),("Ordinary alternative",choice.get("ordinary"))]
@@ -248,7 +248,7 @@ def explain_lines(pick, detail):
         if d.get("investment",{}).get("reason"):
             rows.append(("Decision after checking the work",note["reason"]))
             if note["path"]=="compare":
-                rows += [("Evidence still needed",note["gap"]),("What the tasks measure",note["fit"]),
+                rows += [("Original evidence gap" if reported else "Evidence still needed",note["gap"]),("What the tasks measure",note["fit"]),
                          ("What remains unknown",note["limit"]),("Before the comparison",note.get("expectation"))]
         else:
             rows.append(("Earlier decision","Does not apply to the current comparison. Review the work again."))
@@ -267,7 +267,7 @@ def explain_lines(pick, detail):
                           ("counterexample","Alternative success"),("imitation","Looks compliant but fails"),
                           ("harm","Main risk"),("resources","Resources"),("stop","Stop rule")):
             rows.append((label,spec.get(key)))
-        if d.get("next")!="close":
+        if not reported and d.get("next")!="close":
             rows.append(("Before spending"," · ".join(d["blockers"]) or "Check controls, human review and budget. Approval still required."))
     return rows
 
@@ -312,6 +312,7 @@ def article(subject, url, screen, *options):
         rows = [(k,v) for k,v in rows if k in ("Host reading","Unreviewed passages","Related receipt")]
     if info.get("source_intent"):
         rows.append(("What the source teaches",info["source_intent"]))
+    reported = "report" in info
     for c in info.get("candidates", []):
         decision = info.get("evaluation",{}).get("claims",{}).get(str(c["pick"]),{})
         note = c.get("admission") or decision.get("admission") or {}
@@ -330,9 +331,9 @@ def article(subject, url, screen, *options):
             note_text.append(f"same reviewed claim in {len(c['previous'])} prior revision(s)")
         detail = info.get("explanations",{}).get(str(c["pick"]))
         if detail:
-            rows.extend(explain_lines(c["pick"],detail))
+            rows.extend(explain_lines(c["pick"],detail,reported=reported))
         else:
-            rows.append((f"Candidate {c['pick']}", " · ".join(dict.fromkeys(note_text))))
+            rows.append((f"Candidate {c['pick']}", c["kind"] if reported else " · ".join(dict.fromkeys(note_text))))
         if d:=decision.get("research"):
             if choice:=note.get("filter"):
                 rows.append(("Filtering",choice["origin"]+" · "+choice["stage"]+
@@ -354,6 +355,8 @@ def article(subject, url, screen, *options):
                 for case in s.get("screen",{}).get("bounds",[]):
                     rows.append(("If targeted",f"Assumed share {case['share']:.1%} · missed {case['missed']:.1%} · "
                                  f"false triggers {case['misfire']:.1%} of all tasks · net {case['net']['targeted']:.3g} {s['unit']}"))
+            if reported:
+                continue
             if d.get("next"):
                 rows.append(("Next step",d["next"]))
             if not detail:
@@ -437,6 +440,8 @@ def article(subject, url, screen, *options):
                 if "label" in after:
                     rows += [("Recommendation "+pick,after["label"]),("When",after.get("condition")),
                              ("Reason",after.get("reason")),("Evidence "+pick,c["basis"])]
+                    if "reason" not in after:
+                        rows.append(("Details","Use --explain privately to see the reason and any conditions."))
                 else:
                     rows.append(("Decision "+pick,c["basis"]+" · "+c["action"]))
                     if after:
@@ -464,7 +469,8 @@ def article(subject, url, screen, *options):
             if gaps := [k for k,r in result["cases"].items() if not r["assessed"]]:
                 rows.append(("Missing evidence", ", ".join(gaps)))
             if len(result["cautions"])>1:
-                rows.append(("Also check", " · ".join(result["cautions"][1:])))
+                rows.append(("Limits", " · ".join("observations incomplete" if reason=="complete missing observations"
+                                                  else reason for reason in result["cautions"][1:])))
             if result["routing"]:
                 rows.append(("Routing", tally(result["routing"], str)))
             if result["usage_change"]:
@@ -475,7 +481,8 @@ def article(subject, url, screen, *options):
                     rows.append(("Token price sensitivity",f"Equal cost per correct delivery if ordinary tokens cost {ratio:.3g}× advice tokens. Actual subscription change unknown."))
             if result["harm"]:
                 rows.append(("Harm", ", ".join(result["harm"])))
-        rows += [("Additional evaluation work" if info.get("diagnostic_estimates") else "Cold estimate", "{assignments} assignments · up to {max_new_calls} turns · {new_tokens:,} tokens".format(**plan["cold"]))]
+        if not reported:
+            rows += [("Additional evaluation work" if info.get("diagnostic_estimates") else "Cold estimate", "{assignments} assignments · up to {max_new_calls} turns · {new_tokens:,} tokens".format(**plan["cold"]))]
         return card("test", "offline evaluation", [*rows, ("Next",info["next"])], lock=info["lock"],
                     **({"research":{k:v["research"] for k,v in plan["claims"].items()}} if review else {}),
                     **({"explanations":info["explanations"]} if info.get("explanations") else {}), **quality.BOUNDARY)

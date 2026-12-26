@@ -172,11 +172,18 @@ For a blind work panel, `--blind-output` also accepts an existing empty private 
 
 When public workflow advice inherently changes multiple factors, keep `kind` as `workflow` and add `operation.together` with `reason` and `parts`. Map every changed settings field to its supporting exact passage within the action quote. Verify a distinct effective event per changed field in both arms. Preserve the common system instructions and append only the stated addition. For a single setting keep the original one-change protocol. A bundled result can support only the whole process. Neither design runs a native command.
 
+Use the same identifier for `supplied_worker.agent` and the shared `operation` host.
+Common settings such as version, model and effort must agree. For a factor
+intentionally changed by the intervention, each arm's effective setting and
+trace determine what was tested.
+
 ## Finish the study
 
 Read the private decision and the paired results. With `--summary` see `results[PICK].review`. A native `--pick N --report` returns the same review under `study_report.claims[PICK].conclusion`. Compare forecasts with the named measure and actual deliveries. A null observation cannot settle that forecast. Check the strongest contrary evidence, including unexpected successes. Explain any change of view in terms of the work.
 
 Ordinary means the same task and normal working environment without the proposed addition. Check targets separately from guards. If ordinary work left no room for the planned benefit and the treatment stopped before it ran, say so. If both arms passed, examine the outcomes actually specified before the study. Neither observation by itself tells you why the worker succeeded.
+
+For a named correctness check, compare `endpoint_score` on the two arms to evaluate the forecast. Read `delivery` separately. A forecast can be right even when the product fails another requirement. The original grade and harm checks still decide whether that outcome counts as an improvement.
 
 Give **one** recommendation for the studied use. Use `recommend` (推荐使用), `conditional` (特定条件下推荐) or `skip` (暂不建议使用). State the reason separately. Retaining ordinary practice, advising against an addition and declining further investment all use `skip`. Make any harm clear. Distinguish a measured lack of benefit from an untested claim. A positive recommendation needs a reviewed comparison meeting the frozen criteria. It changes no skill or release.
 
