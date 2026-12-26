@@ -2,7 +2,7 @@
 import io, os, sys
 
 from briefbench import cli, experiment, maintenance, score
-from briefbench.errors import ConfigError
+from briefbench.errors import ConfigError, UsageError
 from briefbench.tasks import read_list
 
 def lines(exp):
@@ -37,7 +37,7 @@ def main(argv=None) -> int:
     while not args.limit or ran < args.limit:
         try:
             key, reason = cli.next_task(exp, records) if planned else (None, None)
-        except ConfigError as error:
+        except (ConfigError, UsageError) as error:
             return stop(str(error), error.exit_code)
         if reason:
             print(reason)
@@ -50,7 +50,9 @@ def main(argv=None) -> int:
         code = cli.run(argv, stdin=io.StringIO(""))
         cli.run(["clean"], stdin=io.StringIO(""), stderr=io.StringIO())
         if code:
-            return stop(f"Stopped at task {task['id']} (exit {code}). Check its log before resuming. At most one retry.", code)
+            follow = ("Never retry missing or inconsistent usage." if score.reviewed_study(exp)
+                      else "Check its log before resuming. At most one retry.")
+            return stop(f"Stopped at task {task['id']} (exit {code}). {follow}", code)
         ran += 1
         records = lines(exp)
         newest = records[-1]

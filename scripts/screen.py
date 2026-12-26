@@ -1839,7 +1839,7 @@ def brief_blocker(result, row, observations, conditions):
         return "The recommendation adds an untested condition. Keep it with the research result."
 
 
-def reviewed_pair(root, directory, inputs, daily):
+def reviewed_pair(root, directory, inputs, daily, *, inspection=None):
     """Replay a native report with its original source, plan, checks, controls and readings. No account access."""
     digest = paired_session.digest
     source, pick = inputs["article"], inputs["article"]["evaluation"]["pick"]
@@ -1863,6 +1863,8 @@ def reviewed_pair(root, directory, inputs, daily):
     recipe = native_batch(args,base,plan,pick,c,item,source_url(doc["url"]),doc["text"],panels,tasks)
     invalid_if(recipe["article"]!=source)
     prompts = {case["id"]:case["prompt"] for case in recipe["delivery"] if case["id"] in row["cases"]}
+    if inspection is not None:
+        inspection["requests"] = [research.ordinary_request(p) for p in prompts.values()]
     fit = research.brief_fit(c,row,prompts,proposal)
     invalid_if(not fit["eligible"] or fit!=row["research"]["investment"].get("brief"))
     home = directory/"bench"/"interactive"/(recipe["name"]+"."+recipe["studies"]["article"]["pool"])
@@ -1912,7 +1914,9 @@ def reviewed_followup(root, args, recipe, home, known, observations, result):
         brief["reason"] = reason
         return
     if not args.prepare_brief:
-        brief.update(action="review fit",reason="Inspect the frozen cues. Add --prepare-brief to this judged report to save a private pair.")
+        brief.update(action="review fit", reason="Check the whole condition using only the incoming request. "
+                     "Reject any dependency on later results or any new deliverable. "
+                     "After review, add --prepare-brief to this judged report to save a private pair.")
         return
     inputs = dict(article=recipe["article"],revision=args.source_revision,proposal=args.brief_proposal,
                   observations=observations,qualification=getattr(args,"qualification_votes",None))
@@ -2582,7 +2586,8 @@ def render(result, structured):
         elif review:
             print("Review ·",review["pin"],review["next"])
         print("Frozen study ·",link["lock"],"· claim",link["pick"],"· batch",result["batch"])
-        print("Primary ·",link["primary"],"· improved",outcome["target_gains"],"· minimum",link["minimum"],
+        gain = "not measured" if outcome["target_gains"] is None else f"improved {outcome['target_gains']}"
+        print("Primary ·",link["primary"],"·",gain,"· minimum",link["minimum"],
               "· observed",outcome["target_observations"],"of",outcome["target_planned"],"·",outcome["advice"])
         if outcome.get("unrelated_wins") or outcome.get("other_facts_lost"):
             print("Other changes ·",outcome["unrelated_wins"],"delivery wins outside the measure ·",

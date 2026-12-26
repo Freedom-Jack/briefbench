@@ -61,6 +61,8 @@ def task_list(tmp_path, repo, *, missing=False, repeat=False, instructed=False):
         group = "match" if i<7 else "unrelated" if i<9 or missing and i==9 else "ambiguous"
         if repeat and i==0:
             prompt = design()[2]["panels"]["amendments"]["cases"][0]["prompt"]
+            if repeat == "punctuation":
+                prompt = prompt.rstrip(".?!") + "!"
         if instructed and i==0:
             prompt += ". Check each obligation."
         task = dict(format=1,id=f"case-{i}",set="groups",repo=str(repo),type="analysis",prompt=prompt,
@@ -131,6 +133,8 @@ def test_native_evidence_to_daily_preview_and_freeze(panel,tmp_path,monkeypatch,
     assert "ambiguous" in str(preview()["blocked_by"])
     task_list(tmp_path,repo,repeat=True)
     assert "unseen" in str(preview()["blocked_by"])
+    task_list(tmp_path,repo,repeat="punctuation")
+    assert "unseen" in str(preview()["blocked_by"])
     task_list(tmp_path,repo,instructed=True)
     assert "ordinary requests" in str(preview()["blocked_by"])
     task_list(tmp_path,repo)
@@ -176,13 +180,37 @@ def test_native_evidence_to_daily_preview_and_freeze(panel,tmp_path,monkeypatch,
     calls = agents()[8:]
     assert len(calls)==6 and all("PRIVATE_" not in str(c["argv"]) for c in calls)
     assert sum(rule.strip() in " ".join(c["argv"]) for c in calls if c["role"]=="rewriter")==1
+    for entry in (("score",study["name"]), ("test",study["name"])):
+        assert "review --experiment" in command(*entry,"--json",fail=True)
     seen = command("review","--experiment",study["name"],answers="skipped\nskipped\nn\nn\nn\n")
     assert seen.count("PRIVATE_OBSERVER")==2 and "PRIVATE_GOAL" not in seen and "both_passed" not in seen
     assert not score.review_queue(study,log.read_entries(home/"log.jsonl"))[0]
     readout = json.loads(command("score",study["name"],"--json"))
     assert readout["trials"]==1 and readout["routing"]["match"]["b"]["routing"]=={"miss":1}
     assert readout["comparison_usage"]["recorded_calls"]==6
+    assert not readout["comparison_usage"]["incomplete"]
     assert readout["brief"]["action"]=="hold" and not (home/"brief").exists()
+    assert "Counts" in dict(json.loads(command("test",study["name"],"--json"))["lines"])
+    path = research_pool/"log.jsonl"
+    saved = path.read_bytes()
+    try:
+        path.write_bytes(saved+b"broken")
+        command("test",study["name"],"--json",fail=True)
+    finally:
+        path.write_bytes(saved)
+    path = home/"log.jsonl"
+    saved = path.read_bytes()
+    try:
+        entries = log.read_entries(path)
+        trial = next(e for e in entries if e["kind"]=="trial" and e["experiment"]==study["name"])
+        trial["arms"]["b"].pop("brief")
+        path.write_text("".join(json.dumps(e)+"\n" for e in entries),encoding="utf8")
+        assert "Missing usage" in command("score",study["name"],"--brief-report",fail=True)
+        assert "Missing usage" in command(*run,tmp_path/"case-1.json",fail=True)
+        assert json.loads(command("score",study["name"],"--json"))["comparison_usage"]["incomplete"]
+        assert len(agents())==14
+    finally:
+        path.write_bytes(saved)
 
 
 def test_simulated_win_cannot_prepare_a_daily_pair(panel,tmp_path,monkeypatch):
@@ -218,7 +246,7 @@ def test_eligibility_excludes_delivery_only_and_hidden_or_circular_conditions():
     assert not assess()["eligible"]
 
 
-def test_routing_is_independent_of_delivery_and_cost():
+def reviewed_rows():
     study,rows = linked_example()
     study["a"]=dict(kind="skill",spec="skill:base",sha256="a"*64)
     study["growth"].update(format="reviewed-brief/1",incumbent="a"*64,prior_requests=[])
@@ -227,11 +255,28 @@ def test_routing_is_independent_of_delivery_and_cost():
     study["materials"].update(brief_cases=kinds,request_families=study["materials"]["cases"])
     for row,group in zip(rows,kinds):
         row["task"]["source"]["brief_case"] = group
-        row["task"]["prompt"] = "Keep this unchanged."
-        row["prompts"] = dict(a="Keep this unchanged.",b="Keep this unchanged.")
+        row.pop("fidelity")
+        prompt = f"Keep {row['id']} unchanged."
+        row["prompts"] = dict(a=prompt,b=prompt)
+        row["treatments"] = {s:study[s]["spec"] for s in "ab"}
+        row["task"].update(prompt=prompt,questions=[],has_facts=False,headless=[],interview={})
+        for index,side in enumerate("ab",1):
+            spec = row["treatments"][side]
+            row["task"]["interview"][spec] = dict(turns=0,capped=False)
+            for step in (f"questions-{index}",f"rewrite-{side}"):
+                row["task"]["headless"].append(dict(step=step,skill=spec,seconds=1,tokens=10))
+            row["arms"][side]["brief"] = dict(tokens=20,seconds=2)
+        row["usage_pin"] = score.usage_pin(row)
+    study["materials"]["request_hashes"] = [score.digest(r["task"]["prompt"]) for r in rows]
     reviews = [dict(kind="fidelity",experiment="fx",trial=r["id"],side="b",added=False,dropped=False,changed=False,
+                    review_input=score.review_input(study,r),
                     routing=dict(a="skipped",b="used" if group=="match" else "skipped"))
                for group,r in zip(kinds,rows)]
+    return study,rows,reviews
+
+
+def test_routing_is_independent_of_delivery_and_cost():
+    study,rows,reviews = reviewed_rows()
     clean = score.summary(study,rows+reviews)
     assert clean["routing"]["match"]["a"]["routing"]=={"miss":6}
     assert clean["routing"]["match"]["b"]["routing"]=={"hit":6}
@@ -239,8 +284,9 @@ def test_routing_is_independent_of_delivery_and_cost():
     assert clean["brief"]["action"]=="review" and not clean["brief"]["adopted"]
     reviews[0]["routing"]["b"]="skipped"
     reviews[1]["routing"]["b"]="used"
-    rows[1]["task"]["questions"]=[dict(skill=study["b"]["spec"])]
+    rows[1]["task"]["questions"]=[dict(skill=study["b"]["spec"],turn=1)]
     rows[1]["prompts"]["b"]="A different request."
+    reviews[1]["review_input"]=score.review_input(study,rows[1])
     bad = score.summary(study,rows+reviews[:-1])
     assert bad["routing"]["match"]["b"]["routing"]==dict(hit=5,miss=1)
     assert bad["routing"]["ambiguous"]["b"]==dict(routing={"misfire":1},questions=1,
@@ -256,3 +302,114 @@ def test_routing_is_independent_of_delivery_and_cost():
     with pytest.raises(BriefbenchError,match="Missing usage"):
         cli.next_task(study,rows[:1])
     assert any("missing usage" in reason for reason in score.summary(study,rows+reviews)["brief"]["blocked_by"])
+
+
+def test_missing_or_changed_charges_never_clear_the_cost_gate():
+    study, rows, reviews = reviewed_rows()
+    for row in rows:
+        call = next(c for c in row["task"]["headless"] if c["step"]=="rewrite-b")
+        call["tokens"] += 10000
+        row["arms"]["b"]["brief"]["tokens"] += 10000
+        row["usage_pin"] = score.usage_pin(row)
+    expensive = score.summary(study,rows+reviews)
+    assert not expensive["comparison_usage"]["incomplete"]
+    assert any("median" in s for s in expensive["brief"]["blocked_by"])
+    for row in rows:
+        row["arms"]["b"].pop("brief")
+    missing = score.summary(study,rows+reviews)
+    assert missing["brief"]["action"]=="hold" and missing["comparison_usage"]["incomplete"]
+    assert missing["comparison_usage"]["known_tokens"]==expensive["comparison_usage"]["known_tokens"]
+    with pytest.raises(BriefbenchError,match="Missing usage"):
+        cli.next_task(study,rows)
+
+
+def test_shared_requester_is_charged_once_and_cannot_disappear():
+    study, rows, _ = reviewed_rows()
+    row = rows[0]
+    task = row["task"]
+    task["has_facts"] = True
+    for index, side in enumerate("ab",1):
+        spec = study[side]["spec"]
+        task["interview"][spec]["turns"]=1
+        task["questions"].append(dict(skill=spec,q="Which one?",a="Initial",turn=1))
+        task["headless"].append(dict(step=f"questions-{index}.2",skill=spec,seconds=1,tokens=3))
+        row["arms"][side]["brief"].update(tokens=23,seconds=3)
+    task["headless"].append(dict(step="answers",skill=None,seconds=1,tokens=5))
+    row["usage_pin"] = score.usage_pin(row)
+    assert score.comparison_usage([row])==dict(recorded_calls=9,known_tokens=2251,incomplete=False)
+    task["headless"].pop()
+    assert score.comparison_usage([row])["incomplete"]
+    # Even a newly written digest cannot replace the missing turn.
+    row["usage_pin"] = score.usage_pin(row)
+    assert score.comparison_usage([row])["incomplete"]
+    with pytest.raises(BriefbenchError,match="Missing usage"):
+        cli.next_task(study,[row])
+
+
+def test_only_one_fidelity_record_can_supply_the_observations():
+    study, rows, reviews = reviewed_rows()
+    reviews[0]["added"]=True
+    assert score.summary(study,rows+reviews)["brief"]["action"]=="hold"
+    duplicate = dict(reviews[0],added=False)
+    duplicate.pop("routing")
+    for records in (rows+reviews+[duplicate],rows+[duplicate]+reviews):
+        with pytest.raises(BriefbenchError,match="paired observation"):
+            score.summary(study,records)
+        with pytest.raises(BriefbenchError,match="paired observation"):
+            score.review_queue(study,records)
+
+
+@pytest.mark.parametrize("field",["prompt","questions","a","b"])
+def test_prior_review_never_moves_to_other_content(field):
+    study, rows, reviews = reviewed_rows()
+    if field=="prompt":
+        rows[0]["task"]["prompt"]="Keep 77 unchanged."  # same normalized family, different exact request
+    elif field=="questions":
+        rows[0]["task"]["questions"].append(dict(skill=study["a"]["spec"],turn=1,q="Why?",a="Scope"))
+    else:
+        rows[0]["prompts"][field]="Revised."
+    for read in (score.summary,score.review_queue,cli.next_task):
+        with pytest.raises(BriefbenchError,match="request"):
+            read(study,rows+reviews)
+
+
+def test_unrelated_interviews_cannot_cancel_each_other():
+    study, rows, reviews = reviewed_rows()
+    unrelated=[i for i,k in enumerate(study["materials"]["brief_cases"]) if k=="unrelated"]
+    for i,side in zip(unrelated,"ab"):
+        row=rows[i]
+        spec=study[side]["spec"]
+        row["task"]["questions"]=[dict(skill=spec,turn=1,q="Which?",a="")]
+        row["task"]["interview"][spec]["turns"]=1
+        step="questions-1.2" if side=="a" else "questions-2.2"
+        row["task"]["headless"].append(dict(step=step,skill=spec,seconds=1,tokens=3))
+        row["arms"][side]["brief"].update(tokens=23,seconds=3)
+        row["usage_pin"]=score.usage_pin(row)
+        row["prompts"][side]="Changed."
+        reviews[i]["review_input"]=score.review_input(study,row)
+    result=score.summary(study,rows+reviews)
+    group=result["routing"]["unrelated"]
+    assert not result["comparison_usage"]["incomplete"]
+    assert group["a"]["questions"]==group["b"]["questions"]==1
+    assert group["extra_questions"]==group["extra_edits"]==1
+    assert any("additional changes or questions" in s for s in result["brief"]["blocked_by"])
+
+
+def test_session_briefs_and_failed_attempts_keep_their_own_costs():
+    study, rows, _ = reviewed_rows()
+    row = rows[0]
+    calls = row["task"]["headless"]
+    calls[:] = [c for c in calls if c["step"].startswith("questions-")]
+    row["task"]["prepared"] = {c["skill"]:row["task"]["prompt"] for c in calls}
+    for c in calls:
+        c["phase"] = "brief"
+    for arm in row["arms"].values():
+        arm["brief"] = dict(tokens=10,seconds=1)
+    row["usage_pin"] = score.usage_pin(row)
+    failed = dict(row,kind="failed",stage="run",id="earlier")
+    failed["usage_pin"] = score.usage_pin(failed)
+    assert score.comparison_usage([failed,row])==dict(recorded_calls=8,known_tokens=4440,incomplete=False)
+    failed["arms"] = {}
+    assert score.comparison_usage([failed,row])["incomplete"]
+    with pytest.raises(BriefbenchError,match="Missing usage"):
+        cli.next_task(study, [failed,row])

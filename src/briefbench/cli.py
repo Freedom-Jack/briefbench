@@ -199,7 +199,8 @@ def _screen_pair(pool, environ, daily=False, *, saved=None, pending=None, inspec
             left, right = home/"daily-base", home/"brief-candidate"
             original = treatments.brief_files(left)
             invalid_if(not original or record["pool"]!=pool)
-            expected, drafts, action = screen["reviewed_pair"](entrypoints.ROOT,data_dir(environ),_brief_readings(home,record),original)
+            expected, drafts, action = screen["reviewed_pair"](entrypoints.ROOT,data_dir(environ),_brief_readings(home,record),
+                                                               original,inspection=inspection)
             invalid_if(record!=expected or treatments.brief_files(right)!=drafts["brief-candidate"])
             require(saved or treatments.daily_base(entrypoints.ROOT,environ)==original,
                     "The daily Brief changed. Prepare and preview a separate pair on the new baseline.")
@@ -322,10 +323,11 @@ def cmd_init(args, con, environ, cwd, secrets) -> int:
             if reviewed:
                 stage["materials"]["brief_cases"] = [t.get("brief_case") for t in inventory]
                 stage["materials"]["request_families"] = [outcome_panel.family(t["prompt"]) for t in inventory]
+                stage["materials"]["request_hashes"] = [score.digest(t["prompt"]) for t in inventory]
         if args.cap is not None:
             study["cap_percent"] = args.cap
         first, entries = _previous(args.replicates, environ) if args.replicates else (None, [])
-        plan = score.brief_plan(study, inventory, first, entries)
+        plan = score.brief_plan(study, inventory, first, entries, prior_requests=inspection.get("requests", ()))
         if reviewed:
             action = " ".join(inspection["action"].casefold().split())
             if any(action in " ".join(t["prompt"].casefold().split()) for t in inventory):
@@ -611,8 +613,10 @@ def _ready(name: str, environ):
 
 def next_task(exp, mine):
     """Next required file hash or normal stopping reason. Never spend on an invalid linked schedule."""
-    ConfigError.reject_if(score.reviewed_study(exp) and score.comparison_usage(mine)["incomplete"],
-                          "Missing usage in the original log. Stop and preserve the comparison. Never retry missing usage.")
+    if score.reviewed_study(exp):
+        score.route_reviews(exp, mine)
+        ConfigError.reject_if(score.comparison_usage(mine)["incomplete"],
+                              "Missing usage or inconsistent charges. Preserve the comparison. Never retry missing usage.")
     trials, _, stopped = score._used(exp, mine)
     planned = exp["rule"]["trials"]
     if stopped or len(trials) >= planned:
@@ -785,6 +789,7 @@ def cmd_ab(args, con, environ, cwd, secrets) -> int:
             task["source"]["case_sha256"] = _case(task_file, commit)
         if score.reviewed_study(exp):
             task["source"]["brief_case"] = task_file["brief_case"]
+            task["has_facts"] = bool(task_file["facts"])
     if packet_prompts:
         task["prepared"] = packet_prompts
     stage, keys, confine = "questions", Path(task_file["file"]).parent.parent if task_file else None, None
@@ -844,11 +849,15 @@ def cmd_ab(args, con, environ, cwd, secrets) -> int:
         except (AgentError, ConfigError, KeyboardInterrupt) as e:
             if isinstance(e, native_guide.PreflightError):
                 stage = "native-guide-preflight"
-            append(log_path, header("failed") | base | {"aa": args.aa, "stage": stage, "task": task, "error": str(e),
-                                                       "treatments": {s: specs[s]["spec"] for s in specs},
-                                                       "versions": versions, "output": str(out), "arms": arms,
-                                                       "usage_incomplete": isinstance(e, KeyboardInterrupt)}
-                   | ({"only": args.only} if args.only else {}), secrets)
+            failed = header("failed") | base | {"aa": args.aa, "stage": stage, "task": task, "error": str(e),
+                                                "treatments": {s: specs[s]["spec"] for s in specs},
+                                                "versions": versions, "output": str(out), "arms": arms,
+                                                "usage_incomplete": isinstance(e, KeyboardInterrupt)}
+            if args.only:
+                failed["only"] = args.only
+            if score.reviewed_study(exp):
+                failed["usage_pin"] = score.usage_pin(failed)
+            append(log_path, failed, secrets)
             raise
         for side in specs:                       # written only now that the arms are done
             (out / f"{side}.prompt.md").write_bytes(prompts[side].encode())
@@ -869,6 +878,8 @@ def cmd_ab(args, con, environ, cwd, secrets) -> int:
               "worker": {k: exp["worker"][k] for k in ("agent", "model", "version")}, "versions": versions,
               "arms": arms, **({"side": args.only} if args.only else {"decision": decision, "judge": verdict}),
               "fidelity": fidelity, "output": str(out)}
+    if score.reviewed_study(exp):
+        trial["usage_pin"] = score.usage_pin(trial)
     append(log_path, trial, secrets)
     if score._policy(exp) and (not args.only or args.only == "b") and not args.aa:
         con.say(f"Logged. Complete briefbench review --experiment {exp['name']} before reading results.")
@@ -898,7 +909,9 @@ def _task_file(args, exp) -> dict | None:
         raise ConfigError("Task content differs from the frozen case. Restore its original starter and files.")
     if score.reviewed_study(exp):
         i = materials["tasks"].index(task["sha256"])
-        ConfigError.reject_if(materials["request_families"][i]!=outcome_panel.family(task["prompt"]),
+        ConfigError.reject_if(materials["request_families"][i]!=outcome_panel.family(task["prompt"])
+                              or len(materials.get("request_hashes", [])) != len(materials["tasks"])
+                              or materials["request_hashes"][i] != score.digest(task["prompt"]),
                               "The request differs from the reviewed material.")
     if materials and task.get("handoff") and materials.get("handoff_observer_sha256") != task["handoff_observer_sha256"]:
         raise ConfigError("The handoff observer changed since the task list was frozen.")
@@ -1421,16 +1434,32 @@ def cmd_score(args, con, environ, cwd, secrets) -> int:
         _score_pass(args, con, environ, secrets, confirm_only=True)
     return _score_pass(args, con, environ, secrets, confirm_only=False)
 
+def _reviewed_result(exp, entries, environ, *, exporting=False):
+    """Apply the same upstream and blind review checks before any outcome display."""
+    growth = _check_growth(exp, environ, saved=True)
+    mine = score._lines(exp, entries)
+    queue, why = score.review_queue(exp, entries)
+    require(not (why or queue), why or f"Complete briefbench review --experiment {exp['name']} before reading outcomes.")
+    if exporting:
+        require(not score.comparison_usage(mine)["incomplete"],
+                "Missing usage or inconsistent charges. Do not export or retry this comparison.")
+    return growth
+
+
 def _score_pass(args, con, environ, secrets, *, confirm_only):
     exp = experiment.load(args.name, environ)
     first, entries = _previous(exp.get("replicates") if exp["b"].get("kind") == "skill" else None, environ)
-    result = score.summary(exp, entries, first=first)
     exporting = args.brief_report or args.stage_brief or args.adopt_brief
-    if exporting or score.reviewed_study(exp):
+    if score.reviewed_study(exp):
+        growth = _reviewed_result(exp, entries, environ, exporting=exporting)
+        if first and score.reviewed_study(first):
+            _reviewed_result(first, entries, environ, exporting=exporting)
+    elif exporting:
         growth = _check_growth(exp, environ, saved=True)
+    result = score.summary(exp, entries, first=first)
     if exporting:
         for study in (first, exp):
-            if study and score._policy(study):
+            if study and not score.reviewed_study(study) and score._policy(study):
                 queue, why = score.review_queue(study, entries)
                 require(not (why or queue), why or f"Complete briefbench review --experiment {study['name']} before exporting outcomes.")
         require(result.get("brief"), "A Brief report needs a candidate skill in arm B.")

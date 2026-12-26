@@ -188,7 +188,11 @@ def public(subject, screen, labels):
 
 def local(name, entries=None):
     exp, path = experiment.load(name, os.environ), log.data_dir(os.environ)/"log.jsonl"
-    s = score.summary(exp, entries if entries is not None else log.read_entries(path) if path.exists() else [])
+    if entries is None:
+        entries = log.read_entries(path) if path.exists() else []
+    if score.reviewed_study(exp):
+        cli._reviewed_result(exp, entries, os.environ)
+    s = score.summary(exp, entries)
     ties, stage = s["ties_by_kind"], exp.get("stage", "development")
     room = s["trials"] and (ties.get("both_passed") or 0) + (ties.get("both_acceptable") or 0) == s["trials"]
     key, level = "no-room" if room else TEXT["states"].get(s["verdict"]["state"], "open"), TEXT["stages"].get(stage, stage)

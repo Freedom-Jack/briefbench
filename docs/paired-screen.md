@@ -250,6 +250,10 @@ Replace placeholders with the planned values. Here `inside` means match and `out
 
 Use `briefbench review --experiment NAME` before reading outcomes. Record whether the behavior was used, skipped or unknown for each rewrite in random order. Then review B for fidelity. In `score NAME --json` compare `routing` across request groups, including missed and incorrect triggers, changes, questions, gains, losses and overhead. Check `comparison_usage` for all attempts. Neither a correct trigger nor a changed rewrite establishes a benefit. Development cannot qualify a change for adoption. Activation in the user's host remains a separate check.
 
+For a reviewed pair, the local result card and score both wait for the blind review. Keep one complete record per pair. If a request, question, answer or rewrite changed, preserve the original files and investigate the discrepancy. A second record cannot replace an unfavorable review. Inspect added questions and edits within each pair even if the group totals match.
+
+Reconcile both preparation subtotals with the individual calls. Count each shared requester turn once, including a turn that returned no useful facts. No requester call is needed without facts. Missing or inconsistent usage prevents continuation and export. Preserve all known costs and never repeat uncertain work. Use the original version for earlier unbound records.
+
 ### Earlier article screens
 
 On a real completed article screen, a qualifying wording or clarification

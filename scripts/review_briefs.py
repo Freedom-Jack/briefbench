@@ -52,6 +52,7 @@ def main(argv=None, stdin=None, stdout=None) -> int:
                     con.say(shown(trial,exp[side]["spec"],side,f"reader {label}"))
                     votes[side] = con.pick(f"Observed in the questions or rewrite? {behavior}", ("used","skipped","unknown"))
                 extra["routing"] = votes
+                extra["review_input"] = score.review_input(exp, trial)
             print(f"\nBrief {n} of {len(batch)}.\n\n{shown(trial, exp['b']['spec'])}", file=stdout)
             prior = score._review(trial, "b", saved) or {}
             review = {key: prior[key] if type(prior.get(key)) is bool else con.pick(question, ("y", "n")) == "y"
