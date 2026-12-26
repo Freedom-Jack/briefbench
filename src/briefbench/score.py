@@ -130,7 +130,7 @@ def reviewed_study(study):
 
 def brief_family(prompt):
     """A punctuation-only ending cannot make a request fresh for a daily comparison."""
-    return outcome_panel.family(prompt.rstrip().rstrip(".!?。！？"))
+    return outcome_panel.family(" ".join(prompt.split()).rstrip(" .!?。！？…⋯‥．｡"))
 
 
 def usage_pin(entry):
@@ -149,30 +149,47 @@ def _balanced(entry):
             return False
         task, arms = entry["task"], entry["arms"]
         calls = task["headless"]
-        if entry["kind"] == "failed":
-            # A failed interview or rewrite can legitimately stop partway through.
-            return bool(calls) and (arms.keys() == {"a", "b"} if entry["stage"] == "run" else not arms)
-        expected, answered = [], set()
+        failed = entry["kind"] == "failed"
+        stage = entry["stage"] if failed else "run"
+        if stage not in ("questions", "rewrite", "run") or arms.keys() != ({"a", "b"} if stage == "run" else set()):
+            return False
+        # The log records questions only after a shared reply has been processed.
+        # All completed turns are required, even when a later call failed.
+        completed = max(info["turns"] for info in task["interview"].values())
+        if not 0 <= completed <= len(calls):
+            return False
+        expected, pending = [], []
         for index, side in enumerate("ab", 1):
             spec = entry["treatments"][side]
             info = task["interview"][spec]
             turns = {q["turn"] for q in task["questions"] if q["skill"] == spec}
             if not 0 <= info["turns"] <= len(calls) or turns != set(range(1, info["turns"] + 1)):
                 return False
-            answered.update(turns)
             last = len(turns) + (not info["capped"])
             for turn in range(1, last + 1):
                 step = f"questions-{index}" + (f".{turn}" if turn > 1 else "")
-                expected.append((step, spec))
-            if spec not in task.get("prepared", {}):
-                expected.append((f"rewrite-{side}", spec))
+                partial = stage == "questions" and turn > completed
+                (pending if partial else expected).append((step, spec))
+            if stage != "questions" and spec not in task.get("prepared", {}):
+                (pending if stage == "rewrite" else expected).append((f"rewrite-{side}", spec))
+            if failed:
+                continue  # Arm subtotals are written only for a completed run.
             own = [c for c in calls if c["skill"] == spec]
             subtotal = arms[side]["brief"]
             if (not own or not metered(subtotal) or subtotal["tokens"] != sum(c["tokens"] for c in own)
                     or subtotal["seconds"] != round(sum(c["seconds"] for c in own), 1)):
                 return False
         if task["has_facts"]:
-            expected.extend(("answers" + (f".{t}" if t > 1 else ""), None) for t in answered)
+            for turn in range(1, completed + 1):
+                expected.append(("answers" + (f".{turn}" if turn > 1 else ""), None))
+            if stage == "questions" and pending:
+                pending.append(("answers" + (f".{completed+1}" if completed else ""), None))
+        # An unfinished turn or rewrite may stop after A, B, or the requester.
+        if pending or stage == "rewrite":
+            attempted = len(calls) - len(expected)
+            if not 1 <= attempted <= len(pending):
+                return False
+            expected.extend(pending[:attempted])
         return Counter(expected) == Counter((c["step"], c["skill"]) for c in calls)
     except (KeyError, TypeError, ValueError, AttributeError, OverflowError):
         return False
@@ -215,11 +232,14 @@ def route_reviews(exp, mine):
     observed = {}
     m = exp["materials"]
     requests = dict(zip(m["tasks"], m.get("request_hashes", ())))
+    stems = dict(zip(m["tasks"], m.get("request_stems", ())))
     trials = {}
     for e in mine:
         if e.get("kind") in ("trial", "failed"):
             prompt = (e.get("task") or {}).get("prompt")
-            require(isinstance(prompt, str) and requests.get(_source(e).get("sha256")) == digest(prompt),
+            key = _source(e).get("sha256")
+            require(isinstance(prompt, str) and requests.get(key) == digest(prompt)
+                    and ("request_stems" not in m or stems.get(key) == brief_family(prompt)),
                     "The logged request does not match the frozen request. Preserve the original comparison.")
             require(e.get("treatments") == {s: exp[s]["spec"] for s in "ab"},
                     "The recorded pair differs from the frozen skills.")
@@ -463,7 +483,7 @@ def summary(exp: dict, entries: list[dict], *, first=None) -> dict:
                      if exp.get("native_review") else {}), "task_types": dict(sorted(types.items())), "untyped_tasks": untyped,
                   "materials": dict(Counter((s.get("set") or "unnamed") if s else "interactive" for s in map(_source,used))),
                   **{k:exp.get(k) for k in ("stage","replicates","plan")},
-                  "materials_frozen": {k: v for k, v in m.items() if k not in ("tasks","cases","case_strata","brief_cases","request_families","request_hashes")} | {"task_files": len(m["tasks"])}
+                  "materials_frozen": {k: v for k, v in m.items() if k not in _POPULATION} | {"task_files": len(m["tasks"])}
                   if (m := exp.get("materials")) else None, "first_trial": min((t.get("ts") for t in used if t.get("ts")), default=None),
                   "last_trial": max((t.get("ts") for t in used if t.get("ts")), default=None)}, "trial_ids": ids,
         "task_ids": [_source(t).get("id") for t in used],
@@ -556,6 +576,9 @@ def _recount(result, lost):
     verdict = result["verdict"]
     return dict(a=a, b=b, incomplete=any(s["state"] != verdict["state"] or s["shown"] != verdict["harm_bound"]["shown"] for s in (a,b)))
 
+_POPULATION = {"tasks", "cases", "case_strata", "brief_cases", "request_families", "request_hashes", "request_stems"}
+
+
 def planned_cases(study, sources, seen):
     """Bind trial content and condition to the same frozen task, at most once per comparison."""
     m = study.get("materials") or {}
@@ -564,7 +587,9 @@ def planned_cases(study, sources, seen):
         return False
     if reviewed_study(study):
         labels, families = m.get("brief_cases",[]),m.get("request_families",[])
+        stems = m.get("request_stems", ())
         if (len(m.get("request_hashes", ()))!=len(tasks)
+                or len(stems)!=len(tasks) or len(set(stems))!=len(tasks)
                 or len(labels)!=len(tasks) or len(families)!=len(tasks) or len(set(families))!=len(tasks)
                 or set(families).intersection(study["growth"]["prior_requests"])
                 or set(labels[:study["rule"]["trials"]])!={"match","unrelated","ambiguous"}
@@ -608,9 +633,9 @@ def _replication(exp, first, entries, result=None):
     if any(not m.get(k) for m in (a,b) for k in ("tasks","set","generator_sha256","checker_sha256","seed_source")):
         yield "two frozen task populations and seed sources required"
         return
-    if any(a.get(k) != b.get(k) for k in a.keys() | b.keys() if k not in ("tasks","tasks_sha256","seed_source","cases","case_strata","brief_cases","request_families","request_hashes")):
+    if any(a.get(k) != b.get(k) for k in (a.keys() | b.keys()) - _POPULATION - {"tasks_sha256", "seed_source"}):
         yield "material set, generator or checker changed"
-    if set(a.get("request_families",())) & set(b.get("request_families",())):
+    if any(set(a.get(k, ())).intersection(b.get(k, ())) for k in ("request_families", "request_stems")):
         yield "repeated requests across the two Brief comparisons"
     if a["seed_source"].strip() == b["seed_source"].strip() or set(a["tasks"]).intersection(b["tasks"]):
         yield "reused seed source or task files"
@@ -651,9 +676,11 @@ def brief_plan(study, inventory, first, entries, *, prior_requests=()):
                     for label,t in zip(labels,inventory,strict=True)):
                 blocked.append("Use brief_case match in HELP and both unrelated and ambiguous in HARM before reserves.")
             families = m["request_families"]
-            normalized = {brief_family(t["prompt"]) for t in inventory}
+            stems = [brief_family(t["prompt"]) for t in inventory]
+            normalized = set(stems)
             if (len(set(families))!=len(families) or set(families).intersection(study["growth"]["prior_requests"])
-                    or len(normalized) != len(inventory) or normalized.intersection(map(brief_family, prior_requests))):
+                    or stems != m.get("request_stems") or len(normalized) != len(inventory)
+                    or normalized.intersection(map(brief_family, prior_requests))):
                 blocked.append("Use distinct ordinary requests unseen in the technique study, including reserves.")
     if (review := study.get("fidelity_policy")) and n and review["max_unfaithful"] >= min(n, review["sample"] or n):
         blocked.append("The policy could accept a failed fidelity review for every sampled brief.")

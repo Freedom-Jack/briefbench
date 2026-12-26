@@ -323,6 +323,7 @@ def cmd_init(args, con, environ, cwd, secrets) -> int:
             if reviewed:
                 stage["materials"]["brief_cases"] = [t.get("brief_case") for t in inventory]
                 stage["materials"]["request_families"] = [outcome_panel.family(t["prompt"]) for t in inventory]
+                stage["materials"]["request_stems"] = [score.brief_family(t["prompt"]) for t in inventory]
                 stage["materials"]["request_hashes"] = [score.digest(t["prompt"]) for t in inventory]
         if args.cap is not None:
             study["cap_percent"] = args.cap
@@ -910,6 +911,8 @@ def _task_file(args, exp) -> dict | None:
     if score.reviewed_study(exp):
         i = materials["tasks"].index(task["sha256"])
         ConfigError.reject_if(materials["request_families"][i]!=outcome_panel.family(task["prompt"])
+                              or len(materials.get("request_stems", [])) != len(materials["tasks"])
+                              or materials["request_stems"][i] != score.brief_family(task["prompt"])
                               or len(materials.get("request_hashes", [])) != len(materials["tasks"])
                               or materials["request_hashes"][i] != score.digest(task["prompt"]),
                               "The request differs from the reviewed material.")
@@ -1434,16 +1437,21 @@ def cmd_score(args, con, environ, cwd, secrets) -> int:
         _score_pass(args, con, environ, secrets, confirm_only=True)
     return _score_pass(args, con, environ, secrets, confirm_only=False)
 
-def _reviewed_result(exp, entries, environ, *, exporting=False):
+def _reviewed_result(exp, first, entries, environ, *, exporting=False):
     """Apply the same upstream and blind review checks before any outcome display."""
-    growth = _check_growth(exp, environ, saved=True)
-    mine = score._lines(exp, entries)
-    queue, why = score.review_queue(exp, entries)
-    require(not (why or queue), why or f"Complete briefbench review --experiment {exp['name']} before reading outcomes.")
-    if exporting:
-        require(not score.comparison_usage(mine)["incomplete"],
-                "Missing usage or inconsistent charges. Do not export or retry this comparison.")
-    return growth
+    if exp.get("stage") == "replication" or exp.get("replicates"):
+        require(first and first.get("name") == exp.get("replicates") and first.get("stage") == "test"
+                and score.reviewed_study(first), "Restore the original reviewed test before reading outcomes.")
+    for study in (first, exp):
+        if study is None:
+            continue
+        _check_growth(study, environ, saved=True)
+        queue, why = score.review_queue(study, entries)
+        require(not (why or queue), why or f"Complete briefbench review --experiment {study['name']} before reading outcomes.")
+        if exporting:
+            require(not score.comparison_usage(score._lines(study, entries))["incomplete"],
+                    "Missing usage or inconsistent charges. Do not export or retry this comparison.")
+    return exp["growth"]
 
 
 def _score_pass(args, con, environ, secrets, *, confirm_only):
@@ -1451,9 +1459,7 @@ def _score_pass(args, con, environ, secrets, *, confirm_only):
     first, entries = _previous(exp.get("replicates") if exp["b"].get("kind") == "skill" else None, environ)
     exporting = args.brief_report or args.stage_brief or args.adopt_brief
     if score.reviewed_study(exp):
-        growth = _reviewed_result(exp, entries, environ, exporting=exporting)
-        if first and score.reviewed_study(first):
-            _reviewed_result(first, entries, environ, exporting=exporting)
+        growth = _reviewed_result(exp, first, entries, environ, exporting=exporting)
     elif exporting:
         growth = _check_growth(exp, environ, saved=True)
     result = score.summary(exp, entries, first=first)

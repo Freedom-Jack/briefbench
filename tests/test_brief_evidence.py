@@ -5,7 +5,7 @@ import os
 
 import pytest
 
-from briefbench import cli, experiment, log, research, score, treatments
+from briefbench import cli, experiment, log, outcome_panel, research, score, treatments
 from briefbench.errors import BriefbenchError
 from test_article_exchange import ALLOW, panel
 from test_outcome_panel import design, write
@@ -61,8 +61,8 @@ def task_list(tmp_path, repo, *, missing=False, repeat=False, instructed=False):
         group = "match" if i<7 else "unrelated" if i<9 or missing and i==9 else "ambiguous"
         if repeat and i==0:
             prompt = design()[2]["panels"]["amendments"]["cases"][0]["prompt"]
-            if repeat == "punctuation":
-                prompt = prompt.rstrip(".?!") + "!"
+            if isinstance(repeat, str):
+                prompt = prompt.rstrip(".?!") + repeat
         if instructed and i==0:
             prompt += ". Check each obligation."
         task = dict(format=1,id=f"case-{i}",set="groups",repo=str(repo),type="analysis",prompt=prompt,
@@ -133,8 +133,9 @@ def test_native_evidence_to_daily_preview_and_freeze(panel,tmp_path,monkeypatch,
     assert "ambiguous" in str(preview()["blocked_by"])
     task_list(tmp_path,repo,repeat=True)
     assert "unseen" in str(preview()["blocked_by"])
-    task_list(tmp_path,repo,repeat="punctuation")
-    assert "unseen" in str(preview()["blocked_by"])
+    for ending in ("!", "…"):
+        task_list(tmp_path,repo,repeat=ending)
+        assert "unseen" in str(preview()["blocked_by"])
     task_list(tmp_path,repo,instructed=True)
     assert "ordinary requests" in str(preview()["blocked_by"])
     task_list(tmp_path,repo)
@@ -146,6 +147,7 @@ def test_native_evidence_to_daily_preview_and_freeze(panel,tmp_path,monkeypatch,
     study = experiment.load(argv[1],os.environ)
     assert study["growth"]["review"]==pin and study["a"]["sha256"]==plan["baseline"]
     assert study["materials"]["tasks_sha256"]==plan["tasks_sha256"]
+    assert len(study["materials"]["request_stems"]) == 11
     assert study["b"]["sha256"]==plan["candidate"] and study["pin_versions"]
     assert cli.next_task(study,[])[0]==study["materials"]["tasks"][0]
     assert not (home/"brief").exists() and len(agents())==8
@@ -246,17 +248,23 @@ def test_eligibility_excludes_delivery_only_and_hidden_or_circular_conditions():
     assert not assess()["eligible"]
 
 
-def reviewed_rows():
+def reviewed_rows(name="fx", *, repeat=None):
     study,rows = linked_example()
+    study.update(name=name, format=experiment.FORMAT, render=experiment.RENDER_STAND_IN,
+                 fidelity_policy=dict(sample=None, max_unfaithful=0), replicates=None)
     study["a"]=dict(kind="skill",spec="skill:base",sha256="a"*64)
     study["growth"].update(format="reviewed-brief/1",incumbent="a"*64,prior_requests=[])
     kinds = ["match" if g==study["strata"]["help"] else "ambiguous" if i==1 else "unrelated"
              for i,g in enumerate(study["materials"]["case_strata"])]
-    study["materials"].update(brief_cases=kinds,request_families=study["materials"]["cases"])
-    for row,group in zip(rows,kinds):
-        row["task"]["source"]["brief_case"] = group
+    m = study["materials"]
+    m.update(brief_cases=kinds, seed_source=name, set="fixture", generator_sha256="1"*64, checker_sha256="2"*64)
+    for i,(row,group) in enumerate(zip(rows,kinds,strict=True)):
+        row.update(experiment=name, id=f"{name}-{i}")
+        m["tasks"][i], m["cases"][i] = score.digest([name,"task",i]), score.digest([name,"case",i])
+        row["task"]["source"].update(brief_case=group,sha256=m["tasks"][i],case_sha256=m["cases"][i])
         row.pop("fidelity")
-        prompt = f"Keep {row['id']} unchanged."
+        section = chr(65 + i//26) + chr(65 + i%26)
+        prompt = repeat if i == 0 and repeat else f"Keep {i} from {name} section {section}."
         row["prompts"] = dict(a=prompt,b=prompt)
         row["treatments"] = {s:study[s]["spec"] for s in "ab"}
         row["task"].update(prompt=prompt,questions=[],has_facts=False,headless=[],interview={})
@@ -267,12 +275,81 @@ def reviewed_rows():
                 row["task"]["headless"].append(dict(step=step,skill=spec,seconds=1,tokens=10))
             row["arms"][side]["brief"] = dict(tokens=20,seconds=2)
         row["usage_pin"] = score.usage_pin(row)
-    study["materials"]["request_hashes"] = [score.digest(r["task"]["prompt"]) for r in rows]
-    reviews = [dict(kind="fidelity",experiment="fx",trial=r["id"],side="b",added=False,dropped=False,changed=False,
+    prompts = [r["task"]["prompt"] for r in rows]
+    m.update(request_hashes=list(map(score.digest, prompts)), request_stems=list(map(score.brief_family, prompts)),
+             request_families=list(map(outcome_panel.family, prompts)))
+    reviews = [dict(kind="fidelity",experiment=name,trial=r["id"],side="b",added=False,dropped=False,changed=False,
                     review_input=score.review_input(study,r),
                     routing=dict(a="skipped",b="used" if group=="match" else "skipped"))
                for group,r in zip(kinds,rows)]
     return study,rows,reviews
+
+
+def test_old_review_method_has_a_reason_not_a_clean_review():
+    study, rows, reviews = reviewed_rows()
+    assert score.review_queue(study, rows+reviews) == ([], None)
+    study.pop("render")
+    queue, reason = score.review_queue(study, rows+reviews)
+    assert queue == [] and "no briefs" in reason
+
+
+def test_replication_requires_fresh_requests_even_in_the_reserves():
+    first, rows, reviews = reviewed_rows()
+    previous = rows + reviews
+    text = rows[0]["task"]["prompt"]
+    for ending in ("", "!", "。", "…", " ？ … "):
+        assert score.brief_family(text[:-1]+ending) == score.brief_family(text)
+    assert score.brief_family(text+" Later.") != score.brief_family(text)
+
+    def check(repeat=None, reserve=None):
+        study, trials, votes = reviewed_rows("second", repeat=repeat)
+        study.update(stage="replication", replicates=first["name"])
+        m = study["materials"]
+        if reserve:
+            for key, value in dict(tasks=score.digest("reserve"), cases=score.digest("extra"),
+                                   brief_cases="match", case_strata=study["strata"]["help"],
+                                   request_hashes=score.digest(reserve), request_stems=score.brief_family(reserve),
+                                   request_families=outcome_panel.family(reserve)).items():
+                m[key].append(value)
+        prompts = [r["task"]["prompt"] for r in trials] + ([reserve] if reserve else [])
+        inventory = [dict(stratum=g, prompt=p) for g,p in zip(m["case_strata"], prompts, strict=True)]
+        plan = score.brief_plan(study, inventory, first, previous)
+        result = score.summary(study, previous+trials+votes, first=first)
+        assert "request_stems" not in result["scope"]["materials_frozen"]
+        if repeat or reserve:
+            assert result["brief"]["action"] == "hold"
+            for issues in (plan["blocked_by"], result["brief"]["blocked_by"]):
+                assert any("repeated requests" in issue for issue in issues)
+        else:
+            assert not plan["blocked_by"] and result["brief"]["action"] == "review"
+    check()
+    check(repeat=text[:-1]+"!")
+    check(reserve=text[:-1]+"…")
+    first["materials"].pop("request_stems")
+    assert score.summary(first, previous)["brief"]["action"] == "hold"
+
+
+def test_replication_card_and_score_wait_for_the_first_review(monkeypatch):
+    first, rows, reviews = reviewed_rows()
+    second, trials, votes = reviewed_rows("second")
+    second.update(stage="replication", replicates=first["name"])
+    # Synthetic upstream records. Here we exercise the actual two-round log and result entry points.
+    monkeypatch.setattr(cli, "_check_growth", lambda study, *a, **kw: study["growth"])
+    for study in (first, second):
+        experiment.save(study, os.environ)
+    path = log.data_dir(os.environ)/"log.jsonl"
+    def save(observations):
+        path.write_text("".join(json.dumps(e)+"\n" for e in rows+observations+trials+votes), encoding="utf8")
+    save(reviews[:-1])
+    for entry in ("test", "score"):
+        assert "review --experiment fx" in command(entry, "second", "--json", fail=True)
+    save(reviews)
+    assert json.loads(command("score", "second", "--json"))["brief"]["action"] == "review"
+    assert json.loads(command("test", "second", "--json"))["verdict"] == "helped"
+    votes[0]["added"] = True
+    save(reviews)
+    card = json.loads(command("test", "second", "--json"))
+    assert card["verdict"] == "open" and "fidelity" in dict(card["lines"])["Limits"]
 
 
 def test_routing_is_independent_of_delivery_and_cost():
@@ -346,6 +423,35 @@ def test_shared_requester_is_charged_once_and_cannot_disappear():
         cli.next_task(study,[row])
 
 
+def test_failed_attempt_may_stop_mid_turn_but_must_keep_completed_calls():
+    study, rows, _ = reviewed_rows()
+    row = rows[0]
+    task, specs = row["task"], row["treatments"]
+    task["has_facts"] = True
+    for spec in specs.values():
+        task["interview"][spec]["turns"] = 1
+        task["questions"].append(dict(skill=spec, turn=1, q="Which?", a="First"))
+    steps = [("questions-1","a"), ("questions-2","b"), ("answers",None),
+             ("questions-1.2","a"), ("questions-2.2","b"), ("rewrite-a","a"), ("rewrite-b","b")]
+    def attempt(stage, calls):
+        task["headless"] = [dict(step=k, skill=specs.get(s), seconds=1, tokens=10) for k,s in calls]
+        failed = dict(row, kind="failed", stage=stage, arms=row["arms"] if stage=="run" else {})
+        failed["usage_pin"] = score.usage_pin(failed)
+        return failed
+    for stage,n in (("questions",4), ("questions",5), ("rewrite",6), ("rewrite",7), ("run",7)):
+        good = attempt(stage, steps[:n])
+        assert not score.comparison_usage([good])["incomplete"]
+        assert cli.next_task(study, [good])[0] == task["source"]["sha256"]
+        bad = attempt(stage, steps[:2]+steps[3:n])
+        assert score.comparison_usage([bad])["incomplete"]
+        with pytest.raises(BriefbenchError, match="Missing usage"):
+            cli.next_task(study, [bad])
+    # A requester can itself fail before an answer is written into the task.
+    assert not score.comparison_usage([attempt("questions", steps[:5]+[("answers.2",None)])])["incomplete"]
+    task["has_facts"] = False
+    assert not score.comparison_usage([attempt("rewrite", steps[:2]+steps[3:6])])["incomplete"]
+
+
 def test_only_one_fidelity_record_can_supply_the_observations():
     study, rows, reviews = reviewed_rows()
     reviews[0]["added"]=True
@@ -363,7 +469,7 @@ def test_only_one_fidelity_record_can_supply_the_observations():
 def test_prior_review_never_moves_to_other_content(field):
     study, rows, reviews = reviewed_rows()
     if field=="prompt":
-        rows[0]["task"]["prompt"]="Keep 77 unchanged."  # same normalized family, different exact request
+        rows[0]["task"]["prompt"]=rows[0]["task"]["prompt"].replace("0","77")  # same family
     elif field=="questions":
         rows[0]["task"]["questions"].append(dict(skill=study["a"]["spec"],turn=1,q="Why?",a="Scope"))
     else:

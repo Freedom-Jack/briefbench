@@ -190,21 +190,29 @@ def local(name, entries=None):
     exp, path = experiment.load(name, os.environ), log.data_dir(os.environ)/"log.jsonl"
     if entries is None:
         entries = log.read_entries(path) if path.exists() else []
+    first = None
     if score.reviewed_study(exp):
-        cli._reviewed_result(exp, entries, os.environ)
-    s = score.summary(exp, entries)
+        if exp.get("replicates"):
+            first = experiment.load(exp["replicates"], os.environ)
+        cli._reviewed_result(exp, first, entries, os.environ)
+    s = score.summary(exp, entries, first=first)
     ties, stage = s["ties_by_kind"], exp.get("stage", "development")
     room = s["trials"] and (ties.get("both_passed") or 0) + (ties.get("both_acceptable") or 0) == s["trials"]
     key, level = "no-room" if room else TEXT["states"].get(s["verdict"]["state"], "open"), TEXT["stages"].get(stage, stage)
+    reason, limits = s["verdict"]["state"], s["verdict"]["blocked_by"]
+    if score.reviewed_study(exp) and s["brief"]["action"] == "hold":
+        limits = s["brief"]["blocked_by"]
+        if key == "helped":
+            key, reason = "open", "comparison on hold"
     cost = ", ".join(f"{k} {v:+.0f}%" for k, v in (s["extra_cost_median_percent"] or {}).items() if v is not None)
     return card("result", name, [
-        ("Result", f"{name} · {s['b']} against {s['a']}"), ("Verdict", verdict(key, s["verdict"]["state"])),
+        ("Result", f"{name} · {s['b']} against {s['a']}"), ("Verdict", verdict(key, reason)),
         ("Counts", f"{s['b']} won {s['wins_b']} · {s['a']} won {s['wins_a']} · ties {s['ties']}" + "".join(
             f" · {label} {ties[k]}" for k, label in score.TIE_KINDS.items() if ties.get(k))),
         ("Failed and excluded", f"{s['failed']['trials']} failed, {s['failed']['rerun']} rerun · {s['excluded']} excluded"),
         ("Extra cost", cost and f"median {cost} against your {s['cap_percent']:g}% cap"),
         ("Where", " · ".join(str(s["worker"].get(k) or "unknown") for k in ("agent", "model", "version")) + f" · from {exp.get('created', '')[:10]}"),
-        ("Evidence", level), ("Limits", "; ".join(s["verdict"]["blocked_by"]) or key == "same" and "No large effect was found, which is not proof that there is none."),
+        ("Evidence", level), ("Limits", "; ".join(limits) or key == "same" and "No large effect was found, which is not proof that there is none."),
         ("Next", f"Inspect the frozen decision with briefbench score {name}")],
         verdict=key, evidence=level)
 
