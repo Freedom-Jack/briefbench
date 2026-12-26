@@ -2314,10 +2314,14 @@ def history(source, scope):
     except (KeyError, TypeError):
         raise ConfigError("History needs complete before/after records and a matching scope.") from None
 
+def add_stop(result, reason):
+    """Keep all applicable blockers visible in the same text and JSON preview."""
+    result["stop"] = "\n".join(filter(None, (result.get("stop"), reason)))
+    result.pop("approval",None)
+
 def check_reserve(result, ceiling):
     if result["state"]=="pending" and result["pool"]["known_tokens"]+result["next_reserve"] > ceiling:
-        result["stop"] = "Insufficient reserved tokens. The frozen ceiling still applies."
-        result.pop("approval",None)
+        add_stop(result, "Insufficient reserved tokens. The frozen ceiling still applies.")
         result.update(max_new_calls=0, new_tokens=0)
 
 def render(result, structured):
@@ -2828,7 +2832,8 @@ def session(args, root, recipe, spec, directory):
                   worker={k:worker.get(k) for k in ("agent","version","model","effort","speed")},
                   check=spec["check"], scope=scope, model_calls=0)
     if gaps and not args.report:
-        result.update(missing_capabilities=gaps, stop="Preview only. The selected worker lacks " + ", ".join(gaps) + ".")
+        result["missing_capabilities"] = gaps
+        add_stop(result, "The selected worker lacks " + ", ".join(gaps) + ".")
     if panel:
         if result["state"]=="pending" and not args.report:
             selected = result["pending"][:args.limit]
@@ -2843,18 +2848,16 @@ def session(args, root, recipe, spec, directory):
         try:
             budget.guard(snap,result["allowance"],safe=True,accepted_first=True,cap=args.week_cap, **budget.headroom(rows,snap))
         except ConfigError as exc:
-            result["stop"] = str(exc)
+            add_stop(result, str(exc))
     if result["state"]=="locked" and not args.approve:
-        result["stop"] = result["decision"]
+        add_stop(result, result["decision"])
     if args.hard or risk in ("over user limit","expanded study required") or args.week_cap and risk=="unknown":
-        result["stop"] = "A hard cap cannot be enforced within a turn." if args.hard else "Weekly budget · " + risk
+        add_stop(result, "A hard cap cannot be enforced within a turn." if args.hard else "Weekly budget · " + risk)
     if link:=getattr(args,"work_link",None) or recipe.get("article",{}).get("evaluation"):
         if reason:=cap_stop(link,[*args.shared,*rows],result.get("approval_scope")):
-            result["stop"] = reason
+            add_stop(result, reason)
     if not args.report and (due := maintenance.check(os.environ)):
-        result["stop"] = maintenance.notice(due)
-    if "stop" in result:
-        result.pop("approval",None)
+        add_stop(result, maintenance.notice(due))
     if args.export:
         checksum = exchange(root).export(args.export,known,result,rows,args.shared)
         saved = dict(sha256=checksum,study=args.study,state=result["state"],model_calls=0,simulated=result["simulated"])

@@ -545,7 +545,7 @@ The [portable candidate](../variants/portable/brief/SKILL.md) routes deliberate 
 
 | Request | Implementation |
 | --- | --- |
-| Preview material | `briefbench test --guide --json` reports the guide and static adapter capabilities. [User cards](../scripts/user_entry.py) and [bench previews](../scripts/screen.py) share `lookup` and `private_comparison`. |
+| Preview material | `briefbench test --guide --json` reports the guide and static adapter capabilities. [User cards](../scripts/user_entry.py) and [bench previews](../scripts/screen.py) share `lookup` and `private_comparison`. History links preserve `--lookup` even when a file has the same name. Missing explicit paths stop for clarification. |
 | Identify a package | [select_daily](../src/briefbench/treatments.py) handles aliases, approved private rules and explicit folders. [Packaging](../scripts/package_skill.py) derives the standard-only archive from the same instructions. Only the full package digest identifies a treatment. |
 | Check a worker | [Agent.screen_gaps](../src/briefbench/presets.py) checks the declared protocol before account access. [Screen plans](../scripts/screen.py) keep their original worker. |
 

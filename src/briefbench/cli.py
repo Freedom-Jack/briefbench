@@ -282,6 +282,11 @@ def cmd_init(args, con, environ, cwd, secrets) -> int:
         stage["growth"] = growth
     study = dict(name=args.name, rule=rule, strata=strata, scoring=args.scoring, interview=args.interview,
                  timeout_s=round(args.timeout*60), fidelity_policy=review, **stage, **sides)
+    def candidates(*required):
+        return sorted(name for name, agent in AGENTS.items() if set(required) <= agent.roles.keys())
+
+    role = _role("worker", args.scoring)
+    required = [_role("rewriter", args.scoring), _role("asker", args.scoring)] + (["answerer"] if check else [])
     if args.preview or formal:
         if sides["b"]["kind"] != "skill" or sides["a"]["kind"] not in ("original", "skill"):
             raise UsageError("--preview compares original or a skill with a candidate skill.")
@@ -299,6 +304,16 @@ def cmd_init(args, con, environ, cwd, secrets) -> int:
             plan["rebased_from"] = growth["rebased_from"]
             plan["warnings"].append("Same screened rule on a new daily Brief. Repeat the comparison and replication.")
         if args.preview:
+            # Check declared roles without probing accounts or selecting a substitute.
+            for label, chosen, roles_needed in (("worker", args.worker, [role]), ("rewriter", args.rewriter, required)):
+                eligible = [AGENTS[key] for key in candidates(*roles_needed) if not chosen or key == chosen]
+                if check:
+                    eligible = [adapter for adapter in eligible if adapter.confines_reads]
+                if label == "rewriter" and args.interview == "session":
+                    eligible = [adapter for adapter in eligible if "task-interviewer" in adapter.roles
+                                and adapter.message and (adapter.session or adapter.turn_done)]
+                if not eligible:
+                    plan["blocked_by"].append(f"No compatible {label} adapter for this design.")
             if selected:
                 plan["bench_selection"] = dict(source=selected.source, activation="unknown",
                                                sha256=treatments.files_sha256(selected.files))
@@ -309,10 +324,6 @@ def cmd_init(args, con, environ, cwd, secrets) -> int:
             con.say(warning)
     if selected:
         con.say(f"Bench selection · {selected.source} · SHA-256 {treatments.files_sha256(selected.files)} · native activation unknown")
-    def candidates(*required):
-        return sorted(name for name, agent in AGENTS.items() if set(required) <= agent.roles.keys())
-
-    role = _role("worker", args.scoring)
     names = candidates(role)
     require(args.worker or names, "No execution adapter provides the required worker role. Preview only.")
     name = args.worker or con.pick("Worker: the agent CLI that does the task", names, names[0])
@@ -343,7 +354,6 @@ def cmd_init(args, con, environ, cwd, secrets) -> int:
         roles["selector"]["timeout_s"] = TIMEOUT_S["rewriter"]
     roles["asker"] = roles["rewriter"] = roles["answerer"] = None
     if has_skill:
-        required = [_role("rewriter", args.scoring), _role("asker", args.scoring)] + (["answerer"] if check else [])
         names = candidates(*required)
         require(args.rewriter or names, "No execution adapter provides the required rewriting roles. Preview only.")
         default = roles["worker"]["agent"]

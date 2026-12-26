@@ -78,7 +78,8 @@ def test_preflight_refuses_fallback_or_unsupported_version(panel,monkeypatch):
         with monkeypatch.context() as m:
             m.setenv(k,v)
             assert expected in call(*BASE,"--account",fail=True)
-    assert "protocol" in call("screen","routes",*HOST,"--account",fail=True)
+    assert "discovery" in call("screen","routes",*HOST,"--account",fail=True)
+    assert not agents()
     monkeypatch.setattr(sys,"platform","win32")
     assert "Linux" in call("screen","R07",*HOST,"--account",fail=True)
     assert not agents()

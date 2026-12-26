@@ -3,13 +3,14 @@ import io
 import json
 import os
 import runpy
+import shlex
 import zipfile
 from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
-from briefbench import cli, log, presets, treatments
+from briefbench import cli, log, maintenance, presets, treatments
 
 ROOT = Path(__file__).resolve().parents[1]
 CANDIDATE = ROOT / "variants/portable/brief"
@@ -65,6 +66,7 @@ def test_arbitrary_frontend_needs_no_worker_or_project_instructions(tmp_path, mo
     plan = invoke(project, "init", "example", "--preview")
     assert plan["bench_selection"] == {key: status[key] for key in ("source", "activation", "sha256")}
     assert plan["candidate"] == status["sha256"]
+    assert all(any(role in reason for reason in plan["blocked_by"]) for role in ("worker","rewriter"))
     assert "required worker role" in invoke(project, "init", "example", fail=True)
     assert invoke(project, "test", "--json", "--", "--keep")["card"] == "search"
     assert not agents() and not list(project.iterdir()) and not (log.data_dir(os.environ)/"brief").exists()
@@ -77,6 +79,37 @@ def test_history_subject_is_independent_of_files_in_the_callers_project(tmp_path
     assert before == invoke(tmp_path, *args, "R07") and before["card"] == "result"
     assert invoke(tmp_path, "test", "--json", "--", str(tmp_path/"R07"))["card"] == "test"
     assert invoke(tmp_path, *args, "--keep")["card"] == "search"
+    assert not agents()
+
+
+def test_follow_history_hint_and_stop_at_missing_material(tmp_path, agents):
+    args = ("test", "--json", "--lookup", "--")
+    expected = invoke(tmp_path, *args, "N16")
+    for name in ("empty", "collision"):
+        project = tmp_path/name
+        project.mkdir()
+        if name == "collision":
+            (project/"N16").write_text("A private draft.")
+        listing = invoke(project, *args, "N15 N16")
+        command = shlex.split(dict(listing["lines"])["N16"].split(" · ")[-1])
+        assert command == ["briefbench","test","--lookup","--","N16"]
+        assert invoke(project, "test", "--json", *command[2:]) == expected
+        for missing in (str(project/"absent.txt"), "./absent.txt"):
+            assert "missing or inaccessible" in invoke(project, "test", "--json", "--", missing, fail=True)
+    assert not agents()
+
+
+def test_missing_adapter_survives_maintenance_notice(tmp_path, monkeypatch, agents):
+    for name in list(presets.AGENTS):
+        monkeypatch.delitem(presets.AGENTS, name)
+    monkeypatch.setattr(maintenance, "check", lambda env: [dict(cycle="fixture",reason="due",token="sample",steps=[])])
+    args = ["bench", "screen", "R07", "--plan"]
+    plan = invoke(tmp_path, *args, "--json")
+    assert "approval" not in plan and plan["missing_capabilities"] == ["execution adapter"]
+    out = io.StringIO()
+    assert cli.run(args, cwd=tmp_path, stdout=out, stderr=io.StringIO()) == 0
+    for message in (plan["stop"],out.getvalue()):
+        assert "Maintenance due" in message and "execution adapter" in message
     assert not agents()
 
 

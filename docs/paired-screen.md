@@ -511,7 +511,9 @@ with the steps and static capabilities. A missing CLI or incompatible
 guide calls for a preview handoff. Pass public IDs as data using
 `briefbench test --json --lookup -- ID` even if a project contains a file
 with that name. Use `test --json -- ABSOLUTE_PATH` only for supplied files
-or skills. Keep pasted drafts in chat
+or skills. If the path is missing, check the attachment before continuing.
+History cards preserve `--lookup` in follow-up commands. For a local experiment,
+use `briefbench score NAME`. Keep pasted drafts in chat
 unless retention was authorized. For research, read the linked guide in
 the trusted checkout, never a same-named file in an unrelated project.
 
@@ -612,7 +614,7 @@ A new article must identify an independently checkable consequence.
 Adding a list of sources alone leaves no eligible treatment. The following
 instructions cover historical records and the original protocol.
 
-For Q09, `uv run briefbench test Q09` shows the registered source before
+For Q09, `uv run briefbench test --lookup -- Q09` shows the registered source before
 any return. Check each private receipt with `uv run briefbench bench receive FILE`.
 After review, add `--save` to include it in local history. A control-only
 card means that treatment is unverified. A treatment receipt also carries
@@ -639,9 +641,9 @@ would be a separate experiment.
 
 ### Private history
 
-Run `uv run briefbench test ID` for a card, or pass a source URL to find
+Run `uv run briefbench test --lookup -- ID` for a card, or pass a source URL to find
 IDs. A clean checkout reads the public `updates` index as well as the
-historical grades. Use `uv run briefbench test "Q02 Q16"` to look up a
+historical grades. Use `uv run briefbench test --lookup -- "Q02 Q16"` to look up a
 group. A current finding and any conditional advice appear first.
 The historical section retains its own verdict and counts. The public
 [reconciliation](../bench/2026-12-18-findings.md#reconciliation-on-20-december)
@@ -722,7 +724,7 @@ and pin the reviewed bytes with `global_sha` (SHA-256). The version
 string includes the CLI name as printed by its version command.
 
 **Use a saved source comparison.** When the original ledgers and a
-completed article receipt are available, use `uv run briefbench test ID`
+completed article receipt are available, use `uv run briefbench test --lookup -- ID`
 to find the treatment receipt hash. Supply it in a top-level `receipt`
 field. Under `pairs`, use the existing case IDs and supply only a neutral
 `goal` per task, plus optional `values`. Omit `answers` and `sources`.

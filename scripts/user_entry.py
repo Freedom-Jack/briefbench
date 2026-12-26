@@ -13,6 +13,7 @@ COPY = json.loads(resources.files("briefbench").joinpath("bench_text.json").read
 TEXT = COPY["entry"]
 RULE = "Only when this condition holds ("
 ASK = ("Approval", "Nothing runs until the user says yes to this exact scope, settings and usage.")
+LOOKUP = "briefbench test --lookup -- "
 
 def card(kind, subject, lines, **data):
     return dict(card=kind, subject=subject, lines=[[k, v] for k, v in lines if v], **data)
@@ -170,7 +171,7 @@ def public(subject, screen, labels):
         terms = subject.casefold().split()
         rows += [(k, record_hint(screen,k)) for k,v in screen.get("history_index",{}).items() if terms and k not in found
                  and all(t in str([v["notes"],screen["updates"].get(k)]).casefold() for t in terms)]
-        step = "briefbench test ID shows one result card" if rows else "no matching record"
+        step = LOOKUP + "ID shows one result card" if rows else "no matching record"
         return card("search", subject, rows + [("Next", step)])
     c, usage, key, ident = r["comparison"], r["historical_usage"], TEXT["outcomes"].get(r["outcome"], "open"), r["target"].split()[0]
     level = TEXT["stages"].get(r["stage"], r["stage"])
@@ -216,7 +217,7 @@ def material(args, screen, labels, skill=None, prompt=None):
     return card("test", str(skill or prompt), [
         ("Detected", target["kind"] + (", advice appended to the plain prompt" if args.as_snippet else "")),
         ("Change", f"{target.get('version') or 'unversioned'} · SHA-256 {target['sha256'][:12]}"),
-        ("Similar records", similar and ", ".join(similar) + " · if one is the same advice, briefbench test ID shows its result first"),
+        ("Similar records", similar and ", ".join(similar) + " · if one is the same advice, " + LOOKUP + "ID shows its result first"),
         ("Comparator", r["control"] or "needed"), ("Tasks", "your own repository tasks, each with a goal and a check"),
         ("Check", r["measure"] or "needed"),
         ("Usage", f"Default checkpoints at {experiment.RULE['first']} and {experiment.RULE['second']} decisive pairs. Ties, failures and rewrites can add calls."),
@@ -224,7 +225,7 @@ def material(args, screen, labels, skill=None, prompt=None):
         ("Next", step), ASK], **r)
 
 def record_hint(screen,key):
-    return ("private record" if key in screen["private"] else "public record")+" · briefbench test "+key
+    return ("private record" if key in screen["private"] else "public record")+" · "+LOOKUP+shlex.quote(key)
 
 def explain_lines(pick, detail):
     """Show the decision before identifiers. Never expose passages without --explain."""
@@ -280,7 +281,7 @@ def article(subject, url, screen, *options):
     if (review:=info.get("source_review")) and "paragraphs" in review:
         return card("test","read original",[("Source",review["source"]),("Paragraphs",str(len(review["paragraphs"]))),
                     ("Read",review["task"]),("Next",info["next"])],source_review=review,**quality.BOUNDARY)
-    rows = [(k, "public record · briefbench test " + k) for k in info.get("registered", {})]
+    rows = [(k, "public record · " + LOOKUP + shlex.quote(k)) for k in info.get("registered", {})]
     if info.get("unreviewed"):
         rows.append(("Inventory","Legacy pattern diagnostics only. Read the complete original before deciding what to compare."))
     if review:
@@ -525,8 +526,8 @@ def status(screen, saved=None, reported=None):
                                  ("Mismatch", d and d["matches_private"] is False and "The specified folder differs from your saved private Brief."),
                                  ("Private copy", d and d["private_sha256"] and d["private_sha256"][:12]),
                                  *rules, ("Kept rules", not rules and "none"),
-                                 ("Local results", names and ", ".join(names) + " · briefbench test NAME" or "none yet"),
-                                 ("Public results", "briefbench test ID or search words"),
+                                 ("Local results", names and ", ".join(names) + " · briefbench score NAME" or "none yet"),
+                                 ("Public results", LOOKUP + 'ID or "search words"'),
                                  ("One Brief", "Check for duplicate copies before enabling a private Brief.")], brief=d)
 
 def standing(ident, screen, labels):
@@ -619,13 +620,17 @@ def describe(args, screen, labels):
         if args.explain:
             options.append("--explain")
         return article(subject, args.source_url, screen, *options)
-    if not args.lookup and (Path(subject).is_dir() or Path(subject).is_file()):
-        return material(args, screen, labels, **{"skill" if Path(subject).is_dir() else "prompt": Path(subject)})
+    if not args.lookup:
+        path = Path(subject)
+        if path.is_dir() or path.is_file():
+            return material(args, screen, labels, **{"skill" if path.is_dir() else "prompt": path})
+        require(not path.anchor and not subject.startswith(("./", "../", ".\\", "..\\")),
+                "The supplied file or skill directory is missing or inaccessible. Check the path or use --lookup for history.")
     keys = list(dict.fromkeys(subject.upper().replace(",", " ").replace("，", " ").split()))
     if keys and all(k in screen["history_index"] for k in keys):
         if len(keys)==1:
             return returns(screen,keys[0])[keys[0]]
-        return card("search", subject, [(k,record_hint(screen,k)) for k in keys]+[("Next","briefbench test ID")])
+        return card("search", subject, [(k,record_hint(screen,k)) for k in keys]+[("Next",LOOKUP+"ID")])
     return local(subject) if not args.lookup and subject in experiments(log.data_dir(os.environ)) else public(subject, screen, labels)
 
 def main(argv=None) -> int:
