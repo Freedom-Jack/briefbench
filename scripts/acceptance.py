@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import runpy
 import secrets
 import shutil
@@ -43,14 +44,14 @@ def implementation(root):
     return a.digest({p.relative_to(root).as_posix():sha(p) for p in paths})
 
 
-def materials(root, args):
+def materials(root, args, previous=None):
     directory=a.private(args.assignment)
     raw=[a.private(directory/k).read_text(encoding="utf-8-sig") for k in ("articles.txt","techniques.txt")]
     if getattr(args,"bank",None):
         plan=a.assemble(a.roster(*raw),read(a.private(args.bank)))
     else:
         plan=read(a.private(directory/"plan.json"))
-    info=a.freeze(*raw,plan,implementation(root))
+    info=a.freeze(*raw,plan,implementation(root) if previous is None else previous["implementation"])
     return plan,info
 
 
@@ -199,6 +200,23 @@ def seal(root,folder,key,s,doc,reading):
         scope=packet["scope"],kind="predeclared regression anchor, not a discovery claim"))
 
 
+def measurement_limits(kind, pair):
+    """Separate limitations of the instrument from frozen task scores."""
+    issues=[]
+    if kind=="image" and pair:
+        refs=[product.get("reference") for product in pair.values()]
+        if any(not ref or ref!=refs[0] for ref in refs):
+            issues.append("image units")
+    for product in pair.values():
+        received=any("receipt" in item for item in product.get("trace",[]))
+        if received and re.search(
+                r"工具.{0,12}(?:不可用|失败)|无法访问|上一轮.{0,20}(?:无法核实|不能核实)|尚无法核实|"
+                r"未能实际执行|host is disabled|(?:tool|service).{0,16}(?:unavailable|disabled)",
+                product["content"],re.I):
+            issues.append("check reported use against receipt")
+    return sorted(set(issues))
+
+
 def load_evidence(folder,info,plan,final=False):
     readings,products,ballots={},{},{}
     for slot in info["required"]:
@@ -226,12 +244,22 @@ def load_evidence(folder,info,plan,final=False):
         s=plan["studies"][key]
         row.update(subject=s["subject"],action=s["action"],limit=s["limit"],quality_question=s["quality"],
                    reading=readings.get(key),scope="one predeclared comparison")
+        flags=set()
+        if not row["target_quality_observed"]:
+            flags.add("target quality unavailable")
         for case,state in row["cases"].items():
             pair=products.get((key,case),{})
+            state["measurement_flags"]=measurement_limits(s["kind"],pair)
+            flags.update(state["measurement_flags"])
+            for reader,vote in state["reviews"].items():
+                vote["display_first"]="advice" if a.order(info["approval"],key,case,reader) else "ordinary"
             state["handoffs"]={k:{"valid":v["valid"],"seconds":v["wall_seconds"],
                 "events":len(v.get("trace",[])),"receipts":sum("receipt" in t for t in v.get("trace",[])),
                 "questions":sum(bool(t["decision"].get("question","").strip()) for t in v.get("trace",[]))}
                 for k,v in pair.items()}
+        row["measurement_flags"]=sorted(flags)
+        row["review_required"]=bool(flags) or not row["complete"]
+    result["review_required"]=[k for k,row in result["studies"].items() if row["review_required"]]
     if (folder/"turns").is_dir():
         totals={}
         for path in sorted((folder/"turns").glob("*/start.json")):
@@ -331,20 +359,32 @@ def main(argv,root):
     group.add_argument("--plan",action="store_true")
     group.add_argument("--report",action="store_true")
     group.add_argument("--approve",metavar="PIN")
+    parser.add_argument("--receipt",metavar="PIN",help="read a frozen earlier implementation with --report only")
     parser.add_argument("--subscription-only",action="store_true")
     parser.add_argument("--reviewed",action="store_true")
     parser.add_argument("--first-measurement",action="store_true")
     parser.add_argument("--json",action="store_true")
     args=parser.parse_args(argv)
-    plan,info=materials(root,args)
-    folder=a.private(log.data_dir(os.environ))/"acceptance"/info["approval"]
+    home=a.private(log.data_dir(os.environ))/"acceptance"
+    previous=None
+    if args.receipt is not None:
+        a.require(args.report and re.fullmatch(r"[0-9a-f]{64}",args.receipt),
+                  "A prior receipt is read-only. Use --report with the full original pin.")
+        path=a.private(home/args.receipt/"frozen.json")
+        a.require(path.is_file() and path.parent.parent==home,"Missing or linked previous receipt.")
+        previous=read(path)["preview"]
+    plan,info=materials(root,args,previous)
+    if previous is not None:
+        a.require(info["approval"]==args.receipt and info==previous,
+                  "The original assignment, settings or scope changed.")
+    folder=home/info["approval"]
     if args.report:
         a.require(folder.is_dir(),"No matching acceptance study.")
         end=read(folder/"end.json") if (folder/"end.json").exists() else None
         if end:
             a.require(end["evidence"]==evidence_pin(folder),"Private receipt changed.")
         result=load_evidence(folder,info,plan,bool(end and end["state"]=="finished"))
-        result.update(receipt=end,scope=info["required"])
+        result.update(receipt=end,scope=info["required"],approval=info["approval"])
         print(json.dumps(result,ensure_ascii=False))
         return 0
     preflight(plan)

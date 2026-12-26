@@ -19,13 +19,19 @@ def render(report):
     lines = [
         "# 本机成品对照验收",
         "",
-        f"**{state}**　共 {report['total']} 项，符合验收条件 {report['finished']} 项。"
+        f"**流程{state}**　共 {report['total']} 项，完成交付与评审 {report['finished']} 项。"
         f"双侧交付 {pairs}/{len(rows)} 对，两份均合格并比较质量 {sum(quality.values())} 对。",
         "",
         "各项对应一项预先指定的比较。文章的其他内容仍需单独判断。"
         "这份报告未衡量当前日用版的增益，也不批准变更。",
         "",
     ]
+    flags = {"image units":"缺少统一的图像尺度记录，像素误差不能直接归因于技巧",
+             "target quality unavailable":"主要场景缺少合格成品对，无法判断质量增益",
+             "check reported use against receipt":"系统有回执，但成品提示操作受限，需核对回执对应的步骤和版本"}
+    if report.get("review_required"):
+        lines += ["**结论受限**　"+"、".join(report["review_required"])+
+                  " 的测量条件或交付需要复核。以下保留原始评分。", ""]
     end = report.get("receipt")
     if end:
         lines += [f"启动 {end['started']} 次，取得计量 {end['finished']} 次。"
@@ -60,6 +66,8 @@ def render(report):
         lines += ["", f"## {key}　{literal(s['subject'])}", "",
                   literal(s["action"]), "", literal(s["limit"]), "",
                   literal(s["quality_question"]), "", "**"+decisions[s["decision"]]+"**", ""]
+        if s.get("measurement_flags"):
+            lines += ["**暂缓据此推荐**　"+"。".join(flags[f] for f in s["measurement_flags"])+"。", ""]
         if not s["verified_reading"]:
             lines += ["原始阅读记录缺失或不合格。", ""]
         if not s["quality_observed"]:
@@ -83,5 +91,6 @@ def render(report):
                 text = marks.get(vote["better"],"待核")
                 if not vote["ordinary"] or not vote["advice"]:
                     text = "合格判断"
-                lines.append(f"- 评审 {n}{flag} · {text}　{literal(vote['evidence'])}")
+                first = "普通" if vote.get("display_first")=="ordinary" else "对照"
+                lines.append(f"- 评审 {n}{flag}（第一件为{first}组）· {text}　{literal(vote['evidence'])}")
     return "\n".join(lines)

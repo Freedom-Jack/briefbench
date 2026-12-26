@@ -36,6 +36,10 @@ For page and image studies provide an existing local Node runtime, Playwright vi
 
 ## Run and interpret
 
+The renderer states one source coordinate system at both resolutions. The local executor passes actual results directly to the final delivery context and identifies checks on drafts. A returned document can still dispute access despite a recorded operation. The report flags such language for inspection and also shows any missing image scale or target quality comparison. These warnings do not change frozen votes.
+
+To read an earlier ledger after an implementation change, use `--report --receipt ORIGINAL_PIN` with the original inputs. The command checks the prior implementation digest, exact assignment, plan, evidence and masked ballot bindings. The receipt can never authorize execution. If the historical format is incompatible, use the original checkout.
+
 Inspect the no-call preview. Include the ordered scope, costs, unknowns, limits and the exact comparison in one request for approval. Resolve any due maintenance. A modified comparison or implementation needs a fresh preview. Only for the approved first measurement under verified subscription-only conditions, use the same command with `--approve PIN --reviewed --subscription-only --first-measurement --json` in place of `--plan --json`. Include the same bank option when applicable. Limits stop new calls between turns. Concurrent work and delayed readings can cross the threshold. Keep missing usage on hold.
 
 The independent reading never sees the answer key. It records proposals before the source operation is sealed by the article entry point. A predeclared operation ensures reproducible coverage whether or not it was rediscovered. A matching paragraph alone cannot prove discovery. Every eligible pair is scheduled on both sides before any quality decision. Never stop because all ordinary results passed.

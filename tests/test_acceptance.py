@@ -262,3 +262,65 @@ def test_private_run_cannot_be_reused_or_become_a_success_by_file_presence(tmp_p
     bench = runpy.run_path(str(ROOT/"scripts"/"bench.py"))
     assert bench["main"](["acceptance",str(directory),"--report"])==0
     assert "双侧交付 0/6" in capsys.readouterr().out
+
+
+def test_old_receipt_is_bound_to_inputs_and_only_available_to_reports(tmp_path,monkeypatch,capsys):
+    home = tmp_path/"private-home"
+    monkeypatch.setenv("BRIEFBENCH_HOME",str(home))
+    folder = tmp_path/"input"
+    folder.mkdir()
+    (folder/"articles.txt").write_text(URL)
+    (folder/"techniques.txt").write_text("1. Example")
+    (folder/"plan.json").write_text(json.dumps(plan()))
+    old = freeze(plan())
+    pin = old["approval"]
+    assert old["implementation"]!=CLI["implementation"](ROOT)
+    ledger = home/"acceptance"/pin
+    ledger.mkdir(parents=True)
+    CLI["write"](ledger/"frozen.json",dict(preview=old,plan=plan()))
+    query = [str(folder),"--receipt",pin]
+    with pytest.raises(ConfigError,match="read-only"):
+        CLI["main"]([*query,"--approve",pin],ROOT)
+    assert CLI["main"]([*query,"--report"],ROOT)==0
+    assert json.loads(capsys.readouterr().out)["approval"]==pin
+    different = plan()
+    different["timeout"]+=1
+    (folder/"plan.json").write_text(json.dumps(different))
+    with pytest.raises(ConfigError,match="scope changed"):
+        CLI["main"]([*query,"--report"],ROOT)
+
+
+def test_report_flags_tool_contradictions_and_missing_scale_without_regrading():
+    limit = CLI["measurement_limits"]
+    item = dict(content="本次工具不可用",trace=[dict(receipt=dict(name="example"))])
+    pair = {"ordinary":item, "advice":dict(content="done",trace=[])}
+    assert "check reported use against receipt" in limit("lookup",pair)
+    assert "image units" in limit("image",pair)
+    for product in pair.values():
+        product.update(reference={"width":110,"height":99},content="Read successfully.")
+    assert not limit("image",pair)
+    assert "receipt" in item["trace"][0]
+
+
+def test_image_comparison_normalizes_both_visible_prompts_and_the_receipt(tmp_path):
+    s = dict(study(),change="image",kind="image",action="Read the diagram carefully.")
+    case = dict(s["cases"][0],diagram=dict(width=550,height=275))
+    (tmp_path/"result.json").write_text(json.dumps(dict(measurements=[29,31])))
+    requests = []
+    def call(role,prompt,schema,images,arm):
+        requests.append(prompt)
+        return {"use":True} if role=="choice" else {"content":"Two pixels."}
+    pair = {arm:TASKS["delivery"](tmp_path,s,case,arm,call) for arm in a.ARMS}
+    assert all("550 × 275" in prompt for prompt in requests)
+    assert all("无需再次缩放" in prompt for prompt in requests)
+    for side in a.ARMS:
+        assert pair[side]["trace"][0]["receipt"]["reference"]==pair[side]["reference"]
+        assert pair[side]["trace"][0]["receipt"]["measured_pixels"]==[29,31]
+    assert not CLI["measurement_limits"]("image",pair)
+
+
+def test_no_receipt_is_not_reported_as_execution():
+    absent = TASKS["handoff"]({"decision":{"command":"skip"}})
+    done = TASKS["handoff"]({"decision":{"command":"run"},"receipt":{"command":"check sample","output":"failed"}})
+    assert "未选择执行" in absent and "已经按你的选择执行" not in absent
+    assert "已经按你的选择执行" in done and "failed" in done and "初稿" in done
