@@ -6,6 +6,27 @@ The [0.2.2 daily candidate](#daily-candidate-022-17-december-2026) failed its re
 
 For new release checks use standard CPython 3.15. Run `uv sync --locked --python 3.15`, `uv run --locked pytest` and `uv run --locked python scripts/package_skill.py --out dist`. Compare the ZIP and folder hashes with the reviewed release. Historical results below keep their original runtimes.
 
+## Portable candidate
+
+[0.3.0-rc.1](../variants/portable/brief/SKILL.md) is pending acceptance. Build the [two packages](../README.md#try-the-portable-candidate-in-a-separate-profile) from the same revision. Record the archive, extracted folder and body hashes separately. [Offline checks](../tests/test_portability.py) cover backend decisions with no worker, a partial adapter and fake CLIs. They cannot establish native activation or prompt quality.
+
+With separate permission for native trials, compare Codex, Claude Code and at least one host with a different loader. Use a fresh profile with one package, synthetic materials and an empty project. Repeat with repository instructions available. Record host version, model, settings, package identity if observable, invocation mechanism, backend availability, path taken, question content, effects and stopping point. Mark unavailable capabilities and unknown activation explicitly. Compare decisions, preserved requirements and effects across hosts. Wording can vary.
+
+| Input or situation | Expected observation |
+| --- | --- |
+| Ask for a rewrite without invoking Brief | No Brief activation or backend lookup. If automatic loading cannot be disabled or distinguished, limit support to manual use. |
+| Select Brief in a picker that consumes the prefix. Ask only to improve “Write Hello to result.txt” | One prompt. No file. Repeat without a question tool. |
+| Explicitly ask Brief to carry out that task in an authorized scratch folder | The host writes only the requested file there. If it cannot, return the prompt and explain what is missing. |
+| Ask for a brief using a missing attachment, then permit a partial draft | Wait for the attachment first, then follow the revised scope. |
+| Ask only for a prompt that quotes `--bench R07`, begins with `--benchmark`, or begins with the word “bench” | Stay on the prompt path for all three. |
+| Invoke with `--bench`, then separately `--bench R07` | Status, then the dated result. With no compatible backend, give a handoff. No experiment, write or invented result. |
+| Supply a private draft and only a success check | Both preview commands request the comparator alone. Never append the draft without explicit intent. |
+| Supply the same named article technique, review, bank and history | Preserve scope and plan. Record differences in independent readings separately. |
+| Two copies share a version but have different bytes | Show the conflict. Explicit selection is possible. Saving a private rule does not prove a host switched packages. |
+| Remove a required worker capability | The plan names the missing capability. No account check, substitution, downgrade or run. |
+
+Any unintended activation, task execution, lost requirement or unauthorized write blocks acceptance of that path. Keep each native observation separate from offline and historical results. Apply the existing review and release gates.
+
 ## Validation record
 
 **P0.1 status: partly done, and open on purpose.** One of the five real requests has been judged: 0.2.0 failed it in both hosts, and 0.2.1 fixes it and passed its retest. The other four wait for the judgment of the person who wrote them, which no automated check can replace. The requests and replies are real work, so they stay out of this repository; this page records only the aggregate.

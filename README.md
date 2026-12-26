@@ -160,14 +160,23 @@ Write your prompt, then call the skill: `/brief` in Claude Code (`/brief:brief` 
 
 ### Install
 
-Two hosts are maintained for now: Claude Code, and Codex, including the Codex built into the ChatGPT desktop app. This repository is the install source. Its root is a plugin in the open [Agent Plugins](https://agent-plugins.org) format, and its one skill is `skills/brief/`. Install it one way per host: a plugin and a linked folder together give you two copies.
+The 0.2.1 plugin has two maintained install targets, Claude Code and Codex (including the ChatGPT desktop app). This repository is the install source. Its root is a plugin in the open [Agent Plugins](https://agent-plugins.org) format, and its one skill is `skills/brief/`. Install it one way per host: a plugin and a linked folder together give you two copies.
 
 | Host | Install | How updates reach you | Checked |
 |---|---|---|---|
 | Claude Code | `/plugin marketplace add Freedom-Jack/briefbench`, then `/plugin install brief@briefbench`. Call it with `/brief:brief`, since Claude Code has a `/brief` command of its own | Only after you turn on auto-update for `briefbench` (`/plugin` → Marketplaces), or when you run `claude plugin update brief@briefbench`. Then run `/reload-plugins` | GitHub installation and enabled 0.2.0 verified with CLI 2.1.330. Interactive invocation of that install remains open. |
 | Codex, and the ChatGPT desktop app | `codex plugin marketplace add Freedom-Jack/briefbench`, then `codex plugin add brief@briefbench` | On their own in the Codex CLI, which checks at each start and installs what is on `main`. Not documented for the desktop app | GitHub installation and enabled 0.2.0 verified with CLI 0.171.0-alpha.13.2. Interactive invocation of that install remains open. |
 
-Other hosts aren't maintained. The skill is a standard Agent Skills folder, so a host that reads one may run it, untested; [design-research.md](docs/design-research.md), section 9, records how the other hosts install and update skills, with dated sources.
+### Try the portable candidate in a separate profile
+
+The [0.3.0-rc.1 candidate](variants/portable/brief/SKILL.md) has one set of instructions for any host that can explicitly invoke a skill. Select Brief in the host's picker or deliberately request it by name. Ask for a prompt to get a copyable draft. An authorized task can continue here. Only a first standalone `--bench` argument requests a preview. Without the backend the skill prepares a handoff.
+
+```bash
+uv run python scripts/package_skill.py --skill variants/portable/brief
+uv run python scripts/package_skill.py --skill variants/portable/brief --standard
+```
+
+Install one extracted `brief/` folder using the host's skill installer. Use the second archive for clients requiring standard fields only. It omits the native activation controls. Use it only with explicit invocation, or paste the instructions manually if automatic loading cannot be ruled out. No project instructions are needed. See [workspace setup](docs/paired-screen.md#connect-a-workspace) for previews and [acceptance](docs/skill-acceptance.md#portable-candidate) for the pending host checks. The released plugin is unchanged.
 
 ### From a clone, always current
 
@@ -178,7 +187,7 @@ ln -sfn "$PWD/skills/brief" ~/.claude/skills/brief    # Claude Code
 ln -sfn "$PWD/skills/brief" ~/.agents/skills/brief    # Codex and the ChatGPT desktop app
 ```
 
-Remove an older copied folder first, or `ln` puts the link inside it. A link follows the clone: after `git pull`, both hosts read the new version without a reinstall. Linked into Claude Code, it answers to `/brief`; in Codex, `$brief` runs it and it doesn't start on its own (checked 2026-11-04). The bench's `brief` treatment reads only these links or copies, never a plugin: with the plugin installed, run the bench with `skill:skills/brief` from the clone instead.
+Remove an older copied folder first, or `ln` puts the link inside it. A link follows the clone: after `git pull`, both hosts read the new version without a reinstall. Linked into Claude Code, it answers to `/brief`; in Codex, `$brief` runs it and it doesn't start on its own (checked 2026-11-04). Check `briefbench bench preview --daily` for the comparison package. A verified private copy takes precedence. Otherwise personal copies must agree, and a machine with none falls back to the checkout. For a plugin or another folder use `--brief-dir FOLDER` with that preview and `skill:FOLDER` in your comparison.
 
 ### Versions
 
@@ -205,8 +214,8 @@ no model calls. Cards leave Brief unchanged. Only when you choose a
 `--keep ID --rule FILE --yes` adds it to your private Brief regardless of
 the source verdict. Use `--undo ID --yes` to remove it.
 The source result and your untested personal wording appear separately.
-`/brief --bench` will lead here once the
-[0.2.3 candidate](variants/bench-entry/brief/SKILL.md) passes its check.
+The portable candidate and the earlier [routing candidate](variants/bench-entry/brief/SKILL.md)
+recognize an explicit `--bench` request. Version 0.2.1 returns a prompt.
 
 Look up a registered source with `uv run briefbench test Q09`. A plan
 alone has no measured effect. Save a reviewed private receipt locally
@@ -312,7 +321,7 @@ checked only when the backend is used. A due review pauses model work until its
 completion is recorded; it creates no schedule or automatic experiment. Follow
 [the maintenance procedure](docs/maintenance.md).
 
-`init` asks for anything you leave out and shows the exact commands before freezing them. Treatments: `original`, `brief` (your installed skill), `skill:<folder>` (another version), `snippet:<file>` (your prompt plus a claimed tip), and `clarified` (your prompt plus the skill's questions and your answers, unrewritten, which separates the information from the rewriting). The default two-step rule can stop early. For a fixed-size study, `--rule fixed:50` sets one analysis after 50 trials. Each `ab` invocation still runs one trial. A published result also follows the method in [docs/design.md](docs/design.md), "A method for public results". An optional judge from a third vendor (`--judge claude-code` when Codex does the work) rules after your pick, only in repos where you allow it, and never decides. Run `briefbench ab --aa` on a few tasks first: the same treatment in both arms shows how noisy your setup is.
+`init` asks for anything you leave out and shows the exact commands before freezing them. Treatments: `original`, `brief` (the selection shown by `bench preview --daily`), `skill:<folder>` (another version), `snippet:<file>` (your prompt plus a claimed tip), and `clarified` (your prompt plus the skill's questions and your answers, unrewritten, which separates the information from the rewriting). The default two-step rule can stop early. For a fixed-size study, `--rule fixed:50` sets one analysis after 50 trials. Each `ab` invocation still runs one trial. A published result also follows the method in [docs/design.md](docs/design.md), "A method for public results". An optional judge from a third vendor (`--judge claude-code` when Codex does the work) rules after your pick, only in repos where you allow it, and never decides. Run `briefbench ab --aa` on a few tasks first: the same treatment in both arms shows how noisy your setup is.
 
 On a tiny task, a Codex arm used about 80,000 to 100,000 tokens of plan usage, each headless call to the rewriter about 20,000 to 40,000, and each judge call about 20,000.
 

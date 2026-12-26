@@ -106,31 +106,49 @@ def _daily(*extra, fails=False, text=False):
     return data
 
 
-def test_daily_preview_uses_the_alias_order_without_installing_or_writing(agents):
+def test_daily_preview_never_breaks_a_conflict_by_alias_order(agents):
     home = log.data_dir(os.environ)
     prior = set(home.rglob("*"))
     shipped = treatments.brief_files(ROOT/"skills/brief")
     result = _daily()
     assert result["source"] == "checkout" and not result["installations"] and result["matches_checkout"]
     assert result["installation_sha256"] == {}
-    assert result["treatment"] == "skill:skills/brief" and result["version"] == "0.2.1"
-    assert "skill:skills/brief" in _daily(text=True)
+    assert result["treatment"] == "brief" and result["version"] == "0.2.1"
+    assert "Use brief in the bench" in _daily(text=True)
     first, second = [Path(name).expanduser() for name in treatments.SKILL_DIRS]
     for folder, files in [(second, shipped), (first, {"SKILL.md": shipped["SKILL.md"]+b"\nLocal line.\n"})]:
         folder.parent.mkdir(parents=True)
         assert treatments.keep_skill(folder, files, True)
         result = _daily()
-        assert result["source"] == "~/" + folder.relative_to(Path.home()).as_posix()
-        assert result["sha256"] == treatments.parse("brief", os.environ, ROOT)["sha256"]
-        assert result["treatment"] == "brief"
-    assert result["installations"] == list(treatments.SKILL_DIRS) and not result["matches_checkout"]
+        if folder == second:
+            assert result["source"] == "~/" + folder.relative_to(Path.home()).as_posix()
+            assert result["sha256"] == treatments.parse("brief", os.environ, ROOT)["sha256"]
+            assert result["treatment"] == "brief"
+    assert result["installations"] == list(treatments.SKILL_DIRS) and result["matches_checkout"] is None
     locations = list(treatments.SKILL_DIRS)
-    assert result["installation_sha256"] == dict(zip(locations, [result["sha256"], result["checkout_sha256"]]))
-    text = _daily(text=True)
-    assert "differs from checkout" in text and "differs from daily" in text and "matches daily" in text
+    exact = _daily("--brief-dir", str(first))
+    assert result["installation_sha256"] == dict(zip(locations, [exact["sha256"], result["checkout_sha256"]]))
+    assert result["source"] == "conflict" and result["sha256"] is result["treatment"] is None
+    assert result["next_action"] == "choose_brief" and "No selection" in _daily(text=True)
+    assert exact["activation"] == "unknown" and exact["source"] == "specified"
+    assert treatments.parse(f"skill:{first}", os.environ, ROOT)["sha256"] == exact["sha256"]
+    with pytest.raises(treatments.ConfigError, match="differ"):
+        treatments.parse("brief", os.environ, ROOT)
+    with pytest.raises(treatments.ConfigError, match="differ"):
+        treatments.daily_base(ROOT, os.environ)
     (first/"unexpected").write_text("Local line")
-    assert "supported manual package" in _daily(fails=True)
+    assert _daily()["installation_sha256"][locations[0]] is None
+    assert "supported manual package" in _daily("--brief-dir", str(first), fails=True)
     assert treatments.brief_files(second) == shipped and set(home.rglob("*")) == prior and not agents()
+
+
+def test_incomplete_installation_does_not_fall_back_to_the_checkout(agents):
+    alias = treatments.SKILL_DIRS[0]
+    Path(alias).expanduser().mkdir(parents=True)
+    result = _daily()
+    assert result["source"] == "conflict" and result["installation_sha256"] == {alias: None}
+    assert _daily("--brief-dir", str(ROOT/"skills/brief"))["matches_checkout"]
+    assert not agents()
 
 
 def test_daily_detects_same_version_with_different_bytes_or_bad_alternate(monkeypatch, agents):
@@ -143,9 +161,9 @@ def test_daily_detects_same_version_with_different_bytes_or_bad_alternate(monkey
     path = second/"SKILL.md"
     path.write_bytes(path.read_bytes()+b"Local line.\n")
     changed = _daily()
-    assert changed["matches_checkout"] and changed["sha256"] == equal["sha256"]
+    assert equal["matches_checkout"] and changed["source"] == "conflict" and changed["sha256"] is None
     assert len(set(changed["installation_sha256"].values())) == 2
-    assert "differs from daily" in _daily(text=True)
+    assert "No selection" in _daily(text=True)
     path.write_bytes(b"Unsupported")
     assert _daily()["installation_sha256"][treatments.SKILL_DIRS[1]] is None
     assert "inspect package" in _daily(text=True)

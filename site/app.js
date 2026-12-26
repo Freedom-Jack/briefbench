@@ -1976,7 +1976,9 @@ function briefLauncher() {
     alert.textContent = "";
   }}, h("option", {value:"$brief"}, "Codex"),
   h("option", {value:"/brief:brief"}, t("Claude Code · plugin", "Claude Code · 插件")),
-  h("option", {value:"/brief"}, t("Claude Code · linked folder", "Claude Code · 目录链接")));
+  h("option", {value:"/brief"}, t("Claude Code · linked folder", "Claude Code · 目录链接")),
+  h("option", {value:t("Use the Brief skill to improve this prompt.", "请用 Brief 技能改写这条提示词。")},
+    t("Other host · explicit request", "其他宿主 · 明确请求")));
   const copy = h("button", {type:"button", class:"brief-button", onclick:async () => {
     const command = invocation.value;
     try {

@@ -52,23 +52,26 @@ def test_a_public_id_gets_the_fixed_result_card_and_search_words_get_a_list():
 def test_private_materials_get_a_test_card_and_pasted_text_stays_private(tmp_path):
     folder = ROOT / "skills" / "brief"
     skill = card(str(folder))
-    assert lines(skill)["Detected"] == "private rewriting skill" and skill["missing"] == ["success check"]
-    command = shlex.split(lines(skill)["Next"].split(" · ", 1)[0])
+    assert lines(skill)["Detected"] == "private rewriting skill" and skill["missing"] == ["measure"]
+    assert skill["next_action"] == "ask" and "briefbench init" not in lines(skill)["Next"]
+    command = shlex.split(lines(card(str(folder), "--measure", "tests pass"))["Next"].split(" · ", 1)[0])
     assert command[-2:] == ["--b", f"skill:{folder}"]
     assert "Nothing runs" in lines(skill)["Approval"]
     pasted = card("-", "--measure", "tests pass", stdin="Write the plan before any code.\n")
     saved = log.data_dir(os.environ) / "inputs"
     path, = saved.iterdir()
-    assert path.read_text() == "Write the plan before any code.\n" and not pasted["missing"]
+    assert path.read_text() == "Write the plan before any code.\n" and pasted["missing"] == ["control"]
     assert_private(saved)
     assert_private(path)
     assert lines(pasted)["Detected"].startswith("private prompt") and "F19" in lines(pasted)["Similar records"]
-    assert str(path) in lines(pasted)["Next"] and run("-", stdin=" \n")[0] == 2
+    assert "briefbench init" not in lines(pasted)["Next"] and run("-", stdin=" \n")[0] == 2
+    snippet = card(str(path), "--as-snippet", "--measure", "tests pass", "--against", "original")
+    assert shlex.split(lines(snippet)["Next"].split(" · ", 1)[0])[-1] == f"snippet:{path}"
 
 
 def test_an_article_link_lists_its_recorded_advice_without_calls():
     c = card("https://www.ycrootaccess.com/p/boris-cherny-building-claude-code")
-    assert lines(c)["Detected"] == "article" and lines(c)["F01"] == "public record · briefbench test F01"
+    assert lines(c)["Detected"] == "article" and lines(c)["F01"] == "public record · briefbench test --lookup -- F01"
     assert "--source-url" in lines(c)["Next"]
 
 
@@ -93,8 +96,8 @@ def test_private_history_joins_url_card_and_page_without_overriding_public_grade
     experiment.write_private(path, {"R07": dict(notes=notes), "N24": dict(source=url, notes=notes)})
     assert card("R07")["verdict"] == "no-room" and lines(card("R07"))["Local · Verdict"] == "Local reading"
     assert lines(card("n24"))["Local · title"] == "Local title"
-    assert lines(card(url + "/#section"))["N24"] == "private record · briefbench test N24"
-    assert lines(card("local title"))["N24"] == "private record · briefbench test N24"
+    assert lines(card(url + "/#section"))["N24"] == "private record · briefbench test --lookup -- N24"
+    assert lines(card("local title"))["N24"] == "private record · briefbench test --lookup -- N24"
     page = tmp_path / "history.html"
     assert run("--page", str(page))[0] == 0 and "Local title" in page.read_text()
     assert_private(page)
@@ -114,7 +117,7 @@ def test_a_local_experiment_gets_the_same_result_card():
     c = card("fx")
     assert c["verdict"] == "helped" and lines(c)["Counts"] == "brief won 16 · original won 4 · ties 0"
     assert lines(c)["Failed and excluded"] == "0 failed, 0 rerun · 0 excluded" and "against your 50% cap" in lines(c)["Extra cost"]
-    assert c["evidence"].startswith("your development experiment") and "fx · briefbench test NAME" in lines(card())["Local results"]
+    assert c["evidence"].startswith("your development experiment") and "fx · briefbench score NAME" in lines(card())["Local results"]
 
 
 def test_keep_and_undo_change_only_the_private_brief_under_the_users_yes(tmp_path):

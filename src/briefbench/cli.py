@@ -251,7 +251,9 @@ def cmd_init(args, con, environ, cwd, secrets) -> int:
         args.a, args.b, growth = _screen_pair(args.from_screen, environ, args.daily, pending=pending)
     else:
         args.a, args.b = ("original" if args.a is None else args.a), ("brief" if args.b is None else args.b)
-    sides = {s:treatments.parse(spec, environ, cwd, drafts=pending) for s,spec in (("a",args.a),("b",args.b))}
+    selected = treatments.select_daily(entrypoints.ROOT, environ) if "brief" in (args.a, args.b) else None
+    sides = {s: selected.treatment() if spec == "brief" else treatments.parse(spec, environ, cwd, drafts=pending)
+             for s,spec in (("a",args.a),("b",args.b))}
     treatments.check_pair(sides["a"], sides["b"])
     rule = args.rule if isinstance(args.rule, dict) else _rule(args.rule)
     if args.net_min is not None or args.alpha is not None:
@@ -280,6 +282,11 @@ def cmd_init(args, con, environ, cwd, secrets) -> int:
         stage["growth"] = growth
     study = dict(name=args.name, rule=rule, strata=strata, scoring=args.scoring, interview=args.interview,
                  timeout_s=round(args.timeout*60), fidelity_policy=review, **stage, **sides)
+    def candidates(*required):
+        return sorted(name for name, agent in AGENTS.items() if set(required) <= agent.roles.keys())
+
+    role = _role("worker", args.scoring)
+    required = [_role("rewriter", args.scoring), _role("asker", args.scoring)] + (["answerer"] if check else [])
     if args.preview or formal:
         if sides["b"]["kind"] != "skill" or sides["a"]["kind"] not in ("original", "skill"):
             raise UsageError("--preview compares original or a skill with a candidate skill.")
@@ -297,14 +304,31 @@ def cmd_init(args, con, environ, cwd, secrets) -> int:
             plan["rebased_from"] = growth["rebased_from"]
             plan["warnings"].append("Same screened rule on a new daily Brief. Repeat the comparison and replication.")
         if args.preview:
+            # Check declared roles without probing accounts or selecting a substitute.
+            for label, chosen, roles_needed in (("worker", args.worker, [role]), ("rewriter", args.rewriter, required)):
+                eligible = [AGENTS[key] for key in candidates(*roles_needed) if not chosen or key == chosen]
+                if check:
+                    eligible = [adapter for adapter in eligible if adapter.confines_reads]
+                if label == "rewriter" and args.interview == "session":
+                    eligible = [adapter for adapter in eligible if "task-interviewer" in adapter.roles
+                                and adapter.message and (adapter.session or adapter.turn_done)]
+                if not eligible:
+                    plan["blocked_by"].append(f"No compatible {label} adapter for this design.")
+            if selected:
+                plan["bench_selection"] = dict(source=selected.source, activation="unknown",
+                                               sha256=treatments.files_sha256(selected.files))
             con.stdout.write(strip_controls(scrub(json.dumps(plan, indent=2), secrets)) + "\n")
             return 0
         require(not plan["blocked_by"], " ".join(plan["blocked_by"]))
         for warning in plan["warnings"]:
             con.say(warning)
-    names = sorted(AGENTS)
+    if selected:
+        con.say(f"Bench selection · {selected.source} · SHA-256 {treatments.files_sha256(selected.files)} · native activation unknown")
+    names = candidates(role)
+    require(args.worker or names, "No execution adapter provides the required worker role. Preview only.")
     name = args.worker or con.pick("Worker: the agent CLI that does the task", names, names[0])
-    role = _role("worker", args.scoring)
+    AGENTS[name].require_roles(role)
+    require(not check or AGENTS[name].confines_reads, f"{name} can't yet be kept from reading other folders. Choose another worker.")
     roles = {"worker": _agent_settings(name, "worker", args.worker_model, con, environ, role)}
     workers = None
     if any(getattr(args, field, None) is not None for field in
@@ -314,7 +338,6 @@ def cmd_init(args, con, environ, cwd, secrets) -> int:
         roles["worker"] = _worker_variant(roles["worker"], None, effort, role)
         workers = {s: _worker_variant(roles["worker"], getattr(args, f"{s}_worker_model"),
                                       getattr(args, f"{s}_worker_effort") or effort, role) for s in "ab"}
-    require(not check or AGENTS[name].confines_reads, f"{name} can't yet be kept from reading other folders. Choose another worker.")
     policy = roles["selector"] = roles["reviewer"] = None
     selectable = check and kinds == {"original"} and not (args.b_worker_model or args.b_worker_effort)
     if args.b_worker_review:
@@ -331,7 +354,12 @@ def cmd_init(args, con, environ, cwd, secrets) -> int:
         roles["selector"]["timeout_s"] = TIMEOUT_S["rewriter"]
     roles["asker"] = roles["rewriter"] = roles["answerer"] = None
     if has_skill:
-        name = args.rewriter or con.pick("Rewriter: the agent CLI that runs the skill headless", names, roles["worker"]["agent"])
+        names = candidates(*required)
+        require(args.rewriter or names, "No execution adapter provides the required rewriting roles. Preview only.")
+        default = roles["worker"]["agent"]
+        name = args.rewriter or con.pick("Rewriter: the agent CLI that runs the skill headless", names,
+                                        default if default in names else "")
+        AGENTS[name].require_roles(*required)
         require(not check or AGENTS[name].confines_reads, f"{name} can't yet be kept from reading other folders. Choose another rewriter.")
         writer = roles["rewriter"] = _agent_settings(name, "rewriter", args.rewriter_model, con, environ, _role("rewriter", args.scoring))
         for role in ("asker", "answerer") if check else ("asker",):
@@ -344,9 +372,10 @@ def cmd_init(args, con, environ, cwd, secrets) -> int:
             raise UsageError("this rewriter has no confined interview session preset.")
         argv = _template(agent, writer["argv"][0], "task-interviewer", writer["model"] or "")
         roles["asker"].update(argv=argv, session_version=agent.session_version)
-    judge_name = args.judge or con.pick("Judge: an agent CLI from a third vendor, or none", names + ["none"], "none")
+    judge_name = args.judge or con.pick("Judge: an agent CLI from a third vendor, or none", candidates("judge") + ["none"], "none")
     roles["judge"] = None
     if judge_name != "none":
+        AGENTS[judge_name].require_roles("judge")
         taken = {r["vendor"] for r in (roles["worker"], roles["rewriter"]) if r}
         require(AGENTS[judge_name].vendor not in taken, "The judge must come from neither the worker's vendor nor the rewriter's.")
         roles["judge"] = _agent_settings(judge_name, "judge", args.judge_model, con, environ)
@@ -523,6 +552,7 @@ def _worker_variant(base, model, effort, role):
 
 def _ready(name: str, environ):
     """The agent and its executable, once its login is checked: briefbench runs only on a plan login."""
+    ConfigError.reject_if(name not in AGENTS, "The selected execution adapter is unavailable. Keep the original plan.")
     agent = AGENTS[name]
     executable = agent.find()
     ConfigError.reject_if(not executable, f"{name} isn't installed, or isn't on PATH. {agent.login_fix}")
