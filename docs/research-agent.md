@@ -88,6 +88,8 @@ When carrying this choice into the CLI, the researcher writes a private file. Re
 
 Use `check` for an offline inspection or `gap` for a specific remaining comparison. Only `gap` can accompany `--pick N --plan --prepare` for an already eligible saved design. Save the underlying design separately using the original `--save` flow. Pass the same decision file for preparation. No choice adds eligibility or changes the frozen scope. Keep the file for explicit replay. A revised plan or changed evidence requires reconsideration. A new goal needs its own judgment even on the same lookup.
 
+For a requested comparison, continue past a practice `gap`. If still at `draft`, supply `evaluation` and `value` in the reading. Check the active profiles in [article coverage](../bench/article-coverage.json). For a different instruction on compatible tasks, set `effect` to the registered mapping and explain `borrow`. Recheck without `--decision` and reassess the new pin. Follow `prepare_picks` through both actual inputs and checks, then `preview_picks` through the no-call plan without `--decision`. If blocked, identify the inspected task, missing observation and smallest repair. For an ordering claim, two different sequences can have the same final result and action count. Check that ordered events survive.
+
 For a final practical answer use `stop` or `reuse`, or add advice alongside a remaining gap. For example, a requested convention may need no trial.
 
 ```json

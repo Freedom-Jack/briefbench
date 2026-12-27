@@ -156,6 +156,24 @@ def test_no_prior_answers_in_first_read_and_no_silent_change_of_question(invoke,
     assert read("--summary")["local_history"]["warnings"]
 
 
+def test_named_gap_keeps_design_work_visible_without_granting_preparation(invoke,tmp_path):
+    from test_research import question
+
+    doc,item = question()
+    review = invoke("bench article",doc)["source_review"]["review"]
+    review.update(scope="named",candidates=[dict(quote=item["quote"],kind=item["kind"],condition=item["condition"],
+        filter=dict(origin="taught",fixed="Resolve eligibility",ordinary="Choose whether to ask",
+                    reason="A clarification may resolve a missing rule"))])
+    flags = ("--review-file",write(tmp_path/"reading.json",review),"--summary")
+    draft = invoke("bench article",doc,*flags)
+    note = dict(pin=draft["local_history"]["questions"]["1"]["pin"],action="gap",goal="Resolve eligibility",
+                gap="Incremental effect of asking",reason="Ordinary work may already ask",flip="No missed decisions")
+    result = invoke("bench article",doc,*flags,"--decision",write(tmp_path/"gap.json",{"1":note}))
+    assert "evaluation.role" in result["next"] and "borrow" in result["next"]
+    assert result["lock"]==draft["lock"] and not result["prepare_picks"] and not result["preview_picks"]
+    assert not result["approved"] and not result["model_calls"]
+
+
 def test_only_an_existing_eligible_gap_can_reach_preparation(invoke,tmp_path):
     doc,item,bank = design()
     run = inputs(invoke,tmp_path,doc,bank,item)
@@ -174,6 +192,15 @@ def test_only_an_existing_eligible_gap_can_reach_preparation(invoke,tmp_path):
     note["action"] = "gap"
     preview = evaluate("--summary")
     assert preview["prepare_picks"]==["1"] and not preview["preview_picks"]
+    assert "--pick 1 --plan --prepare" in preview["next"]
+    entry = ("test --evaluation",doc,"--review-file",str(tmp_path/"judgments.json"),"--bank",str(tmp_path/"bank.json"))
+    plain = dict(invoke(*entry)["lines"])
+    assert "briefbench bench article" in plain["Next"] and "--bank BANK" in plain["Next"]
+    assert "replace --save with --pick 1 --plan --prepare" in plain["Full batch"]
+    card = invoke(*entry,"--decision",str(tmp_path/"choice.json"))
+    step = dict(card["lines"])["Next"]
+    assert step==preview["next"] and "briefbench bench article FILE --review-file REVIEW" in step
+    assert "--bank BANK" in step and "--save without --decision" in step and "--prepare --decision CHOICE" in step
     prepared = evaluate("--pick","1","--plan","--prepare")
     assert prepared["practice"]["action"]=="gap" and not prepared["approved"] and prepared["model_calls"]==0
     assert "reviewed preview" in evaluate("--pick","1","--plan",fail=True)

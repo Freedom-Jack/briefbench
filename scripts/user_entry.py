@@ -413,10 +413,10 @@ def article(subject, url, screen, *options):
                     rows.append(("Added to article",f"{add['assignments']} assignments · up to {add['max_new_calls']} turns · "
                                  f"{add['new_tokens']:,} reserved tokens with shared controls"))
                 rows += [("Targets",", ".join(d["targets"])),("Guards",", ".join(d["guards"]))]
-                if not d["blockers"]:
-                    rows.append(("Batch",f"After --save, append --pick {c['pick']} --plan to the same bench article review."))
-                if decision.get("assemble"):
-                    rows.append(("Full batch",f"After --save, append --pick {c['pick']} --plan --prepare to build all inputs locally."))
+                if not decision_note and not d["blockers"]:
+                    rows.append(("Batch",f"Use briefbench bench article with --save, then replace --save with --pick {c['pick']} --plan."))
+                if not decision_note and decision.get("assemble"):
+                    rows.append(("Full batch",f"Use briefbench bench article with --save, then replace --save with --pick {c['pick']} --plan --prepare to build all inputs locally."))
                 if decision.get("mode")=="blind":
                     rows.append(("Review","Two readers in opposite orders. Qualify the ordinary side first. Reading cost is separate."))
     for panel,estimate in info.get("diagnostic_estimates",{}).items():

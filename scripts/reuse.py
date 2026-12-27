@@ -249,9 +249,13 @@ def article(doc,plan,public,decision,details,read_input):
 
 def route(info,results,notes):
     info["local_history"] = results
+    article = (" Use briefbench bench article FILE --review-file REVIEW --json for preparation and preview. "
+               "Keep the same original file, review and any --source-url URL and --bank BANK.")
     if not notes:
         if results["records"] or results["warnings"]:
             info["next"] = "Check local_history before further work. Topic and URL matches alone cannot settle a question. "+info["next"]
+        if info.get("prepare_picks"):
+            info["next"] += article
         return
     info["practice"] = notes
     # This overlay can only withdraw options. Never edit the shared plan or add a ready pick.
@@ -263,6 +267,24 @@ def route(info,results,notes):
     for key in ("first","evidence_first"):
         if key in priorities:
             priorities[key] = [k for k in priorities[key] if k not in held]
-    info["next"] = ("Follow practice by pick. Stop or reuse ends planning. Check existing work without generation for check. "
-                    "For gap, only inspect the stated uncertainty if the original design fits. "
-                    "The frozen design and cold totals remain hypothetical. No execution or adoption.")
+    info["next"] = ("Stop or reuse ends planning. Check existing work without generation for check. " if held else "")
+    info["next"] += "Estimates are hypothetical. No execution or adoption."
+    if info["prepare_picks"]:
+        info["next"] += article
+    # A practice gap can precede the design. Only point to work still available for that pick.
+    for pick,note in notes.items():
+        if note["action"]!="gap":
+            continue
+        if pick in info["preview_picks"]:
+            step = f"Add --save first. Replace it with --pick {pick} --plan. Omit --decision from both. Check controls and costs."
+        elif pick in info["prepare_picks"]:
+            step = (f"Add --save without --decision. Replace --save with --pick {pick} --plan --prepare --decision CHOICE "
+                    "using the same decision file. "
+                    "Inspect both arms and their checks before reviewing task fit.")
+        else:
+            work = next((v for v in priorities["work"] if v["pick"]==pick),{})
+            step = work.get("inspect","Review the evidence and remaining blockers.")
+            if work.get("action")=="draft requested comparison":
+                step += (" Check existing tasks for fit. For a new instruction on compatible work, explain borrow "
+                         "alongside effect. Recheck the revised review without --decision and reassess the new pin.")
+        info["next"] += f" Pick {pick}. {step}"

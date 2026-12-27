@@ -543,6 +543,8 @@ Everything stays under `~/.briefbench/`, created at mode 0700, which keeps every
 
 ### Agent walkthrough
 
+For a practice `gap`, [reuse.route](../scripts/reuse.py) points back to the pick's design, offline preparation or native preview. The decision grants no eligibility. Follow [the research guide](research-agent.md#decide-what-to-reuse) when changing the design or reusing tasks.
+
 For a [complete local assignment](acceptance.md), `bench acceptance` dispatches through `scripts/bench.py` to `scripts/acceptance.py`. The original lists, frozen scope and coverage checks live in `briefbench.acceptance`. `scripts/acceptance_tasks.py` renders separate work and review contexts. See [offline regressions](../tests/test_acceptance.py).
 
 [Reuse a completed assignment](acceptance.md#reuse-a-completed-assignment) through `scripts/reuse.py`. Both registration and lookup use `acceptance.read_report`. Preview checks hidden query contrasts and surfaces shared work. Reports rebuild case observations separately from the original indexed grades. `user_entry.with_history` displays separate records. After the host reading, `screen.evaluate` attaches those leads outside the frozen plan. [Researcher choices](research-agent.md#decide-what-to-reuse) pass through `research.practice` and `historical_basis` to check cited observations and can narrow offline preparation in `screen.reviewed_recipe`. Only `research.finish` handles formal study judgments. See [replay and planning tests](../tests/test_reuse.py).
