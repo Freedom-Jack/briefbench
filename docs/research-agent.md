@@ -102,6 +102,35 @@ For a flagged private comparison, anchor reuse or positive history-based advice 
 
 The program verifies the observation against the retained pair. You judge whether the task and actual intervention match the question. Look at `shared` before treating a renamed task as independent evidence. For an important extrapolation, look for one existing case with a different condition that could reverse the advice. If none exists, keep the advice local. Never infer actual use from a return, reduced rework from a preference, or a component effect from a combined change.
 
+### Find a stopped question again
+
+For a reviewed article with a saved plan, first check the exact `stop` on the usual preview. Use the source file, review, bank if applicable and practice decision together. Keep the plan save and the decision preview separate. To remember one pick locally, write a private JSON file outside Git. Review the title and the three display lines for ordinary viewing. Use a nonsensitive title you can type again. Copy the checked `practice[PICK].decision` digest from the preview.
+
+```json
+{
+  "title": "When should we duplicate the date on a notice?",
+  "pick": "1",
+  "decision": "<checked decision digest>",
+  "display": {
+    "scope": "Use on printed notices filed by date.",
+    "why": "The desk already requires this layout.",
+    "reopen": "Revisit if filing rules change."
+  },
+  "materials": {"examples/print.txt": "<SHA-256 of the reviewed file bytes>"}
+}
+```
+
+Use `{}` for no extra materials. Name reviewed supporting files relative to the link file or by absolute path. Check their relationship to this decision yourself. A matching digest verifies the file version only. The private record retains the decision and absolute file references. Keep those files available.
+
+```sh
+briefbench test --evaluation --review-file REVIEW --bank BANK --decision CHOICE --json -- SOURCE
+briefbench test --evaluation --review-file REVIEW --bank BANK --decision CHOICE --remember-stop LINK -- SOURCE
+briefbench test --lookup -- "When should we duplicate the date on a notice?"
+briefbench test --lookup --explain -- "When should we duplicate the date on a notice?"
+```
+
+For plain article text use `--source-url URL` in place of `--evaluation`. Omit `--bank BANK` if the plan had no bank. Only explicit retention writes a link. Exact title lookup shows historical researcher advice separately from measured results and plans. It checks the saved plan, original inputs and current preview again. Treat an incomplete or changed review as historical only. Inspect conflicts individually. In private, add `--explain` for the decision, exact pick, saved plan and file locations. Check the actual materials and seek any required approval separately before new work.
+
 ## Give a good idea a chance to fail
 
 Choose the least expensive comparison that can distinguish the outcomes that matter. Prefer a simpler method when it supports the same decision with the same confidence and safeguards. An early diagnostic can justify stopping. Report its limited coverage. Complete the applicable scope before claiming full coverage.

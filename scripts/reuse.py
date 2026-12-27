@@ -1,5 +1,7 @@
 """Local references to historical assignments. Never import grades or worker output."""
 from argparse import Namespace
+from collections import Counter
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -247,8 +249,152 @@ def article(doc,plan,public,decision,details,read_input):
     return result,decisions(decision,contexts,details,read_input,result["records"])
 
 
+def fingerprint(path):
+    path = private(path)
+    require(path.is_file(), "Keep the original private files available.")
+    with log.file_in(path, "rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def stop_preview(inputs, url, preview):
+    require(set(inputs) in ({"subject","review_file","decision"},{"subject","review_file","decision","bank"})
+            and all(Path(p).is_absolute() for p in inputs.values())
+            and (url is None or url.lower().startswith(("https://","http://"))), "Check the linked article inputs.")
+    flags = ["--"+key.replace("_","-")+"="+inputs[key] for key in ("review_file","bank","decision") if key in inputs]
+    return preview(inputs["subject"], url, *flags)
+
+
+def remember_stop(args, read_input, preview):
+    """Bind an explicit, display-safe title to one saved question and its checked decision."""
+    try:
+        path = private(args.remember_stop)
+        link = read_input(path)
+        require(set(link)=={"title","pick","decision","display","materials"} and
+                isinstance(link["display"],dict) and set(link["display"])=={"scope","why","reopen"} and
+                isinstance(link["materials"],dict), "Provide title, pick, decision, display and materials.")
+        title, pick = link["title"], link["pick"]
+        require(all(isinstance(s,str) and s.strip()==s and 0<len(s)<=240 and s.isprintable()
+                    for s in (title,*link["display"].values())) and not title.lower().startswith(("http:","https:"))
+                and isinstance(pick,str), "Use one safe question title and three short display lines.")
+        inputs = {k:str(private(p)) for k in ("subject","review_file","decision","bank") if (p:=getattr(args,k))}
+        hashes = {k:fingerprint(p) for k,p in inputs.items()}
+        card = stop_preview(inputs,args.source_url,preview)
+        n = card.get("practice",{}).get(pick,{})
+        require(n.get("action")=="stop" and link["decision"]==n["decision"],
+                "Use a checked stop and the exact practice decision digest for this pick.")
+        home = private(log.data_dir(os.environ))
+        lock = card["lock"]
+        plan = quality.load(home,"evaluation",lock)
+        note = read_input(Path(inputs["decision"]))[pick]
+        require(pick in plan["claims"] and digest(note)==n["decision"] and
+                all(fingerprint(p)==hashes[k] for k,p in inputs.items()), "The reviewed inputs changed.")
+        extras = {}
+        for name,expected in link["materials"].items():
+            file = private(path.parent/name)
+            require(name and fingerprint(file)==expected and str(file) not in extras,
+                    "Check the exact material versions and remove duplicate links.")
+            extras[str(file)] = expected
+        item = dict(title=title,pick=pick,lock=lock,note=note,display=link["display"],url=args.source_url,
+                    inputs=inputs,hashes=hashes,materials=extras)
+        work_records.safe(item)
+        target = home/f"stop-{digest(title)}-{digest(item)}.json"
+        require(log.keep(target,json.dumps(item,sort_keys=True).encode(),True),"Cannot retain this stop privately.")
+    except INVALID:
+        require(False,"Check the private stop link, saved plan and local files.")
+    return dict(card="stop",lines=[["Retained","Private researcher advice. Use test --lookup with the exact title."]],
+                **quality.BOUNDARY)
+
+
+def file_state(path,expected):
+    try:
+        if not private(path).exists():
+            return "missing"
+        return "matched" if fingerprint(path)==expected else "changed"
+    except (BriefbenchError,*INVALID):
+        return "unavailable"
+
+
+def inspect_stop(home,item,preview,details):
+    """A historical stop survives a missing file. Never substitute another plan or material."""
+    inputs, lock, pick, note = (item[k] for k in ("inputs","lock","pick","note"))
+    files = {k:file_state(p,item["hashes"][k]) for k,p in inputs.items()}
+    extra = {p:file_state(p,h) for p,h in item["materials"].items()}
+    try:
+        quality.load(home,"evaluation",lock)
+        if set(files.values())=={"matched"}:
+            card = stop_preview(inputs,item["url"],preview)
+            current = card["practice"][pick]
+            state = "verified" if card["lock"]==lock and current["decision"]==digest(note) else "version mismatch"
+        else:
+            state = "incomplete or changed inputs"
+    except (BriefbenchError,*INVALID):
+        state = "plan, version or evidence unavailable or changed"
+    row = dict(action="stop",basis=note["basis"],recommendation=note["recommendation"],display=item["display"],
+               review=state,inputs=files,materials=dict(Counter(extra.values())),**quality.BOUNDARY)
+    if details:
+        row.update(lock=lock,pick=pick,decision=note,paths=inputs,source_url=item["url"],supporting_files=extra)
+    return row
+
+
+def show_stops(result,title,details,preview):
+    """Read only explicitly linked exact titles. One title may name multiple distinct questions."""
+    home = log.data_dir(os.environ)
+    prefix = "stop-"+digest(title)
+    matches = sorted(home.glob(prefix+"-*.json"))
+    if not matches:
+        return
+    def describe(values):
+        return ", ".join(f"{key} {value}" for key,value in values.items())
+    rows, lines = [], []
+    if len(matches)>1:
+        lines.append(["Conflict","Multiple private links for this title. No selection. Check each question privately."])
+    for path in matches:
+        try:
+            private(path)
+            item = quality.load(home,prefix,path.stem.removeprefix(prefix+"-"))
+            require(item["title"]==title,"Wrong title.")
+            work_records.safe(item)
+            row = inspect_stop(home,item,preview,details)
+            rows.append(row)
+            lines.extend([["Stopped · researcher advice",research.RECOMMENDATIONS[row["recommendation"]]+" · "+row["display"]["scope"]],
+                          ["Why stop",row["basis"]+" · "+row["display"]["why"]],["Reopen",row["display"]["reopen"]],
+                          ["Review inputs",row["review"]+" · "+describe(row["inputs"])],
+                          ["Supporting files",describe(row["materials"]) or "none linked"]])
+            if details:
+                advice = row["decision"] | dict(status="Retained advice",label=research.RECOMMENDATIONS[row["recommendation"]])
+                lines.extend(advice_lines({row["pick"]:advice}))
+                lines.append(["Saved plan",row["lock"]])
+                lines.extend(row["paths"].items())
+                lines.extend(("Supporting file · "+state,name) for name,state in row["supporting_files"].items())
+                if row["source_url"]:
+                    lines.append(["Source URL",row["source_url"]])
+        except (BriefbenchError,*INVALID):
+            lines.append(["Warning","A private stop link is unreadable or changed. Check the original."])
+    lines.append(["Scope","Historical advice only. Verify task fit independently. No measurement or approval."])
+    if not details:
+        lines.append(["Details","Use --lookup --explain privately for reasons, versions and file locations."])
+    result["retained_stops"] = dict(conflict=len(matches)>1,unavailable=len(matches)-len(rows),records=rows)
+    prior = [line for line in result["lines"] if line[1]!="no matching record"]
+    if prior:
+        lines.append(["Other history","Check each result against its own question."])
+    result["lines"] = lines+prior
+
+
 def route(info,results,notes):
     info["local_history"] = results
+    # A hold can remove cases after assembly was proposed. Filter the presentation only.
+    candidates = info["prepare_picks"]
+    info["prepare_picks"] = [k for k in candidates if info["evaluation"]["claims"][k].get("cases")]
+    if candidates!=info["prepare_picks"]:
+        other = [k for k in info["prepare_picks"] if k not in info["preview_picks"]]
+        start, _, rest = info["next"].partition(" After --save, use --pick N --plan --prepare ")
+        suffix = rest.partition("before requesting any budget.")[2]
+        if not info["prepare_picks"]:
+            start = "No tasks available for preparation. Review holds and evidence before reopening."
+        if other:
+            start += (" After --save, use --pick N --plan --prepare to inspect every group for "+", ".join(other)
+                      +". Review incremental value and task fit in the private bank before requesting any budget.")
+        info["next"] = start+suffix
     article = (" Use briefbench bench article FILE --review-file REVIEW --json for preparation and preview. "
                "Keep the same original file, review and any --source-url URL and --bank BANK.")
     if not notes:

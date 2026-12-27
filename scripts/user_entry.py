@@ -1,4 +1,5 @@
 """The one user entry for `/brief --bench`: zero-call cards and results, and keep or undo in the private Brief."""
+from functools import partial
 import argparse, hashlib, json, os, re, runpy, shlex, sys
 from datetime import date
 from importlib import resources
@@ -288,9 +289,13 @@ def explain_lines(pick, detail, *, reported=False):
     return rows
 
 
-def article(subject, url, screen, *options):
+def article_info(screen, subject, url, *options):
     args = [subject, *options, *(["--source-url", url] if url else [])]
-    info = screen["screen"](argparse.ArgumentParser(allow_abbrev=False), args, ROOT, from_article=True, inspect=True)
+    return screen["screen"](argparse.ArgumentParser(allow_abbrev=False), args, ROOT, from_article=True, inspect=True)
+
+
+def article(subject, url, screen, *options):
+    info = article_info(screen,subject,url,*options)
     if (review:=info.get("source_review")) and "paragraphs" in review:
         return card("test","read original",[("Source",review["source"]),("Paragraphs",str(len(review["paragraphs"]))),
                     ("Read",review["task"]),("Next",info["next"])],source_review=review,**quality.BOUNDARY)
@@ -415,7 +420,7 @@ def article(subject, url, screen, *options):
                 rows += [("Targets",", ".join(d["targets"])),("Guards",", ".join(d["guards"]))]
                 if not decision_note and not d["blockers"]:
                     rows.append(("Batch",f"Use briefbench bench article with --save, then replace --save with --pick {c['pick']} --plan."))
-                if not decision_note and decision.get("assemble"):
+                if not decision_note and decision.get("assemble") and str(c["pick"]) in info["prepare_picks"]:
                     rows.append(("Full batch",f"Use briefbench bench article with --save, then replace --save with --pick {c['pick']} --plan --prepare to build all inputs locally."))
                 if decision.get("mode")=="blind":
                     rows.append(("Review","Two readers in opposite orders. Qualify the ordinary side first. Reading cost is separate."))
@@ -771,6 +776,7 @@ def with_history(args,screen,labels):
             notes = reuse["decisions"](args.decision,{"lookup":context},args.explain,screen["read_input"],records)
             result["practice"] = notes
             result["lines"] = reuse["advice_lines"](notes)+[line for line in result["lines"] if line[0]!="Next"]
+        reuse["show_stops"](result,subject,args.explain,partial(article_info,screen))
     return result
 
 
@@ -781,7 +787,19 @@ def show(c, structured):
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="briefbench test", allow_abbrev=False, description=__doc__)
     cli.arguments(parser, "test")
+    parser.add_argument("--remember-stop",type=Path,metavar="FILE",
+                        help="link one saved question to checked stop advice using a private display and file list")
     args = parser.parse_args(sys.argv[1:] if argv is None else argv)
+    if args.remember_stop:
+        allowed = {"remember_stop","subject","source_url","evaluation","review_file","bank","decision","json"}
+        require(args.subject and Path(args.subject).is_file() and (args.source_url or args.evaluation)
+                and args.review_file and args.decision and not any(v is not None and v is not False
+                for k,v in vars(args).items() if k not in allowed),
+                "Use --remember-stop only with a reviewed local article, its bank if any and --decision.")
+        screen = runpy.run_path(str(ROOT/"scripts/screen.py"))
+        reuse = runpy.run_path(str(ROOT/"scripts/reuse.py"))
+        return show(reuse["remember_stop"](args,screen["read_input"],
+                    partial(article_info,screen)),args.json)
     if args.handoff is not None:
         require(not any(v is not None and v is not False for k,v in vars(args).items() if k not in ("handoff","json")),
                 "Use --handoff alone or with --json.")

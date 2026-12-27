@@ -204,3 +204,155 @@ def test_only_an_existing_eligible_gap_can_reach_preparation(invoke,tmp_path):
     prepared = evaluate("--pick","1","--plan","--prepare")
     assert prepared["practice"]["action"]=="gap" and not prepared["approved"] and prepared["model_calls"]==0
     assert "reviewed preview" in evaluate("--pick","1","--plan",fail=True)
+
+
+def held_question(invoke,tmp_path,*,mixed=False):
+    doc,item,bank = design()
+    worker = dict(agent="fixture",version="v1",model="base",effort="normal")
+    op = dict(host="fixture",version="v1",model="base",effort="normal",tools=[],steps=[],command="none",system="none")
+    item.update(kind="workflow",operation=dict(ordinary=op,advice=op|dict(steps=["inspect each obligation"])))
+    bank["supplied_worker"] = worker
+    items = [item]
+    if mixed:
+        doc["text"] += "\n\nCheck cancellations separately."
+        items.append(item|dict(quote="Check cancellations separately",
+                    operation=dict(ordinary=op,advice=op|dict(steps=["check cancellation status"]))))
+    run = inputs(invoke,tmp_path,doc,bank,*items)
+    first = run("--save")
+    assert "1" in first["prepare_picks"]
+    pin = first["evaluation"]["claims"]["1"]["research"]["investment"]["pin"]
+    bank["decisions"] = {"1":dict(pin=pin,path="hold",reason="PRIVATE_low value")}
+    final = run("--save")
+    assert final["lock"]!=first["lock"] and "cases" not in final["evaluation"]["claims"]["1"]
+    assert final["evaluation"]["claims"]["1"]["assemble"]
+    return doc,run,first,final
+
+
+def test_no_preparation_for_taskless_hold_and_keep_real_sibling(invoke,tmp_path):
+    doc,run,_,frozen = held_question(invoke,tmp_path,mixed=True)
+    summary = run("--summary")
+    assert summary["lock"]==frozen["lock"]
+    assert summary["prepare_picks"]==frozen["prepare_picks"]==["2"]
+    assert "for 2." in summary["next"] and "for 1" not in summary["next"]
+    assert "No executable batch" in run("--pick","1","--plan","--prepare",fail=True)
+    assert run("--pick","2","--plan","--prepare")["materials"]["tasks"]
+    lines = run(card=True)["lines"]
+    assert "--pick 2 --plan --prepare" in str(lines) and "--pick 1 --plan" not in str(lines)
+
+
+def test_private_stop_in_fresh_processes_with_missing_and_conflicting_material(invoke,tmp_path):
+    import hashlib, json, subprocess, sys
+    from briefbench.paired_session import digest
+
+    _,_,remember = archive(tmp_path,invoke)
+    remember()
+    measured = invoke("test --lookup R07")
+    doc,run,first,final = held_question(invoke,tmp_path)
+    assert not final["prepare_picks"] and "--prepare" not in str(run("--summary"))
+    assert "--prepare" not in str(run(card=True))
+    home = log.data_dir(os.environ)
+    plans = {p:p.read_bytes() for p in home.glob("evaluation-*.json")}
+    assert len(plans)==2
+    note = advice(final["local_history"]["questions"]["1"]["pin"],investment="PRIVATE_threshold")
+    extra = tmp_path/"PRIVATE_pair"
+    extra.write_bytes(b"PRIVATE_input")
+    title = "Which checks help amended orders?"
+    link = dict(title=title,pick="1",decision=digest(note),materials={extra.name:hashlib.sha256(extra.read_bytes()).hexdigest()},
+                display=dict(scope="Complex orders",why="Simple counts already work",reopen="New costly omissions"))
+    opts = ["--evaluation",tmp_path/"article.json","--review-file",tmp_path/"judgments.json","--bank",tmp_path/"bank.json",
+            "--decision",write(tmp_path/"note.json",{"1":note}),"--remember-stop",tmp_path/"link.json"]
+    def call(*args,fail=False,text=False):
+        p = subprocess.run([sys.executable,"-c","from briefbench.cli import main; main()","test",
+                            *([] if text else ["--json"]),*args],capture_output=True,encoding="utf8")
+        if fail:
+            assert p.returncode==2 and not p.stdout and "Traceback" not in p.stderr,p
+            return p.stderr
+        assert p.returncode==0,p.stderr
+        return p.stdout if text else json.loads(p.stdout)
+    def retain(**kw):
+        write(tmp_path/"link.json",link)
+        return call(*opts,**kw)
+    def lookup(*flags,**kw):
+        return call("--lookup",*flags,"--",title,**kw)
+    def record():
+        return lookup()["retained_stops"]["records"][0]
+
+    assert "retained_stops" not in lookup()
+    link["decision"] = "0"*64
+    assert "digest" in retain(fail=True)
+    link["decision"] = digest(note)
+    assert "reviewed" in call(*opts,"--lookup",fail=True)
+    assert "reviewed" in call(*opts,"--keep","mine","--yes",fail=True)
+    assert "reviewed preview" in invoke("bench article",doc,"--review-file",str(tmp_path/"judgments.json"),
+        "--bank",str(tmp_path/"bank.json"),"--decision",str(tmp_path/"note.json"),"--save",fail=True)
+    extra.write_bytes(b"wrong")
+    assert "versions" in retain(fail=True)
+    extra.write_bytes(b"PRIVATE_input")
+    assert not list(home.glob("stop-*"))
+    assert not retain()["approved"] and retain()["model_calls"]==0
+    only, = home.glob("stop-*")
+    assert "retained_stops" not in call("--lookup",doc["url"])
+    assert "retained_stops" not in call("--lookup","Which checks help other orders?")
+    result = record()
+    assert result["review"]=="verified" and result["materials"]=={"matched":1}
+    assert result["action"]=="stop" and result["recommendation"]=="conditional" and result["display"]==link["display"]
+    plain = lookup(text=True)
+    assert all(v in plain for v in ("Stopped",*link["display"].values()))
+    for output in (plain,str(lookup())):
+        assert all(v not in output for v in ("PRIVATE_",str(tmp_path),note["reason"],note["condition"],note["pin"]))
+    private = lookup("--explain")["retained_stops"]["records"][0]
+    assert private["decision"]==note and private["lock"]==final["lock"]
+    assert private["supporting_files"]=={str(extra):"matched"} and str(extra) in lookup("--explain",text=True)
+    assert invoke("test --lookup R07")==measured
+    assert all(p.read_bytes()==value for p,value in plans.items())
+    extra.unlink()
+    assert record()["materials"]=={"missing":1}
+    extra.write_bytes(b"changed")
+    assert record()["materials"]=={"changed":1}
+    extra.write_bytes(b"PRIVATE_input")
+    original_note = (tmp_path/"note.json").read_bytes()
+    (tmp_path/"note.json").unlink()
+    assert record()["inputs"]["decision"]=="missing" and record()["review"]!="verified"
+    assert lookup("--explain")["retained_stops"]["records"][0]["decision"]==note
+    (tmp_path/"note.json").write_bytes(original_note)
+    bank = tmp_path/"bank.json"
+    original = bank.read_bytes()
+    bank.write_bytes(b"{}")
+    assert record()["inputs"]["bank"]=="changed" and record()["review"]!="verified"
+    bank.write_bytes(original)
+    plan = home/("evaluation-"+final["lock"]+".json")
+    plan.write_bytes(plans[home/("evaluation-"+first["lock"]+".json")])
+    assert record()["review"]!="verified"
+    plan.write_bytes(plans[plan])
+    note.update(recommendation="skip")
+    del note["condition"]
+    write(tmp_path/"other.json",{"1":note})
+    opts[opts.index("--decision")+1] = tmp_path/"other.json"
+    link["decision"] = digest(note)
+    retain()
+    history = lookup()["retained_stops"]
+    assert history["conflict"] and {r["recommendation"] for r in history["records"]}=={"conditional","skip"}
+    only.write_bytes(b"{}")
+    assert lookup()["retained_stops"]["unavailable"]==1
+
+
+def test_same_source_two_questions_and_no_inferred_stop(invoke,tmp_path):
+    from briefbench.paired_session import digest
+
+    doc,run,_,final = held_question(invoke,tmp_path,mixed=True)
+    titles = {"1":"When should we inspect obligations?", "2":"When should we inspect cancellations?"}
+    notes = {k:advice(final["local_history"]["questions"][k]["pin"],goal="PRIVATE_"+title) for k,title in titles.items()}
+    choice = write(tmp_path/"notes.json",notes)
+    options = ("--review-file",str(tmp_path/"judgments.json"),"--bank",str(tmp_path/"bank.json"),"--decision",choice)
+    assert invoke("test --evaluation",doc,*options)["practice"]["1"]["action"]=="stop"
+    assert "retained_stops" not in invoke("test --lookup",None,titles["1"])
+    for k,title in titles.items():
+        link = dict(pick=k,title=title,decision=digest(notes[k]),materials={},
+                    display=dict(scope="Forms",why="Sufficient coverage",reopen="New items"))
+        invoke("test --evaluation",doc,*options,"--remember-stop",write(tmp_path/"link.json",link))
+    for k,title in titles.items():
+        listed = invoke("test --lookup",None,title,"--explain")["retained_stops"]
+        row, = listed["records"]
+        assert not listed["conflict"] and row["pick"]==k and row["decision"]==notes[k]
+        assert row["review"]=="verified" and not row["materials"]
+    assert "retained_stops" not in invoke("test --lookup",None,doc["url"])

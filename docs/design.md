@@ -543,6 +543,8 @@ Everything stays under `~/.briefbench/`, created at mode 0700, which keeps every
 
 ### Agent walkthrough
 
+[Remember one stop](research-agent.md#find-a-stopped-question-again) through `test --remember-stop`. In [reuse.py](../scripts/reuse.py), `remember_stop` checks one saved article pick and its practice decision. On exact title lookup, `show_stops` checks files and repeats the read-only preview through `user_entry.article_info`. The display overlay in `route` excludes taskless picks from preparation without changing the protocol or saved plan. [Offline cases](../tests/test_reuse.py) cover conflicting links, stale files, mixed holds and measured history.
+
 For a practice `gap`, [reuse.route](../scripts/reuse.py) points back to the pick's design, offline preparation or native preview. The decision grants no eligibility. Follow [the research guide](research-agent.md#decide-what-to-reuse) when changing the design or reusing tasks.
 
 For a [complete local assignment](acceptance.md), `bench acceptance` dispatches through `scripts/bench.py` to `scripts/acceptance.py`. The original lists, frozen scope and coverage checks live in `briefbench.acceptance`. `scripts/acceptance_tasks.py` renders separate work and review contexts. See [offline regressions](../tests/test_acceptance.py).
