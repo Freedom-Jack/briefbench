@@ -336,6 +336,37 @@ def inspect_stop(home,item,preview,details):
     return row
 
 
+def stop_link(path):
+    """Check the retained record itself without opening its referenced files."""
+    private(path)
+    prefix, key = path.stem.rsplit("-", 1)
+    item = quality.load(path.parent, prefix, key)
+    title = item["title"]
+    require(isinstance(title, str) and title.isprintable() and 0 < len(title) <= 240
+            and prefix == "stop-" + digest(title), "Wrong title.")
+    work_records.safe(item)
+    return item
+
+
+def list_stops():
+    """Give the researcher titles to check. Do not infer a match or display decisions."""
+    titles, unavailable = set(), 0
+    for path in log.data_dir(os.environ).glob("stop-*-*.json"):
+        try:
+            titles.add(stop_link(path)["title"])
+        except (BriefbenchError, *INVALID):
+            unavailable += 1
+    titles = sorted(titles)
+    lines = [["Saved question", title] for title in titles]
+    if unavailable:
+        lines.append(["Warning", f"Unreadable stop records: {unavailable}. Check the originals."])
+    if titles:
+        lines.append(["Next", "Use test --lookup -- TITLE with one exact title. Check scope and conflicts before reuse."])
+    elif not unavailable:
+        lines.append(["Saved questions", "No retained stop titles here."])
+    return dict(card="stop_titles", titles=titles, unavailable=unavailable, lines=lines, **quality.BOUNDARY)
+
+
 def show_stops(result,title,details,preview):
     """Read only explicitly linked exact titles. One title may name multiple distinct questions."""
     home = log.data_dir(os.environ)
@@ -350,10 +381,8 @@ def show_stops(result,title,details,preview):
         lines.append(["Conflict","Multiple private links for this title. No selection. Check each question privately."])
     for path in matches:
         try:
-            private(path)
-            item = quality.load(home,prefix,path.stem.removeprefix(prefix+"-"))
+            item = stop_link(path)
             require(item["title"]==title,"Wrong title.")
-            work_records.safe(item)
             row = inspect_stop(home,item,preview,details)
             rows.append(row)
             lines.extend([["Stopped · researcher advice",research.RECOMMENDATIONS[row["recommendation"]]+" · "+row["display"]["scope"]],

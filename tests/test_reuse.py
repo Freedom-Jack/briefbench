@@ -289,7 +289,16 @@ def test_private_stop_in_fresh_processes_with_missing_and_conflicting_material(i
     assert "versions" in retain(fail=True)
     extra.write_bytes(b"PRIVATE_input")
     assert not list(home.glob("stop-*"))
+    assert call("--list-stops")["titles"] == []
+    assert "alone" in call("--list-stops", "--keep", "mine", "--yes", fail=True)
     assert not retain()["approved"] and retain()["model_calls"]==0
+    search = call("--lookup", "--", "Double checking a revised order")
+    assert "--list-stops" in str(search) and title not in str(search) and "retained_stops" not in search
+    choices = call("--list-stops")
+    assert choices["titles"] == [title] and not choices["approved"] and choices["model_calls"] == 0
+    assert not any(s in str(choices) for s in ("PRIVATE_", str(tmp_path), note["pin"], *link["display"].values()))
+    recovered = call("--lookup", "--explain", "--", choices["titles"][0])["retained_stops"]["records"][0]
+    assert recovered["decision"] == note and recovered["supporting_files"] == {str(extra): "matched"}
     only, = home.glob("stop-*")
     assert "retained_stops" not in call("--lookup",doc["url"])
     assert "retained_stops" not in call("--lookup","Which checks help other orders?")
@@ -332,8 +341,10 @@ def test_private_stop_in_fresh_processes_with_missing_and_conflicting_material(i
     retain()
     history = lookup()["retained_stops"]
     assert history["conflict"] and {r["recommendation"] for r in history["records"]}=={"conditional","skip"}
+    assert call("--list-stops")["titles"] == [title]
     only.write_bytes(b"{}")
     assert lookup()["retained_stops"]["unavailable"]==1
+    assert call("--list-stops")["unavailable"] == 1
 
 
 def test_same_source_two_questions_and_no_inferred_stop(invoke,tmp_path):
@@ -350,6 +361,8 @@ def test_same_source_two_questions_and_no_inferred_stop(invoke,tmp_path):
         link = dict(pick=k,title=title,decision=digest(notes[k]),materials={},
                     display=dict(scope="Forms",why="Sufficient coverage",reopen="New items"))
         invoke("test --evaluation",doc,*options,"--remember-stop",write(tmp_path/"link.json",link))
+    choices = invoke("test --list-stops")
+    assert choices["titles"] == sorted(titles.values()) and "PRIVATE_" not in str(choices)
     for k,title in titles.items():
         listed = invoke("test --lookup",None,title,"--explain")["retained_stops"]
         row, = listed["records"]

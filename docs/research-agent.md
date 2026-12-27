@@ -104,6 +104,8 @@ The program verifies the observation against the retained pair. You judge whethe
 
 ### Find a stopped question again
 
+After your independent reading, if you remember only the topic, run `briefbench test --list-stops --json` privately. This lists reviewed titles on this machine without opening the linked materials. Choose a plausible title yourself and pass it as one data argument to `briefbench test --lookup -- TITLE`. Check the actual scope, conflicting decisions and file status before relying on it. An empty list says nothing about unlinked studies or other machines. The researcher handles the records. The user can describe the question in their own words.
+
 For a reviewed article with a saved plan, first check the exact `stop` on the usual preview. Use the source file, review, bank if applicable and practice decision together. Keep the plan save and the decision preview separate. To remember one pick locally, write a private JSON file outside Git. Review the title and the three display lines for ordinary viewing. Use a nonsensitive title you can type again. Copy the checked `practice[PICK].decision` digest from the preview.
 
 ```json

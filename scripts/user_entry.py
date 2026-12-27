@@ -777,6 +777,8 @@ def with_history(args,screen,labels):
             result["practice"] = notes
             result["lines"] = reuse["advice_lines"](notes)+[line for line in result["lines"] if line[0]!="Next"]
         reuse["show_stops"](result,subject,args.explain,partial(article_info,screen))
+        if result["card"] == "search" and "retained_stops" not in result and not args.decision:
+            result["lines"].append(["Past questions", "Use briefbench test --list-stops privately if you forgot the title."])
     return result
 
 
@@ -789,7 +791,14 @@ def main(argv=None) -> int:
     cli.arguments(parser, "test")
     parser.add_argument("--remember-stop",type=Path,metavar="FILE",
                         help="link one saved question to checked stop advice using a private display and file list")
+    parser.add_argument("--list-stops", action="store_true",
+                        help="privately list retained question titles without opening supporting files")
     args = parser.parse_args(sys.argv[1:] if argv is None else argv)
+    if args.list_stops:
+        require(not any(v is not None and v is not False for k,v in vars(args).items()
+                        if k not in ("list_stops","json")), "Use --list-stops alone or with --json.")
+        reuse = runpy.run_path(str(ROOT/"scripts/reuse.py"))
+        return show(reuse["list_stops"](), args.json)
     if args.remember_stop:
         allowed = {"remember_stop","subject","source_url","evaluation","review_file","bank","decision","json"}
         require(args.subject and Path(args.subject).is_file() and (args.source_url or args.evaluation)
