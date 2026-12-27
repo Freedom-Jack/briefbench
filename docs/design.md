@@ -553,6 +553,7 @@ The [portable candidate](../variants/portable/brief/SKILL.md) routes deliberate 
 | --- | --- |
 | Preview material | `briefbench test --guide --json` reports the guide and static adapter capabilities. [User cards](../scripts/user_entry.py) and [bench previews](../scripts/screen.py) share `lookup` and `private_comparison`. History links preserve `--lookup` even when a file has the same name. Missing explicit paths stop for clarification. |
 | Identify a package | [select_daily](../src/briefbench/treatments.py) handles aliases, approved private rules and explicit folders. [Packaging](../scripts/package_skill.py) derives the standard-only archive from the same instructions. Only the full package digest identifies a treatment. |
+| Personalize and use Brief | The [guide](../src/briefbench/bench_text.json) routes a personal request directly to [preview and agreement](paired-screen.md#private-history). In [user_entry.py](../scripts/user_entry.py), `personal_rule` separates prompt wording from optional notes, `change` binds the preview to both packages and `handoff` reads the selected private snapshot for one explicit use. A matching folder leaves session activation unknown. [Offline checks](../tests/test_user_entry.py) cover changes and undo. |
 | Check a worker | [Agent.screen_gaps](../src/briefbench/presets.py) checks the declared protocol before account access. [Screen plans](../scripts/screen.py) keep their original worker. |
 
 For unfamiliar advice, start with [the research decision](research-agent.md#filtering-starts-with-the-supplied-material).

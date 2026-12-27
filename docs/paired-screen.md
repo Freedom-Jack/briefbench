@@ -682,22 +682,76 @@ lists corrected classifications and limitations. `bench preview --history`
 accepts explicit IDs and returns a separate `findings` map. Multiple IDs
 can point to one usage group. A lookup has no execution authority.
 
-The default next step is inspection. A user may explicitly choose personal
-wording even when a source comparison was unfavorable. Review the exact
-condition, fit, risks and user requirements. Never propose saving a model
-setting, native command, workflow, extra deliverable or goal change as a
-prompt-editing rule. Put one UTF-8 line of at most 2,048 characters in a
-private file outside Git, with a nonempty condition and instruction.
+**Keep a preference.** Invoke the [portable candidate](../README.md#try-the-portable-candidate-in-a-separate-profile)
+with `--bench` and describe the preference in ordinary language. The host
+prepares a private preview. No study or positive finding is needed. Review
+the fit, risks and any unfavorable evidence independently. Check existing
+rules for overlaps and ask about conflicting intent. A repeated ID cannot
+replace a rule. Undo it separately if that is what the user wants.
+
+The host uses `briefbench test --json` to identify the current package.
+For the first rule, use `--brief-dir FOLDER` on both preview and save to
+choose a specific base when needed. The checkout default is prompt-only
+0.2.1. Choose `variants/portable/brief` for the candidate flow. Subsequent
+changes build on the private copy. Keep the private inputs outside Git.
+Supply three UTF-8 lines via a private file or stdin (`--rule -`).
+
+```text
+A team summary needs headings
+The user supplies exact headings or asks for verbatim text
+Use short headings.
+```
+
+```sh
+briefbench test --keep headings --kind wording --rule FILE --preview --json
+briefbench test --keep headings --kind wording --rule FILE --yes --expect HASH
+briefbench test --undo headings --preview --json
+briefbench test --undo headings --yes --expect UNDO_HASH
+```
+
+Show the exact change privately. Only after agreement use that preview's
+`expect` value. Repeat the same input and options. A different package or
+edit needs another preview. `wording` covers personal phrases and team
+conventions. Use `setting` for a model or effort suggestion, `command` for
+a host command, `tool` or `workflow` for other optional recommendations.
+They stay outside the prompt and require visible fit and known support.
+Uncertainty, conflicting requirements and strict prompt-only formats
+suppress the note. Never infer authority to use a feature. The host judges
+meaning and fit. The CLI checks structure and records the approved text.
+
+**Use or stop using a private copy.** In an ordinary invocation of the
+candidate, explicitly ask to load the saved private Brief for this request.
+For a manual handoff to a trusted host, use the following instruction,
+substituting the full `brief.private_sha256` from status and supplying the
+request separately.
+
+> For this invocation only, use my private Brief. Run
+> `briefbench test --handoff HASH --json` with the trusted backend. Require
+> that package hash and the complete SKILL.md from the returned lines.
+> Check the UTF-8 bytes against skill_sha256 where possible. Stop if missing,
+> stale, redacted or truncated. Use only those instructions, with selection
+> already complete. Do not install anything.
+
+This reads a verified snapshot. Its output contains private text. No
+selection persists in the host. Omit the request next time to use the
+ordinary candidate. Alternatively, in a manual-only host select the
+reported private folder explicitly, reload or start a fresh session and
+compare the actual folder with `test --brief-dir FOLDER --json`. A match
+checks disk contents only. Without observable loaded content, session
+activation stays unknown. Undo rebuilds the private package, retaining
+other rules. After the last undo it still selects the original base for
+Bench. Recheck the hash and refresh any external copies separately, or
+select the former host folder again. No command here installs a skill.
+
+Legacy one-line rules still accept up to 2,048 characters.
 
 ```text
 Only when this condition holds (<condition>), apply this advice. <instruction>
 ```
 
 After agreement use `briefbench test --keep ID --rule FILE --yes`.
-The tool checks structure and leaves semantic fit to the explicit
-choice. It records the source verdict separately from the untested
-wording. `briefbench test --undo ID --yes` removes that rule. Neither
-action adopts it into the distributed skill. The read-only `--page FILE`
+`briefbench test --undo ID --yes` removes that rule. Private choices
+leave public results and adoption unchanged. The read-only `--page FILE`
 view can filter by practical advice and search several exact IDs together.
 
 To join existing handoffs,

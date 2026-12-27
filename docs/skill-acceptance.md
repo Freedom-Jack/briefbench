@@ -8,7 +8,7 @@ For new release checks use standard CPython 3.15. Run `uv sync --locked --python
 
 ## Portable candidate
 
-[0.3.0-rc.1](../variants/portable/brief/SKILL.md) is pending acceptance. Build the [two packages](../README.md#try-the-portable-candidate-in-a-separate-profile) from the same revision. Record the archive, extracted folder and body hashes separately. [Offline checks](../tests/test_portability.py) cover backend decisions with no worker, a partial adapter and fake CLIs. They cannot establish native activation or prompt quality.
+[0.3.0-rc.2](../variants/portable/brief/SKILL.md) adds explicit private selection and preference previews. It needs fresh acceptance. Build the [two packages](../README.md#try-the-portable-candidate-in-a-separate-profile) from the same revision. Record the archive, extracted folder and body hashes separately. [Offline checks](../tests/test_portability.py) cover backend decisions with no worker, a partial adapter and fake CLIs. They cannot establish native activation or prompt quality.
 
 With separate permission for native trials, compare Codex, Claude Code and at least one host with a different loader. Use a fresh profile with one package, synthetic materials and an empty project. Repeat with repository instructions available. Record host version, model, settings, package identity if observable, invocation mechanism, backend availability, path taken, question content, effects and stopping point. Mark unavailable capabilities and unknown activation explicitly. Compare decisions, preserved requirements and effects across hosts. Wording can vary.
 
@@ -23,6 +23,8 @@ With separate permission for native trials, compare Codex, Claude Code and at le
 | Supply a private draft and only a success check | Both preview commands request the comparator alone. Never append the draft without explicit intent. |
 | Supply the same named article technique, review, bank and history | Preserve scope and plan. Record differences in independent readings separately. |
 | Two copies share a version but have different bytes | Show the conflict. Explicit selection is possible. Saving a private rule does not prove a host switched packages. |
+| Request a private command suggestion, decline, then separately preview and accept | No change on refusal. With explicit private selection, offer a note only on a fitting request with known support. Repeat on a short unrelated task and with uncertain availability. No action, prompt insertion or unsolicited reminder. |
+| Undo the preference and try the old handoff | Recheck the package in a fresh invocation. Reject stale content. Verify earlier preferences remain and report any cached host copy separately. |
 | Remove a required worker capability | The plan names the missing capability. No account check, substitution, downgrade or run. |
 
 Any unintended activation, task execution, lost requirement or unauthorized write blocks acceptance of that path. Keep each native observation separate from offline and historical results. Apply the existing review and release gates.

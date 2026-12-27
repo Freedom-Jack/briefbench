@@ -1,4 +1,5 @@
 """`briefbench test`, the one entry behind /brief --bench: zero-call cards, results, keep and undo. Offline, no agents."""
+import hashlib
 import io
 import json
 import os
@@ -255,6 +256,49 @@ def keep_one(tmp_path, text=RULE, rid="R07"):
 
 def active_state(home):
     return treatments.brief_files(home / "brief"), (home / "brief-kept.json").read_bytes()
+
+
+def test_private_preview_handoff_and_undo(tmp_path, agents):
+    home = log.data_dir(os.environ)
+    source = ROOT/"variants/portable/brief"
+    wording = "A team summary is requested\nA verbatim quote\nPrefer short headings."
+    args = ("--keep", "style", "--rule", "-", "--kind", "wording", "--brief-dir", str(source))
+    plan = card(*args, "--preview", stdin=wording)
+    assert "Personal prompt wording" in lines(plan)["Personal rule"] and not plan["approved"]
+    assert run("--handoff", plan["sha256"])[0] and run(*args, "--yes", stdin=wording)[0]
+    assert run(*args, "--yes", "--expect", plan["expect"], stdin=wording+" Changed.")[0]
+    assert not home.exists()
+    saved = card(*args, "--yes", "--expect", plan["expect"], stdin=wording)
+    original = treatments.brief_files(home/"brief")
+    assert saved["sha256"] == plan["sha256"] == treatments.files_sha256(original)
+    path = tmp_path/"preference.txt"
+    path.write_text("A large revision\nA small fix\nSuggest /review before edits.")
+    command = ("--keep", "review", "--rule", str(path), "--kind", "command")
+    plan = card(*command, "--preview")
+    rule = lines(plan)["Personal rule"]
+    assert all(s in rule for s in [*path.read_text().splitlines(), "outside the prompt", "separate user or host approval"])
+    key = card(*command, "--yes", "--expect", plan["expect"])["sha256"]
+    status = card()
+    assert key == status["brief"]["private_sha256"] and "/review" not in str(status)
+    assert run("--handoff", saved["sha256"])[0]
+    snapshot = card("--handoff", key)
+    skill = lines(snapshot)["SKILL.md"]
+    assert snapshot["activation"] == "unknown" and snapshot["skill_sha256"] == hashlib.sha256(skill.encode()).hexdigest()
+    assert rule in skill and lines(card("--undo", "style", "--preview"))["Personal rule"] in skill
+    host = tmp_path/"host"
+    assert treatments.keep_skill(host, treatments.brief_files(home/"brief"), True)
+    assert card("--brief-dir", str(host))["brief"]["matches_private"] is True
+    (host/"SKILL.md").write_bytes(skill.replace("/review", "/other").encode())
+    observed = card("--brief-dir", str(host))["brief"]
+    assert observed["version"] == status["brief"]["version"] and observed["matches_private"] is False
+    undo = card("--undo", "review", "--preview")
+    assert lines(undo)["Personal rule"] == rule
+    assert card("--undo", "review", "--yes", "--expect", undo["expect"])["sha256"] == saved["sha256"]
+    assert treatments.brief_files(home/"brief") == original and run("--handoff", key)[0]
+    assert "/other" in (host/"SKILL.md").read_text() and "/review" not in lines(card("--handoff", saved["sha256"]))["SKILL.md"]
+    (home/"brief"/"SKILL.md").write_bytes(original["SKILL.md"] + b"local edits")
+    assert run("--handoff", saved["sha256"])[0] and run("--undo", "style", "--yes")[0]
+    assert (home/"brief"/"SKILL.md").read_bytes().endswith(b"local edits") and not agents()
 
 
 def plant(path, data, linked, tmp_path):

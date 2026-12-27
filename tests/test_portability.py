@@ -121,7 +121,7 @@ def test_both_archives_use_one_body_and_distinct_identities(tmp_path, agents):
         output = tmp_path/("bundle"+suffix)
         args = ["--skill", str(CANDIDATE), "--out", str(output), *options]
         assert package(args) == 0
-        archive = output/f"brief-0.3.0-rc.1{suffix}.zip"
+        archive = output/f"brief-0.3.0-rc.2{suffix}.zip"
         original = archive.read_bytes()
         assert package(args) == 0 and archive.read_bytes() == original
         with zipfile.ZipFile(archive) as zipped:

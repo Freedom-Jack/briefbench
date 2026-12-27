@@ -613,6 +613,13 @@ the approval, raw events and private source on the execution machine.
   `brief.adopted` flag stays false. The marker is local evidence of a
   decision, with no signature or authority to publish. None of these
   files travel with a portable receipt.
+- Personal choices use the same private package check with `next` set to
+  `user kept` and no studies. The local `brief-kept.json` format stays at 1.
+  Each rule keeps its rendered text. Optional `kind` distinguishes wording
+  (the historical default), setting, command, tool and workflow. Rebuilding
+  uses the saved text verbatim. The private `test --handoff` card includes
+  the package `sha256` and the raw UTF-8 file digest `skill_sha256`.
+  Neither the card nor the local approval certifies host activation.
 - Newly approved article comparisons bind `control_manifest_sha256` to
   the canonical JSON digest of the entire original ordinary manifest,
   including its own token and weekly ceilings. The separate `controls`

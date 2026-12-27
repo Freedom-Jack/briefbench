@@ -174,7 +174,7 @@ The 0.2.1 plugin has two maintained install targets, Claude Code and Codex (incl
 
 ### Try the portable candidate in a separate profile
 
-The [0.3.0-rc.1 candidate](variants/portable/brief/SKILL.md) has one set of instructions for any host that can explicitly invoke a skill. Select Brief in the host's picker or deliberately request it by name. Ask for a prompt to get a copyable draft. An authorized task can continue here. Only a first standalone `--bench` argument requests a preview. Without the backend the skill prepares a handoff.
+The [0.3.0-rc.2 candidate](variants/portable/brief/SKILL.md) has one set of instructions for any host that can explicitly invoke a skill. Select Brief in the host's picker or deliberately request it by name. Ask for a prompt to get a copyable draft. An authorized task can continue here. Only a first standalone `--bench` argument enters Bench. Without the backend the skill prepares a preview handoff.
 
 ```bash
 uv run python scripts/package_skill.py --skill variants/portable/brief
@@ -182,6 +182,8 @@ uv run python scripts/package_skill.py --skill variants/portable/brief --standar
 ```
 
 Install one extracted `brief/` folder using the host's skill installer. Use the second archive for clients requiring standard fields only. It omits the native activation controls. Use it only with explicit invocation, or paste the instructions manually if automatic loading cannot be ruled out. No project instructions are needed. See [workspace setup](docs/paired-screen.md#connect-a-workspace) for previews and [acceptance](docs/skill-acceptance.md#portable-candidate) for the pending host checks. The released plugin is unchanged.
+
+**Try a personal preference.** With the candidate and a trusted backend, invoke Brief with `--bench Keep a preference for short headings in team summaries. Leave quotations alone.` Review when it applies, when it stays silent and the exact wording before agreeing. For a first save, choose the candidate folder to keep its in-session behavior. Then invoke Brief normally and explicitly ask “Load my saved private Brief for this request and draft a team summary of these notes.” Use `--bench` alone for status or `--bench Undo my heading preference` to review removal. Saving does not switch a host. See [private use and rollback](docs/paired-screen.md#private-history).
 
 ### From a clone, always current
 
@@ -215,10 +217,10 @@ fixed card with a plain verdict, and `uv run briefbench test` alone shows
 your Brief, kept rules and local results. It also takes search words, a link,
 a skill folder, a file or pasted text (`-`) and says what it detected, with
 no model calls. Cards leave Brief unchanged. Only when you choose a
-[personal rule](docs/paired-screen.md#private-history),
-`--keep ID --rule FILE --yes` adds it to your private Brief regardless of
-the source verdict. Use `--undo ID --yes` to remove it.
-The source result and your untested personal wording appear separately.
+[personal rule](docs/paired-screen.md#private-history), preview it with
+`--keep ID --kind KIND --rule FILE --preview`. After agreement replace
+`--preview` with `--yes --expect HASH`. Preview removal with `--undo ID --preview`.
+The source result and your untested choice appear separately.
 The portable candidate and the earlier [routing candidate](variants/bench-entry/brief/SKILL.md)
 recognize an explicit `--bench` request. Version 0.2.1 returns a prompt.
 

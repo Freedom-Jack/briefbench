@@ -1,5 +1,5 @@
 """The one user entry for `/brief --bench`: zero-call cards and results, and keep or undo in the private Brief."""
-import argparse, hashlib, json, os, runpy, shlex, sys
+import argparse, hashlib, json, os, re, runpy, shlex, sys
 from datetime import date
 from importlib import resources
 from pathlib import Path
@@ -7,6 +7,7 @@ from pathlib import Path
 from briefbench import cli, experiment, log, maintenance, presets, quality, score, treatments
 from briefbench.paired_session import digest
 from briefbench.errors import BriefbenchError, require
+from briefbench.redact import scrub, strip_controls
 
 ROOT = Path(__file__).resolve().parents[1]
 COPY = json.loads(resources.files("briefbench").joinpath("bench_text.json").read_bytes())
@@ -533,6 +534,22 @@ def kept(screen, home):
 def experiments(home):
     return sorted(p.stem for p in (home/"experiments").glob("*.json")) if (home/"experiments").is_dir() else []
 
+def displayable(text):
+    require(strip_controls(scrub(text, presets.secret_values(os.environ))) == text,
+            "Cannot show this text exactly. Remove secrets or control characters before review.")
+    return text
+
+def handoff(key):
+    """Return the verified snapshot itself. Never resolve a second copy by name or version."""
+    selected = treatments.select_daily(ROOT, os.environ)
+    require(selected.source == "private" and selected.private_sha256 == key,
+            "No matching approved private Brief. Check status and choose the current package again.")
+    raw = selected.files["SKILL.md"]
+    return card("handoff", None, [("Private folder", str(selected.path)), ("Package SHA-256", key),
+        ("Scope", "Use only for this explicit invocation. Native activation unknown. No installation changed."),
+        ("SKILL.md", displayable(raw.decode()))], sha256=key, skill_sha256=hashlib.sha256(raw).hexdigest(),
+        activation="unknown", model_calls=0, approved=False)
+
 def status(screen, saved=None, reported=None):
     home = log.data_dir(os.environ)
     d = None
@@ -543,26 +560,33 @@ def status(screen, saved=None, reported=None):
                 "same as this checkout" if d["matches_checkout"] else "differs from this checkout")
         else:
             brief = "No selection. Inspect bench preview --daily and specify --brief-dir FOLDER."
-        copies = ", ".join(d["installations"]) or "none in the personal skill folders"
+        copies = ", ".join(f"{name} ({value[:12] if value else 'unverified'})"
+                           for name,value in d["installation_sha256"].items()) or "none in the personal skill folders"
     except BriefbenchError as e:
         if reported:
             raise
         brief, copies = f"cannot read it safely: {e}", "unknown"
     rules = []
-    for r in (kept(screen, home) or {}).get("rules", []):
-        rules.append((f"Kept {r['id']}", f"Personal wording untested · kept {r['kept']}"))
+    private = d and d["private_sha256"]
+    record = kept(screen, home)
+    for r in (record or {}).get("rules", []):
+        rules.append((f"Kept {r['id']}", f"Personal {r.get('kind','wording')} untested · kept {r['kept']}"))
         rules.append((f"Source {r['id']}", f"{TEXT['verdicts'][r['verdict']]} · {r['evidence']}"))
     names = [k for k,c in (saved or returns(screen)).items() if k in screen["private"] or c["card"] in ("control","review") or
              c["card"]=="result" and k not in screen["published"]] + experiments(home)
-    return card("status", None, [("Bench selection", brief), ("Personal copies", copies),
+    return card("status", None, [("Inspected folder" if reported else "Bench selection", brief), ("Personal copies", copies),
                                  ("Native activation", "Unknown. Check the folder actually loaded by the host."),
                                  ("Comparison", reported and "Use --b skill:<folder> with the specified folder."),
+                                 ("Match", reported and d["matches_private"] and "Same private package on disk. Session contents unknown."),
                                  ("Mismatch", d and d["matches_private"] is False and "The specified folder differs from your saved private Brief."),
-                                 ("Private copy", d and d["private_sha256"] and d["private_sha256"][:12]),
+                                 ("Private copy", private and str(home/"brief")),
+                                 ("Use once", private and f"briefbench test --handoff {private} --json"),
+                                 ("Kept record", record and record["candidate"] != private and
+                                  "Separate from the selected package. Inspect before changing rules."),
                                  *rules, ("Kept rules", not rules and "none"),
                                  ("Local results", names and ", ".join(names) + " · briefbench score NAME" or "none yet"),
                                  ("Public results", LOOKUP + 'ID or "search words"'),
-                                 ("One Brief", "Check for duplicate copies before enabling a private Brief.")], brief=d)
+                                 ("One Brief", "Select one folder explicitly, reload and compare with --brief-dir FOLDER. Recheck after undo.")], brief=d)
 
 def standing(ident, screen, labels):
     """The verdict and evidence at keep time come from the record, never from the caller."""
@@ -572,41 +596,90 @@ def standing(ident, screen, labels):
         c = {}
     return (c["verdict"], c["evidence"]) if c.get("card") == "result" else ("open", TEXT["stages"]["habit"])
 
+def personal_rule(args, screen):
+    require(args.rule, "--keep needs --rule FILE or --rule - for stdin.")
+    if args.rule == Path("-"):
+        text = sys.stdin.read(4097)
+    else:
+        require(not any(os.path.lexists(p/".git") for p in args.rule.resolve().parents),
+                "Keep personal rules outside Git.")
+        text = screen["read_input"](args.rule, binary=True).decode(errors="replace")
+    lines = text.splitlines()
+    require("�" not in text and "\0" not in text and len(text)<=4096 and all(s.strip() for s in lines),
+            "Use nonempty UTF-8 lines for the rule.")
+    if not args.kind:
+        text = text.strip()
+        condition, _, instruction = text.removeprefix(RULE).partition("), apply this advice. ")
+        require(len(lines)==1 and text.startswith(RULE) and condition.strip() and instruction.strip() and len(text)<=2048,
+                f"Write one conditional rule as '{RULE}condition), apply this advice. Instruction'.")
+        return text
+    require(len(lines)==3, "Supply exactly three lines: when to use it, when to stay silent, and the advice.")
+    when, skip, advice = map(str.strip, lines)
+    guard = (f"Use only when ({when}) is clear from the request and available context. "
+             f"Stay silent if ({skip}) or if uncertain or conflicting. Preserve current requirements, scope and authority. ")
+    if args.kind == "wording":
+        action = "Personal prompt wording only. Honor the following preference without adding work or permissions."
+    else:
+        action = (f"Optional {args.kind} suggestion only. Verify availability and any syntax from current host context. "
+                  "If verified and the requested format allows, offer one short note outside the prompt. "
+                  "Never insert it into the task, switch settings or modes, call tools, run it or grant permission. "
+                  "Leave the action to separate user or host approval. Suggested note only.")
+    rule = f"{guard}{action} {json.dumps(advice, ensure_ascii=False)}"
+    require(len(rule)<=2048, "Shorten the rule to fit 2,048 characters including its boundaries.")
+    return rule
+
 def change(args, screen, labels):
-    require(args.yes, "Keep, undo and rebase change your private Brief. Ask the user first, then add --yes.")
+    require(args.yes != args.preview and (args.expect is None or args.yes),
+            "Use --preview first. Only after agreement use --yes instead.")
     current = treatments.daily_base(ROOT, os.environ, args.brief_dir)
-    home = log.prepare(os.environ).parent
+    before = treatments.files_sha256(current)
+    home = log.data_dir(os.environ)
     record = kept(screen, home)
-    require(not record or treatments.files_sha256(current) == record["candidate"],
+    require(not record or before == record["candidate"],
             "Your private Brief changed outside keep and undo. Inspect it before changing kept rules.")
     base, rules = ({k: v.encode() for k, v in record["base"].items()}, record["rules"]) if record else (current, [])
     base = treatments.manual_files(ROOT/"skills/brief") if args.rebase else base
     require(base, "This Brief is not a supported manual package, so kept rules cannot be added to it.")
+    item = None
     if args.keep:
-        require(args.rule, "--keep needs --rule FILE with the rule the user agreed to.")
-        text = screen["read_input"](args.rule, binary=True).decode(errors="replace").strip()
-        require("�" not in text and len(text.splitlines())==1 and "\0" not in text, "Use one UTF-8 line for a kept rule.")
-        condition, _, instruction = text.removeprefix(RULE).partition("), apply this advice. ")
-        require(text.startswith(RULE) and condition.strip() and instruction.strip() and len(text)<=2048,
-                f"Write one conditional rule as '{RULE}condition), apply this advice. Instruction'.")
+        require(not args.kind or re.fullmatch(r"[\w][\w.-]{0,95}", args.keep), "Use a short rule ID without spaces or flags.")
+        text = displayable(personal_rule(args, screen))
         require(all(r["id"] != args.keep for r in rules), f"{args.keep} is already kept.")
         level = standing(args.keep, screen, labels)
-        rules = rules + [dict(id=args.keep, rule=text, verdict=level[0], evidence=level[1], kept=date.today().isoformat())]
+        item = dict(id=args.keep, rule=text, verdict=level[0], evidence=level[1], kept=date.today().isoformat(),
+                    kind=args.kind or "wording")
+        rules = rules + [item]
     elif args.undo:
-        require(any(r["id"] == args.undo for r in rules), f"{args.undo} is not kept.")
+        item = next((r for r in rules if r["id"] == args.undo), None)
+        require(item, f"{args.undo} is not kept.")
         rules = [r for r in rules if r["id"] != args.undo]
     else:
         require(record, "There are no kept rules to reapply.")
     files = compose(screen, base, rules)
     key = treatments.files_sha256(files)
+    action = "keep" if args.keep else "undo" if args.undo else "rebase"
+    review = digest([action, args.keep or args.undo, before, key])
+    lines = [("Change", f"{action} · {args.keep or args.undo or 'checkout'}"),
+             ("Personal rule", args.preview and item and item["rule"]),
+             ("Source", item and (item["evidence"] if item["evidence"] == TEXT["stages"]["habit"] else
+                                  f"{TEXT['verdicts'][item['verdict']]} · {item['evidence']}")),
+             ("Private Brief", f"{len(rules)} kept · {home/'brief'}"), ("Package SHA-256", key),
+             ("Limits", "Untested personal choice. No adoption or execution. Native activation unknown.")]
+    if args.preview:
+        version = treatments._VERSION.search(current["SKILL.md"].decode())
+        return card("preview", args.keep or args.undo, lines + [("Current version", version and version[1].strip()),
+                    ("Current SHA-256", before),
+                    ("After agreement", f"Replace --preview with --yes --expect {review}")],
+                    expect=review, sha256=key, model_calls=0, approved=False)
+    require((not args.kind and args.expect is None) or args.expect == review,
+            "Missing or changed preview. Review --preview again and supply its --expect hash with --yes.")
+    log.prepare(os.environ)
     treatments.keep_daily(ROOT, os.environ, current, files,
                           dict(format=1, base={k: v.decode() for k, v in base.items()}, rules=rules, candidate=key),
                           reported=args.brief_dir)
-    print(f"Private Brief · {len(rules)} kept · SHA-256 {key[:12]} · {home/'brief'}")
-    if args.keep:
-        print(f"Personal wording untested · source {args.keep} · {TEXT['verdicts'][level[0]]} · {level[1]} · no adoption")
-    print("Saved privately. Native activation unknown. Inspect the host's active copy before changing any installation.")
-    return 0
+    return card("saved", args.keep or args.undo, lines + [("Use once", f"briefbench test --handoff {key} --json"),
+                ("External copies", "Reselect or refresh and reload. Check with --brief-dir FOLDER.")],
+                sha256=key, activation="unknown", model_calls=0)
 
 def page(path, screen):
     require(not os.path.lexists(path) and not any(os.path.lexists(p/".git") for p in path.resolve().parents),
@@ -701,10 +774,18 @@ def with_history(args,screen,labels):
     return result
 
 
+def show(c, structured):
+    print(json.dumps(c, ensure_ascii=False) if structured else "\n".join(f"{k} · {v}" for k, v in c["lines"]))
+    return 0
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="briefbench test", allow_abbrev=False, description=__doc__)
     cli.arguments(parser, "test")
     args = parser.parse_args(sys.argv[1:] if argv is None else argv)
+    if args.handoff is not None:
+        require(not any(v is not None and v is not False for k,v in vars(args).items() if k not in ("handoff","json")),
+                "Use --handoff alone or with --json.")
+        return show(handoff(args.handoff), args.json)
     reading = args.evaluation or args.source_url
     require(not args.lookup or args.subject and not (reading or args.bank or args.against or args.measure or args.as_snippet
                                                     or args.page or args.brief_dir),
@@ -735,12 +816,14 @@ def main(argv=None) -> int:
         return 0
     changing = [x for x in (args.keep, args.undo, args.rebase) if x]
     require(len(changing) <= 1 and not (changing and (args.subject or args.page)), "Use one of --keep, --undo or --rebase alone.")
-    require(changing or not (args.rule or args.yes), "--rule and --yes go with --keep, --undo or --rebase.")
+    require(args.keep or not (args.rule or args.kind), "--rule and --kind go with --keep.")
+    require(changing or not (args.yes or args.preview or args.expect is not None),
+            "Use --preview or --yes with --keep, --undo or --rebase.")
     screen = runpy.run_path(str(ROOT/"scripts/screen.py"))
     labels = runpy.run_path(str(ROOT/"scripts/bench.py"))["public_labels"]
     path = log.data_dir(os.environ)/"history-index.json"
     if changing:
-        return change(args, screen, labels)
+        return show(change(args, screen, labels), args.json)
     index = screen["read_input"](path) if os.path.lexists(path) else {}
     require(isinstance(index,dict) and all(key and key==key.upper() and isinstance(row,dict) and isinstance(row.get("notes"),dict)
             and all(isinstance(v,str) for v in row["notes"].values()) for key,row in index.items()), "Invalid private history index.")
@@ -752,5 +835,4 @@ def main(argv=None) -> int:
     if args.page:
         return page(args.page, screen)
     c = status(screen, reported=args.brief_dir) if args.subject is None else with_history(args, screen, labels)
-    print(json.dumps(c, ensure_ascii=False) if args.json else "\n".join(f"{k} · {v}" for k, v in c["lines"]))
-    return 0
+    return show(c, args.json)
