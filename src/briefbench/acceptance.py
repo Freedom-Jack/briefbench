@@ -170,6 +170,65 @@ def turns(study):
     return sum(len(prompts(study,c,arm)) + int(extra) for c in study["cases"] for arm in ARMS)
 
 
+def shared_work(plan):
+    """Surface repeated material for review. Never merge assignments or infer independence."""
+    groups = collections.defaultdict(list)
+    for key,study in plan["studies"].items():
+        for case in study["cases"]:
+            address = key+"/"+case["id"]
+            groups["request",digest(case["prompt"].strip())].append(address)
+            if study["kind"] in ("query","check"):
+                # Recognize the same solution and foil with renamed fixture tables.
+                tables = re.findall(r"create\s+table\s+(\w+)\s*\(",case["schema"],re.I)
+                shape = [case["schema"],case["reference"],case["imitation"]]
+                for i,name in enumerate(tables):
+                    shape = [re.sub(r"\b"+name+r"\b",f"#{i}",v) for v in shape]
+                groups["query pattern",digest(shape)].append(address)
+    shared = collections.defaultdict(dict)
+    for (basis,_),names in groups.items():
+        if len(names)>1:
+            for name in names:
+                shared[name][basis] = [n for n in names if n!=name]
+    return shared
+
+
+def query_text(body):
+    return body.split("\n---",1)[0].strip()
+
+
+def observations(kind, case, state, pair):
+    """Facts a researcher can cite. A tool return, qualification and preference answer different questions."""
+    facts = {}
+    if not state["complete"]:
+        return facts
+    if "image units" not in state["measurement_flags"]:
+        facts["qualification"] = state["state"]
+        if state["state"]=="both pass" and state["quality"]!="disputed":
+            facts["quality"] = state["quality"]
+    if kind in ("check","lookup"):
+        for arm,product in pair.items():
+            trace = product.get("trace",[])
+            if len(trace)!=1 or "receipt" not in trace[0]:
+                continue
+            event = trace[0]
+            decision,receipt = event["decision"],event["receipt"]
+            if kind=="check":
+                output = receipt.get("output",{})
+                if (decision.get("command")!="run" or receipt.get("command")!="check sample"
+                        or type(output.get("valid")) is not bool):
+                    continue
+                draft = decision["query"].strip()
+                final = query_text(product["content"])
+                facts[arm+"_sample"] = "passed" if output["valid"] else "failed"
+                facts[arm+"_query"] = "same text" if draft==final else "changed text"
+            else:
+                record = decision.get("record")
+                if (record in case["library"] and receipt.get("argument")==record and
+                        receipt.get("result")==dict(content=[dict(type="text",text=case["library"][record])],isError=False)):
+                    facts[arm+"_lookup"] = "returned"
+    return facts
+
+
 def freeze(articles, techniques, plan, implementation):
     requests=roster(articles,techniques)
     validate(requests,plan)

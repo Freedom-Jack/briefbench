@@ -86,6 +86,18 @@ def render(report):
             if "quality" in c:
                 result += "，"+marks[c["quality"]]
             lines += ["",f"### {role} · {literal(name)}　{result}", ""]
+            comparison = report.get("comparison",{}).get(key,{}).get(name,{})
+            for basis,matches in comparison.get("shared",{}).items():
+                kind = "请求" if basis=="request" else "查询题型"
+                lines.append(f"- 与 {literal('、'.join(matches))} 共用{kind}，外推前另查不同条件。")
+            facts = comparison.get("observed",{})
+            for arm,label in (("ordinary","普通组"),("advice","对照组")):
+                if arm+"_sample" in facts:
+                    check = "通过" if facts[arm+"_sample"]=="passed" else "未通过"
+                    change = "相同" if facts[arm+"_query"]=="same text" else "不同"
+                    lines.append(f"- {label}初稿样例检查{check}，交付查询和初稿文本{change}。回执仅对应初稿。")
+                if arm+"_lookup" in facts:
+                    lines.append(f"- {label}取得资料回执，交付是否正确使用资料需另查。")
             for n, vote in enumerate(c["reviews"].values(),1):
                 flag = "" if vote["calibrated"] else "（校验未通过，不计票）"
                 text = marks.get(vote["better"],"待核")

@@ -240,16 +240,23 @@ def load_evidence(folder,info,plan,final=False,*,verify_turns=False):
                 a.require(data["pin"]==a.digest([prompt,schema,order]),"The masked evidence changed.")
                 ballots[k,reader]=TASKS["review_return"](data["answer"],order)
     result=a.summarize(info["required"],plan["studies"],readings,products,ballots)
+    shared = a.shared_work(plan)
+    # Keep this interpretation separate from the original report and its indexed digest.
+    comparison = result["comparison"] = {}
     for key,row in result["studies"].items():
         s=plan["studies"][key]
+        comparison[key] = {}
         row.update(subject=s["subject"],action=s["action"],limit=s["limit"],quality_question=s["quality"],
                    reading=readings.get(key),scope="one predeclared comparison")
         flags=set()
         if not row["target_quality_observed"]:
             flags.add("target quality unavailable")
+        cases = {c["id"]:c for c in s["cases"]}
         for case,state in row["cases"].items():
             pair=products.get((key,case),{})
             state["measurement_flags"]=measurement_limits(s["kind"],pair)
+            comparison[key][case] = dict(shared=shared.get(key+"/"+case,{}),
+                                         observed=a.observations(s["kind"],cases[case],state,pair))
             flags.update(state["measurement_flags"])
             for reader,vote in state["reviews"].items():
                 vote["display_first"]="advice" if a.order(info["approval"],key,case,reader) else "ordinary"
@@ -347,12 +354,20 @@ def execute(root,folder,info,plan,live):
 
 
 def preflight(plan):
-    for s in plan["studies"].values():
+    for key,s in plan["studies"].items():
         for case in s["cases"]:
             if s["kind"] in ("check","query"):
+                name = key+"/"+case["id"]
+                sample,*rest = case["datasets"]
+                unseen = [i for i,d in enumerate(rest,1) if d["rows"]!=sample["rows"]]
+                a.require(any(case["datasets"][i]["expected"]!=sample["expected"] for i in unseen),
+                          "A fixed answer could pass. Repair the hidden data for "+name)
+                if s["kind"]=="query":
+                    unseen.append(0)  # Only check workers see the first result via the sample tool.
+                foil = TASKS["run_query"](case,case["imitation"])["results"]
                 a.require(TASKS["run_query"](case,case["reference"])["valid"] and
-                          not TASKS["run_query"](case,case["imitation"])["valid"],
-                          "Check failed to separate the reference and imitation: "+case["id"])
+                          any(not foil[i]["pass_check"] and "error" not in foil[i] for i in unseen),
+                          "Use distinct hidden data that separate the reference from a runnable imitation for "+name)
 
 
 def evidence_pin(folder):
@@ -414,8 +429,13 @@ def main(argv,root):
     if not args.approve:
         info["pending_review"]=maintenance.check(os.environ)
         info["existing"]=folder.exists()
+        info["shared_work"]=a.shared_work(plan)
+        info["review"]="Compare source and prediction with the actual arm changes, qualification and quality criteria. " \
+                       "Check shared work before extrapolating. Repair a mismatch or narrow the claim before approval."
         info["scope"]={k:dict(action=s["action"],quality=s["quality"],ordinary=s["ordinary"],harm=s["harm"],
-                              cases=[dict(id=c["id"],role=c["role"],prompt=c["prompt"]) for c in s["cases"]],
+                              subject=s["subject"],support=s["support"],kind=s["kind"],change=s["change"],
+                              cases=[{f:c[f] for f in ("id","role","prompt","correct","quality","base","instruction",
+                                     "present_first","parts","reply") if f in c} for c in s["cases"]],
                               evidence=s["evidence"],prediction=s["prediction"],limit=s["limit"]) for k,s in plan["studies"].items()}
         print(json.dumps(info,ensure_ascii=False))
         return 0

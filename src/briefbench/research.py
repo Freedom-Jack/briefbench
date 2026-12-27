@@ -1208,12 +1208,40 @@ def recommendation(note, fields):
     if choice=="conditional":
         fields.add("condition")
     require(isinstance(choice,str) and choice in RECOMMENDATIONS and note.keys()==fields
-            and all(outcome_panel.text(note[k]) for k in fields-{"pin","recommendation","references"}),
+            and all(outcome_panel.text(note[k]) for k in fields-{"pin","recommendation","references","finding"}),
             "Give one recommendation and a reason. Only conditional use needs a condition.")
     return choice
 
 
-def practice(note, context, *, explain):
+def historical_basis(note, records, result):
+    """Verify a pivotal observation, leaving relevance and practical value to the researcher."""
+    cited = {k:records[k] for k in result["cited"] if k in records}
+    relies = note["action"]=="reuse" or (note.get("basis")=="history" and note.get("recommendation")!="skip")
+    if cited:
+        result["historical_limits"] = {k:row["measurement_flags"] for k,row in cited.items()}
+        result["effect"] = "unverified"
+        result["status"] += " Quality is reviewer preference. Receipts show steps only."
+    if "finding" not in note:
+        require(not relies or not any(row["review_required"] for row in cited.values()),
+                "Flagged history. Cite one verified target finding or check the measurement before reuse.")
+        return
+    f = note["finding"]
+    require(isinstance(f,dict) and f.keys()=={"reference","case","layer","observed"}
+            and all(outcome_panel.text(v) for v in f.values()) and f["reference"] in cited,
+            "Identify the cited assignment reference, case, layer and observed value.")
+    case = cited[f["reference"]]["cases"].get(f["case"])
+    require(case and case["observed"].get(f["layer"])==f["observed"],
+            "No such observation. Use the case's observed values. Check the work or narrow the question.")
+    if relies:
+        require(case["role"]=="target","A guard or boundary alone cannot settle target use.")
+        require(not case["measurement_flags"] or note.get("recommendation")!="recommend",
+                "Resolve the flagged measurement or limit advice to a specific condition.")
+    result["finding"] = f
+    # Keep the accompanying failure or changed draft visible even in a standalone practice summary.
+    result["pair"] = {k:case[k] for k in ("role","observed","measurement_flags","shared")}
+
+
+def practice(note, context, *, explain, records):
     """A researcher's scoped advice can end planning. It cannot produce a grade or a study judgment."""
     require(isinstance(note,dict) and note.get("pin")==context["pin"],
             "Revisit this question on the current reading and evidence before giving advice.")
@@ -1234,8 +1262,11 @@ def practice(note, context, *, explain):
     result = dict(action=action,pin=context["pin"],decision=digest(note),cited=list(refs),
                   status="Researcher advice only. No new measurement, study verdict, activation or change to Brief.",
                   **quality.BOUNDARY)
+    historical_basis(note,records,result)
+    if "finding" in note:
+        fields.add("finding")
     if action in ("check","gap") and "recommendation" not in note:
-        require(note.keys()==fields|{"pin","reason"} and all(outcome_panel.text(v) for k,v in note.items() if k!="references"),
+        require(note.keys()==fields|{"pin","reason"} and all(outcome_panel.text(v) for k,v in note.items() if k not in ("references","finding")),
                 "Name the gap and the observation that would change this decision.")
         result["status"] = "Open question only. No new measurement or approval."
     else:

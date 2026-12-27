@@ -59,7 +59,7 @@ def index(record, plan, report):
         doc = plan["sources"][s["source"]]
         slots[key] = dict(subject=s["subject"],url=doc["url"],requested=doc.get("requested_url"),
                           support=digest(s["support"]),source=digest([doc["url"],doc["text"]]))
-    return dict(**record,slots=slots,result=digest(report))
+    return dict(**record,slots=slots,result=digest({k:v for k,v in report.items() if k!="comparison"}))
 
 
 def remember(root,args):
@@ -99,8 +99,10 @@ def study(record,plan,info,report,key,details):
     for case in s["cases"]:
         v = row["cases"][case["id"]]
         c = cases[case["id"]] = {k:v[k] for k in ("role","state","quality","measurement_flags","handoffs")}
+        c.update(report["comparison"][key][case["id"]])
         if details:
-            c.update({k:case[k] for k in ("base","instruction","present_first") if k in case})
+            c.update({k:case[k] for k in ("base","instruction","present_first","parts","reply","correct") if k in case})
+            c["criterion"] = case["quality"]
             c["task"] = case["prompt"][:180]
     pin = info["approval"]
     item = dict(ref=pin+"/"+key,receipt=pin,evidence=report["receipt"]["evidence"],implementation=info["implementation"],
@@ -108,6 +110,7 @@ def study(record,plan,info,report,key,details):
                 source=record["slots"][key]["source"],passage=record["slots"][key]["support"],kind=s["kind"],change=s["change"],
                 host={k:plan[k] for k in ("agent","version","model","judge","effort")},
                 alternative=s.get("alternative"),cases=cases,cost=row["cost"],subscription_change=None,
+                target_quality_observed=row["target_quality_observed"],
                 **{k:row[k] for k in ("measurement_flags","review_required","correctness","quality","target_gains","losses","decision")})
     if details:
         item.update({k:s[k] for k in ("subject","support","origin","action","ordinary","prediction","limit","harm")},
@@ -165,11 +168,18 @@ def lines(results):
         out.append((title,f"{row['kind']} · {host['agent']} {host['version']} · {host['model']} → {row['alternative'] or host['model']} · {host['effort']}"))
         if "action" in row:
             out += [("Request",row["subject"]),("Source",row["support"]),("Ordinary",row["ordinary"]),("Change",row["action"]),
-                    ("Measure",row["measure"]),("Limits",row["limit"]),("Risk",row["harm"])]
+                    ("Prediction",row["prediction"]),("Measure",row["measure"]),("Limits",row["limit"]),("Risk",row["harm"])]
         for name,c in row["cases"].items():
             arms = c["handoffs"]
             out.append((c["role"]+" · "+name, f"{c['state']} · quality {c['quality']} · receipts ordinary/advice "
                         f"{arms['ordinary']['receipts']}/{arms['advice']['receipts']}"))
+            if "task" in c:
+                out.extend([("Task",c["task"]),("Qualification",c["correct"]),("Quality criterion",c["criterion"])])
+            for basis,matches in c["shared"].items():
+                out.append(("Shared "+basis,", ".join(matches)+" · check transfer before counting independent evidence"))
+            for k,v in c["observed"].items():
+                if k not in ("qualification","quality"):
+                    out.append((k,v))
         out.append(("Cost", " · ".join(f"{k} {v['tokens']} tokens / {v['seconds']:.1f}s" for k,v in row["cost"].items())+
                     " · subscription change unknown"))
         if row["measurement_flags"]:
@@ -183,16 +193,17 @@ def context(identity,public,ids,records):
     snapshot = {ref:[row["evidence"],row["implementation"],row["links"],row["measurement_flags"]]
                 for ref,row in records.items()}
     return dict(pin=digest([identity,public,sorted(ids),snapshot]),available=sorted(ids | records.keys()),
-                next="Separate source, user goal and observed change. Compare ordinary work, counterexamples, harm and cost. "
-                     "Use --decision FILE for scoped practice or a single unresolved question.")
+                next="Separate source, user goal and observed change. Check ordinary work, harm and cost. "
+                     "For flagged reuse cite a target finding (reference, case, layer and observed value from "
+                     "cases[case].observed) or inspect the measurement first. Use --decision FILE.")
 
 
-def decisions(path,contexts,details,read_input):
+def decisions(path,contexts,details,read_input,records):
     if not path:
         return {}
     notes = read_input(private(path))
     require(notes and notes.keys()<=contexts.keys(), "Give decisions by current pick or use lookup for a search.")
-    return {k:research.practice(v,contexts[k],explain=details) for k,v in notes.items()}
+    return {k:research.practice(v,contexts[k],explain=details,records=records) for k,v in notes.items()}
 
 
 def advice_lines(notes):
@@ -209,6 +220,9 @@ def advice_lines(notes):
         else:
             rows.append(("Details","Use --explain privately for scope, reasons and limits."))
         rows.append(("Basis",n.get("basis",n["action"])+" · "+n["status"]))
+        if "finding" in n:
+            f = n["finding"]
+            rows.append(("Historical observation",f"{f['reference']}/{f['case']} · {f['layer']} · {f['observed']}"))
     return rows
 
 
@@ -230,7 +244,7 @@ def article(doc,plan,public,decision,details,read_input):
         contexts[k]["same_source_revision"] = [ref for ref,v in result["records"].items()
                                                if v["source"]==doc["review"]["source"]]
         contexts[k]["same_passage"] = [ref for ref,v in result["records"].items() if v["passage"]==quotes[k]]
-    return result,decisions(decision,contexts,details,read_input)
+    return result,decisions(decision,contexts,details,read_input,result["records"])
 
 
 def route(info,results,notes):

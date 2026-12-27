@@ -8,7 +8,7 @@ from test_quality import invoke
 from test_research_decisions import inputs
 
 
-def archive(tmp_path,invoke):
+def archive(tmp_path,invoke,*,failed_targets=False):
     p = plan()
     info = freeze(p)
     pin = info["approval"]
@@ -26,6 +26,10 @@ def archive(tmp_path,invoke):
         write(sub/"reading.json",dict(verified=True))
         write(sub/"link.json",dict(source=a.digest([URL,NOTE]),reading=a.digest(dict(verified=True))))
         pairs = results(s,k)
+        if failed_targets:
+            for c in s["cases"]:
+                if c["role"]=="target":
+                    pairs[k,c["id"]]["ordinary"]["valid"] = False
         jobs = ["source-private-reading"]
         for (_,name),products in pairs.items():
             (sub/name).mkdir()
@@ -97,6 +101,29 @@ def test_rehashed_archive_cannot_hide_a_mismatched_worker(invoke,tmp_path):
     write(end,log.json_object(end.read_bytes())|dict(evidence=links["evidence"]))
     assert "turn settings" in remember(True)
     assert not invoke("test --lookup @")["local_history"]["records"]
+
+
+def test_only_guard_quality_cannot_settle_target_use(invoke,tmp_path):
+    folder,_,remember = archive(tmp_path,invoke,failed_targets=True)
+    remember()
+    result = invoke("test --lookup @T01")
+    ref = folder.name+"/T01"
+    row = result["local_history"]["records"][ref]
+    assert not row["target_quality_observed"] and row["quality"]=={"advice":1}
+    note = advice(result["practice_review"]["pin"],action="reuse",basis="history",references={ref:"same form"})
+    def decide(fail=False):
+        return invoke("test --lookup @T01",None,"--decision",write(tmp_path/"choice.json",{"lookup":note}),fail=fail)
+    assert "Flagged history" in decide(True)
+    note["finding"] = dict(reference=ref,case="phone",layer="quality",observed="advice")
+    assert "guard" in decide(True)
+    note["finding"]["case"]="desk"
+    assert "No such observation" in decide(True)
+    note["finding"].update(layer="qualification",observed="advice only")
+    choice = decide()["practice"]["lookup"]
+    assert choice["finding"]==note["finding"] and choice["effect"]=="unverified"
+    assert choice["pair"]["observed"]=={"qualification":"advice only"}
+    assert choice["label"]=="特定情况下使用" and not choice["approved"]
+    assert "PRIVATE_" not in str(choice)
 
 
 def test_no_prior_answers_in_first_read_and_no_silent_change_of_question(invoke,tmp_path):

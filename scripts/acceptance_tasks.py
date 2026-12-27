@@ -195,7 +195,7 @@ def delivery(folder,study,c,arm,call):
         info=browser(current,c,"page",body)
         result.update(views=info["views"],valid=all(v["pass"] for v in info["views"]))
     if kind in ("query","check"):
-        sql=body if kind=="query" else body.split("\n---",1)[0].strip()
+        sql=body if kind=="query" else a.query_text(body)
         result.update(run_query(c,sql))
     if kind=="split":
         result["parts"]=len(answers)

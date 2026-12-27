@@ -96,6 +96,10 @@ For a final practical answer use `stop` or `reuse`, or add advice alongside a re
 
 Use `basis` of `requirement`, `preference`, `principle`, `ordinary`, `history` or `external`. Supply `citation` for external evidence and verify applicability yourself. For reuse or history add `references`, a map from each exact ID to its relevance and limits. Use `--explain` privately for the wording. The file records the researcher's judgment. It cannot promote a historical lead to a measured result. For a graded study use [its own judgment](#finish-the-study) and keep its gates.
 
+For a flagged private comparison, anchor reuse or positive history-based advice in **one** pivotal target. Add a `finding` to the decision, using a cited reference and one exact entry from `local_history.records[reference].cases[case].observed`. For example, `"finding":{"reference":"<receipt/slot>","case":"desk","layer":"quality","observed":"advice"}` cites a preference between two qualified deliveries. Check the target criterion and the strongest counterexample. A flagged case can support at most conditional positive advice. Keep evidence of harm from guards visible. A missing observation calls for checking retained work, narrowing the question or stopping. Unflagged decisions can use the same check voluntarily.
+
+The program verifies the observation against the retained pair. You judge whether the task and actual intervention match the question. Look at `shared` before treating a renamed task as independent evidence. For an important extrapolation, look for one existing case with a different condition that could reverse the advice. If none exists, keep the advice local. Never infer actual use from a return, reduced rework from a preference, or a component effect from a combined change.
+
 ## Give a good idea a chance to fail
 
 Choose the least expensive comparison that can distinguish the outcomes that matter. Prefer a simpler method when it supports the same decision with the same confidence and safeguards. An early diagnostic can justify stopping. Report its limited coverage. Complete the applicable scope before claiming full coverage.

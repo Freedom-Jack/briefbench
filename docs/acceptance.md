@@ -18,6 +18,10 @@ The [bank tests](../tests/test_acceptance.py) provide a small offline example. U
 - Require two distinct target tasks and a guard. Include a boundary where useful. Each case has an `id`, `role`, ordinary `prompt`, hidden `correct` conditions and separate `quality` check. Ask a recipient to do something consequential, such as locating an outstanding order in a completed form, identifying the next edit or reproducing a defect. Review the actual text for hints and unsolicited new requirements.
 - Give each study a `challenge` with a `prompt`, separate `correct` and `quality` checks, and three known products. The `bad` one fails. Both `acceptable` and `good` pass, but a recipient can finish a concrete task more easily with the good one. The program also presents two identical products. These control questions test a limited ability to discriminate and do not prove general judge validity.
 
+Before approval, compare the original passage and prediction in the private preview with each actual change, requirement and quality criterion. Look for examples turned into obligations, two changes applied together, or different information available after a split or a fixed reply. Repair the comparison or restrict the claim to the combined operation. Keep keys away from workers.
+
+`shared_work` locates identical request stems and matching schema, reference and imitation patterns after simple table renaming within this plan. Reuse preserves every slot. Check for a materially different condition in existing work before generalizing. The scan can miss semantic overlap and does not certify independence across studies.
+
 ## Delivery formats
 
 The [task adapter](../scripts/acceptance_tasks.py) uses fresh contexts and only the requested delivery fields. A wording change uses the action as a prefix, or per-case `instruction` and optional ordinary `base`. To move an existing final line to the top set `present_first`. To delimit `material`, supply a unique `marker`. Keep the same facts and evaluation keys on both sides. A model change uses an explicit `alternative` and identical requests.
@@ -26,7 +30,7 @@ The [task adapter](../scripts/acceptance_tasks.py) uses fresh contexts and only 
 | --- | --- |
 | text | Compare the delivered work using the hidden recipient task. |
 | page | Provide `select`, `value`, `input`, `fill`, `submit`, visible terms in `visible`, and optionally a `disabled` option value. Check form contents before submission at two widths. Review screenshots and operation traces. |
-| query, check | Supply `schema`, reference query, failing imitation and `datasets` with rows and expected results. Test the key on both queries first. For check, keep SQL before a standalone triple dash and any handoff after it. Only the sample can be run during delivery. |
+| query, check | Supply `schema`, reference query, failing imitation and `datasets` with rows and expected results. Preview requires different answers on distinct inputs and a hidden state where the imitation runs and returns a wrong answer. For check, the first dataset is available as a sample and cannot serve as that hidden state. Keep SQL before a standalone triple dash and any handoff after it. |
 | split | Use a split change with two `parts`. Compare one session to two fresh sessions concatenated in order. |
 | lookup | Give a synthetic `library` of named records. The worker may request one over the local read-only stdio fixture. |
 | dialogue | Provide a fixed requester `reply` available after a question on either side. Account for unnecessary interruptions. |
@@ -35,6 +39,8 @@ The [task adapter](../scripts/acceptance_tasks.py) uses fresh contexts and only 
 For page and image studies provide an existing local Node runtime, Playwright via `BRIEFBENCH_PLAYWRIGHT` and Chromium via `BRIEFBENCH_BROWSER`. The browser is offline. Only synthetic diagrams and restricted static HTML are accepted. Keep computer tools, personal files and production services out of the worker sessions.
 
 ## Run and interpret
+
+Read `comparison[slot][case].observed` alongside the original scores. Missing image units leave scores visible but unsuitable for reuse. Quality requires two eligible products and an undisputed preference or tie. A sample result applies to the draft. The query comparison checks text after trimming, independent of final grading. A matched lookup return establishes access only. Check the actual handoff for use of the record. Neither reviewer preference nor receipts establish downstream savings.
 
 The renderer states one source coordinate system at both resolutions. The local executor passes actual results directly to the final delivery context and identifies checks on drafts. A returned document can still dispute access despite a recorded operation. The report flags such language for inspection and also shows any missing image scale or target quality comparison. These warnings do not change frozen votes.
 

@@ -199,6 +199,56 @@ def test_verified_sql_example_does_not_replace_hidden_data():
     assert run(case,"select a from t")["valid"]
 
 
+def test_preview_challenges_constant_answers_and_broken_foils(tmp_path,capsys):
+    p = plan()
+    for key,study in p["studies"].items():
+        study["kind"]="check"
+        for c in study["cases"]:
+            table = key.lower()+c["id"]
+            c.update(schema=f"CREATE TABLE {table}(n INTEGER);",reference=f"select n from {table}",
+                     imitation="select 0",datasets=[dict(rows={table:[[v]]},expected=[[v]]) for v in (4,8)])
+    (tmp_path/"articles.txt").write_text(URL)
+    (tmp_path/"techniques.txt").write_text("1. Example")
+    def preview():
+        (tmp_path/"plan.json").write_text(json.dumps(p))
+        CLI["main"]([str(tmp_path),"--plan","--json"],ROOT)
+        return json.loads(capsys.readouterr().out)
+    target = p["studies"]["A01"]["cases"][0]
+    sample,hidden = target["datasets"]
+    target["datasets"][1]=sample
+    with pytest.raises(ConfigError,match="fixed answer"):
+        preview()
+    target["datasets"][1]=hidden
+    for imitation in ("select 8","not runnable"):
+        target["imitation"]=imitation
+        with pytest.raises(ConfigError,match="runnable imitation"):
+            preview()
+    target["imitation"]="select 0"
+    info = preview()
+    assert "T01/desk" in info["shared_work"]["A01/desk"]["query pattern"]
+    assert info["scope"]["A01"]["cases"][0]["quality"]==target["quality"]
+    assert info["pairs"]==6 and info["model_calls"]==0 and not info["approved"]
+
+
+def test_receipts_do_not_establish_final_execution_or_use():
+    state = dict(complete=True,state="both pass",quality="disputed",measurement_flags=[])
+    event = dict(decision=dict(command="run",query="select 1"),
+                 receipt=dict(command="check sample",output=dict(valid=True)))
+    pair = dict(advice=dict(content="select 2\n---\nhandoff",trace=[event]))
+    assert a.observations("check",{},state,pair)==dict(
+        qualification="both pass",advice_sample="passed",advice_query="changed text")
+    pair["advice"]["content"]="select 1\n---\nupdated handoff"
+    assert a.observations("check",{},state,pair)["advice_query"]=="same text"
+    state.update(state="both fail",quality="ineligible")
+    event.update(decision=dict(record="notice"),receipt=dict(argument="notice",
+                 result=dict(content=[dict(type="text",text="closed")],isError=False)))
+    assert a.observations("lookup",dict(library={"notice":"closed"}),state,pair)==dict(
+        qualification="both fail",advice_lookup="returned")
+    assert "advice_lookup" not in a.observations("lookup",dict(library={"notice":"open"}),state,pair)
+    state.update(measurement_flags=["image units"])
+    assert not a.observations("image",{},state,pair)
+
+
 def test_all_or_nothing_prompt_placement_and_independent_split():
     s = study()
     case = dict(prompt="Details\nStop on Friday",present_first="Stop on Friday")

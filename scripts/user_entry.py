@@ -695,7 +695,7 @@ def with_history(args,screen,labels):
         context = reuse["context"](subject,digest(public),ids,records)
         result["practice_review"] = context
         if args.decision:
-            notes = reuse["decisions"](args.decision,{"lookup":context},args.explain,screen["read_input"])
+            notes = reuse["decisions"](args.decision,{"lookup":context},args.explain,screen["read_input"],records)
             result["practice"] = notes
             result["lines"] = reuse["advice_lines"](notes)+[line for line in result["lines"] if line[0]!="Next"]
     return result
