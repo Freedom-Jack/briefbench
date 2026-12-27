@@ -51,6 +51,11 @@ For a mix of published records and planned studies, try
 The three later IDs point to two sources. Their dated findings are separate
 from the old plans. To see the N16 result, its shared cost and the limit
 on what it means, run `uv run briefbench test N16`.
+[Link an earlier private assignment](docs/acceptance.md#reuse-a-completed-assignment)
+to inspect related studies on the same card. After an independent reading,
+use [scoped advice](docs/research-agent.md#decide-what-to-reuse) to settle
+the request or isolate the remaining question without starting a run.
+
 [Browse all results offline](#how-the-two-parts-fit) · [Read a comparison](docs/paired-screen.md#try-it-without-a-model) · [Review two saved answers](docs/paired-screen.md#review-existing-answers)
 
 **What the bench has found so far**

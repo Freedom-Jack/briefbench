@@ -217,7 +217,7 @@ def measurement_limits(kind, pair):
     return sorted(set(issues))
 
 
-def load_evidence(folder,info,plan,final=False):
+def load_evidence(folder,info,plan,final=False,*,verify_turns=False):
     readings,products,ballots={},{},{}
     for slot in info["required"]:
         k=slot["key"]
@@ -270,6 +270,15 @@ def load_evidence(folder,info,plan,final=False):
             cost=totals.setdefault((key,arm),dict(attempts=0,tokens=0,seconds=0,unverified=0))
             cost["attempts"]+=1
             finish=read(done) if done.exists() else {}
+            if verify_turns:
+                study=plan["studies"][key]
+                model=plan["judge"] if label.rsplit("-",1)[-1] in a.READERS else plan["model"]
+                if arm=="advice":
+                    model=study.get("alternative",model)
+                a.require(start["study"]==info["approval"] and start["name"]==path.parent.name
+                          and start["model"]==finish.get("model")==model and start["effort"]==plan["effort"]
+                          and finish.get("code")==0 and type(finish.get("tokens")) is int and finish["tokens"]>0,
+                          "Missing or mismatched turn settings.")
             if finish.get("start")!=a.digest(start) or not finish.get("tokens") or finish.get("error"):
                 cost["unverified"]+=1
                 result["complete"]=False
@@ -351,6 +360,16 @@ def evidence_pin(folder):
                      and p!=folder/"end.json"})
 
 
+def read_report(folder,info,plan,*,verify_turns=False):
+    a.require(folder.is_dir(),"No matching acceptance study.")
+    end=read(folder/"end.json") if (folder/"end.json").exists() else None
+    if end:
+        a.require(end["evidence"]==evidence_pin(folder),"Private receipt changed.")
+    result=load_evidence(folder,info,plan,bool(end and end["state"]=="finished"),verify_turns=verify_turns)
+    result.update(receipt=end,scope=info["required"],approval=info["approval"])
+    return result
+
+
 def main(argv,root):
     parser=argparse.ArgumentParser(prog="briefbench bench acceptance",allow_abbrev=False,description=__doc__)
     parser.add_argument("assignment",type=Path,help="private folder containing articles.txt, techniques.txt and plan.json")
@@ -360,11 +379,21 @@ def main(argv,root):
     group.add_argument("--report",action="store_true")
     group.add_argument("--approve",metavar="PIN")
     parser.add_argument("--receipt",metavar="PIN",help="read a frozen earlier implementation with --report only")
+    parser.add_argument("--remember",type=Path,metavar="LEDGER",help="with --report --receipt PIN --json, link the original PIN directory for private history")
+    parser.add_argument("--links",type=Path,help="reviewed public IDs by slot, only with --remember")
     parser.add_argument("--subscription-only",action="store_true")
     parser.add_argument("--reviewed",action="store_true")
     parser.add_argument("--first-measurement",action="store_true")
     parser.add_argument("--json",action="store_true")
     args=parser.parse_args(argv)
+    a.require(not args.links or args.remember,"Use --links with --remember.")
+    if args.remember:
+        a.require(args.report and args.json and args.receipt and re.fullmatch(r"[0-9a-f]{64}",args.receipt)
+                  and not (args.subscription_only or args.reviewed or args.first_measurement),
+                  "Use --remember LEDGER with --report --receipt PIN --json only.")
+        remember=runpy.run_path(str(root/"scripts/reuse.py"))["remember"]
+        print(json.dumps(remember(root,args)))
+        return 0
     home=a.private(log.data_dir(os.environ))/"acceptance"
     previous=None
     if args.receipt is not None:
@@ -379,13 +408,7 @@ def main(argv,root):
                   "The original assignment, settings or scope changed.")
     folder=home/info["approval"]
     if args.report:
-        a.require(folder.is_dir(),"No matching acceptance study.")
-        end=read(folder/"end.json") if (folder/"end.json").exists() else None
-        if end:
-            a.require(end["evidence"]==evidence_pin(folder),"Private receipt changed.")
-        result=load_evidence(folder,info,plan,bool(end and end["state"]=="finished"))
-        result.update(receipt=end,scope=info["required"],approval=info["approval"])
-        print(json.dumps(result,ensure_ascii=False))
+        print(json.dumps(read_report(folder,info,plan),ensure_ascii=False))
         return 0
     preflight(plan)
     if not args.approve:

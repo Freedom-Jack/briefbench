@@ -274,6 +274,10 @@ def article(args, root, recipe):
     def normalized(s):
         return " ".join(s.casefold().split())
     url = source_url
+    require(not args.decision or args.review_file and not (args.save or args.seal or args.observations or args.regrade
+            or args.blind_output or args.report or args.approve or args.account or args.reading or args.export)
+            and (args.pick is None or args.prepare),
+            "Use a practice decision only on a reviewed preview or offline --plan --prepare.")
     require(not args.seal or args.review_file and not (args.inspect or args.save or args.admit or args.explain
             or args.pick is not None or args.observations or args.bank or args.inventory or args.regrade or args.plan),
             "Seal a first host reading only, without a lookup, bank, prior evidence or execution.")
@@ -543,10 +547,18 @@ def article(args, root, recipe):
             info["cold_controls"] = control_plans(recipe, fits)
         if getattr(args,"inspect",False):
             return dict(info, origin=origin)
+        if lookup:
+            reuse = runpy.run_path(str(root/"scripts/reuse.py"))
+            local = reuse["lookup"](origin,False)
+            if local["records"] or local["warnings"]:
+                info["local_history"] = local
         if args.json:
             print(json.dumps(info))
         else:
             print("Article discovery · 0 model calls · registered", ", ".join(known) or "none", "·", info["next"])
+            if "local_history" in info:
+                for title,value in reuse["lines"](local):
+                    print(title,"·",value)
             if args.save:
                 print("Saved source",revision)
             for ref, row in info.get("intake",{}).get("claims",{}).items():
@@ -1249,6 +1261,11 @@ def reviewed_recipe(args, root, recipe, bank, doc, items, origin):
     pick, index, lock = str(args.pick), args.pick-1, paired_session.digest(plan)
     c, item, row = doc["candidates"][index], items[index], plan["claims"][pick]
     decision = row["research"]
+    if args.decision:
+        _,practice = runpy.run_path(str(root/"scripts/reuse.py"))["article"](
+            doc,plan,read(root/"bench/public-evidence.json"),args.decision,False,read_input)
+        require(practice.get(pick,{}).get("action")=="gap",
+                "Only prepare the specific unresolved study gap in this decision.")
     local = row.get("assemble") and args.plan and not (args.controls or args.qualification or args.account or args.reading)
     require(row.get("cases") and (not decision["blockers"] or local), "No executable batch. "+decision["why"]+" "+
             " · ".join(decision["blockers"]))
@@ -1259,6 +1276,8 @@ def reviewed_recipe(args, root, recipe, bank, doc, items, origin):
         result = dict(**intake.quality.BOUNDARY,**intake.quality.UNKNOWN,lock=lock,pick=pick,state="local preparation",
                       components=row["components"],cost=decision["cold"],required=row["required"],blockers=decision["blockers"],
                       next="Inspect every component and the hidden checks. No worker, approval or partial scope.")
+        if args.decision:
+            result["practice"] = practice[pick]
         if args.prepare:
             build = runpy.run_path(str(root/"scripts/workset.py"))["materialize"]
             result["materials"] = build(root,home,row,selections[pick],c["instruction"],row["prefix"])
@@ -1602,6 +1621,9 @@ def evaluate(args, root, recipe, bank, doc, origin, known, items, *, intent=None
             info["next"] += " Inspect the strongest contrary lead in evidence_leads.reconsider once before dismissing it."
         if not scope and info["second_look"]["suggested"] and not info["priorities"]["work"]:
             info["next"] += " Before closing the article, inspect second_look. "+info["second_look"]["scope"]
+        reuse = runpy.run_path(str(root/"scripts/reuse.py"))
+        reuse["route"](info,*reuse["article"](doc,plan,read(root/"bench/public-evidence.json"),
+                                              args.decision,args.explain,read_input))
     if args.inspect:
         return dict(info, origin=origin)
     print(json.dumps(research.digest_view(info) if args.summary else info, ensure_ascii=not args.explain, indent=None if args.json else 2))

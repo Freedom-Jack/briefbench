@@ -72,6 +72,30 @@ When retention is appropriate, add `--save` to the reviewed command. Use `--expl
 
 Check short command names, claim titles, conditions and related records in `look_up`. Follow the best leads back to the original work. A returned card ID may be used in `value.history` with `fit` of `analogy` or `component` and a gap of `uncertain`, `confounded`, `different population` or `different outcome`. A search lead alone credits no measurement and cannot be `closest`. Only registered results can justify reuse. Search misses are possible across languages, paraphrases and new task descriptions.
 
+## Decide what to reuse
+
+Keep the original operation, the user's decision and the outcome a comparison can identify separate. For a requirement, convention or preference, satisfy it and explain the trade-off. An example can illustrate a choice without proving a gain. For tools, instructions, workflows and model choices, compare actual availability, activation, inputs and receipts on each side. A change of goal leaves the earlier question open. Do not relaunch it from a saved revision.
+
+After recording your own reading, use `test --lookup --json -- ID` or repeat the reviewed `bench article` command with `--summary --json`. Inspect [linked assignments](acceptance.md#reuse-a-completed-assignment) in `local_history`. Add `--explain` in private. Read target and guard outcomes separately. Match the actual source revision, passage, host, population, ordinary behavior, incremental change and quality criterion. A URL, passage or public ID can lead to different operations. A shared win count can hide different causes. Check the costs of the change and of investigating it. Revisit the source if evidence is stale or flags call the measurement into question.
+
+Use the cheapest route that can change the decision. Reuse relevant work within its limits. Stop if an ordinary approach, a principle, a preference or a credible external evaluation settles the practical choice, or no valid comparison is possible. For a factual uncertainty check the retained products first. For a genuine gap say what result could change practice. Give a requested design even if further spending has little value. A lead is never a replacement for an admission, control, activation or adoption check.
+
+When carrying this choice into the CLI, the researcher writes a private file. Repeat the preview with `--decision FILE`. Key by pick using `local_history.questions[PICK].pin`, or by `lookup` using `practice_review.pin` on `test --lookup`. Use only IDs in that context's `available`. For each cited reference explain what applies and what differs. For example, an open question needs no premature verdict.
+
+```json
+{"1":{"pin":"<pin>","action":"check","goal":"Reduce errors on amended forms","reason":"Ordinary staff may already check amendments","gap":"Whether an amendment was missed","flip":"If both versions already catch it, stop here"}}
+```
+
+Use `check` for an offline inspection or `gap` for a specific remaining comparison. Only `gap` can accompany `--pick N --plan --prepare` for an already eligible saved design. Save the underlying design separately using the original `--save` flow. Pass the same decision file for preparation. No choice adds eligibility or changes the frozen scope. Keep the file for explicit replay. A revised plan or changed evidence requires reconsideration. A new goal needs its own judgment even on the same lookup.
+
+For a final practical answer use `stop` or `reuse`, or add advice alongside a remaining gap. For example, a requested convention may need no trial.
+
+```json
+{"lookup":{"pin":"<pin>","action":"stop","goal":"Printed notices for the front desk","basis":"requirement","ordinary":"Date appears in the body","delta":"Show the date in the header too","harm":"Costs a line","unknown":"No measured reading speed","investment":"No further test needed","recommendation":"conditional","condition":"For the front desk's required paper format","reason":"The recipient files by date"}}
+```
+
+Use `basis` of `requirement`, `preference`, `principle`, `ordinary`, `history` or `external`. Supply `citation` for external evidence and verify applicability yourself. For reuse or history add `references`, a map from each exact ID to its relevance and limits. Use `--explain` privately for the wording. The file records the researcher's judgment. It cannot promote a historical lead to a measured result. For a graded study use [its own judgment](#finish-the-study) and keep its gates.
+
 ## Give a good idea a chance to fail
 
 Choose the least expensive comparison that can distinguish the outcomes that matter. Prefer a simpler method when it supports the same decision with the same confidence and safeguards. An early diagnostic can justify stopping. Report its limited coverage. Complete the applicable scope before claiming full coverage.
@@ -199,7 +223,7 @@ Ordinary means the same task and normal working environment without the proposed
 
 For a named correctness check, compare `endpoint_score` on the two arms to evaluate the forecast. Read `delivery` separately. A forecast can be right even when the product fails another requirement. The original grade and harm checks still decide whether that outcome counts as an improvement.
 
-Give **one** recommendation for the studied use. Use `recommend` (推荐使用), `conditional` (特定条件下推荐) or `skip` (暂不建议使用). State the reason separately. Retaining ordinary practice, advising against an addition and declining further investment all use `skip`. Make any harm clear. Distinguish a measured lack of benefit from an untested claim. A positive recommendation needs a reviewed comparison meeting the frozen criteria. It changes no skill or release.
+Give **one** recommendation for the studied use. Use `recommend` (推荐使用), `conditional` (特定情况下使用) or `skip` (不推荐). State when to use it, what ordinary practice achieved, what changed, harms, unknowns and whether more research is worthwhile. Declining another study is separate from advising against a technique. Distinguish a measured lack of benefit from an untested claim. A positive study recommendation needs a reviewed comparison meeting the frozen criteria. It changes no skill or release.
 
 Keep the decision with the private observations. After grading, add `judgments` by pick to a copy of the unchanged observations. For a native report include its original `batch` and any existing measurements. For a regrade retain the `lock`, `evidence` and any readings. Use the corresponding `review.pin` as shown in this example.
 

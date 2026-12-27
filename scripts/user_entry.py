@@ -327,6 +327,9 @@ def article(subject, url, screen, *options):
         rows = [(k,v) for k,v in rows if k in ("Host reading","Unreviewed passages","Related receipt")]
     if info.get("source_intent"):
         rows.append(("What the source teaches",info["source_intent"]))
+    if history:=info.get("local_history"):
+        reuse = runpy.run_path(str(ROOT/"scripts/reuse.py"))
+        rows = reuse["advice_lines"](info.get("practice",{}))+rows+reuse["lines"](history)
     reported = "report" in info
     for c in info.get("candidates", []):
         decision = info.get("evaluation",{}).get("claims",{}).get(str(c["pick"]),{})
@@ -372,7 +375,9 @@ def article(subject, url, screen, *options):
                                  f"false triggers {case['misfire']:.1%} of all tasks · net {case['net']['targeted']:.3g} {s['unit']}"))
             if reported:
                 continue
-            if d.get("next"):
+            if decision_note:=info.get("practice",{}).get(str(c["pick"])):
+                rows.append(("Research choice",decision_note["action"]))
+            elif d.get("next"):
                 rows.append(("Next step",d["next"]))
             if not detail:
                 rows.extend([("Worth testing",d["value"]+" · "+d["why"]),("Stage",d["status"]+" · planning supplied no new results"),
@@ -500,6 +505,7 @@ def article(subject, url, screen, *options):
             rows += [("Additional evaluation work" if info.get("diagnostic_estimates") else "Cold estimate", "{assignments} assignments · up to {max_new_calls} turns · {new_tokens:,} tokens".format(**plan["cold"]))]
         return card("test", "offline evaluation", [*rows, ("Next",info["next"])], lock=info["lock"],
                     **({"research":{k:v["research"] for k,v in plan["claims"].items()}} if review else {}),
+                    **{k:info[k] for k in ("local_history","practice") if k in info},
                     **({"explanations":info["explanations"]} if info.get("explanations") else {}), **quality.BOUNDARY)
     if "intake" in info and not url:
         return card("test","source review",[("Detected","article"),*rows,("Next",info["next"])],**quality.BOUNDARY)
@@ -642,10 +648,10 @@ def describe(args, screen, labels):
         require(log.keep(path, raw, True), "Cannot save the pasted text privately.")
         subject = str(path)
     if args.evaluation or args.source_url or subject.startswith(("http://", "https://")):
-        options = [v for k in ("bank","observations","review_file") if (p:=getattr(args,k)) for v in ("--"+k.replace("_","-"),str(p))]
+        options = [v for k in ("bank","observations","review_file","decision") if (p:=getattr(args,k)) for v in ("--"+k.replace("_","-"),str(p))]
         if args.inventory:
             options.append("--inventory")
-        if args.explain:
+        if args.explain and args.review_file:
             options.append("--explain")
         return article(subject, args.source_url, screen, *options)
     if not args.lookup:
@@ -661,6 +667,40 @@ def describe(args, screen, labels):
         return card("search", subject, [(k,record_hint(screen,k)) for k in keys]+[("Next",LOOKUP+"ID")])
     return local(subject) if not args.lookup and subject in experiments(log.data_dir(os.environ)) else public(subject, screen, labels)
 
+def with_history(args,screen,labels):
+    subject = args.subject
+    if args.evaluation or args.source_url or args.bank or not args.lookup and (
+            subject=="-" or Path(subject).exists() or subject in experiments(log.data_dir(os.environ))):
+        return describe(args,screen,labels)
+    reuse = runpy.run_path(str(ROOT/"scripts/reuse.py"))
+    local = reuse["lookup"](subject,args.explain)
+    records = local["records"]
+    key = subject.upper()
+    direct = subject.startswith("@") or (key not in screen["history_index"] and key not in screen["published"]
+              and any(ref.endswith("/"+key) for ref in records))
+    result = card("history",subject,[],**quality.BOUNDARY) if direct else describe(args,screen,labels)
+    if records or local["warnings"] or direct:
+        result["local_history"] = local
+        if records:
+            result["lines"] = [["Earlier · "+k if k in ("Current decision","Next","Quality","Practical advice") else k,v]
+                               for k,v in result["lines"] if v!="no matching record"]
+        result["lines"].extend(reuse["lines"](local))
+        if not records and direct:
+            result["lines"].append(["Next","No verified local match. Check the original receipt."])
+        if records and not args.explain:
+            result["lines"].append(["Details","Use --lookup --explain privately for the actual contrast and source limits."])
+    if args.lookup:
+        public = screen["ledger"]
+        ids = {key} & (screen["published"] | public["updates"]["entries"].keys())
+        context = reuse["context"](subject,digest(public),ids,records)
+        result["practice_review"] = context
+        if args.decision:
+            notes = reuse["decisions"](args.decision,{"lookup":context},args.explain,screen["read_input"])
+            result["practice"] = notes
+            result["lines"] = reuse["advice_lines"](notes)+[line for line in result["lines"] if line[0]!="Next"]
+    return result
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="briefbench test", allow_abbrev=False, description=__doc__)
     cli.arguments(parser, "test")
@@ -673,7 +713,8 @@ def main(argv=None) -> int:
             "Use --brief-dir with status or --keep.")
     require(not args.as_snippet or args.subject and not (reading or args.guide or args.page or args.bank)
             and (args.subject == "-" or Path(args.subject).is_file()), "Use --as-snippet only with a private file or stdin.")
-    require(not args.explain or args.review_file,"Explain only a local host reading.")
+    require(not (args.explain or args.decision) or args.review_file or args.lookup,
+            "Explain or decide only a local host reading or explicit lookup.")
     require(reading or not (args.observations or args.review_file or args.inventory),
             "Use --evaluation or --source-url for a private reading or observations.")
     require(not args.bank or args.subject and not (args.page or args.guide or args.against or args.measure),
@@ -710,6 +751,6 @@ def main(argv=None) -> int:
                   published={e["id"] for a in data["articles"] for e in a["entries"]})
     if args.page:
         return page(args.page, screen)
-    c = status(screen, reported=args.brief_dir) if args.subject is None else describe(args, screen, labels)
+    c = status(screen, reported=args.brief_dir) if args.subject is None else with_history(args, screen, labels)
     print(json.dumps(c, ensure_ascii=False) if args.json else "\n".join(f"{k} · {v}" for k, v in c["lines"]))
     return 0

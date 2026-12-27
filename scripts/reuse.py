@@ -1,0 +1,254 @@
+"""Local references to historical assignments. Never import grades or worker output."""
+from argparse import Namespace
+import json
+import os
+from pathlib import Path
+import runpy
+
+from briefbench import acceptance as a, log, quality, research, work_records
+from briefbench.errors import BriefbenchError, require
+from briefbench.paired_session import digest
+
+ROOT = Path(__file__).resolve().parents[1]
+INVALID = (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError, IndexError)
+STALE = "History unavailable or changed. Check the original lists, receipt and private links before reuse."
+
+
+def private(path):
+    path = Path(path).absolute()
+    require(not any(log.linked(p) for p in (path,*path.parents)), "Keep history outside links.")
+    return a.private(path)
+
+
+def reopen(record):
+    """Rebuild on demand, even when a private index appears intact."""
+    reader = runpy.run_path(str(ROOT/"scripts/acceptance.py"))
+    folder = private(record["ledger"])
+    require(folder.name==record["receipt"] and folder.is_dir(), STALE)
+    for base,dirs,files in folder.walk(on_error=raise_error):
+        require(not any(log.linked(base/name) for name in dirs+files), STALE)
+    frozen = reader["read"](folder/"frozen.json")
+    assignment = private(record["assignment"])
+    for name in ("articles.txt","techniques.txt"):
+        private(assignment/name)
+    bank = private(record["bank"]) if record["bank"] else None
+    if not bank:
+        private(assignment/"plan.json")
+    plan,info = reader["materials"](ROOT,Namespace(assignment=assignment,bank=bank),frozen["preview"])
+    require(info["approval"]==folder.name and info==frozen["preview"] and plan==frozen["plan"], STALE)
+    report = reader["read_report"](folder,info,plan,verify_turns=True)
+    end = report["receipt"]
+    costs = [v for row in report["studies"].values() for v in row.get("cost",{}).values()]
+    require(report["complete"] and end and end["started"]==end["finished"]==info["maximum_calls"]
+            and sum(v["attempts"] for v in costs)==info["maximum_calls"]
+            and sum(v["tokens"] for v in costs)==end["tokens"], "Only complete assignments with reconciled usage can be linked.")
+    for key,s in plan["studies"].items():
+        doc = plan["sources"][s["source"]]
+        link = reader["read"](folder/key/"link.json")
+        require(link["source"]==digest([doc["url"],doc["text"]]), "Source binding changed.")
+    return plan,info,report
+
+
+def raise_error(error):
+    raise error
+
+
+def index(record, plan, report):
+    slots = {}
+    for key,s in plan["studies"].items():
+        doc = plan["sources"][s["source"]]
+        slots[key] = dict(subject=s["subject"],url=doc["url"],requested=doc.get("requested_url"),
+                          support=digest(s["support"]),source=digest([doc["url"],doc["text"]]))
+    return dict(**record,slots=slots,result=digest(report))
+
+
+def remember(root,args):
+    try:
+        home = private(log.data_dir(os.environ))
+        record = dict(ledger=str(private(args.remember)),assignment=str(private(args.assignment)),
+                      bank=str(private(args.bank)) if args.bank else None,receipt=args.receipt,links={})
+        require(not home.is_relative_to(record["ledger"]), "Store private references outside the frozen ledger.")
+        plan,_,report = reopen(record)
+        if args.links:
+            links = log.json_object(private(args.links).read_bytes())
+            public = log.json_object((root/"bench/public-evidence.json").read_bytes())
+            ids = set(public["updates"]["entries"]) | {e["id"] for a in public["articles"] for e in a["entries"]}
+            require(links.keys()=={"receipt","evidence","links"} and links["receipt"]==args.receipt
+                    and links["evidence"]==report["receipt"]["evidence"] and isinstance(links["links"],dict)
+                    and links["links"].keys()<=plan["studies"].keys()
+                    and all(isinstance(v,list) and v and set(v)<=ids and len(set(v))==len(v)
+                            for v in links["links"].values()), "Bind registered IDs to the original receipt, evidence and slots.")
+            record["links"] = links["links"]
+        item = index(record,plan,report)
+        work_records.safe(item)
+        key = digest(item)
+        log.prepare(os.environ)
+        path = home/f"assignment-{key}.json"
+        require(log.keep(path,json.dumps(item,sort_keys=True).encode(),True), STALE)
+        return dict(**quality.BOUNDARY,reference=key,receipt=args.receipt,slots=list(item["slots"]),
+                    links=item["links"],review_required=report["review_required"],
+                    next="Use test --lookup -- @T01 or a linked ID. Historical development evidence only.")
+    except INVALID:
+        raise BriefbenchError(STALE) from None
+
+
+def study(record,plan,info,report,key,details):
+    s = plan["studies"][key]
+    row = report["studies"][key]
+    cases = {}
+    for case in s["cases"]:
+        v = row["cases"][case["id"]]
+        c = cases[case["id"]] = {k:v[k] for k in ("role","state","quality","measurement_flags","handoffs")}
+        if details:
+            c.update({k:case[k] for k in ("base","instruction","present_first") if k in case})
+            c["task"] = case["prompt"][:180]
+    pin = info["approval"]
+    item = dict(ref=pin+"/"+key,receipt=pin,evidence=report["receipt"]["evidence"],implementation=info["implementation"],
+                closed=report["receipt"]["closed"],links=record["links"].get(key,[]),
+                source=record["slots"][key]["source"],passage=record["slots"][key]["support"],kind=s["kind"],change=s["change"],
+                host={k:plan[k] for k in ("agent","version","model","judge","effort")},
+                alternative=s.get("alternative"),cases=cases,cost=row["cost"],subscription_change=None,
+                **{k:row[k] for k in ("measurement_flags","review_required","correctness","quality","target_gains","losses","decision")})
+    if details:
+        item.update({k:s[k] for k in ("subject","support","origin","action","ordinary","prediction","limit","harm")},
+                    url=record["slots"][key]["url"],measure=s["quality"])
+        work_records.safe(item)
+    return item
+
+
+def history(match,details=False):
+    """Index hits are leads. Only return observations reconstructed from the original ledger."""
+    home = log.data_dir(os.environ)
+    found, warnings = {}, []
+    for path in sorted(home.glob("assignment-*.json")):
+        try:
+            private(path)
+            item = quality.load(home,"assignment",path.stem.removeprefix("assignment-"))
+            record = {k:item[k] for k in ("ledger","assignment","bank","receipt","links")}
+            hits = [k for k,slot in item["slots"].items() if match(k,slot,item["links"].get(k,[]))]
+            if not hits:
+                continue
+            plan,info,report = reopen(record)
+            require(index(record,plan,report)==item, STALE)
+            rows = [study(item,plan,info,report,k,details) for k in hits]
+            for row in rows:
+                previous = found.setdefault(row["ref"],row)
+                previous["links"] = sorted(set(previous["links"]+row["links"]))
+        except (BriefbenchError,*INVALID):
+            warnings.append(dict(reference=path.stem,message=STALE))
+    return dict(records=found,warnings=warnings,**quality.BOUNDARY,
+                scope="Private historical development results. Links indicate topics only. No replication, activation or control credit.")
+
+
+def normalized(text):
+    return text.split("#")[0].rstrip("/")
+
+
+def lookup(subject,details):
+    terms = subject.casefold().replace(","," ").split()
+    def match(key,slot,links):
+        if subject.startswith("@"):
+            return subject.upper() in ("@","@"+key)
+        if subject.startswith(("http://","https://")):
+            return any(v and normalized(subject)==normalized(v) for v in (slot["url"],slot["requested"]))
+        return key.lower() in terms or any(k.lower() in terms for k in links) or (
+            terms and all(t in slot["subject"].casefold() for t in terms))
+    return history(match,details)
+
+
+def lines(results):
+    out = [("History",v["message"]) for v in results["warnings"]]
+    for row in results["records"].values():
+        pin,key = row["ref"].split("/")
+        title = f"Historical · {key} · {pin[:12]}"
+        host = row["host"]
+        out.append((title,f"{row['kind']} · {host['agent']} {host['version']} · {host['model']} → {row['alternative'] or host['model']} · {host['effort']}"))
+        if "action" in row:
+            out += [("Request",row["subject"]),("Source",row["support"]),("Ordinary",row["ordinary"]),("Change",row["action"]),
+                    ("Measure",row["measure"]),("Limits",row["limit"]),("Risk",row["harm"])]
+        for name,c in row["cases"].items():
+            arms = c["handoffs"]
+            out.append((c["role"]+" · "+name, f"{c['state']} · quality {c['quality']} · receipts ordinary/advice "
+                        f"{arms['ordinary']['receipts']}/{arms['advice']['receipts']}"))
+        out.append(("Cost", " · ".join(f"{k} {v['tokens']} tokens / {v['seconds']:.1f}s" for k,v in row["cost"].items())+
+                    " · subscription change unknown"))
+        if row["measurement_flags"]:
+            out.append(("Measurement warning"," · ".join(row["measurement_flags"])))
+    if results["records"]:
+        out.append(("Scope",results["scope"]))
+    return out
+
+
+def context(identity,public,ids,records):
+    snapshot = {ref:[row["evidence"],row["implementation"],row["links"],row["measurement_flags"]]
+                for ref,row in records.items()}
+    return dict(pin=digest([identity,public,sorted(ids),snapshot]),available=sorted(ids | records.keys()),
+                next="Separate source, user goal and observed change. Compare ordinary work, counterexamples, harm and cost. "
+                     "Use --decision FILE for scoped practice or a single unresolved question.")
+
+
+def decisions(path,contexts,details,read_input):
+    if not path:
+        return {}
+    notes = read_input(private(path))
+    require(notes and notes.keys()<=contexts.keys(), "Give decisions by current pick or use lookup for a search.")
+    return {k:research.practice(v,contexts[k],explain=details) for k,v in notes.items()}
+
+
+def advice_lines(notes):
+    rows = []
+    for pick,n in notes.items():
+        if "label" in n:
+            rows.append(("使用建议" if pick=="lookup" else "使用建议 · "+pick,n["label"]))
+        else:
+            rows.append(("Research choice · "+pick,n["action"]))
+        if "goal" in n:
+            rows.extend((title,n[key]) for key,title in (("goal","适用范围"),("condition","使用条件"),("ordinary","普通做法"),
+                ("delta","额外变化"),("harm","副作用"),("unknown","未验证"),("reason","理由"),("investment","后续投入"),
+                ("gap","待查问题"),("flip","改变判断的证据"),("citation","外部依据")) if key in n)
+        else:
+            rows.append(("Details","Use --explain privately for scope, reasons and limits."))
+        rows.append(("Basis",n.get("basis",n["action"])+" · "+n["status"]))
+    return rows
+
+
+def article(doc,plan,public,decision,details,read_input):
+    """The same passage is a lead even when the requested outcome has changed."""
+    origin = normalized(doc["url"])
+    claims = plan["claims"]
+    ids = {k:set(row["research"]["history"]) for k,row in claims.items()}
+    quotes = {str(i):digest(c["quote"]) for i,c in enumerate(doc["candidates"],1)}
+    def match(key,slot,links):
+        return slot["support"] in quotes.values() or any(set(links)&refs for refs in ids.values()) or any(
+            u and normalized(u)==origin for u in (slot["url"],slot["requested"]))
+    result = history(match,details)
+    contexts = result["questions"] = {}
+    registered = set(public["updates"]["entries"]) | {e["id"] for a in public["articles"] for e in a["entries"]}
+    snapshot, lock = digest(public), digest(plan)
+    for k,row in claims.items():
+        contexts[k] = context([lock,k,row["research"]["question"]],snapshot,ids[k]&registered,result["records"])
+        contexts[k]["same_source_revision"] = [ref for ref,v in result["records"].items()
+                                               if v["source"]==doc["review"]["source"]]
+        contexts[k]["same_passage"] = [ref for ref,v in result["records"].items() if v["passage"]==quotes[k]]
+    return result,decisions(decision,contexts,details,read_input)
+
+
+def route(info,results,notes):
+    info["local_history"] = results
+    if not notes:
+        if results["records"] or results["warnings"]:
+            info["next"] = "Check local_history before further work. Topic and URL matches alone cannot settle a question. "+info["next"]
+        return
+    info["practice"] = notes
+    # This overlay can only withdraw options. Never edit the shared plan or add a ready pick.
+    held = {k for k,n in notes.items() if n["action"]!="gap"}
+    for key in ("preview_picks","prepare_picks"):
+        info[key] = [k for k in info[key] if k not in held]
+    priorities = info["priorities"]
+    priorities["work"] = [v for v in priorities["work"] if v["pick"] not in held]
+    for key in ("first","evidence_first"):
+        if key in priorities:
+            priorities[key] = [k for k in priorities[key] if k not in held]
+    info["next"] = ("Follow practice by pick. Stop or reuse ends planning. Check existing work without generation for check. "
+                    "For gap, only inspect the stated uncertainty if the original design fits. "
+                    "The frozen design and cold totals remain hypothetical. No execution or adoption.")

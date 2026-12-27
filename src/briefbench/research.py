@@ -10,8 +10,7 @@ from .paired_session import digest
 
 VALUE = {"frequency":("rare","recurring","unknown"), "stakes":("small","material","severe","unknown"),
          "opportunity":("observed","plausible","saturated","unknown")}
-RECOMMENDATIONS = {"recommend":"Recommend", "conditional":"Recommend under stated conditions",
-                   "skip":"Do not recommend for now"}
+RECOMMENDATIONS = {"recommend":"推荐使用", "conditional":"特定情况下使用", "skip":"不推荐"}
 BEFORE = ("What decision could this work change? Inspect ordinary behavior in the actual environment. "
           "Consider a credible alternative explanation. Even if both deliveries pass, what observation "
           "would tell them apart? Repair a concrete gap now or narrow the claim. Record your expectation "
@@ -1203,6 +1202,53 @@ def forecast_review(row, result):
     return comparisons
 
 
+def recommendation(note, fields):
+    choice = note.get("recommendation")
+    fields = fields | {"pin","recommendation","reason"}
+    if choice=="conditional":
+        fields.add("condition")
+    require(isinstance(choice,str) and choice in RECOMMENDATIONS and note.keys()==fields
+            and all(outcome_panel.text(note[k]) for k in fields-{"pin","recommendation","references"}),
+            "Give one recommendation and a reason. Only conditional use needs a condition.")
+    return choice
+
+
+def practice(note, context, *, explain):
+    """A researcher's scoped advice can end planning. It cannot produce a grade or a study judgment."""
+    require(isinstance(note,dict) and note.get("pin")==context["pin"],
+            "Revisit this question on the current reading and evidence before giving advice.")
+    action = note.get("action")
+    require(action in ("reuse","stop","check","gap"), "Choose reuse, stop, a cheap check or one study gap.")
+    basis = note.get("basis")
+    fields = {"goal","action"}
+    if action in ("check","gap"):
+        fields.update(("gap","flip"))
+    if basis=="external":
+        fields.add("citation")
+    refs = note.get("references",{})
+    if action=="reuse" or basis=="history" or "references" in note:
+        require(isinstance(refs,dict) and refs and refs.keys()<=set(context["available"])
+                and all(outcome_panel.text(reason) for reason in refs.values()),
+                "Use available references and explain what transfers or differs for each.")
+        fields.add("references")
+    result = dict(action=action,pin=context["pin"],decision=digest(note),cited=list(refs),
+                  status="Researcher advice only. No new measurement, study verdict, activation or change to Brief.",
+                  **quality.BOUNDARY)
+    if action in ("check","gap") and "recommendation" not in note:
+        require(note.keys()==fields|{"pin","reason"} and all(outcome_panel.text(v) for k,v in note.items() if k!="references"),
+                "Name the gap and the observation that would change this decision.")
+        result["status"] = "Open question only. No new measurement or approval."
+    else:
+        require(basis in ("requirement","preference","principle","ordinary","history","external"),
+                "Identify the basis for practice separately from the measured effect.")
+        choice = recommendation(note,fields|{"ordinary","delta","harm","unknown","basis","investment"})
+        result.update(basis=basis,recommendation=choice,label=RECOMMENDATIONS[choice])
+    work_records.safe(note)
+    if explain:
+        result.update(note)
+    return result
+
+
 def finish(plan, report, evidence, judgments, *, explain=False, recheck=False):
     """One reporting path for ledgers and supplied observations. A host decision cannot change a grade."""
     require(isinstance(judgments,dict) and judgments.keys()<=report["claims"].keys(),
@@ -1228,13 +1274,7 @@ def finish(plan, report, evidence, judgments, *, explain=False, recheck=False):
         note = judgments[pick]
         require(isinstance(note,dict) and note.get("pin")==pin,
                 "Use the review pin for this exact comparison and evidence.")
-        choice = note.get("recommendation")
-        fields = {"pin","recommendation","reason"}
-        if choice=="conditional":
-            fields.add("condition")
-        require(isinstance(choice,str) and choice in RECOMMENDATIONS and note.keys()==fields
-                and all(outcome_panel.text(note[k]) for k in fields-{"pin","recommendation"}),
-                "Give one recommendation and a reason. Only conditional use needs a condition.")
+        choice = recommendation(note,set())
         require(choice=="skip" or (report["kind"]=="supplied" and not recheck and result["threshold_met"]
                 and not result["cautions"] and before.get("path")=="compare" and "simulation" not in result["use_evidence"]),
                 "A positive recommendation needs a reviewed comparison meeting its frozen outcome and safeguards.")
@@ -1246,12 +1286,13 @@ def finish(plan, report, evidence, judgments, *, explain=False, recheck=False):
 def digest_view(info):
     """A small host handoff. Do not repeat the entire bank and its historical estimates at each step."""
     keep = ("source_review","approved","model_calls","next","lock","revision","preview_picks","prepare_picks","priorities","second_look",
-            "evidence_leads","supplied_worker")
+            "evidence_leads","supplied_worker","local_history","practice")
     view = {k:info[k] for k in keep if k in info}
     plan = info["evaluation"]
     view["source_review"] = {k:v for k,v in info["source_review"].items() if k not in ("decisions","omissions")}
     view.update(agenda=[step for step in plan["agenda"] if step["action"]!="close"
-                        and plan["claims"][step["pick"]]["research"]["value"]!="clarify"],
+                        and plan["claims"][step["pick"]]["research"]["value"]!="clarify"
+                        and info.get("practice",{}).get(step["pick"],{}).get("action","gap")=="gap"],
                 audit=plan["audit"],cold=plan["cold"],questions={},closed={},held={})
     if "repair" in plan:
         view["repair"] = plan["repair"]
@@ -1261,6 +1302,10 @@ def digest_view(info):
         view["inspect_overlap"] = overlap
     for pick,row in plan["claims"].items():
         d = row["research"]
+        if (note:=info.get("practice",{}).get(pick)) and note["action"]!="gap":
+            group = "held" if note["action"]=="check" else "closed"
+            view[group].setdefault(note["action"],[]).append(pick)
+            continue
         if d["value"] in ("hold","clarify"):
             view["held"].setdefault(d["change"],[]).append(pick)
             continue

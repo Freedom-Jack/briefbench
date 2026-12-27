@@ -1,0 +1,152 @@
+"""Synthetic archives and offline decisions. No host, account, saved product or real assignment."""
+import os
+
+from briefbench import acceptance as a, log
+from test_acceptance import CLI, NOTE, TASKS, URL, ballots, freeze, plan, results
+from test_outcome_panel import design, write
+from test_quality import invoke
+from test_research_decisions import inputs
+
+
+def archive(tmp_path,invoke):
+    p = plan()
+    info = freeze(p)
+    pin = info["approval"]
+    folder = tmp_path/"archive"/pin
+    folder.mkdir(parents=True)
+    write(folder/"frozen.json",dict(preview=info,plan=p))
+    source = tmp_path/"assignment"
+    source.mkdir()
+    (source/"articles.txt").write_text(URL)
+    (source/"techniques.txt").write_text("1. Example")
+    write(source/"plan.json",p)
+    for k,s in p["studies"].items():
+        sub = folder/k
+        sub.mkdir()
+        write(sub/"reading.json",dict(verified=True))
+        write(sub/"link.json",dict(source=a.digest([URL,NOTE]),reading=a.digest(dict(verified=True))))
+        pairs = results(s,k)
+        jobs = ["source-private-reading"]
+        for (_,name),products in pairs.items():
+            (sub/name).mkdir()
+            for arm,product in products.items():
+                write(sub/name/(arm+".json"),product)
+                jobs.append(name+"-"+arm+"-delivery0")
+        for reader in a.READERS:
+            base = TASKS["build_review"](pin,k,s,pairs,reader)
+            write(sub/(reader+".json"),dict(pin=a.digest(base),answer=ballots(base[-1])))
+            jobs.append("review-private-"+reader)
+        for job in jobs:
+            turn = folder/"turns"/(k+"-"+job)
+            turn.mkdir(parents=True)
+            start = dict(study=pin,name=turn.name,model="reader" if job.startswith("review") else "base",effort="medium")
+            write(turn/"start.json",start)
+            write(turn/"finish.json",dict(start=a.digest(start),tokens=1,seconds=1,model=start["model"],code=0))
+    total = info["maximum_calls"]
+    end = dict(state="finished",started=total,finished=total,tokens=total,closed="fixture",evidence=CLI["evidence_pin"](folder))
+    write(folder/"end.json",end)
+    links = dict(receipt=pin,evidence=end["evidence"],links={"T01":["R07"]})
+    def remember(fail=False):
+        return invoke("bench acceptance",None,str(source),"--report","--receipt",pin,"--remember",str(folder),
+                      "--links",write(tmp_path/"links.json",links),fail=fail)
+    return folder,links,remember
+
+
+def advice(pin,**values):
+    return dict(pin=pin,action="stop",basis="preference",goal="PRIVATE_local handoff",ordinary="one form",
+                delta="different layout",harm="more space",unknown="fewer errors",investment="none",
+                recommendation="conditional",condition="for the requested print format",reason="honor the format") | values
+
+
+def test_replay_requires_real_inputs_and_does_not_replace_public_evidence(invoke,tmp_path):
+    folder,links,remember = archive(tmp_path,invoke)
+    links["links"]["missing"] = ["R07"]
+    assert "registered" in remember(fail=True)
+    del links["links"]["missing"]
+    assert remember()["slots"]==["A01","T01"]
+    result = invoke("test --lookup R07")
+    assert result["verdict"]=="no-room"
+    ref = folder.name+"/T01"
+    item, = result["local_history"]["records"].values()
+    assert item["ref"]==ref and item["quality"]=={"advice":3} and not result["local_history"]["approved"]
+    assert NOTE not in str(result) and "finished" not in str(item)
+    assert len(invoke("test --lookup",None,URL)["local_history"]["records"])==2
+    assert len(invoke("bench article",None,URL)["local_history"]["records"])==2
+    full = invoke("test --lookup --explain @T01")
+    assert full["local_history"]["records"][ref]["support"]==NOTE and "SECRET_SETTING" not in str(full)
+    note = advice(result["practice_review"]["pin"],action="reuse",basis="history",references={ref:"same scope"})
+    def decide(fail=False):
+        return invoke("test --lookup R07",None,"--decision",write(tmp_path/"choice.json",{"lookup":note}),fail=fail)
+    assert decide()["practice"]["lookup"]["label"]=="特定情况下使用"
+    note["references"] = {"T01":"unbound"}
+    assert "references" in decide(True)
+    note["references"] = {ref:"same scope"}
+    write(folder/"T01/desk/advice.json",dict(valid=True,content="substitution",wall_seconds=1))
+    lost = invoke("test R07")["local_history"]
+    assert lost["warnings"] and not lost["records"]
+    assert "Revisit" in decide(True)
+    assert "receipt changed" in remember(True)
+
+
+def test_rehashed_archive_cannot_hide_a_mismatched_worker(invoke,tmp_path):
+    folder,links,remember = archive(tmp_path,invoke)
+    turn = folder/"turns/T01-desk-ordinary-delivery0/finish.json"
+    write(turn,log.json_object(turn.read_bytes())|dict(model="other"))
+    end = folder/"end.json"
+    links["evidence"] = CLI["evidence_pin"](folder)
+    write(end,log.json_object(end.read_bytes())|dict(evidence=links["evidence"]))
+    assert "turn settings" in remember(True)
+    assert not invoke("test --lookup @")["local_history"]["records"]
+
+
+def test_no_prior_answers_in_first_read_and_no_silent_change_of_question(invoke,tmp_path):
+    folder,_,remember = archive(tmp_path,invoke)
+    remember()
+    doc = dict(url=URL,text=NOTE)
+    initial = invoke("bench article",doc,"--summary")
+    assert "local_history" not in initial
+    candidate = dict(quote=NOTE,kind="workflow",filter=dict(origin="shown",fixed="notice",ordinary="write directly",
+                                                         reason="one change"))
+    review = dict(source=initial["source_review"]["source"],scope="named",candidates=[candidate])
+    def read(*args,fail=False):
+        return invoke("bench article",doc,"--review-file",write(tmp_path/"read.json",review),*args,fail=fail)
+    assert "local_history" not in read("--seal")
+    first = read("--summary")
+    current = first["local_history"]["questions"]["1"]
+    assert len(current["same_source_revision"])==2
+    note = advice(current["pin"])
+    path = write(tmp_path/"choice.json",{"1":note})
+    decision = read("--summary","--decision",path)
+    assert decision["lock"]==first["lock"] and decision["closed"]["stop"]==["1"] and not decision["agenda"]
+    assert "PRIVATE_" not in str(decision) and not decision["priorities"]["work"]
+    assert "reviewed preview" in read("--seal","--decision",path,fail=True)
+    candidate["filter"]["fixed"] = "new task"
+    assert "Revisit" in read("--decision",path,fail=True)
+    assert "PRIVATE_" not in str(read("--summary"))
+    home = log.data_dir(os.environ)
+    pointer, = home.glob("assignment-*.json")
+    write(pointer,{"score":"win"})
+    assert read("--summary")["local_history"]["warnings"]
+
+
+def test_only_an_existing_eligible_gap_can_reach_preparation(invoke,tmp_path):
+    doc,item,bank = design()
+    run = inputs(invoke,tmp_path,doc,bank,item)
+    first = run("--save")
+    assert first["prepare_picks"]==["1"]
+    pin = first["local_history"]["questions"]["1"]["pin"]
+    note = advice(pin)
+    def evaluate(*flags,fail=False):
+        return run("--decision",write(tmp_path/"choice.json",{"1":note}),*flags,fail=fail)
+    assert not evaluate("--summary")["prepare_picks"]
+    assert "unresolved" in evaluate("--pick","1","--plan","--prepare",fail=True)
+    del note["condition"]
+    assert "condition" in evaluate(fail=True)
+    note = dict(pin=pin,goal="amended orders",action="check",gap="counting",reason="check prior work",flip="a missed order")
+    assert not evaluate("--summary")["prepare_picks"]
+    note["action"] = "gap"
+    preview = evaluate("--summary")
+    assert preview["prepare_picks"]==["1"] and not preview["preview_picks"]
+    prepared = evaluate("--pick","1","--plan","--prepare")
+    assert prepared["practice"]["action"]=="gap" and not prepared["approved"] and prepared["model_calls"]==0
+    assert "reviewed preview" in evaluate("--pick","1","--plan",fail=True)

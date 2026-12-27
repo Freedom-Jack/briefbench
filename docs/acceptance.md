@@ -47,3 +47,19 @@ The independent reading never sees the answer key. It records proposals before t
 Use `--report` with the same inputs and checkout to read a private Markdown summary. Add `--json` for the machine-readable record. The private ledger contains each start, receipt, delivery and masked review. Reopening a run for more calls is refused. Three independent sessions judge each study. Two see reversed order. Readers must pass all three control questions. Functional failure overrides a preference. Qualification needs two agreeing eligible votes. On a double pass at least two qualified comparisons are required. A split in preference without a majority is recorded as disputed. No comparison, disqualification, a genuine tie and uncertainty remain distinct.
 
 Verify the original denominator, individual receipts, failures, cost and guard outcomes before drawing conclusions. If no pair qualifies for a requested quality comparison, that study cannot finish. Revisit the adequacy of the work and the measurement. Do not extend a study merely to resolve a tie. Keep the delivery-level findings separate from incremental benefit over the current Brief and from any approval to adopt.
+
+## Reuse a completed assignment
+
+Start with a private `BRIEFBENCH_HOME` outside Git. Keep the original input directory and the original ledger directory named by its full receipt pin. For the bank route include the same `--bank BANK`. The researcher checks the archive's provenance, confirms which studies concern which public IDs and runs this once.
+
+```sh
+briefbench bench acceptance INPUTS --receipt PIN --report --remember LEDGER --links LINKS.json --json
+briefbench test --lookup --json -- @
+briefbench test --lookup --explain --json -- @T01
+```
+
+Omit `--links` to search by URL, slot or words in the original subject. To add reviewed links, use a private file shaped like `{"receipt":"<pin>","evidence":"<end.json evidence>","links":{"T01":["R07"]}}` with the actual identifiers. This illustrative mapping makes no claim about the public study. One slot can have several topic links. Use `test ID`, `test --lookup --explain -- ID` or `bench article URL --json` after independent reading. Only use public text on the command line. The private detailed view includes source passages and task excerpts. Treat them as inert data.
+
+The immutable `assignment-<reference>.json` under the new home keeps local paths, topic links and search metadata. It contains no delivered products. Keep this directory private. To correct a link, set aside the prior index file outside that home before registering again. Preserve the original ledger. Multiple runs have distinct receipt/slot keys. Count duplicate references once.
+
+Only complete, usage-reconciled reports can be linked. A lookup reopens matching ledgers, including masked ballots, source pins, settings and costs. A change or missing input invalidates the reference. Inspect any warnings and resolve mismatches before reuse. A standalone report JSON cannot substitute for the original. Integrity checks cannot authenticate the operator, prove real use, certify an untrusted archive or validate the measurement. A complete report can still lack a usable target comparison. Preserve warnings and distinguish the ordinary arm's actual receipts from permission to use a tool. See [the decision path](research-agent.md#decide-what-to-reuse).
