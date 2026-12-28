@@ -148,7 +148,6 @@ def returns(screen, only=None):
                     lines.append(["Shared cost"," · ".join(cost["detail"])])
             lines.extend([["Quality",q["next"]],["Daily Brief","Increment unmeasured · not adopted"],["Source",update["source"]]])
             item["lines"][:0] = lines
-        if only and update:
             scope = "Dated public snapshot. "
             if key not in screen["private"]:
                 scope += "No local index entry here. Other handoffs may exist."
