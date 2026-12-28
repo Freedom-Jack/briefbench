@@ -4,7 +4,6 @@ import subprocess, sys
 from collections import Counter, defaultdict
 from contextlib import nullcontext, suppress
 from pathlib import Path
-from urllib.parse import urlsplit
 from datetime import datetime, timezone
 
 from briefbench import admission, budget, cli, evaluation, experiment, intake, interactive, log, maintenance, outcome_panel, paired_session, presets, research, treatments
@@ -265,9 +264,9 @@ def preview(args, root, labels):
     return 0
 
 def source_url(s):
-    parsed = urlsplit(s)
-    require(parsed.scheme in ("http","https") and parsed.hostname and parsed.username is None,"Supply the public original URL without credentials.")
-    return parsed._replace(netloc=parsed.netloc.lower(), fragment="").geturl().rstrip("/")
+    origin = research.source_key(s)
+    require(origin,"Supply the public original URL without credentials.")
+    return origin
 
 def article(args, root, recipe):
     """A host drafts candidates. Only a reviewed intervention, never the article, goes to workers."""
@@ -505,7 +504,7 @@ def article(args, root, recipe):
         require(not (args.account or args.approve is not None or args.report or args.record_quiet or args.export),
                 "Select one local candidate with --pick before planning a run.")
         if annotated:
-            return evaluate(args, root, recipe, bank, doc, origin, known, items,
+            return evaluate(args, root, recipe, bank, doc, origin, known, items, ledger=history,
                             intent=submitted.get("intent") if host else None)
         returned, runs = [], []
         if recipe and (log.data_dir(os.environ)/"bench"/"inbox").is_dir():
@@ -516,7 +515,9 @@ def article(args, root, recipe):
                     returned.append({k:result[k] for k in ("sha256","simulated","state")} | candidate)
         info = dict(registered=known, comparisons=sorted(set(known.values())), candidates=items, returned=returned, model_calls=0,
                     approved=False, next="Verify original and history. Use bench preview ID or a private draft with --pick N.")
-        if not lookup and bank:
+        if lookup:
+            info["source_history"] = research.source_history(history,origin)
+        elif bank:
             info["intake"] = maintenance.catalog(os.environ,doc,save=args.save,root=root,admit=args.admit,runs=runs)
             info["revision"] = revision = maintenance.digest(doc)
             info["diagnostic_estimates"] = intake.quality.source_estimates(info["intake"],revision)
@@ -537,7 +538,7 @@ def article(args, root, recipe):
         if bank:
             info["effects"] = sorted(bank["active"])
             info["coverage"] = {key: match_coverage(bank,recipe,bank["active"][effect])
-                                for key,url,_,effect in bank["sources"] if url==origin}
+                                for key,url,_,effect in bank["sources"] if source_url(url)==origin}
             fits = info["coverage"] if lookup else {i["pick"]:i["coverage"] for i in items}
             if lookup:
                 for k in tuple(fits):
@@ -556,6 +557,8 @@ def article(args, root, recipe):
             print(json.dumps(info))
         else:
             print("Article discovery · 0 model calls · registered", ", ".join(known) or "none", "·", info["next"])
+            if leads:=info.get("source_history"):
+                print("Public history ·", ", ".join(leads["entries"]) or "none here", "·", leads["scope"])
             if "local_history" in info:
                 for title,value in reuse["lines"](local):
                     print(title,"·",value)
@@ -1484,7 +1487,7 @@ def ledger_report(root, args, recipe, home, rows, result, *, observations=None):
     return measurements | {"judgments":judgments}
 
 
-def evaluate(args, root, recipe, bank, doc, origin, known, items, *, intent=None):
+def evaluate(args, root, recipe, bank, doc, origin, known, items, *, ledger, intent=None):
     """Freeze the reviewed scope before accounting for any results or possible control savings."""
     require(not (args.reading or args.subscription_only or args.first_measurement or args.reviewed or args.hard)
             and all(v is None for v in (args.limit, args.tokens, args.week_cap)), "Evaluation accepts no runtime or budget overrides.")
@@ -1503,7 +1506,6 @@ def evaluate(args, root, recipe, bank, doc, origin, known, items, *, intent=None
             info["supplied_worker"] = plan["worker"]["supplied"]
         info["source_review"] = host
         if args.save:
-            ledger = read(root/"bench/public-evidence.json")
             info["resources"] = dict(work=research.work_examples(ledger),
                 private_work=work_records.leads(log.data_dir(os.environ),plan),
                 panels={key:{k:v for k,v in profile.items() if k in ("scope","check","targets","guards","hold","kind")}
@@ -1583,11 +1585,12 @@ def evaluate(args, root, recipe, bank, doc, origin, known, items, *, intent=None
                                     if report["claims"].keys()-judgments.keys() else
                                     "Research judgments recorded. No further trials or changes to Brief.")
     if doc.get("review") and not (args.observations or args.regrade):
+        info["source_history"] = research.source_history(ledger,origin)
         filtering = doc["review"].get("filtering")
         scope = (filtering or {}).get("scope")
         info["priorities"] = research.priorities(plan,info.get("resources",{}),filtering)
         if filtering:
-            info["evidence_leads"] = research.evidence_leads(read(root/"bench/public-evidence.json"),doc["candidates"],scoped=bool(scope))
+            info["evidence_leads"] = research.evidence_leads(ledger,doc["candidates"],scoped=bool(scope))
         if not scope:
             spans = admission.source(doc["text"],doc["url"])["passages"]
             info["second_look"] = research.second_look(doc["review"],plan["claims"],spans)
@@ -1622,8 +1625,7 @@ def evaluate(args, root, recipe, bank, doc, origin, known, items, *, intent=None
         if not scope and info["second_look"]["suggested"] and not info["priorities"]["work"]:
             info["next"] += " Before closing the article, inspect second_look. "+info["second_look"]["scope"]
         reuse = runpy.run_path(str(root/"scripts/reuse.py"))
-        reuse["route"](info,*reuse["article"](doc,plan,read(root/"bench/public-evidence.json"),
-                                              args.decision,args.explain,read_input))
+        reuse["route"](info,*reuse["article"](doc,plan,ledger,args.decision,args.explain,read_input))
     if args.inspect:
         return dict(info, origin=origin)
     print(json.dumps(research.digest_view(info) if args.summary else info, ensure_ascii=not args.explain, indent=None if args.json else 2))
@@ -1695,7 +1697,7 @@ def match_coverage(bank, recipe, name):
 def coverage(bank, recipe, origin, candidate):
     """Select a reviewed effect, never a task or an outcome supplied by the article."""
     quote = " ".join(candidate["quote"].casefold().split())
-    matches = {effect for _,url,phrase,effect in bank["sources"] if origin.split("#")[0].rstrip("/") == url and phrase in quote}
+    matches = {effect for _,url,phrase,effect in bank["sources"] if origin==source_url(url) and phrase in quote}
     if effect := candidate.get("effect"):
         matches.add(effect)
     if len(matches)!=1 or (name := bank["active"].get(matches.pop())) is None:

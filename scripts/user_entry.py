@@ -5,7 +5,7 @@ from datetime import date
 from importlib import resources
 from pathlib import Path
 
-from briefbench import cli, experiment, log, maintenance, presets, quality, score, treatments
+from briefbench import cli, experiment, log, maintenance, presets, quality, research, score, treatments
 from briefbench.paired_session import digest
 from briefbench.errors import BriefbenchError, require
 from briefbench.redact import scrub, strip_controls
@@ -148,6 +148,15 @@ def returns(screen, only=None):
                     lines.append(["Shared cost"," · ".join(cost["detail"])])
             lines.extend([["Quality",q["next"]],["Daily Brief","Increment unmeasured · not adopted"],["Source",update["source"]]])
             item["lines"][:0] = lines
+        if only and update:
+            scope = "Dated public snapshot. "
+            if key not in screen["private"]:
+                scope += "No local index entry here. Other handoffs may exist."
+            else:
+                scope += "Local notes are unverified. Check the decision and supporting files separately."
+                if row.get("source") and research.source_key(row["source"])!=research.source_key(update["source"]):
+                    scope += " Different source in the local index. Check for an ID conflict."
+            item["lines"].append(["History scope",scope+" Check test --list-stops privately before considering a repeat."])
         item["lines"].extend([["Local · "+k,v] for k,v in row["notes"].items()])
         item["lines"].extend(linked_review(screen,row["review"]) if "review" in row else [])
         if only and (links:=saved_questions(key)):
@@ -326,11 +335,15 @@ def article(subject, url, screen, *options):
                          +", ".join(change["fields"])+". Keep the earlier question open unless separately settled."))
         if review.get("unassigned"):
             rows.append(("Unreviewed passages","Check source offsets "+", ".join(f"{a}–{b}" for a,b in review["unassigned"])))
-    same = [k for k,v in screen["history_index"].items() if v.get("source")==info["origin"]]
-    rows += [(k,record_hint(screen,k)) for k in dict.fromkeys([*(info.get("coverage") or ()),*same]) if k not in info["registered"]]
+    leads = info.get("source_history",{})
+    same = [k for k in screen["private"] if research.source_key(screen["history_index"][k].get("source"))==info["origin"]]
+    keys = dict.fromkeys([*info.get("coverage",{}),*leads.get("entries",{}),*same])
+    rows += [(k,record_hint(screen,k)) for k in keys if k not in info["registered"]]
     rows += [("Related receipt",r["sha256"]+" · check wording and scope") for r in info.get("returned",[]) if not r["simulated"]]
     if info.get("explanations"):
         rows = [(k,v) for k,v in rows if k in ("Host reading","Unreviewed passages","Related receipt")]
+    if leads:
+        rows.append(("Public history",(", ".join(leads["entries"]) or "none here")+" · "+leads["scope"]))
     if info.get("source_intent"):
         rows.append(("What the source teaches",info["source_intent"]))
     if history:=info.get("local_history"):
@@ -511,12 +524,13 @@ def article(subject, url, screen, *options):
             rows += [("Additional evaluation work" if info.get("diagnostic_estimates") else "Cold estimate", "{assignments} assignments · up to {max_new_calls} turns · {new_tokens:,} tokens".format(**plan["cold"]))]
         return card("test", "offline evaluation", [*rows, ("Next",info["next"])], lock=info["lock"],
                     **({"research":{k:v["research"] for k,v in plan["claims"].items()}} if review else {}),
-                    **{k:info[k] for k in ("local_history","practice") if k in info},
+                    **{k:info[k] for k in ("source_history","local_history","practice") if k in info},
                     **({"explanations":info["explanations"]} if info.get("explanations") else {}), **quality.BOUNDARY)
     if "intake" in info and not url:
         return card("test","source review",[("Detected","article"),*rows,("Next",info["next"])],**quality.BOUNDARY)
     step = info["next"] if url else "Check matching IDs first. For a new passage use a private file outside Git · briefbench test FILE --source-url " + shlex.quote(subject)
-    return card("test", url or subject, [("Detected", "article"), *rows, ("Next", step), ASK])
+    return card("test", url or subject, [("Detected", "article"), *rows, ("Next", step), ASK],
+                **({"source_history":leads} if leads else {}))
 
 def compose(screen, base, rules):
     for r in rules:
@@ -851,7 +865,7 @@ def main(argv=None) -> int:
     path = log.data_dir(os.environ)/"history-index.json"
     if changing:
         return show(change(args, screen, labels), args.json)
-    index = screen["read_input"](path) if os.path.lexists(path) else {}
+    index = screen["read_input"](path) if (not reading or args.review_file) and os.path.lexists(path) else {}
     require(isinstance(index,dict) and all(key and key==key.upper() and isinstance(row,dict) and isinstance(row.get("notes"),dict)
             and all(isinstance(v,str) for v in row["notes"].values()) for key,row in index.items()), "Invalid private history index.")
     data = screen["read"](ROOT/"bench/public-evidence.json")

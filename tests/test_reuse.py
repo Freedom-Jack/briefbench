@@ -1,8 +1,10 @@
 """Synthetic archives and offline decisions. No host, account, saved product or real assignment."""
+import json
 import os
+from urllib.parse import urlsplit
 
 from briefbench import acceptance as a, log
-from test_acceptance import CLI, NOTE, TASKS, URL, ballots, freeze, plan, results
+from test_acceptance import CLI, NOTE, ROOT, TASKS, URL, ballots, freeze, plan, results
 from test_outcome_panel import design, write
 from test_quality import invoke
 from test_research_decisions import inputs
@@ -76,6 +78,8 @@ def test_replay_requires_real_inputs_and_does_not_replace_public_evidence(invoke
     assert NOTE not in str(result) and "finished" not in str(item)
     assert len(invoke("test --lookup",None,URL)["local_history"]["records"])==2
     assert len(invoke("bench article",None,URL)["local_history"]["records"])==2
+    variant = URL.replace("example.org","EXAMPLE.ORG")+"/#other"
+    assert len(invoke("test --lookup",None,variant)["local_history"]["records"])==2
     full = invoke("test --lookup --explain @T01")
     assert full["local_history"]["records"][ref]["support"]==NOTE and "SECRET_SETTING" not in str(full)
     note = advice(result["practice_review"]["pin"],action="reuse",basis="history",references={ref:"same scope"})
@@ -124,6 +128,63 @@ def test_only_guard_quality_cannot_settle_target_use(invoke,tmp_path):
     assert choice["pair"]["observed"]=={"qualification":"advice only"}
     assert choice["label"]=="特定情况下使用" and not choice["approved"]
     assert "PRIVATE_" not in str(choice)
+
+
+def test_source_leads_survive_anchors_but_never_register_or_close_a_pick(invoke,tmp_path):
+    entries = json.loads((ROOT/"bench/public-evidence.json").read_bytes())["updates"]["entries"]
+    source = next(v["source"] for v in entries.values() if "#" in v["source"])
+    ids = {k for k,v in entries.items() if v["source"]==source}
+    link = urlsplit(source)
+    url = link._replace(netloc=link.netloc.upper(),path=link.path+"/",fragment="another").geturl()
+    old = invoke("bench article",None,url)
+    assert not old["registered"] and not old["coverage"] and not old["cold_controls"]
+    leads = old["source_history"]["entries"]
+    assert len(ids)>1 and set(leads)==ids and all(v["source"]==source for v in leads.values())
+    assert ids <= dict(invoke("test",None,url)["lines"]).keys()
+    assert not invoke("bench article",None,source.split("#")[0]+"?edition=other")["source_history"]["entries"]
+
+    doc = dict(url=url,text=NOTE)
+    first = invoke("bench article",doc,"--summary")
+    candidate = dict(quote=NOTE,kind="workflow",filter=dict(origin="shown",fixed="notice",ordinary="write directly",
+                                                         reason="one change"))
+    review = dict(source=first["source_review"]["source"],scope="named",candidates=[candidate])
+    flags = ("--review-file",write(tmp_path/"read.json",review))
+    for neutral in (first,invoke("test --evaluation",doc),invoke("bench article",doc,*flags,"--seal")):
+        assert "source_history" not in neutral and all(k not in str(neutral) for k in ids)
+    full = invoke("bench article",doc,*flags)
+    summary = invoke("bench article",doc,*flags,"--summary")
+    assert summary["source_history"]["entries"]==leads and summary["lock"]==full["lock"]
+    question = full["evaluation"]["claims"]["1"]["research"]
+    assert set(question["same_source_leads"])==ids and not question["history"]
+    assert not summary["closed"] and not summary["local_history"]["questions"]["1"]["available"]
+    assert invoke("test --evaluation",doc,*flags,"--explain")["source_history"]["entries"]==leads
+
+
+def test_external_stop_alongside_public_hold_is_a_separate_local_lead(invoke,tmp_path):
+    entries = json.loads((ROOT/"bench/public-evidence.json").read_bytes())["updates"]["entries"]
+    key,other = next((k,j) for k,r in entries.items() for j,s in entries.items()
+                     if k!=j and r["stage"]=="hold" and r["source"]==s["source"])
+    source = entries[key]["source"]
+    old = invoke("test --lookup",None,key)
+    assert "No local index" in dict(old["lines"])["History scope"]
+    home = log.data_dir(os.environ)
+    home.mkdir(exist_ok=True)
+    index = {key:dict(notes=dict(topic="amended notices",tested="ordinary only",unknown="independent review",
+                                reopen="new omissions"),source=source+"#test")}
+    write(home/"history-index.json",index)
+    assert "new omissions" not in str(invoke("test --evaluation",dict(url=source,text=NOTE)))
+    assert key in dict(invoke("test --lookup",None,"amended notices")["lines"])
+    assert "new omissions" not in str(invoke("test --lookup",None,other))
+    note = advice(old["practice_review"]["pin"],basis="external",citation="Local archive, amendments only")
+    path = write(tmp_path/"choice.json",dict(lookup=note))
+    checked = invoke("test --lookup --explain",None,key,"--decision",path)
+    assert checked["quality"]==old["quality"] and checked["practice"]["lookup"]["action"]=="stop"
+    assert dict(checked["lines"])["Local · reopen"]=="new omissions"
+    assert "Revisit" in invoke("test --lookup",None,other,"--decision",path,fail=True)
+    index[key]["source"] = URL
+    write(home/"history-index.json",index)
+    assert "different" in dict(invoke("test --lookup",None,key)["lines"])["History scope"].lower()
+    assert key in dict(invoke("test",None,source)["lines"]) and key in dict(invoke("test",None,URL)["lines"])
 
 
 def test_no_prior_answers_in_first_read_and_no_silent_change_of_question(invoke,tmp_path):

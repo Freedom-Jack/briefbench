@@ -145,17 +145,18 @@ def history(match,details=False):
                 scope="Private historical development results. Links indicate topics only. No replication, activation or control credit.")
 
 
-def normalized(text):
-    return text.split("#")[0].rstrip("/")
+def same_source(slot,origin):
+    return origin is not None and any(research.source_key(slot[k])==origin for k in ("url","requested"))
 
 
 def lookup(subject,details):
     terms = subject.casefold().replace(","," ").split()
+    origin = research.source_key(subject)
     def match(key,slot,links):
         if subject.startswith("@"):
             return subject.upper() in ("@","@"+key)
-        if subject.startswith(("http://","https://")):
-            return any(v and normalized(subject)==normalized(v) for v in (slot["url"],slot["requested"]))
+        if origin:
+            return same_source(slot,origin)
         return key.lower() in terms or any(k.lower() in terms for k in links) or (
             terms and all(t in slot["subject"].casefold() for t in terms))
     return history(match,details)
@@ -230,13 +231,13 @@ def advice_lines(notes):
 
 def article(doc,plan,public,decision,details,read_input):
     """The same passage is a lead even when the requested outcome has changed."""
-    origin = normalized(doc["url"])
+    origin = research.source_key(doc["url"])
     claims = plan["claims"]
     ids = {k:set(row["research"]["history"]) for k,row in claims.items()}
     quotes = {str(i):digest(c["quote"]) for i,c in enumerate(doc["candidates"],1)}
     def match(key,slot,links):
-        return slot["support"] in quotes.values() or any(set(links)&refs for refs in ids.values()) or any(
-            u and normalized(u)==origin for u in (slot["url"],slot["requested"]))
+        return (slot["support"] in quotes.values() or any(set(links)&refs for refs in ids.values())
+                or same_source(slot,origin))
     result = history(match,details)
     contexts = result["questions"] = {}
     registered = set(public["updates"]["entries"]) | {e["id"] for a in public["articles"] for e in a["entries"]}

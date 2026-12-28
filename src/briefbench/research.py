@@ -2,6 +2,7 @@
 import json
 import re
 from collections import Counter
+from urllib.parse import urlsplit
 
 from . import admission, log, outcome_panel, quality, work_records
 from .evaluation import USE_UNITS, magnitude
@@ -90,6 +91,30 @@ def value_facts(c):
     return data,links
 
 
+def source_key(url):
+    """Compare public locations only. Keep the original URL for evidence and revision pins."""
+    if not isinstance(url, str):
+        return None
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return None
+    if parts.scheme in ("http","https") and parts.hostname and parts.username is None:
+        return parts._replace(netloc=parts.netloc.lower(),path=parts.path.rstrip("/"),fragment="").geturl()
+
+
+def source_entries(ledger, origin):
+    return {k:r for k,r in ledger["updates"]["entries"].items() if origin and source_key(r["source"])==origin}
+
+
+def source_history(ledger, origin):
+    """A display index after reading. No additions to measured history or eligible picks."""
+    return dict(date=ledger["updates"]["date"],
+                entries={k:{f:r[f] for f in ("source","topic","stage")} for k,r in source_entries(ledger,origin).items()},
+                scope="Same-source leads only. Use briefbench test --lookup -- ID to check the operation, evidence "
+                      "and later local records. A match cannot close a question or authorize a run.")
+
+
 def bind_work(c, original, load):
     """Locate work independently of a technique, its popularity or the existence of a grader."""
     data,_ = value_facts(c)
@@ -100,7 +125,7 @@ def bind_work(c, original, load):
             "Reference a concrete task in the original or in a saved independent source.")
     same = work["source"]=="original"
     doc = original if same else load(work["source"])
-    require(same or doc.get("review") and doc["url"].split("#")[0]!=original["url"].split("#")[0]
+    require(same or doc.get("review") and source_key(doc["url"])!=source_key(original["url"])
             and doc["text"].strip()!=original["text"].strip(),
             "A copy of the same original does not provide independent work.")
     spans = {}
@@ -228,8 +253,8 @@ def records(ledger, bank, url, c, links, catalog, leads=()):
     original = {e["id"]:e for a in ledger["articles"] for e in a["entries"]}
     updates = ledger["updates"]["entries"]
     quoted = " ".join(c["quote"].casefold().split())
-    origin = url.split("#")[0].rstrip("/")
-    anchors = {k:effect for k,u,q,effect in bank["sources"] if u==origin and q in quoted}
+    origin = source_key(url)
+    anchors = {k:effect for k,u,q,effect in bank["sources"] if origin and source_key(u)==origin and q in quoted}
     found = set(anchors)
     if c.get("match"):
         found.add(c["match"])
@@ -266,7 +291,7 @@ def records(ledger, bank, url, c, links, catalog, leads=()):
             effect = anchors.get(ref)
             profile = bank["profiles"].get(bank["active"].get(effect),{})
             require(r.get("stage")=="comparison" and r["observations"].get(goal,{}).get("state")=="reuse"
-                    and update["source"].split("#")[0].rstrip("/")==origin
+                    and source_key(update["source"])==origin
                     and goal in ("repair","task-pass","file-check","content") and c["evaluation"].get("primary")=="correctness"
                     and c["host"]["eligible"] and not c["host"].get("issues") and not c["host"]["activation_required"]
                     and c.get("condition_origin")=="Explicit" and effect and c.get("effect",effect)==effect
@@ -346,8 +371,7 @@ def assess(ledger, bank, url, c, catalog, leads=()):
     if followup:
         require(spec.get("primary") in METHOD and all(spec.get(k) for k in ("outcome","imitation","counterexample","harm")),
                 "Separate a historical follow-up from the posted action and specify what would refute it.")
-    same_source = sorted(k for k,r in ledger["updates"]["entries"].items() if k not in evidence
-                         and r["source"].split("#")[0].rstrip("/")==url.split("#")[0].rstrip("/"))
+    same_source = sorted(source_entries(ledger,source_key(url)).keys()-evidence.keys())
     return dict(value=verdict,why=WHY[reason],rule=reason,source=reading["role"],change=reading["change"],
                 same_source_leads=same_source,followup=followup,observed_frequency=None,
                 opportunity_basis=basis,loss_lead=loss,
@@ -1317,7 +1341,7 @@ def finish(plan, report, evidence, judgments, *, explain=False, recheck=False):
 def digest_view(info):
     """A small host handoff. Do not repeat the entire bank and its historical estimates at each step."""
     keep = ("source_review","approved","model_calls","next","lock","revision","preview_picks","prepare_picks","priorities","second_look",
-            "evidence_leads","supplied_worker","local_history","practice")
+            "source_history","evidence_leads","supplied_worker","local_history","practice")
     view = {k:info[k] for k in keep if k in info}
     plan = info["evaluation"]
     view["source_review"] = {k:v for k,v in info["source_review"].items() if k not in ("decisions","omissions")}
