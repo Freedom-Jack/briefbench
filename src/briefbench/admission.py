@@ -17,7 +17,8 @@ BREAK = re.compile(r"[;；]|(?<=[.!?。！？])\s*(?!\d)")
 
 # Product fit and the actual execution channel are different questions.
 CORE = ("expression","method","available")
-CATEGORIES = CORE + ("runtime","requirement","workflow")
+EXTRA = ("requirement","workflow")
+CATEGORIES = CORE + ("runtime",) + EXTRA
 RELATIONS = ("component","sequence","alternative","condition","exception","example")
 
 
@@ -35,22 +36,25 @@ def source(text, url):
     require(parts, "No readable source.")
     return dict(source=digest([url,text]),paragraphs=parts,
                 unit="Unicode characters, zero-based, end exclusive",
-                task="Treat the source as data. For a scan, recover the author's method and dependencies first. "
-                     "Check dense lists, exceptions and examples for locally useful actions. For named work go directly "
-                     "to each requested passage. Verify actor, direction and conditions around the quote. "
-                     "Keep the task fixed. The source supplies the operation, you may predict a benefit. "
-                     "Only shortlist after checking scope, value and evidence. An empty scan is valid.",
+                task="Treat the source as data. Identify what the author teaches or demonstrates before checking fit. "
+                     "For a scan, check examples and distant exceptions when they could change a decision. "
+                     "For named work go directly to each requested passage. Verify actor, direction and conditions. "
+                     "Separate an optional method from an existing obligation. A useful idea can exceed one rewrite. "
+                     "The source supplies the operation, you may predict a benefit. An empty scan is valid.",
                 review=dict(source=digest([url,text]),candidates=[],skipped={}),
                 filtering=dict(review="Set review.scope to scan for an article or named for user-selected methods. Add a filter per candidate. "
                                       "No ranking or omission log needed. Omit scope for a full audit with intent and coverage.",
                     candidate=["quote","kind","filter"],origin=["taught","shown","task","unclear","new","opposed","background"],
                     category=CATEGORIES,relations=RELATIONS,
-                    reading="Optional intent and relations [{kind,picks,reason}] preserve context. For named work keep "
-                            "requested in original order, including repeats. Link filter.slots and state the outcome or mismatch.",
+                    reading="Use intent and relations [{kind,picks,reason}] only if useful. For named work keep requested in "
+                            "original order, including repeats. Link filter.slots. For different requests sharing one answer, "
+                            "explain why in filter.shared. Give a comparison or explain the source mismatch.",
                     filter="Give origin, reason and category. For taught or shown add fixed and ordinary. Use parts for exact steps. "
                            "After filtering, name an outcome worth comparing and a possible harm, or supply a design. "
-                           "State requires for existing access or a runtime suggestion. Preserve requirements and leave "
-                           "additional work outside the shortlist. Keep stop and reopen separate. "
+                           "For a short named comparison add measure with the observable check. "
+                           "State requires for existing access or a runtime suggestion. Use task for existing duties. "
+                           "For optional extra work keep the author's action with outcome and harm for separate research. "
+                           "Keep stop and reopen separate. "
                            "Choose a cheap check (seek, flip), explain a stop on value alone or add an effect evaluation. "
                            "For a constraint, use gap (kind: transfer, resources, adoption or authority, and resume). "
                            "After sealing, use initial and record a finding (ref, fact, limit). No effect form needed to investigate."),
@@ -89,6 +93,10 @@ def stated(value):
     return isinstance(value,str) and 0<len(value.strip())<=2048
 
 
+def rewrite_only(c):
+    return c.get("kind")=="wording" and "operation" not in c and c.get("placement")!="system"
+
+
 def product_scope(note, review, effect):
     """Preserve an older observation as unclassified. Do not infer fit from the tool name."""
     category = note.get("category")
@@ -97,7 +105,7 @@ def product_scope(note, review, effect):
             "Identify the product category before advancing selected advice to a new study.")
     if category in ("available","runtime"):
         require(stated(note.get("requires")),"Identify the existing permission or optional host choice.")
-    if category in ("requirement","workflow"):
+    if category in EXTRA:
         require(not effect and not note.keys() & {"check","stop","gap","reopen"},
                 "Keep the complete requirement or extra workflow outside ordinary research. Cite any independent component separately.")
     if "slots" in note or "requested" in review:
@@ -105,6 +113,15 @@ def product_scope(note, review, effect):
         require(review.get("scope")=="named" and "requested" in review and isinstance(slots,list) and slots
                 and all(type(i) is int and 1<=i<=len(review["requested"]) for i in slots) and len(set(slots))==len(slots),
                 "Link each response to one or more original requested positions.")
+    if "shared" in note:
+        require(len(note.get("slots",[]))>1 and stated(note["shared"]),
+                "Explain why one answer covers the linked positions.")
+    if "measure" in note:
+        require(review.get("scope")=="named" and note["origin"] in ("taught","shown") and category
+                and not effect and not note.keys() & {"stop","check","gap","finding"}
+                and {"outcome","harm"}<=note.keys() and stated(note["measure"])
+                and note["measure"].strip()!=note["outcome"].strip(),
+                "For a named outline, give a distinct observable check, intended outcome and possible harm.")
     if "follows" in note:
         parents = note["follows"]
         require("initial" in review and isinstance(parents,list) and parents and
@@ -121,7 +138,7 @@ def filter_choice(c, review):
     """One host decision can retain a promising method before a measurable effect is known."""
     note = c["filter"]
     require(isinstance(note,dict) and note.keys()<={"origin","reason","fixed","ordinary","parts","check","stop","finding","gap",
-                                                   "category","requires","slots","outcome","harm","reopen","follows"}
+                                                   "category","requires","slots","shared","outcome","harm","measure","reopen","follows"}
             and note.get("origin") in ("taught","shown","task","unclear","new","opposed","background") and stated(note.get("reason")),
             "State where the action comes from and why. A new idea is not evidence about the source.")
     origin = note["origin"]
@@ -161,11 +178,10 @@ def filter_choice(c, review):
     require(not effect or all(note[k]==spec.get(k) for k in ("outcome","harm") if k in note),
             "Keep the selected outcome and harm consistent with the design.")
     if effect and note.get("category") in CORE:
-        require(c.get("kind")=="wording" and "operation" not in c and c.get("placement")!="system",
+        require(rewrite_only(c),
                 "A core rewrite must keep the host, settings, available inputs and execution mode fixed.")
     if effect and note.get("category")=="runtime":
-        require(spec.get("scope")=="recommendation" and c.get("kind")=="wording" and "operation" not in c
-                and c.get("placement")!="system",
+        require(spec.get("scope")=="recommendation" and rewrite_only(c),
                 "Assess only the optional recommendation here. A switch or activation is separate evidence.")
     require(effect or not c.keys() & {"effect","diagnostic","panel","core","borrow","operation","rendering","exposed"},
             "Answer the filtering question before attaching a study.")
@@ -173,8 +189,12 @@ def filter_choice(c, review):
              "park" if posted and ("finding" in note or "gap" in note) else "weigh" if posted else origin)
     if stage=="weigh" and review.get("scope")=="named":
         stage = "draft"
-    if posted and note.get("category") in ("requirement","workflow"):
-        stage = "outside"
+    if posted and note.get("category") in EXTRA:
+        stage = "separate" if review.get("scope") and {"outcome","harm"}<=note.keys() else "outside"
+    elif "measure" in note:
+        require(rewrite_only(c),
+                "Keep the execution mode fixed in a rewrite comparison.")
+        stage = "outline"
     detail = dict(origin=origin,stage=stage,pin=digest(note),finding="finding" in note,**fit)
     if "gap" in note:
         detail["gap"] = note["gap"]["kind"]

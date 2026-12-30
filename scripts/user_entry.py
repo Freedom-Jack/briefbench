@@ -260,7 +260,8 @@ def explain_lines(pick, detail, *, reported=False):
         rows += [("Origin",choice["origin"]),("Why this classification",choice["reason"]),
                  ("Product category",choice.get("category")),("Requires",choice.get("requires")),
                  ("Proposed outcome",choice.get("outcome")),("Possible harm",choice.get("harm")),("Revisit if",choice.get("reopen")),
-                 ("Unchanged task",choice.get("fixed")),("Ordinary alternative",choice.get("ordinary"))]
+                 ("Unchanged task",choice.get("fixed")),("Ordinary alternative",choice.get("ordinary")),
+                 ("Proposed check",choice.get("measure")),("Why one answer applies",choice.get("shared"))]
         rows.extend(("Other source step",part) for part in choice.get("parts",[]))
         if check:=choice.get("check"):
             rows += [("Inspect",check["seek"]),("What would change the decision",check["flip"])]
@@ -290,10 +291,11 @@ def explain_lines(pick, detail, *, reported=False):
         if r.get("latest"):
             rows.append((f"Record {ref} · "+r["date"]," · ".join(r["latest"])))
         rows.append(("What carries over",why.get("history",{}).get(ref,{}).get("reason") or "Check historical scope first."))
-    if d["proposal"]:
+    if d["proposal"] or detail.get("filter") and (detail.get("source_condition") or detail["condition"]!="unspecified"):
         rows.extend([("Source condition",detail.get("source_condition") or ("Unspecified" if d.get("new_population") else detail["condition"])),
-                     ("Proposed extrapolation",detail["condition"] if detail["condition"]!="unspecified" and d.get("new_population") else None),
-                     ("Source basis",spec.get("basis")),("Primary measure",spec.get("primary")),("Outcome",spec.get("outcome")),("Proposed change",detail["instruction"])])
+                     ("Proposed extrapolation",detail["condition"] if detail["condition"]!="unspecified" and d.get("new_population") else None)])
+    if d["proposal"]:
+        rows.extend([("Source basis",spec.get("basis")),("Primary measure",spec.get("primary")),("Outcome",spec.get("outcome")),("Proposed change",detail["instruction"])])
         for key,label in (("ordinary","Ordinary comparison"),("population","Where"),("signal","When"),("unit","Count once per"),
                           ("until","Endpoint"),("measure","How to judge"),("observer","Who checks"),("minimum","Meaningful gain"),
                           ("counterexample","Alternative success"),("imitation","Looks compliant but fails"),
@@ -375,6 +377,11 @@ def article(subject, url, screen, *options):
             for k in selection[group]:
                 item = selection["items"][k]
                 heading.append(("Pick "+k,item["category"]+" · "+item["next"]))
+        if selection["separate"]:
+            heading.append(("Separate research",", ".join(selection["separate"])))
+            heading.append(("Scope",research.WHY["separate"]))
+        if selection["identified"]:
+            heading.append(("Source actions",", ".join(selection["identified"])))
         if selection["pending"]:
             heading.append(("Still filtering",", ".join(selection["pending"])))
         if scope=="scan" and not info.get("explanations") and "report" not in info:
@@ -391,9 +398,9 @@ def article(subject, url, screen, *options):
         if requests:=selection.get("requested"):
             heading.append(("Named coverage",requests["coverage"]))
             for i,keys in enumerate(requests["answers"],1):
-                status = " · answer still owed" if i in requests["unanswered"] else ""
+                status = " · "+requests["status"][i-1]
                 label = info["requested"][i-1]+" · " if "requested" in info else ""
-                heading.append((f"Request {i}",label+(", ".join(keys) or "unassigned")+status))
+                heading.append((f"Request {i}",label+(", ".join(keys)+status if keys else "unassigned")))
     if history:=info.get("local_history"):
         reuse = runpy.run_path(str(ROOT/"scripts/reuse.py"))
         rows = reuse["advice_lines"](info.get("practice",{}))+rows+reuse["lines"](history)
@@ -404,10 +411,12 @@ def article(subject, url, screen, *options):
             continue
         decision = info.get("evaluation",{}).get("claims",{}).get(str(c["pick"]),{})
         note = c.get("admission") or decision.get("admission") or {}
+        compact = (not reported and not info.get("explanations") and
+                   decision.get("research",{}).get("rule") in ("outline","separate"))
         if decision:
             # Older evaluation drafts name the intervention only on the candidate.
             note_text = [note.get("change",c["kind"]),c["disposition"]]
-            if c.get("related"):
+            if c.get("related") and not compact:
                 note_text.append("check history " + ", ".join(c["related"][:12 if review else 4]))
         else:
             note_text = [note["role"],note["change"],note["reason"]] if note else [c["disposition"]]
@@ -428,7 +437,10 @@ def article(subject, url, screen, *options):
                              (" · "+choice["category"] if "category" in choice else "")+
                              (" · unresolved "+choice["gap"] if "gap" in choice else "")+
                              (" · host finding, verify scope" if choice["finding"] else "")))
-                for key,v in info.get("evidence_leads",{}).get("picks",{}).get(str(c["pick"]),{}).items():
+                leads = info.get("evidence_leads",{}).get("picks",{}).get(str(c["pick"]),{})
+                if compact and leads:
+                    rows.append(("History","Use --explain privately to check possible matches."))
+                for key,v in ({} if compact else leads).items():
                     rows.append(("Possible lead "+key,v["stage"]+" · "+v["topic"][0]+" · verify scope"))
                 for key,v in info.get("evidence_leads",{}).get("reconsider",{}).get(str(c["pick"]),{}).items():
                     rows.append(("Check the dismissal "+key,v["stage"]+" · "+v["topic"][0]+" · no transfer assumed"))
@@ -449,8 +461,8 @@ def article(subject, url, screen, *options):
             if decision_note:=info.get("practice",{}).get(str(c["pick"])):
                 rows.append(("Research choice",decision_note["action"]))
             elif d.get("next"):
-                rows.append(("Next step",d["next"]))
-            if not detail:
+                rows.append(("Next step",selection["items"][str(c["pick"])]["next"] if selection else d["next"]))
+            if not detail and (not compact or d["history"]):
                 rows.extend([("Worth testing",d["value"]+" · "+d["why"]),("Stage",d["status"]+" · planning supplied no new results"),
                              ("Proposed method"," ".join(d["proposal"]))])
                 if d.get("next")!="close":

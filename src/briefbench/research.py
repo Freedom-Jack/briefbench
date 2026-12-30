@@ -19,12 +19,16 @@ BEFORE = ("What decision could this work change? Inspect ordinary behavior in th
 GAPS = ("answered","rescore","controls","different outcome","different population","confounded","uncertain")
 WHY = {
     "outside":"The proposed change adds an obligation or requires additional work outside a single rewrite.",
+    "separate":"Compare the source method with ordinary work on its own merits, including the extra cost. "
+               "Keep the added obligation or workflow out of a routine rewrite.",
+    "outline":"A comparison has been proposed. Its benefit, cost and suitability for Brief remain untested.",
     "opposed":"The source cautions against this action. Do not present the example as a recommendation.",
     "background":"Context only. No separate model action to investigate.",
     "task":"This describes what the recipient needs. Keep it in ordinary work as well.",
     "new":"The proposed operation came from the reader. Do not attribute it to this source.",
     "unclear":"The source does not yet establish the operation or its scope. Preserve that uncertainty.",
     "verify source":"Check what the author actually does in context before assessing a possible benefit.",
+    "verify change":"Check the actual execution change. Separate advice about settings or tools from using them.",
     "weigh":"A source action is identifiable. Find a consequential difference from ordinary work or stop.",
     "draft":"Draft the requested comparison against ordinary work. Name the decision, primary outcome, harm and cost. "
             "Use evaluation.role effect for the design. No ranking or extra search required to propose it.",
@@ -181,14 +185,15 @@ def evidence_leads(ledger, candidates, *, scoped=False):
     result, alternatives = {}, []
     for i,c in enumerate(candidates,1):
         f = c["filter"]
-        if f["origin"] not in ("taught","shown") or f.get("category") in ("workflow","requirement"):
+        if f["origin"] not in ("taught","shown") or (f.get("category") in admission.EXTRA
+                and c.get("host",{}).get("filter",{}).get("stage")!="separate"):
             continue
         deferred = "stop" in f or "gap" in f and "check" not in f
         if deferred and (scoped or "finding" in f):
             continue
         queries = [terms(" ".join([c["instruction"],*f.get("parts",[])])),
                    terms(" ".join([f["fixed"],f.get("check",{}).get("seek",""),
-                                   f.get("gap",{}).get("resume",""),c["evaluation"].get("outcome","")]))]
+                                   f.get("gap",{}).get("resume",""),c["evaluation"].get("outcome",f.get("outcome",""))]))]
         ranked = []
         for k,words in index.items():
             scores = [sum(1/common[w] for w in sorted(q & words) if common[w]*2<=len(index)) for q in queries]
@@ -313,11 +318,13 @@ def decide(c, evidence, data, scenario):
             return "review","resolve"
         if stage=="check" and choice["origin"]=="unclear":
             return "review","verify source"
+        if stage in ("weigh","draft") and choice.get("category") and not admission.rewrite_only(c):
+            return "review","verify change"
         if stage in ("check","weigh","draft"):
             return "review",stage
         if stage=="stop":
             return "deprioritize",stage
-        if stage=="park":
+        if stage in ("park","separate","outline"):
             return "hold",stage
         if stage!="design":
             return ("hold" if stage=="unclear" else "leave out"),stage
@@ -399,7 +406,7 @@ def constraints(row, fit):
     if decision["followup"]:
         decision["status"] = "separate historical follow-up"
         return ["historical lead only, predeclare a fresh prediction before selecting work"]
-    if reading.get("filter",{}).get("stage") in ("check","weigh","draft","unclear","park"):
+    if reading.get("filter",{}).get("stage") in ("check","weigh","draft","unclear","park","outline","separate"):
         return [decision["why"]]
     if not reading["eligible"]:
         return ["no supported effect"]
@@ -436,7 +443,7 @@ def explain(c, row, text=""):
     # Show surrounding text before interpreting a match, including the lead-in to a list.
     windows = []
     for key,(start,end) in c["host"]["spans"].items():
-        if key=="quote" or key.startswith("part"):
+        if key in ("quote","condition","source_condition") or key.startswith("part"):
             left,right = max(start-320,0),min(end+320,len(text))
             windows.append((left,right))
     merged = []
@@ -525,7 +532,7 @@ def choice_basis(c):
     if "filter" in c:
         steps = {k:v for k,v in c["host"]["spans"].items() if k.startswith("part")}
         fields = {k:c["filter"].get(k) for k in ("origin","parts","fixed","ordinary")}
-        fields.update({k:c["filter"][k] for k in ("category","requires","outcome","harm","slots") if k in c["filter"]})
+        fields.update({k:c["filter"][k] for k in ("category","requires","outcome","harm","measure","slots") if k in c["filter"]})
         return dict(fields,steps=steps)
 
 
@@ -1103,8 +1110,13 @@ def agenda(plan):
             step = "verify trigger on unseen work"
         elif d["rule"]=="draft":
             step = "draft requested comparison"
-        elif d["rule"] in ("verify source","check","weigh","resolve"):
-            step = {"verify source":"inspect source context","check":"check the proposed evidence","resolve":"resolve the finding",
+        elif d["rule"]=="separate":
+            step = "compare benefit and extra work separately"
+        elif d["rule"]=="outline":
+            step = "review proposed comparison"
+        elif d["rule"] in ("verify source","verify change","check","weigh","resolve"):
+            step = {"verify source":"inspect source context","verify change":"verify execution change",
+                    "check":"check the proposed evidence","resolve":"resolve the finding",
                     "weigh":"compare ordinary work"}[d["rule"]]
         elif d["value"] in ("leave out","deprioritize","reuse","hold"):
             step = "close" if d["value"]!="reuse" else "use scoped record"
@@ -1186,7 +1198,7 @@ def priorities(plan, resources, filtering=None):
         products = hints.get("products",{})
         methods = hints.get("methods",[])
         action = step["action"]
-        if d["rule"] in ("verify source","weigh","draft","check","resolve"):
+        if d["rule"] in ("verify source","verify change","weigh","draft","check","resolve"):
             task = d["why"]
         elif action=="use scoped record":
             task = "Check whether the recorded population, comparison and outcome already settle this decision."
@@ -1219,6 +1231,8 @@ def priorities(plan, resources, filtering=None):
                 not (item["records"] or item["action"]=="use scoped record"),not item["severe_if_true"])
     scope = (filtering or {}).get("scope")
     if scope=="named":
+        if filtering.get("requested"):
+            work.sort(key=lambda x:min(filtering["picks"][x["pick"]]["slots"]))
         return dict(first=[x["pick"] for x in work],work=work,selection="user selection",
                     basis="Only requested methods, in supplied order. No independent discovery or ranking.",
                     authority="No spending or deployment.")
@@ -1428,16 +1442,38 @@ def finish(plan, report, evidence, judgments, *, explain=False, recheck=False):
             review.update({k:note[k] for k in ("reason","condition") if k in note})
 
 
+def named_response(note,stage,requests):
+    """A source link alone cannot answer a request or justify pooling distinct comparisons."""
+    if note["origin"] in ("task","new","opposed","background"):
+        response = "mismatch"
+    elif stage=="design":
+        response = "comparison"
+    elif "measure" in note:
+        response = "outline"
+    elif stage=="stop" and {"outcome","harm","reopen"}<=note.keys():
+        response = "stop explained"
+    else:
+        return "needs comparison"
+    if len({requests[i-1] for i in note.get("slots",[])})>1 and not note.get("shared"):
+        return "check sharing"
+    return response
+
+
 def selection(doc, info):
     """Present filtered choices once. Preserve named positions even if they share one comparison."""
     reading = doc["review"]["filtering"]
     items,core,runtime,pending = {},[],[],[]
-    slots = [[] for _ in reading.get("requested",[])]
-    answered = set()
+    identified,separate = [],[]
+    requests = reading.get("requested",[])
+    slots = [[] for _ in requests]
     for k,row in info["evaluation"]["claims"].items():
         c = doc["candidates"][int(k)-1]
         note,d = c["filter"],row["research"]
         category = note.get("category","requirement" if note["origin"]=="task" else None)
+        stage = c["host"]["filter"]["stage"]
+        posted = note["origin"] in ("taught","shown")
+        if posted:
+            identified.append(k)
         related = sorted({n for link in reading.get("relations",[]) if int(k) in link["picks"]
                           for n in link["picks"] if n!=int(k)})
         state = d["rule"]
@@ -1451,32 +1487,39 @@ def selection(doc, info):
             state = "ready for preview"
         elif path:
             state = path
-        active = (d["value"] in ("review","investigate","reuse first") and
+        active = ((state=="outline" or d["value"] in ("review","investigate","reuse first")) and
                   state not in ("stop","reuse","hold","transfer","close","reported","verify source")
-                  and note["origin"] in ("taught","shown") and not d.get("alternative_to"))
-        if active:
-            if (not category or state in ("check","resolve") or
+                  and posted and not d.get("alternative_to"))
+        if state=="separate":
+            separate.append(k)
+        elif note["origin"]=="unclear" and state not in ("stop","reuse"):
+            pending.append(k)
+        elif active:
+            if (not category or state in ("check","resolve","verify change") or
                     c["evaluation"]["role"]!="effect" and not (note.get("outcome") and note.get("harm"))):
                 pending.append(k)
             elif category in admission.CORE:
                 core.append(k)
             elif category=="runtime":
                 runtime.append(k)
-        answered_here = (note["origin"] in ("task","new","opposed","background") or state=="outside"
-                         or bool(note.get("outcome") or c["evaluation"].get("outcome")))
-        if answered_here:
-            answered.add(k)
         for pos in note.get("slots",[]):
             slots[pos-1].append(k)
         step = {"reported":"review results","ready for preview":"preview","stop":"close","park":"await evidence",
                 "outside":"preserve scope","reuse":"reuse","check":"check evidence"}.get(state,d["next"])
-        items[k] = dict(category=category,origin=note["origin"],related=related,question=d["question"],
-                        state=state,next=step,
-                        answer=answered_here,location=c["host"]["spans"]["quote"])
-    result = dict(core=core,runtime=runtime,pending=pending,items=items)
+        item = items[k] = dict(category=category,origin=note["origin"],condition_origin=c["condition_origin"],
+                               related=related,question=d["question"],
+                               state=state,next=step,location=c["host"]["spans"]["quote"])
+        if reading.get("scope")=="named":
+            item["response"] = named_response(note,stage,requests)
+            item["answer"] = item["response"] not in ("needs comparison","check sharing")
+        else:
+            item["answer"] = (note["origin"] in ("task","new","opposed","background") or state=="outside"
+                              or bool(note.get("outcome") or c["evaluation"].get("outcome")))
+    result = dict(identified=identified,core=core,runtime=runtime,separate=separate,pending=pending,items=items)
     if reading.get("scope")=="named":
-        missing = [i for i,keys in enumerate(slots,1) if not keys or not answered.issuperset(keys)]
-        result["requested"] = dict(answers=slots,unanswered=missing,coverage="unverified" if not slots
+        missing = [i for i,keys in enumerate(slots,1) if not keys or not all(items[k]["answer"] for k in keys)]
+        status = [", ".join(dict.fromkeys(items[k]["response"] for k in keys)) or "unassigned" for keys in slots]
+        result["requested"] = dict(answers=slots,status=status,unanswered=missing,coverage="unverified" if not slots
                 else "incomplete" if missing else "all declared positions addressed")
     return result
 
@@ -1489,7 +1532,8 @@ def digest_view(info):
     plan = info["evaluation"]
     view["source_review"] = {k:v for k,v in info["source_review"].items() if k not in ("decisions","omissions")}
     view.update(agenda=[step for step in plan["agenda"] if step["action"]!="close"
-                        and plan["claims"][step["pick"]]["research"]["value"]!="clarify"
+                         and plan["claims"][step["pick"]]["research"]["value"]!="clarify"
+                         and plan["claims"][step["pick"]]["research"]["rule"] not in ("outline","separate")
                         and info.get("practice",{}).get(step["pick"],{}).get("action","gap")=="gap"],
                 audit=plan["audit"],cold=plan["cold"],questions={},closed={},held={})
     if "repair" in plan:
@@ -1505,7 +1549,8 @@ def digest_view(info):
             view[group].setdefault(note["action"],[]).append(pick)
             continue
         if d["value"] in ("hold","clarify"):
-            view["held"].setdefault(d["change"],[]).append(pick)
+            group = d["rule"] if d["rule"] in ("separate","outline") else d["change"]
+            view["held"].setdefault(group,[]).append(pick)
             continue
         if d["next"]=="close":
             view["closed"].setdefault("no incremental decision" if d.get("investment") else d["rule"],[]).append(pick)

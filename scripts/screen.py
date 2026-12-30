@@ -94,13 +94,24 @@ def lookup(args, root, labels, data=None):
                 **private_comparison(args.skill, args.against, args.measure, args.as_snippet)}
     key = "R07" if query.lower() == "unreasonable-goals" else query.upper()
     item = next(((a, e) for a in data["articles"] for e in a["entries"] if key == e["id"]), None)
+    updates = data.get("updates",{})
+    if item is None and not (args.history or args.coverage) and (entry:=updates.get("entries",{}).get(key)):
+        # Later observations can lack a paired comparison. Discovery may read only this public file.
+        current = admission.history(key,entry)
+        tip = entry.get("practice") if not current else None
+        return dict(target=key+" "+entry["topic"][0], sources=[entry["source"]],
+                    findings={key:entry}, findings_date=updates["date"],
+                    admission={key:current} if current else {}, summary_only=True,
+                    control=args.against, measure=args.measure, tasks="not selected",
+                    reuse="Dated public observation only.",
+                    decision=tip["text"][0] if tip else "Check the original question and evidence limits before reuse.")
     if item is None:
         hits = maintenance.search(query, 6, root=root) if query and not args.coverage else []
         history = public_history(data,query,labels) if args.history and not args.coverage else {}
         return {**history, "target": "public advice" if query or history else None, "related": [{"id": r["id"], "path": r["path"]} for r in hits],
                 "control": args.against, "measure": args.measure, "tasks": "not selected", "reuse": "unverified",
                 "decision": "Verify the original advice and select an exact record. Similar wording is not equivalence."}
-    (article, entry), updates = item, data.get("updates",{})
+    article, entry = item
     require(not (args.against or args.measure), "A registered comparison has a fixed control and measure. Use --history.")
     c = data["comparisons"][entry["comparison_id"]]
     stage, outcome = labels(c, entry.get("advice_arm", "treatment"))
@@ -180,6 +191,8 @@ def preview(args, root, labels):
     result.update(mode="history" if args.history else "preview", model_calls=0, approved=False,
                   new_calls=0 if args.history else None, weekly="unknown", five_hour="unknown",
                   confirmation="no execution" if args.history else "explicit scope, settings and budget approval required")
+    if result.get("summary_only") and not (args.against or args.measure):
+        result.update(new_calls=0, missing=[], confirmation="No comparison scheduled.")
     if not args.history and not args.skill and (args.subject or "").upper() in ("R07", "UNREASONABLE-GOALS"):
         result.update(proposed="R07 on the shared batch latency bank", new_calls=18, cold_tokens=2700000,
                       control="ordinary operational target twice", measure="correct, fresh end-to-end response time",
@@ -247,6 +260,9 @@ def preview(args, root, labels):
             print("Usage ·",c["usage_id"] or "unknown", "·", display(cost and cost["tokens"]),
                   "tokens ·", cost["scope"] if cost else "scope unknown")
             print("Brief",result["brief_version"],"·",result["skill_inclusion"],"· adopted",display(result["adopted"]),"·",result["fit"])
+    if result.get("summary_only") and result["new_calls"]==0:
+        print(result["reuse"],result["decision"],result["confirmation"])
+        return 0
     print(f"Control · {result['control'] or 'needed'} | Tasks · {result['tasks']} | Check · {result['measure'] or 'needed'}")
     print("Reuse · " + result["reuse"] + " " + result["decision"])
     if args.history:
@@ -1619,6 +1635,8 @@ def evaluate(args, root, recipe, bank, doc, origin, known, items, *, ledger, rea
                 step = next(x for x in info["priorities"]["work"] if x["pick"]==first[0])
                 info["next"] = ("Start at pick "+first[0]+". "+step["inspect"]+
                     " Separate evidence for the reader's task from a related record or constraints on adoption. No run authorized.")
+            elif scope=="named" and any("measure" in c["filter"] for c in doc["candidates"]):
+                info["next"] = "Review the proposed outline against the requested work. No measurement or authorization."
             elif scope:
                 info["next"] = "No comparison selected in this scope. Report the relevant limits without judging unread material."
             elif filtering:
@@ -1641,10 +1659,15 @@ def evaluate(args, root, recipe, bank, doc, origin, known, items, *, ledger, rea
             info["retained"] = saved
             info["next"] = "Check retained evidence and missing observations before considering another run. "+info["next"]
     if doc.get("review",{}).get("filtering"):
-        info["selection"] = research.selection(doc,info)
-        coverage = info["selection"].get("requested",{})
+        selected = info["selection"] = research.selection(doc,info)
+        if selected["separate"] and "report" not in info:
+            info["next"] += (" Keep "+", ".join(selected["separate"])+" for separate research. "
+                             "Compare the benefit and extra work without adding a default requirement.")
+        coverage = selected.get("requested",{})
         if coverage.get("unanswered"):
             info["next"] += " Answer outstanding named positions: "+", ".join(map(str,coverage["unanswered"]))+"."
+            if any("check sharing" in s for s in coverage["status"]):
+                info["next"] += " Explain shared comparisons in filter.shared or answer each request separately."
         elif coverage.get("coverage")=="unverified":
             info["next"] += " The original list was not supplied. Named coverage is unverified."
     if args.inspect:

@@ -65,6 +65,166 @@ def test_empty_scan_and_duplicate_named_slots(invoke,tmp_path):
     assert not done["core"] and done["items"]["1"]["state"]=="stop"
 
 
+def test_extract_before_checking_rewrite_fit(invoke,tmp_path):
+    parts = ["PRIVATE_保留已要求的核对表","PRIVATE_可另附每项承诺及证据的位置",
+             "PRIVATE_起草前逐一核对承诺","PRIVATE_不要只说请再仔细些","PRIVATE_仅供背景"]
+    doc = original("\n\n".join(parts))
+    def pick(i,origin,category):
+        f = dict(origin=origin,category=category,reason="PRIVATE_identify the speaker and direction")
+        if origin in ("taught","shown"):
+            f.update(fixed="PRIVATE_check the same decisions",ordinary="PRIVATE_read the summary",
+                     outcome="PRIVATE_fewer missed commitments",harm="PRIVATE_extra reading time")
+        return dict(quote=parts[i],kind="wording",filter=f)
+    extra = pick(1,"shown","requirement")
+    review = dict(invoke("bench article",doc)["source_review"]["review"],scope="scan",
+        candidates=[pick(0,"task","requirement"),extra,pick(2,"taught","method"),
+                    pick(3,"opposed","method"),pick(4,"background","workflow")])
+    summary = send(invoke,tmp_path,doc,review,"--summary")
+    s = summary["selection"]
+    assert s["identified"]==["2","3"] and s["core"]==["3"] and s["separate"]==["2"]
+    assert s["items"]["2"]["state"]=="separate" and "2" in summary["evidence_leads"]["picks"]
+    assert summary["priorities"]["first"]==["3"] and not summary["preview_picks"]
+    assert not summary["cold"]["assignments"] and not summary["prepare_picks"]
+    assert summary["closed"]=={"task":["1"],"opposed":["4"],"background":["5"]}
+    assert "2" in sum(summary["held"].values(),[])
+    public = send(invoke,tmp_path,doc,review,card=True)
+    assert dict(public["lines"])["Separate research"]=="2"
+    private = send(invoke,tmp_path,doc,review,"--explain","--summary")
+    assert private["explanations"]["2"]["filter"]["harm"]==extra["filter"]["harm"]
+    assert private["lock"]==summary["lock"]
+    review["candidates"]=[extra]
+    extra["filter"]["category"]="workflow"
+    only = send(invoke,tmp_path,doc,review,"--summary")
+    assert not only["questions"] and not only["selection"]["core"] and only["selection"]["separate"]==["1"]
+    assert "separate" in only["next"].lower() and not only["preview_picks"]
+    extra["filter"].pop("harm")
+    held = send(invoke,tmp_path,doc,review,"--summary")
+    assert held["selection"]["identified"]==["1"] and not held["selection"]["separate"]
+    assert held["closed"]=={"outside":["1"]}
+
+
+def test_named_drafts_shared_designs_and_missing_slots(invoke,tmp_path):
+    doc,review = scan(invoke)
+    item = review["candidates"][0]
+    review.update(scope="named",requested=["PRIVATE_retry","PRIVATE_logging","PRIVATE_retry"],
+                  candidates=[item],relations=[])
+    f = item["filter"]
+    f["slots"]=[1,3]
+    def read():
+        return send(invoke,tmp_path,doc,review,"--summary")["selection"]
+    draft = read()
+    assert draft["requested"]["unanswered"]==[1,2,3] and not draft["items"]["1"]["answer"]
+    assert draft["requested"]["status"]==["needs comparison","unassigned","needs comparison"]
+    f["slots"]=[1,2,3]
+    assert read()["requested"]["coverage"]=="incomplete"
+    f["measure"]="PRIVATE_count recurring failures on the same service tickets"
+    assert read()["requested"]["status"]==["check sharing"]*3
+    f["slots"]=[1,3]
+    outlined = read()
+    assert outlined["requested"]["unanswered"]==[2]
+    assert outlined["requested"]["status"]==["outline","unassigned","outline"]
+    f["slots"]=[1,2,3]
+    review["requested"][1]="PRIVATE_retry after a second failure"
+    f["shared"]="PRIVATE_all three positions refer to this same operation and outcome"
+    q = send(invoke,tmp_path,doc,review,"--summary")
+    assert not q["selection"]["requested"]["unanswered"] and not q["preview_picks"]
+    assert not q["prepare_picks"] and not q["cold"]["assignments"]
+    assert not q["priorities"]["work"]
+    assert f["shared"] in str(send(invoke,tmp_path,doc,review,"--explain",card=True))
+    assert f["measure"] in str(send(invoke,tmp_path,doc,review,"--explain",card=True))
+    f["measure"]=" "
+    assert send(invoke,tmp_path,doc,review,fail=True)
+
+
+def test_direct_request_order_and_unsupported_operations(invoke,tmp_path):
+    doc,review = scan(invoke)
+    first,second,other = review["candidates"][:3]
+    review.update(scope="named",requested=["PRIVATE_log","PRIVATE_check","PRIVATE_separate session"],
+                  candidates=[first,second,other],relations=[])
+    for item,pos in zip(review["candidates"],[2,1,3]):
+        item["filter"]["slots"]=[pos]
+    other["filter"] = dict(origin="new",reason="PRIVATE_different actor",slots=[3])
+    result = send(invoke,tmp_path,doc,review,"--summary")
+    assert result["priorities"]["first"]==["2","1"]
+    assert result["selection"]["requested"]["status"]==["needs comparison","needs comparison","mismatch"]
+    assert result["selection"]["requested"]["unanswered"]==[1,2]
+    assert result["selection"]["identified"]==["1","2"]
+    other["filter"]["origin"]="unclear"
+    current = send(invoke,tmp_path,doc,review,"--summary")["selection"]
+    assert "3" in current["pending"] and 3 in current["requested"]["unanswered"]
+    other["filter"]["shared"]="PRIVATE_unjustified"
+    assert send(invoke,tmp_path,doc,review,fail=True)
+
+
+def test_incompatible_execution_stays_off_the_rewrite_shortlist(invoke,tmp_path):
+    doc,review = scan(invoke)
+    review["candidates"][0]["kind"]="workflow"
+    review["candidates"][1]["placement"]="system"
+    review["candidates"][2]["kind"]="setting"
+    info = send(invoke,tmp_path,doc,review,"--summary")
+    s = info["selection"]
+    assert not s["core"] and not s["runtime"] and s["pending"]==["1","2","3"]
+    assert all(s["items"][k]["next"]=="verify execution change" for k in s["pending"])
+    assert "execution change" in info["next"]
+
+
+def test_preserve_distant_conditions_and_separate_a_proposed_population(invoke,tmp_path):
+    condition = "PRIVATE_Only for revised commitments"
+    proposed = "PRIVATE_every summary"
+    extra = "PRIVATE_add a table linking each decision to its record"
+    doc = original(condition+"\n\n"+"Context. "*85+"\n\n"+extra)
+    note = dict(origin="taught",category="requirement",reason="PRIVATE_discretionary table",
+                fixed="PRIVATE_check decisions",ordinary="PRIVATE_read the same records",
+                outcome="PRIVATE_find wrong dates",harm="PRIVATE_longer review")
+    item = dict(quote=extra,kind="wording",condition=proposed,condition_origin="Exploratory",
+                source_condition=condition,filter=note)
+    review = dict(invoke("bench article",doc)["source_review"]["review"],scope="scan",candidates=[item])
+    summary = send(invoke,tmp_path,doc,review,"--summary")
+    assert summary["selection"]["items"]["1"]["condition_origin"]=="Exploratory"
+    private = send(invoke,tmp_path,doc,review,"--explain","--summary")["explanations"]["1"]
+    assert any(condition in text for text in private["source_context"])
+    for flags in ((),("--explain",)):
+        lines = dict(send(invoke,tmp_path,doc,review,*flags,card=True)["lines"])
+        assert "separately" in lines["Next step"]
+        if flags:
+            assert lines["Source condition"]==condition and lines["Proposed extrapolation"]==proposed
+    item.update(condition=condition,condition_origin="Explicit")
+    item.pop("source_condition")
+    lines = dict(send(invoke,tmp_path,doc,review,"--explain",card=True)["lines"])
+    assert lines["Source condition"]==condition and "Proposed extrapolation" not in lines
+
+
+def test_named_outline_is_optional_and_cannot_advance_to_execution(invoke,tmp_path):
+    doc,review = scan(invoke)
+    item = review["candidates"][0]
+    review.update(scope="named",requested=["PRIVATE_method"],candidates=[item],relations=[])
+    f = item["filter"]
+    f.update(slots=[1],measure="PRIVATE_reproduce the next failure on the same setup")
+    info = send(invoke,tmp_path,doc,review,"--summary")
+    assert "outline" in info["next"].lower() and info["selection"]["items"]["1"]["state"]=="outline"
+    assert info["selection"]["core"]==["1"] and info["held"]["outline"]==["1"]
+    assert not info["preview_picks"] and not info["prepare_picks"]
+    card = dict(send(invoke,tmp_path,doc,review,card=True)["lines"])
+    assert card["Core shortlist"]=="1" and "Before spending" not in card
+    assert not any(label.startswith("Possible lead ") for label in card)
+    assert dict(send(invoke,tmp_path,doc,review,"--explain",card=True)["lines"])["Proposed check"]==f["measure"]
+    f.update(category="runtime",requires="PRIVATE_supported host")
+    runtime = send(invoke,tmp_path,doc,review,"--summary")
+    assert runtime["selection"]["runtime"]==["1"] and not runtime["selection"]["core"] and not runtime["preview_picks"]
+    f["measure"]=f["outcome"]
+    assert send(invoke,tmp_path,doc,review,fail=True)
+    f.update(measure="PRIVATE_inspect",category="workflow")
+    separate = send(invoke,tmp_path,doc,review,"--summary")
+    assert separate["selection"]["separate"]==["1"] and not separate["selection"]["core"]
+    assert separate["selection"]["requested"]["status"]==["outline"]
+    assert "outline" in separate["next"] and "No comparison selected" not in separate["next"]
+    assert not separate["cold"]["assignments"]
+    f.pop("slots")
+    review.pop("requested")
+    review["scope"]="scan"
+    assert send(invoke,tmp_path,doc,review,fail=True)
+
+
 def test_stop_is_bound_to_the_original_question(invoke,tmp_path):
     doc,review = scan(invoke)
     f = review["candidates"][0]["filter"]
