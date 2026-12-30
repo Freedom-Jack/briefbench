@@ -252,15 +252,20 @@ def record_hint(screen,key):
 def explain_lines(pick, detail, *, reported=False):
     """Show the decision before identifiers. Never expose passages without --explain."""
     d,why,spec = detail["assessment"],detail["value_basis"],detail["design"]
-    rows = [(f"Question {pick}",detail["quote"]),("Worth testing",d["value"]+" · "+d["why"]),("Reading",detail["host_reason"]),
+    rows = [("Source context",text) for text in detail.get("source_context",[])]
+    rows += [(f"Question {pick}",detail["quote"]),("Worth testing",d["value"]+" · "+d["why"]),("Reading",detail["host_reason"]),
             ("Decision basis",why.get("reason")),("If it helps",why.get("if_yes")),("Otherwise",why.get("if_no")),
             ("Stage",None if reported else d["status"]+" · planning supplied no new results")]
     if choice:=detail.get("filter"):
         rows += [("Origin",choice["origin"]),("Why this classification",choice["reason"]),
+                 ("Product category",choice.get("category")),("Requires",choice.get("requires")),
+                 ("Proposed outcome",choice.get("outcome")),("Possible harm",choice.get("harm")),("Revisit if",choice.get("reopen")),
                  ("Unchanged task",choice.get("fixed")),("Ordinary alternative",choice.get("ordinary"))]
         rows.extend(("Other source step",part) for part in choice.get("parts",[]))
         if check:=choice.get("check"):
             rows += [("Inspect",check["seek"]),("What would change the decision",check["flip"])]
+            if "direction" in check:
+                rows.append(("If observed",check["direction"]))
         if found:=choice.get("finding"):
             rows += [("Evidence location",found["ref"]),("What was found",found["fact"]),("Limit",found["limit"])]
         if gap:=choice.get("gap"):
@@ -273,6 +278,8 @@ def explain_lines(pick, detail, *, reported=False):
         if d.get("investment",{}).get("reason"):
             rows.append(("Decision after checking the work",note["reason"]))
             if note["path"]=="compare":
+                if validation:=note.get("validation"):
+                    rows += [("Source check",validation["context"]),("Equivalent result",validation["equivalent"])]
                 rows += [("Original evidence gap" if reported else "Evidence still needed",note["gap"]),("What the tasks measure",note["fit"]),
                          ("What remains unknown",note["limit"]),("Before the comparison",note.get("expectation"))]
         else:
@@ -312,7 +319,7 @@ def article(subject, url, screen, *options):
         rows.append(("Inventory","Legacy pattern diagnostics only. Read the complete original before deciding what to compare."))
     if review:
         if scope:=review.get("filtering",{}).get("scope"):
-            rows.append(("Host reading",f"{scope} · {len(review['decisions'])} selected · {review['assigned']} cited paragraphs · no full audit"))
+            rows.append(("Host reading",f"{scope} · {len(review['decisions'])} considered · {review['assigned']} cited paragraphs · no full audit"))
         else:
             rows.append(("Host reading",f"{len(review['decisions'])} claims · {review['assigned']} assigned paragraphs · {review['skipped']} skipped with reasons"))
         if priorities:=info.get("priorities"):
@@ -332,6 +339,8 @@ def article(subject, url, screen, *options):
         for change in review.get("changes",{}).get("review_changes",[]):
             rows.append(("Question changed",f"Earlier {change['before']} to current {change['after']} · "
                          +", ".join(change["fields"])+". Keep the earlier question open unless separately settled."))
+        for link in review.get("changes",{}).get("linked_questions",[]):
+            rows.append(("Related question",f"Earlier {link['before']} to current {link['after']} · separate decision"))
         if review.get("unassigned"):
             rows.append(("Unreviewed passages","Check source offsets "+", ".join(f"{a}–{b}" for a,b in review["unassigned"])))
     leads = info.get("source_history",{})
@@ -340,16 +349,59 @@ def article(subject, url, screen, *options):
     rows += [(k,record_hint(screen,k)) for k in keys if k not in info["registered"]]
     rows += [("Related receipt",r["sha256"]+" · check wording and scope") for r in info.get("returned",[]) if not r["simulated"]]
     if info.get("explanations"):
-        rows = [(k,v) for k,v in rows if k in ("Host reading","Unreviewed passages","Related receipt")]
+        rows = [(k,v) for k,v in rows if k in ("Host reading","Unreviewed passages","Related receipt","Question changed","Related question")]
     if leads:
         rows.append(("Public history",(", ".join(leads["entries"]) or "none here")+" · "+leads["scope"]))
+    if snapshots:=info.get("retained"):
+        rows.append(("Earlier evidence",snapshots["scope"]))
+        if snapshots["unreadable"]:
+            rows.append(("Unverified evidence",f"{snapshots['unreadable']} records could not be verified. Check the originals."))
+        for key,record in snapshots["records"].items():
+            for pick,claim in record["claims"].items():
+                observed = claim["target_quality_observed"]
+                quality_state = "unknown" if observed is None else "observed" if observed else "unobserved"
+                paired = "unknown" if claim["paired"] is None else claim["paired"]
+                rows.append(("Retained "+pick,f"{key} · {record['origin']} · {record['kind']} · "
+                             f"{claim['jobs']['ordinary']} ordinary and {claim['jobs']['advice']} advice records · "
+                             f"{paired} assessed pairs · target quality {quality_state} · "
+                             f"{claim['harms']} harms · {claim['limitations']} limitations"))
+    heading = []
+    folded = set()
     if info.get("source_intent"):
-        rows.append(("What the source teaches",info["source_intent"]))
+        heading.append(("What the source teaches",info["source_intent"]))
+    if selection:=info.get("selection"):
+        for group,label in (("core","Core shortlist"),("runtime","Runtime suggestions")):
+            heading.append((label,", ".join(selection[group]) or "none"))
+            for k in selection[group]:
+                item = selection["items"][k]
+                heading.append(("Pick "+k,item["category"]+" · "+item["next"]))
+        if selection["pending"]:
+            heading.append(("Still filtering",", ".join(selection["pending"])))
+        if scope=="scan" and not info.get("explanations") and "report" not in info:
+            other = {}
+            for k,item in selection["items"].items():
+                if item["state"] in ("outside","task","opposed","background","new","park","stop"):
+                    other.setdefault(item["state"],[]).append(k)
+                    folded.add(k)
+            if other:
+                heading.extend(("Other passages · "+state,", ".join(keys)) for state,keys in other.items())
+                heading.append(("Details","Use --explain privately to inspect original conditions and decisions."))
+        for link in info.get("source_relations",[]):
+            rows.append((link["kind"].title()+" "+", ".join(map(str,link["picks"])),link["reason"]))
+        if requests:=selection.get("requested"):
+            heading.append(("Named coverage",requests["coverage"]))
+            for i,keys in enumerate(requests["answers"],1):
+                status = " · answer still owed" if i in requests["unanswered"] else ""
+                label = info["requested"][i-1]+" · " if "requested" in info else ""
+                heading.append((f"Request {i}",label+(", ".join(keys) or "unassigned")+status))
     if history:=info.get("local_history"):
         reuse = runpy.run_path(str(ROOT/"scripts/reuse.py"))
         rows = reuse["advice_lines"](info.get("practice",{}))+rows+reuse["lines"](history)
     reported = "report" in info
+    rows = heading+rows
     for c in info.get("candidates", []):
+        if str(c["pick"]) in folded:
+            continue
         decision = info.get("evaluation",{}).get("claims",{}).get(str(c["pick"]),{})
         note = c.get("admission") or decision.get("admission") or {}
         if decision:
@@ -373,6 +425,7 @@ def article(subject, url, screen, *options):
         if d:=decision.get("research"):
             if choice:=note.get("filter"):
                 rows.append(("Filtering",choice["origin"]+" · "+choice["stage"]+
+                             (" · "+choice["category"] if "category" in choice else "")+
                              (" · unresolved "+choice["gap"] if "gap" in choice else "")+
                              (" · host finding, verify scope" if choice["finding"] else "")))
                 for key,v in info.get("evidence_leads",{}).get("picks",{}).get(str(c["pick"]),{}).items():
@@ -523,7 +576,7 @@ def article(subject, url, screen, *options):
             rows += [("Additional evaluation work" if info.get("diagnostic_estimates") else "Cold estimate", "{assignments} assignments · up to {max_new_calls} turns · {new_tokens:,} tokens".format(**plan["cold"]))]
         return card("test", "offline evaluation", [*rows, ("Next",info["next"])], lock=info["lock"],
                     **({"research":{k:v["research"] for k,v in plan["claims"].items()}} if review else {}),
-                    **{k:info[k] for k in ("source_history","local_history","practice") if k in info},
+                    **{k:info[k] for k in ("source_history","local_history","practice","selection","retained") if k in info},
                     **({"explanations":info["explanations"]} if info.get("explanations") else {}), **quality.BOUNDARY)
     if "intake" in info and not url:
         return card("test","source review",[("Detected","article"),*rows,("Next",info["next"])],**quality.BOUNDARY)
@@ -592,8 +645,13 @@ def status(screen, saved=None, reported=None):
         rules.append((f"Source {r['id']}", f"{TEXT['verdicts'][r['verdict']]} · {r['evidence']}"))
     names = [k for k,c in (saved or returns(screen)).items() if k in screen["private"] or c["card"] in ("control","review") or
              c["card"]=="result" and k not in screen["published"]] + experiments(home)
+    evidence = dict(private_package="unverified" if d is None else "verified" if private else "absent",
+                    kept_rules=len((record or {}).get("rules",[])),
+                    matches_record=bool(private and record["candidate"]==private) if record and d else None,
+                    comparison_increment=None,ordinary_invocation=None,exception=None,undo=None,reload=None)
     return card("status", None, [("Inspected folder" if reported else "Bench selection", brief), ("Personal copies", copies),
                                  ("Native activation", "Unknown. Check the folder actually loaded by the host."),
+                                 ("Usage evidence", "Verify a normal request before and after saving, an exception, undo and reload. Disk state alone cannot establish the effect."),
                                  ("Comparison", reported and "Use --b skill:<folder> with the specified folder."),
                                  ("Match", reported and d["matches_private"] and "Same private package on disk. Session contents unknown."),
                                  ("Mismatch", d and d["matches_private"] is False and "The specified folder differs from your saved private Brief."),
@@ -604,7 +662,8 @@ def status(screen, saved=None, reported=None):
                                  *rules, ("Kept rules", not rules and "none"),
                                  ("Local results", names and ", ".join(names) + " · briefbench score NAME" or "none yet"),
                                  ("Public results", LOOKUP + 'ID or "search words"'),
-                                 ("One Brief", "Select one folder explicitly, reload and compare with --brief-dir FOLDER. Recheck after undo.")], brief=d)
+                                 ("One Brief", "Select one folder explicitly, reload and compare with --brief-dir FOLDER. Recheck after undo.")],
+                brief=d,daily_evidence=evidence)
 
 def standing(ident, screen, labels):
     """The verdict and evidence at keep time come from the record, never from the caller."""

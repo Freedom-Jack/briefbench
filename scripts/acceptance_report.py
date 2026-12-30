@@ -15,12 +15,15 @@ def render(report):
     rows = [r for s in studies.values() for r in s["cases"].values()]
     pairs = sum(len(row["delivered"]) == 2 for row in rows)
     quality = Counter(r["quality"] for r in rows if r["state"] == "both pass")
+    targets = [r for r in rows if r["role"]=="target"]
+    comparable = sum(r["state"]=="both pass" for r in targets)
     state = "完成" if report["complete"] else "未完成"
     lines = [
         "# 本机成品对照验收",
         "",
         f"**流程{state}**　共 {report['total']} 项，完成交付与评审 {report['finished']} 项。"
         f"双侧交付 {pairs}/{len(rows)} 对，两份均合格并比较质量 {sum(quality.values())} 对。",
+        f"其中主要场景 {len(targets)} 对，双方均合格 {comparable} 对。保护题和边界题另看，缺失的一侧不计平局。",
         "",
         "各项对应一项预先指定的比较。文章的其他内容仍需单独判断。"
         "这份报告未衡量当前日用版的增益，也不批准变更。",

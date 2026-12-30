@@ -10,6 +10,8 @@ The five-article set comes from [More case studies: famous practitioners](docs/r
 
 ## Resume here
 
+Use the [current scope](docs/design.md#current-research-decisions) for ordinary research. Check the [ordinary acceptance protocol](docs/filtering-review.md#ordinary-research-acceptance) separately from frozen full audits. Offline repairs do not establish improvement on unseen work or change daily Brief. Keep all existing locks.
+
 **Whole-assignment comparisons.** The [private acceptance route](docs/acceptance.md) preserves duplicate inputs, requires separate work on both sides and checks quality among eligible deliveries. The source review found that some named operations extend the original advice, especially model substitutions, role placement, review criteria and who asks a follow-up. Keep those differences visible in the preview. Verify the source passage, related or retired advice, delivery conditions and independent quality checks before each separate study. A measured application on a different host cannot activate a daily change.
 
 Use this checkout's [article workflow](docs/research-agent.md#filtering-starts-with-the-supplied-material). The daily Brief remains 0.2.1. Selective reading and named requests are available here. Prior full audits do not establish their accuracy or savings. [Independent acceptance](docs/filtering-review.md) is a separate task.

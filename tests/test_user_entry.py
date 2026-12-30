@@ -134,6 +134,9 @@ def test_keep_and_undo_change_only_the_private_brief_under_the_users_yes(tmp_pat
     record = log.json_object((home / "brief-kept.json").read_bytes())
     assert [(r["id"], r["verdict"]) for r in record["rules"]] == [("R07", "no-room")]
     assert_private(home / "brief-kept.json")
+    state = card()["daily_evidence"]
+    assert state["kept_rules"]==1 and state["matches_record"] and state["private_package"]=="verified"
+    assert all(state[k] is None for k in ("comparison_increment","ordinary_invocation","exception","undo","reload"))
     assert lines(card())["Kept R07"].startswith("Personal wording untested")
     assert lines(card())["Source R07"].startswith("No difference") and run("--keep", "R07", "--rule", str(rule), "--yes")[0] == 2
     (tmp_path / "habit.txt").write_text(RULE.replace("Insist", "Repeat") + "\n")
@@ -143,6 +146,7 @@ def test_keep_and_undo_change_only_the_private_brief_under_the_users_yes(tmp_pat
     assert run("--undo", "R07", "--yes")[0] == 0 and run("--undo", "R07", "--yes")[0] == 2
     assert RULE not in treatments.daily_base(ROOT, os.environ)["SKILL.md"].decode()
     assert run("--rebase", "--yes")[0] == 0 and run("--undo", "my-habit", "--yes")[0] == 0
+    assert card()["daily_evidence"]["kept_rules"]==0 and card()["daily_evidence"]["undo"] is None
     assert treatments.daily_base(ROOT, os.environ) == original
     (home / "brief" / "SKILL.md").write_bytes(original["SKILL.md"] + b"\nedited by hand\n")
     code, _, err = run("--keep", "R07", "--rule", str(rule), "--yes")

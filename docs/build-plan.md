@@ -489,6 +489,8 @@ Changing `AGENTS.md` changes the recorded code fingerprint for affected screens.
 
 ### Product and experiment boundaries
 
+The [current single-rewrite decision](design.md#current-research-decisions) governs ordinary scans and named proposals. The wider eligibility described below applies to the archive and expressly scoped studies. Freeze changed instructions as a new protocol. Never carry a permission or an allowance across protocols.
+
 - **Two public entry points.** `brief` is the only frontend skill; `briefbench` is the only backend executable. Use `uv run briefbench bench ...` for the shared bank and its other subcommands for maintenance/studies. Helper scripts, host manifests and experimental variants are internal support, not separate products. Do not add another public entry point without a demonstrated need and maintainer agreement.
 
 - **Keep the roles separate.** Brief preserves intent, requirements and authority. It prepares the request for the host, which owns task execution. The current 0.2.1 skill returns text. The candidate normally applies the rewrite in the same session after explicit invocation. A handoff may include a short verified suggestion outside the prompt. Brief never activates commands, changes settings, orchestrates agents or manages studies. Bench owns research and evidence. A successful comparison alone cannot establish skill fit or authorize adoption.

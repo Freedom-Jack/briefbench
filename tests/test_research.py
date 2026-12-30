@@ -183,6 +183,9 @@ def review_fixture(run,bank,item,also=()):
         gap="No paired receipts for this mechanism: "+value["ground"]["link"],
         fit="Both workers can reach "+measure+" from the same information in "+prompt,
         limit="This can still happen: "+value["ground"]["against"],reason="Test choice: "+value["if_yes"],examples=examples)}
+    if "validation" in packet:
+        bank["decisions"]["1"]["validation"] = dict(context="PRIVATE_Check existing clauses in the same order.",
+            equivalent="PRIVATE_Correct count alone is enough. A checklist with a bad count fails.")
     ready = run("--save")
     assert ready["preview_picks"]==["1"] and ready["lock"]!=held["lock"]
     return ready

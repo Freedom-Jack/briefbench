@@ -390,6 +390,9 @@ def article(args, root, recipe):
             for candidate in doc["candidates"]:
                 research.bind_work(candidate,doc,reading)
             if "initial" in submitted:
+                requests = earlier["initial"]["review"].get("filtering",{}).get("requested")
+                require(not requests or host.get("filtering",{}).get("requested")==requests,
+                        "Follow up the same named requests in the original order. Start a new reading for a new list.")
                 require("filtering" not in earlier["initial"]["review"] or "filtering" in host,
                         "Keep the source intent and attribution when following up a Filtering decision.")
                 host.update(initial=submitted["initial"],changes=research.revisit(earlier["initial"],doc))
@@ -406,6 +409,8 @@ def article(args, root, recipe):
         if (set(doc)-{"materials"}-({"review"} if host else set())!={"url","text","candidates"} or not isinstance(doc["text"],str)
                 or not isinstance(doc["candidates"],list) or not ((0 if automatic or host else 1) <= len(doc["candidates"]) <= (256 if automatic or host else 32))):
             raise UsageError("Provide url and text, optionally with 1–32 reviewed candidates. See docs/CLAUDE-HANDOFF.md.")
+    if host and scope and (context:={k:submitted[k] for k in ("intent","requested","relations") if k in submitted}):
+        doc["reading"] = context
     origin = url(doc["url"])
     known = {e["id"]:e["comparison_id"] for a in articles if any(url(s)==origin for s in a["sources"]) for e in a["entries"]}
     seen, items, bank = {}, [], coverage_bank() if recipe else None
@@ -505,7 +510,7 @@ def article(args, root, recipe):
                 "Select one local candidate with --pick before planning a run.")
         if annotated:
             return evaluate(args, root, recipe, bank, doc, origin, known, items, ledger=history,
-                            intent=submitted.get("intent") if host else None)
+                            reading=submitted if host else None)
         returned, runs = [], []
         if recipe and (log.data_dir(os.environ)/"bench"/"inbox").is_dir():
             runs = exchange(root).receive(None,False)["runs"]
@@ -1285,6 +1290,10 @@ def reviewed_recipe(args, root, recipe, bank, doc, items, origin):
             build = runpy.run_path(str(root/"scripts/workset.py"))["materialize"]
             result["materials"] = build(root,home,row,selections[pick],c["instruction"],row["prefix"])
             result["before"] = research.BEFORE
+            if c.get("filter",{}).get("category"):
+                result["validation"] = dict(
+                    context="Read --explain against the original. Who acts, in which direction, under what conditions? Verify scope and equal opportunities.",
+                    equivalent="Would equivalent work without the signal tie, and better work without it win? Check the actual products and rubric.")
             if not ("supplied_worker" in changes or row["admission"]["activation_required"]) and c["kind"] in ("wording","clarification"):
                 result["brief_option"] = ("For a later daily comparison only, add brief to this pick's compare decision before freezing. "
                     "Give cues by target ID from the ordinary requests and evaluation.signal, the unchanged task and an "
@@ -1487,7 +1496,7 @@ def ledger_report(root, args, recipe, home, rows, result, *, observations=None):
     return measurements | {"judgments":judgments}
 
 
-def evaluate(args, root, recipe, bank, doc, origin, known, items, *, ledger, intent=None):
+def evaluate(args, root, recipe, bank, doc, origin, known, items, *, ledger, reading=None):
     """Freeze the reviewed scope before accounting for any results or possible control savings."""
     require(not (args.reading or args.subscription_only or args.first_measurement or args.reviewed or args.hard)
             and all(v is None for v in (args.limit, args.tokens, args.week_cap)), "Evaluation accepts no runtime or budget overrides.")
@@ -1514,16 +1523,17 @@ def evaluate(args, root, recipe, bank, doc, origin, known, items, *, ledger, int
                 limits="Cross-technique design leads only. Check original artifacts, result, protocol and rights separately.")
         if args.explain:
             from briefbench.redact import scrub
-            details = {k:research.explain(doc["candidates"][int(k)-1],row) for k,row in plan["claims"].items()}
+            details = {k:research.explain(doc["candidates"][int(k)-1],row,doc["text"]) for k,row in plan["claims"].items()}
             for k,note in changes.get("bindings",{}).items():
                 details[k]["binding"] = note
             for k,note in changes.get("decisions",{}).items():
                 details[k]["submitted_decision"] = note
-            body = json.dumps([intent,details],ensure_ascii=False)
+            context = {key:reading[field] for field,key in (("intent","source_intent"),("relations","source_relations"),
+                       ("requested","requested")) if reading and field in reading}
+            body = json.dumps([context,details],ensure_ascii=False)
             require(scrub(body,presets.secret_values(os.environ))==body,"Remove secrets before explaining private source material.")
             info["explanations"] = details
-            if intent:
-                info["source_intent"] = intent
+            info.update(context)
         revision = info["revision"] = maintenance.digest(doc)
         inventory = maintenance.catalog(os.environ,doc,save=args.save,root=root)
         if any(c.get("diagnostic") is not None for c in doc["candidates"]):
@@ -1626,6 +1636,17 @@ def evaluate(args, root, recipe, bank, doc, origin, known, items, *, ledger, int
             info["next"] += " Before closing the article, inspect second_look. "+info["second_look"]["scope"]
         reuse = runpy.run_path(str(root/"scripts/reuse.py"))
         reuse["route"](info,*reuse["article"](doc,plan,ledger,args.decision,args.explain,read_input))
+        library = info.get("resources",{}).get("private_work",{}).get("library")
+        if saved:=work_records.retained(log.data_dir(os.environ),plan,lock,library):
+            info["retained"] = saved
+            info["next"] = "Check retained evidence and missing observations before considering another run. "+info["next"]
+    if doc.get("review",{}).get("filtering"):
+        info["selection"] = research.selection(doc,info)
+        coverage = info["selection"].get("requested",{})
+        if coverage.get("unanswered"):
+            info["next"] += " Answer outstanding named positions: "+", ".join(map(str,coverage["unanswered"]))+"."
+        elif coverage.get("coverage")=="unverified":
+            info["next"] += " The original list was not supplied. Named coverage is unverified."
     if args.inspect:
         return dict(info, origin=origin)
     print(json.dumps(research.digest_view(info) if args.summary else info, ensure_ascii=not args.explain, indent=None if args.json else 2))

@@ -79,6 +79,9 @@ def retain(home,plan,observations,report,origin,qualified=None,*,receipts=None):
                            for k,r in report["claims"].items()})
     if receipts:
         record["receipts"] = receipts
+    # Never retain a private explanation in a summary. Preserve the observed denominator
+    # and the distinction between a missing treatment and an actual paired result.
+    record["coverage"] = {k:coverage(r) for k,r in report["claims"].items()}
     safe(record)
     pin = digest(record)
     require(log.keep(home/f"work-evidence-{pin}.json",json.dumps(record,sort_keys=True).encode(),True),
@@ -176,10 +179,67 @@ def compare(report,note):
             claim["cautions"].append("original record contains harm, inspect prior scope")
 
 
+def coverage(result):
+    from .evaluation import RATINGS
+    rows = result["cases"].values()
+    quality = result["layers_by_role"]["target"]["quality"]
+    return dict(paired=sum(r["correctness"]!="unknown" for r in rows),
+                complete=result["complete"],target_quality_observed=any(quality.get(k) for k in RATINGS),
+                target_observations=result["target_observations"],target_planned=result["target_planned"],
+                recommendation=result.get("conclusion",{}).get("review",{}).get("recommendation"))
+
+
+def retained_record(record,plan):
+    """Whitelisted metadata only. Neither a previous result nor a retained receipt clears a gate."""
+    require(record["origin"] in ("private ledger","private controls","supplied work") and
+            record["kind"] in ("synthetic","supplied") and type(record["stopped"]) is bool,
+            "Check the provenance of the retained work.")
+    claims = {}
+    for pick,r in record["results"].items():
+        cases = plan["claims"][pick]["cases"]
+        measured = record.get("coverage",{}).get(pick,{})
+        fields = ("paired","target_observations","target_planned")
+        require(all(measured.get(k) is None or type(measured[k]) is int and 0<=measured[k]<=len(cases) for k in fields)
+                and all(measured.get(k) is None or type(measured[k]) is bool for k in ("complete","target_quality_observed"))
+                and measured.get("recommendation") in (None,"skip","conditional","recommend")
+                and (r["threshold_met"] is None or type(r["threshold_met"]) is bool),
+                "Check the scope of the retained results.")
+        summary = {k:measured.get(k) for k in (*fields,"complete","target_quality_observed","recommendation")}
+        claims[pick] = dict(summary,threshold_met=r["threshold_met"],harms=len(r["harm"]),limitations=len(r["cautions"]),
+                            jobs={side:sum(c[side] in record["products"] for c in cases.values())
+                                  for side in ("ordinary","advice")})
+    return dict(origin=record["origin"],kind=record["kind"],stopped=record["stopped"],claims=claims)
+
+
+def retained(home,plan,lock,library=None):
+    """Read back exact-plan snapshots only. Keep all versions without summing shared attempts."""
+    records = {}
+    if not (home/f"evaluation-{lock}.json").is_file():
+        return None
+    try:
+        quality.load(home,"evaluation",lock)
+    except (UsageError,ValueError,OSError,RecursionError):
+        return dict(records={},unreadable=1,scope="Saved plan could not be verified. No result inferred.")
+    errors = 0
+    keys = (k for k,v in library.items() if v["same_plan"]) if library is not None else (
+        path.stem.removeprefix("work-evidence-") for path in sorted(home.glob("work-evidence-*.json")))
+    for key in keys:
+        try:
+            entry = quality.load(home,"work-evidence",key)
+            if entry["lock"]==lock:
+                records[key] = retained_record(entry,plan)
+        except (UsageError,ValueError,OSError,KeyError,TypeError,AttributeError,RecursionError):
+            errors += 1
+    if records or errors:
+        return dict(records=records,unreadable=errors,
+                    scope="Exact-plan snapshots only. Missing evidence is unknown. Records may overlap. No regrading or adoption.")
+
+
 def leads(home,plan):
     """A search result may save inspection time. Never silently select the newest edition or apply its conclusions."""
     current = dict(jobs(plan))
     panels,evidence,library = {},{},{}
+    lock = digest(plan)
     # Include questions with no jobs. An existing task family can repair a gap
     # before any model output is available or any experiment is proposed.
     questions = {k:r for k,r in plan["claims"].items() if r.get("research",{}).get("objective")}
@@ -201,6 +261,7 @@ def leads(home,plan):
                 else:
                     products = record["products"]
                     library[key] = dict(kind=record["kind"],origin=record["origin"],stopped=record["stopped"],
+                        same_plan=record.get("lock")==lock,
                         panels=sorted({p["panel"] for p in products.values()}),
                         editions=sorted({p["edition"] for p in products.values() if p.get("edition")}),
                         missing_delivery_pins=sum(not p.get("delivery") for p in products.values()),

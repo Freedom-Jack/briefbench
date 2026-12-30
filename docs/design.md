@@ -57,6 +57,8 @@ Current product decisions guide development. A dated review describes its own sn
 
 ### Current research decisions
 
+**30 December 2026 · Ordinary research concerns one rewrite.** When Brief steps away, the original assistant should be able to finish the same task with the same opportunities. Study expression, a task method or a reminder about available resources. A suggestion to change the runtime is a separate decision, with migration and attention costs. Preserve requested requirements and workflows. Keep new obligations, resources and whole workflows outside this default. The wider public archive and explicitly commissioned studies retain their scopes. This supersedes broader default intake guidance below. The installed skill is unchanged.
+
 **Decide whether Brief should learn a technique.** An eligible setting or command can qualify for an optional suggestion when it fits the request. The host owns execution. The skill preserves the user's authority over the change.
 
 **Separate three questions.**
@@ -542,6 +544,8 @@ Everything stays under `~/.briefbench/`, created at mode 0700, which keeps every
 ## Architecture
 
 ### Agent walkthrough
+
+The [short record](research-agent.md#short-filtering-record) uses [admission.product_scope](../src/briefbench/admission.py) independently of execution kind. [research.revisit and selection](../src/briefbench/research.py) keep question identities, ordered named positions and pending decisions separate. [screen.evaluate](../scripts/screen.py) and [article cards](../scripts/user_entry.py) show exact-plan [retained evidence](../src/briefbench/work_records.py) without treating it as a new result. Preparation rehearses the target test through `challenge_quality` and requires a private source and outcome check for classified comparisons. See [selection cases](../tests/test_selection.py), [measurement cases](../tests/test_research_decisions.py) and [ordinary acceptance](filtering-review.md#ordinary-research-acceptance).
 
 After the independent reading, [check prior work](research-agent.md#decide-what-to-reuse). URL lookup and reviewed previews in [screen.py](../scripts/screen.py) share `research.source_history` with [user cards](../scripts/user_entry.py). `research.source_key` also matches linked assignments in [reuse.py](../scripts/reuse.py). The original locator stays on each lead. Compare the dated ID with local notes and verified results separately. [Offline cases](../tests/test_reuse.py) check first readings, anchors and conflicting sources.
 

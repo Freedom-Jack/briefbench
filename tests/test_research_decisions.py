@@ -12,7 +12,7 @@ from test_quality import invoke
 from test_research import contrast_vote, question, review_fixture
 
 
-def quality_design():
+def quality_design(*,specific=False):
     doc,item,bank = design()
     item["evaluation"].pop("minimum_wins")
     item["evaluation"].update(primary="quality",minimum_gains=2,minimum="one point",minimum_delta=1,
@@ -23,7 +23,15 @@ def quality_design():
     for task in tasks["cases"]:
         task.update(quality={"basis":[True],"contact":[True]})
         task["alternative"].update(basis=True,contact=True)
+        if specific:
+            basis = basis_for(task["id"])
+            task["quality"]["basis"]=[basis]
+            task["alternative"]["basis"]=basis
     return doc,item,bank
+
+
+def basis_for(name):
+    return {"orders":["A","C"],"tally":["fees","travel"],"closed":["A","C"],"intact":["A","B"]}[name]
 
 
 def inputs(invoke,tmp_path,doc,bank,*items):
@@ -43,6 +51,65 @@ def observations(frozen,build):
                 artifacts[case[side]] = dict(changes=changes)
     return dict(kind="supplied",lock=frozen["lock"],stopped=False,artifacts=artifacts,ratings={},returns={},
                 costs={k:dict(calls=1,tokens=30,seconds=5) for k in artifacts})
+
+
+def test_a_constant_extra_field_cannot_buy_or_recommend_quality(invoke,tmp_path):
+    doc,item,bank = quality_design()
+    run = inputs(invoke,tmp_path,doc,bank,item)
+    held = run("--save")
+    assert not held["preview_picks"]
+    investment = held["evaluation"]["claims"]["1"]["research"]["investment"]
+    assert investment["challenge"]["constant_gain"]==["orders","tally"]
+    assert "constant" in investment["basis"].lower()
+    bank["decisions"]={"1":dict(pin=investment["pin"],path="compare",reason="All products can be checked.")}
+    failed = run("--save")
+    assert "constant" in failed["evaluation"]["claims"]["1"]["research"]["investment"]["basis"].lower()
+    assert not failed["preview_picks"]
+    data = observations(failed,lambda name,side:dict(count=2,basis=True) if side=="advice" else dict(count=2))
+    def assess(**kw):
+        return run("--observations",write(tmp_path/"data.json",data),"--summary",**kw)
+    result = assess()["results"]["1"]
+    assert result["target_gains"]==2 and "constant" in result["measurement_limit"].lower()
+    data["judgments"]={"1":dict(pin=result["review"]["pin"],recommendation="recommend",reason="Extra markers")}
+    assert "frozen outcome" in assess(fail=True)
+
+
+def test_reopen_exact_evidence_without_regrading_or_leaking_a_private_verdict(invoke,tmp_path):
+    doc,item,bank = design()
+    run = inputs(invoke,tmp_path,doc,bank,item)
+    frozen=run("--save")
+    observed=observations(frozen,lambda name,side:dict(count=2))
+    report=run("--observations",write(tmp_path/"returns.json",observed),"--retain")["report"]
+    reopened=run("--summary")
+    assert reopened["lock"]==frozen["lock"] and "results" not in reopened
+    record=reopened["retained"]["records"][report["evidence"]]
+    assert record["claims"]["1"]["paired"]==4 and record["claims"]["1"]["target_quality_observed"] is False
+    assert record["origin"]=="supplied work" and reopened["model_calls"]==0
+    item["evaluation"]["outcome"]="a different outcome"
+    assert not run("--summary").get("retained",{}).get("records")
+
+
+@pytest.mark.parametrize("guards",[False,True])
+def test_reopened_partial_work_keeps_target_quality_unknown(invoke,tmp_path,guards):
+    doc,item,bank = quality_design(specific=True)
+    run = inputs(invoke,tmp_path,doc,bank,item)
+    frozen = run("--save")
+    data = observations(frozen,lambda name,side:dict(count=2,basis=basis_for(name)))
+    for case in frozen["evaluation"]["claims"]["1"]["cases"].values():
+        if not guards or case["role"]=="target":
+            for field in ("artifacts","costs"):
+                del data[field][case["advice"]]
+    data["stopped"]=True
+    report = run("--observations",write(tmp_path/"partial.json",data),"--retain")["report"]
+    summary = run("--summary")
+    snapshot = summary["retained"]["records"][report["evidence"]]
+    result = snapshot["claims"]["1"]
+    assert snapshot["stopped"] and not result["complete"] and not result["target_quality_observed"]
+    assert result["jobs"]==dict(ordinary=4,advice=2 if guards else 0)
+    assert not result["target_observations"] and result["paired"]==(2 if guards else 0)
+    assert summary["brief_increment"]=="unmeasured" and summary["adoption"]=="not adopted"
+    card=run(card=True)
+    assert "target quality unobserved" in dict(card["lines"])["Retained 1"]
 
 
 def test_one_private_judgment_follows_the_actual_evidence(invoke,tmp_path):
@@ -95,7 +162,7 @@ def test_one_private_judgment_follows_the_actual_evidence(invoke,tmp_path):
 
 
 def test_another_worker_uses_the_same_review_without_native_execution(invoke,tmp_path):
-    doc,item,bank = quality_design()
+    doc,item,bank = quality_design(specific=True)
     send = inputs(invoke,tmp_path,doc,bank,item)
     native = review_fixture(send,bank,item)
     worker = bank["supplied_worker"] = dict(agent="lab",version="2",model="small",effort="normal")
@@ -113,7 +180,7 @@ def test_another_worker_uses_the_same_review_without_native_execution(invoke,tmp
         example.update(contrast=contrast_vote(packet,name,example["excerpt"]),forecast="gain")
     frozen = send("--save")
     assert not frozen["preview_picks"] and frozen["prepare_picks"]==["1"]
-    data = observations(frozen,lambda name,side:dict(count=2,basis=True)
+    data = observations(frozen,lambda name,side:dict(count=2,basis=basis_for(name))
                         if side=="advice" or name in ("closed","intact") else dict(count=2))
     def assess(**kwargs):
         return send("--summary","--observations",write(tmp_path/"observations.json",data),**kwargs)
@@ -136,13 +203,21 @@ def test_another_worker_uses_the_same_review_without_native_execution(invoke,tmp
 
 
 def test_one_generation_two_questions_and_a_displaced_fact(invoke,tmp_path):
-    doc,item,bank = quality_design()
+    doc,item,bank = quality_design(specific=True)
+    for task in bank["panels"]["amendments"]["cases"]:
+        # A recoverable reference, distinct from the actual list of obligations.
+        ref = {"orders":"B","tally":"tax","closed":"B","intact":"none"}[task["id"]]
+        task["quality"]["contact"]=[ref]
+        task["alternative"]["contact"]=ref
     other = item | dict(evaluation=item["evaluation"] | dict(measure="recoverable contact",outcome="recoverable contact details"))
     send = inputs(invoke,tmp_path,doc,bank,item,other)
     frozen = send("--save")
     assert frozen["evaluation"]["cold"]["assignments"]==8
     def compare(ordinary,advice):
-        data = observations(frozen,lambda name,side:dict(count=2,**(ordinary if side=="ordinary" else advice)))
+        def product(name,side):
+            ref = next(t["alternative"] for t in bank["panels"]["amendments"]["cases"] if t["id"]==name)
+            return dict(count=2,**{key:ref[key] for key in (ordinary if side=="ordinary" else advice)})
+        data = observations(frozen,product)
         return send("--observations",write(tmp_path/"results.json",data))["report"]
     result = compare({},dict(contact=True))
     assert result["cost"]["calls"]==8
@@ -202,7 +277,7 @@ def test_missing_endpoint_is_not_a_fallback_to_total_and_an_impossible_threshold
 
 def test_ordinary_controls_saturate_only_the_named_measure(panel,tmp_path,monkeypatch):
     call,agents = panel
-    doc,item,bank = quality_design()
+    doc,item,bank = quality_design(specific=True)
     src = write(tmp_path/"input.json",doc)
     first = call("article",src)["source_review"]["source"]
     review = write(tmp_path/"review.json",dict(source=first,candidates=[item],skipped={"1":"task"}))
