@@ -9,9 +9,10 @@ A skill version is the `metadata.version` in [SKILL.md](skills/brief/SKILL.md). 
 Bench hash: `979150205cfd8d55ffd7f49ad38884012f7b21cf3395225db4f56a22d7110296`
 
 - Call Brief with an ordinary request. The host continues authorized work here. Ask for just a prompt when you want to copy it elsewhere.
-- Give Bench an article and choose by number. Skip testing or compare a subset first. Confirm additions to the same Brief. Ask to start blank, list choices or remove one at any time.
+- Give Brief an article with `--bench` and choose techniques by number. Skip testing or compare a subset first. Confirm additions to the same Brief. Ask to start blank, list choices or remove one at any time.
 - The ZIP includes an offline Python helper and the MIT license. Personal choices stay outside the installation and share the same record as BriefBench.
 - Bench 0.1 offers optional comparisons. A personal choice makes no claim about effectiveness. The new skill starts a new experiment. Earlier observations retain their original versions.
+- A person reviewed five requests per host. Nine initial replies passed and one Claude Code reply was uncertain. Check strict formats and endings. The checks could not trace every individual edit through execution. See the [acceptance record](https://github.com/Freedom-QX/briefbench/blob/brief--v1.0.0/docs/skill-acceptance.md#brief-10-release-check).
 
 ## brief 0.2.1 (2026-11-29)
 

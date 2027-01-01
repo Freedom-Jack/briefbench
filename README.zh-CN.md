@@ -11,7 +11,7 @@
 
 ## 安装
 
-复制整个 [`skills/brief`](skills/brief) 文件夹，按下表放好后重新打开工具。也可从[发布页](https://github.com/Freedom-QX/briefbench/releases)获取已发布的 ZIP。
+[**下载 Brief 1.0.0**](https://github.com/Freedom-QX/briefbench/releases/download/brief--v1.0.0/brief-1.0.0.zip) 并解压，或复制 [`skills/brief`](skills/brief)。把整个 `brief` 文件夹放到下表对应的位置，重新打开工具。
 
 | 工具 | 安装目录 | 调用 |
 | --- | --- | --- |

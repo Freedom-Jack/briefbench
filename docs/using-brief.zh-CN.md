@@ -4,7 +4,7 @@
 
 ## 装一次
 
-把完整的 [`brief` 文件夹](../skills/brief)复制到常用工具的技能目录，重新打开对话。保留文件夹里的 `SKILL.md`、`scripts/personal.py`、`agents/openai.yaml` 和 `LICENSE`。每个工具只装一份，先备份已有的本地修改。
+[下载 Brief 1.0.0](https://github.com/Freedom-QX/briefbench/releases/download/brief--v1.0.0/brief-1.0.0.zip) 并解压，或把完整的 [`brief` 文件夹](../skills/brief)复制到常用工具的技能目录，重新打开对话。[发布说明](https://github.com/Freedom-QX/briefbench/releases/tag/brief--v1.0.0)提供 ZIP 校验值。保留文件夹里的 `SKILL.md`、`scripts/personal.py`、`agents/openai.yaml` 和 `LICENSE`。每个工具只装一份，先备份已有的本地修改。
 
 | 工具 | 安装后应能找到 | 调用 |
 | --- | --- | --- |
@@ -55,6 +55,10 @@ $brief --bench 这段话里有哪些提示技巧？先列出来，暂时不保�
 | “看过报告了。再收 2、4，5 不要。” | 1、2、3、4 |
 
 简报沿用最初的编号，说明测了什么、有什么代价和哪些地方还没把握，再问你要不要保留。即使 5 效果最好，也不会自动加进去。清单变了或找不到原文时，会先和你核对。下次照常用 `$brief`，不需要另选技能或重新激活。
+
+## 核对实际结果
+
+保存一条规则后，可以在新对话里用平常的请求试一次，再看成品是否用上了它。要求逐字引用、固定末行或严格格式时，请核对最终文本。双端检查中，Claude Code 偶尔多加了核对要求或结尾说明。能读到已选规则，也不能证明每处修改都落实到了结果里。[查看验收范围](skill-acceptance.md#native-observations-on-1-january-2027)
 
 ## 查看和撤销
 

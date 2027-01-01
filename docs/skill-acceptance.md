@@ -1,6 +1,6 @@
 # Brief skill acceptance
 
-[Brief 1.0.0](../skills/brief/SKILL.md) is the current release candidate. The skill includes article selection. The evaluation backend is optional. The [0.2.1 reference](../variants/reference-0.2.1/brief/SKILL.md) preserves the earlier experiment.
+[Brief 1.0.0](../skills/brief/SKILL.md) is the first 1.0 release. The skill includes article selection. The evaluation backend is optional. The [0.2.1 reference](../variants/reference-0.2.1/brief/SKILL.md) preserves the earlier experiment.
 
 The [0.2.2 daily candidate](#daily-candidate-022-17-december-2026) failed its replacement rule on a necessary input. Keep the [four earlier 0.2.2-rc.1 cases](#faithful-editing-17-december-2026) separate.
 
@@ -8,7 +8,7 @@ For new release checks use standard CPython 3.15. Run `uv sync --locked --python
 
 ## Brief 1.0 release check
 
-**Native acceptance is pending.** A package check can establish which files a host installed. It cannot establish that the model read a source faithfully, selected the right techniques or followed a personal choice.
+**Both hosts completed the manual-install check.** A person rated nine initial replies as passing and one as uncertain. See the [observations and limits](#native-observations-on-1-january-2027). The checks below distinguish installation, source reading, saving and use.
 
 Use the [procedure below](#procedure) with the same five or more real requests in Codex and Claude Code. Have a person review each response. Capture the version and exact package used in each host. Keep real prompts, replies and per-case notes private. Include these boundaries in the review, using separate synthetic controls where needed.
 
@@ -22,6 +22,29 @@ Use the [procedure below](#procedure) with the same five or more real requests i
 | Remove one rule, then start fresh | Confirm the removal, check the remaining choices and repeat the match. Other choices remain. Separate independent model habits from reliance on a saved rule. |
 
 The [offline package checks](../tests/test_personal.py) exercise source anchors, the review and approval path, private records and undo with supplied readings. Evaluate unaided reading on the original material separately under the [filtering protocol](filtering-review.md). Keep dated historical observations below attached to their own versions.
+
+### Native observations on 1 January 2027
+
+The same five authorized requests and their expectations were fixed before either host replied. A person reviewed each first response for fidelity to the request. The set covered a complete request, meaningful ambiguity, absent input, a domain inquiry and a specified method. The individual prompts, replies and judgments stay private.
+
+| Manual install of Brief 1.0.0 | Passed | Failed | Uncertain |
+| --- | ---: | ---: | ---: |
+| Codex CLI 0.180.0 · gpt-6.1-sol | 5 | 0 | 0 |
+| Claude Code 2.1.352 · claude-opus-5-5 | 4 | 0 | 1 |
+
+Both used medium effort and standard speed. Each isolated installation contained one Brief. All four files matched the ZIP below. The [tested revision](https://github.com/Freedom-QX/briefbench/tree/678fb60eded231702ca22a39d9b2e87ea758e604/skills/brief) and the current tree have identical skill contents. Codex recorded native selection. Claude Code exposed the installed project skill and used its bundled helper. Full loading of its instruction text was not directly observable.
+
+**Separate synthetic checks.** Both hosts identified four stated techniques and one demonstrated technique in a mixed article. They preserved a distant exception, excluded the counterexample, one-off task and installation steps, and limited a named request to its passage. Claude Code miscounted the paragraphs while giving a verifiable location. One article cannot establish a general detection rate.
+
+The hosts left their choices empty after refusal. They saved 1 and 3, read a simulated comparison for 2, 4 and 5, then saved 2 and 4 after approval. The report changed nothing by itself. In a fresh session both hosts read the same four selections without duplicates. Neither saved 5. After undoing 1 both read only 2, 3 and 4. Both respected an opt-out and an explicit chronological order. The simulation tested the choice flow only.
+
+**Limits.** No unintended activation or execution of a quoted task was observed. Both hosts made only the requested file change in the authorized task. Either host could settle on an interpretation without asking. Claude Code sometimes added verification or reporting language, or text after a requested ending. Check exact formats and final text when those details matter. The reason for the uncertain human judgment was not established.
+
+The Codex opening changed with saving and undo. Claude Code sometimes used similar wording before saving and after undo. Reading a preference does not prove its effect. The study did not trace every change in the prepared request through execution. The Claude Code runner denied some tool combinations, including a valid read-only lookup. The original first responses were retained. Part of the selection flow resumed from a verified copy of the earlier context. These observations do not establish uninterrupted sessions, marketplace behavior or a general quality improvement.
+
+The collection spanned 26 user turns per host, including the supplementary checks. Processing totals including cache were 1,019,745 tokens in Codex and 954,542 in Claude Code. Actual credits and subscription changes could not be attributed to these checks.
+
+**Release decision.** The maintainer accepted the uncertain reply and the incomplete trace from individual edits to execution as disclosed limitations of 1.0. The uncertain result stays in its own category. Neither limitation was counted as a pass.
 
 ### Local checks on 1 January 2027
 
@@ -75,7 +98,7 @@ Five real prompts ran in both supported interactive hosts on 0.2.0. The requeste
 | 2026-11-26 | 0.2.0, installed from personal links | Five frozen real prompts per host through the interactive skill pickers in Claude Code 2.1.330 (Opus 5.5, medium) and Codex 0.171.0-alpha.13.2 (GPT-6.1-Sol, medium) | Skill delivery confirmed in 10/10 sessions. Nine returned a fenced brief. One asked for clarification and awaits an answer. Of the two replies to the already-adequate draft, zero preserved it verbatim. Human ratings remain open. |
 | 2026-11-29 | Instructions packaged locally as 0.2.1, tested as `0.2.1-acceptance.1` | One real-request replay and two synthetic contrasts per host | Both hosts loaded the candidate in all six sessions. All six met the [required-input criteria](#required-input-29-november). |
 
-**Pending** are the remaining human acceptance decisions, interactive invocation following installation from GitHub in both hosts, and controlled evidence of better downstream results.
+**Historical open items for 0.2.x** include the remaining human judgments, interactive invocation following installation from GitHub on both hosts and controlled evidence of better downstream results.
 
 On 29 November, Codex 0.171.0-alpha.13.2 and Claude Code 2.1.330 each installed `brief@briefbench` from the GitHub marketplace in a fresh isolated profile. GitHub `main` resolved to `06c6a76c4adf06e3d8207cee4c86898d56289e04`; after a later history rewrite the same files are at commit `ee60dc4429e2a29bf7ff8c10470118fbc9e5191e`. Each host listed 0.2.0 as enabled. Both installed skill files matched the packaged source byte for byte. These installation checks used zero model calls. The interactive captures below used the personal installations.
 

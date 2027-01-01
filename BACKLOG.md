@@ -10,9 +10,9 @@ The five-article set comes from [More case studies: famous practitioners](docs/r
 
 ## Resume here
 
-**Release candidate.** [Brief 1.0](docs/using-brief.md) is the only daily skill. Choosing a technique is personal. [Bench 0.1](docs/bench-preview.md) supplies optional comparisons. Keep [native acceptance](docs/skill-acceptance.md#brief-10-release-check) and new public results separate. Earlier runs stay attached to their exact versions.
+**Brief 1.0 release.** [Brief 1.0](docs/using-brief.md) is the only daily skill. Choosing a technique is personal. [Bench 0.1](docs/bench-preview.md) supplies optional comparisons. Keep [native acceptance](docs/skill-acceptance.md#brief-10-release-check) and new public results separate. Earlier runs stay attached to their exact versions.
 
-The [January review](bench/2027-01-01-techniques.md) covers 60 source groups. Its 20 comparisons tested individual changes. The remaining release decision depends on human review of the same Brief 1.0 package on both hosts. Reuse matching records and check only gaps.
+The [January review](bench/2027-01-01-techniques.md) covers 60 source groups. Its 20 comparisons tested individual changes. Both hosts completed the [same-package check](docs/skill-acceptance.md#native-observations-on-1-january-2027). The maintainer accepted the uncertain judgment and incomplete execution trace as documented limitations for 1.0. Reopen fidelity work for a reproducible change in meaning, permissions or requested output. New experiments need separate approval.
 
 Use the [current scope](docs/design.md#current-research-decisions) for ordinary research. Check the [ordinary acceptance protocol](docs/filtering-review.md#ordinary-research-acceptance) separately from frozen full audits. Offline repairs cannot establish improvement on unseen work. Keep all existing locks.
 

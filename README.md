@@ -11,7 +11,7 @@
 
 ## Install
 
-Copy the whole [`skills/brief`](skills/brief) folder into your host’s skills directory and reopen the host. You can also use a ZIP when available on the [releases page](https://github.com/Freedom-QX/briefbench/releases).
+[**Download Brief 1.0.0**](https://github.com/Freedom-QX/briefbench/releases/download/brief--v1.0.0/brief-1.0.0.zip) and extract the `brief` folder, or copy [`skills/brief`](skills/brief). Put it in the location below and reopen your host.
 
 | Host | Folder after installation | Invoke |
 | --- | --- | --- |
