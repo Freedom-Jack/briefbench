@@ -1022,3 +1022,42 @@ tbody th { font-weight: 400; }
   .brief-facts div { grid-template-columns: 1fr; gap: .25rem; }
   .brief-facts dt { font-size: .83rem; }
 }
+
+/* Reading priority, confined to the public article view. */
+.rank-tools, .rank-bar { --bench: #188368; --review: #8199b9; }
+.rank-tools, .rank-key, .rank-sort, .rank-toggle, .rank-key b {
+  display: flex; align-items: center; gap: .7rem;
+}
+.rank-tools {
+  justify-content: space-between; flex-wrap: wrap; margin: .8rem 0 1rem;
+  font-size: .85rem; color: var(--ink-2);
+}
+.rank-key { flex-wrap: wrap; gap: .45rem 1rem; }
+.rank-key b { gap: .4rem; color: var(--ink); font-weight: 650; }
+.rank-key i { width: .72rem; height: .72rem; border-radius: 3px; }
+.rank-key span { border-inline-start: 1px solid var(--line-strong); padding-inline-start: 1rem; }
+.rank-key b:first-child i, .rank-bar i:first-child { background: var(--bench); }
+.rank-key b:nth-child(2) i, .rank-bar i:last-child { background: var(--review); }
+.rank-sort { font-weight: 600; }
+.rank-toggle { gap: .2rem; padding: 3px; border-radius: 2rem; background: var(--surface); border: 1px solid var(--line); }
+.rank-toggle button {
+  border: 0; border-radius: 2rem; background: transparent; padding: .42rem .85rem;
+  cursor: pointer; font-size: .82rem; white-space: nowrap;
+}
+.rank-toggle button:hover { background: var(--surface-2); }
+.rank-toggle button[aria-pressed=true] { background: var(--accent); color: var(--accent-ink); }
+.rank-bar {
+  display: inline-flex; width: 8rem; height: .52rem;
+  background: #889aaa29; overflow: hidden; border-radius: 4px; cursor: help;
+}
+.board-list .article-meta:has(.rank-bar) { align-items: center; }
+@media (max-width: 960px) {
+  .board-list .article-head:has(.rank-bar) { grid-template-columns: minmax(0, 1fr); gap: .5rem; }
+  .board-list .article-head:has(.rank-bar) .article-meta { grid-column: 1; justify-content: start; gap: .35rem .75rem; }
+  .rank-bar { width: 5.6rem; }
+}
+@media (max-width: 650px) {
+  .rank-key span { flex-basis: 100%; border: 0; padding: 0; }
+  .rank-sort { width: 100%; justify-content: space-between; flex-wrap: wrap; gap: .35rem; }
+  .rank-toggle button { padding-inline: .65rem; }
+}

@@ -1437,18 +1437,28 @@ function usageDetails(u) {
       "开发用量无法换算成订阅额度，也不能代表日常使用能节省多少。")));
 }
 
-function sourceSection({ source, links, total, hits }, renderRow) {
+
+function readingBar(score) {
+  if (!score) return null;
+  const text = score.bench ? caption("Based on tests and review", "综合实测和评审") :
+    caption("Review only. No eligible tests.", "仅有评审，暂无可计入的实测结果");
+  return h("span", { class: "rank-bar", role: "img", title: text, "aria-label": text },
+    h("i", { style: "width:" + 100 * score.bench + "%" }),
+    h("i", { style: "width:" + 100 * score.review + "%" }));
+}
+
+function sourceSection({ source, links, total, hits, score }, renderRow) {
   const size = hits.length === total ? caption(total === 1 ? "1 entry" : total + " entries", total + " 条建议") :
     caption(hits.length + " of " + total + " entries", "显示 " + hits.length + " / " + total + " 条建议");
-  return h("section", { class: "article" },
+  return h("section", { class: "article", "data-priority": score && score.bench + score.review },
     h("header", { class: "article-head" }, h("h2", {}, source || caption("Source unspecified", "来源未注明")),
-      h("p", { class: "article-meta" }, h("span", {}, size),
+      h("p", { class: "article-meta" }, readingBar(score), h("span", {}, size),
         links.map((url, i) => h("a", { href: url, class: "source-link", rel: "noopener noreferrer" },
           host(url), links.length > 1 ? " " + (i + 1) : "")))),
     hits.map(renderRow));
 }
 
-function buildLeaderboard(initial) {
+function buildLeaderboard(initial, sources = {}) {
   const t = caption;
   const root = document.getElementById("leaderboard");
   const published = publicSnapshot(model);
@@ -1468,6 +1478,34 @@ function buildLeaderboard(initial) {
   const extra = h("span", { class: "study-filter" });
   const snapshot = h("select", { "aria-label": t("Evidence snapshot", "证据快照") });
   const lists = h("div", { class: "board-list" });
+  // Both segments are preweighted contributions. Missing assessments stay last in either order.
+  const priorities = new Map();
+  for (const { url, priority } of Object.values(sources)) {
+    if (priority && [priority.bench, priority.review].every(v => Number.isFinite(v) && v >= 0)
+        && priority.bench + priority.review <= 1) priorities.set(url.replace(/\/$/, ""), priority);
+  }
+  let ascending = false;
+  const label = t("Reading priority", "阅读优先级");
+  const toggle = h("div", { class: "rank-toggle", role: "group", "aria-label": label },
+    ...[false, true].map(up => h("button", { type: "button", "aria-pressed": String(!up),
+      onclick: () => { ascending = up; sortArticles(); } },
+      up ? t("↑ Lowest first", "↑ 从低到高") : t("↓ Highest first", "↓ 从高到低"))));
+  const toolbar = h("div", { class: "rank-tools" },
+    h("div", { class: "rank-key" },
+      h("b", {}, h("i"), t("Tests", "实测")), h("b", {}, h("i"), t("Review", "评审")),
+      h("span", {}, t("Longer bars suggest what to read first. Samples are limited.",
+        "色条越长，越值得先读。样本有限，仅供参考。"))),
+    h("div", { class: "rank-sort" }, label, toggle));
+  function sortArticles() {
+    toggle.children[0].setAttribute("aria-pressed", String(!ascending));
+    toggle.children[1].setAttribute("aria-pressed", String(ascending));
+    const cards = [...lists.querySelectorAll(":scope > .article")];
+    const value = card => Number(card.dataset.priority) || 0;
+    cards.sort((a, b) => Number(!a.dataset.priority) - Number(!b.dataset.priority)
+      || (ascending ? value(a) - value(b) : value(b) - value(a)));
+    for (const card of cards) lists.append(card);
+  }
+
   const info = h("details", { class: "board-meta" });
   const coverage = h("div", { class: "board-stats" });
   const note = h("p", { class: "view-note" });
@@ -1536,6 +1574,7 @@ function buildLeaderboard(initial) {
     }
     const included = new Set(eligible.filter(e => !filter.value || outcome(e) === filter.value));
     const groups = groupBySource(active.entries, e => included.has(e));
+    if (active === published) for (const g of groups) g.score = priorities.get(g.links[0]?.replace(/\/$/, ""));
     const matched = included.size;
     if (active === published) showPublic([...included]);
     if (focused) {
@@ -1568,6 +1607,7 @@ function buildLeaderboard(initial) {
     lists.replaceChildren(h("p", { role: "status", class: "view-count" },
       t(plural(groups.length, "source"), groups.length + " 组来源") + " · " + matched +
         t((matched === 1 ? " entry" : " entries") + " · compare up to three", " 条 · 可跨来源勾选至多三条并排比较")),
+      active === published && priorities.size > 0 && toolbar,
       ...(!matched ? [h("p", {}, t("No matches. Check the filters. ", "没有匹配结果，请检查筛选条件。"),
         scope.value && button(t("Search all advice", "在全部建议中搜索"), () => {
           scope.value = filter.value = kind.value = choice.value = ""; draw();
@@ -1598,8 +1638,10 @@ function buildLeaderboard(initial) {
         });
         return h("div", { class: "board-row" }, pick, row);
       })));
+    if (active === published && priorities.size) sortArticles();
   }
   function reset() {
+    ascending = false;
     query.value = filter.value = kind.value = metric.value = choice.value = "";
     scope.value = active === published ? "techniques" : "";
     draw();
@@ -3020,18 +3062,22 @@ async function boot() {
   document.getElementById("status").hidden = true;
   document.getElementById("app").hidden = false;
   renderSummary();
-  buildLeaderboard(local);
+
   buildBriefView(bundle?.brief);
   if (model.data.updates) {
     buildFindings(model.data.updates);
   } else document.getElementById("results-tab").hidden = true;
+  let sources;
   try {
-    buildTechniques(bundle ? bundle.techniques : await readTechniques());
+    const data = bundle ? bundle.techniques : await readTechniques();
+    buildTechniques(data);
+    sources = data.sources;
   } catch {
     document.getElementById("tips-view").append(h("p", {role:"alert"},
       caption("The latest review could not load. Earlier findings are still available.",
         "最新清单暂时无法加载，过往结果仍可查看。")));
   }
+  buildLeaderboard(local, sources);
   document.getElementById("more-views").onclick = () => setExtraViews(document.getElementById("extra-views").hidden);
   showView(landing);
   for (const key of Object.keys(views)) {
