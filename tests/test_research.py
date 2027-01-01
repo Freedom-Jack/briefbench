@@ -183,6 +183,9 @@ def review_fixture(run,bank,item,also=()):
         gap="No paired receipts for this mechanism: "+value["ground"]["link"],
         fit="Both workers can reach "+measure+" from the same information in "+prompt,
         limit="This can still happen: "+value["ground"]["against"],reason="Test choice: "+value["if_yes"],examples=examples)}
+    if "validation" in packet:
+        bank["decisions"]["1"]["validation"] = dict(context="PRIVATE_Check existing clauses in the same order.",
+            equivalent="PRIVATE_Correct count alone is enough. A checklist with a bad count fails.")
     ready = run("--save")
     assert ready["preview_picks"]==["1"] and ready["lock"]!=held["lock"]
     return ready
@@ -231,6 +234,13 @@ def test_reviewed_batch_drives_real_scheduler_with_fixture_workers_and_locked_re
     assert call(*request,"--report")["study_report"]==report
     n = len(agents())
     extra = tmp_path/"extra.json"
+    review = report["claims"]["1"]["conclusion"]["review"]
+    judgment = dict(pin=review["pin"],recommendation="skip",reason="PRIVATE_Insufficient gains on matching tasks.")
+    extra.write_text(json.dumps(dict(batch=result["batch"],judgments={"1":judgment})))
+    same = call(*request,"--report","--observations",extra)
+    assert same["study_report"]["claims"]["1"]["conclusion"]["review"]["recommendation"]=="skip"
+    assert "PRIVATE_Insufficient" not in json.dumps(same) and same["batch"]==result["batch"]
+    assert same["brief"]==result["brief"] and len(agents())==n
     for data in (dict(batch="other"),dict(batch=result["batch"],returns={}),dict(batch=result["batch"],costs={})):
         extra.write_text(json.dumps(data))
         assert "exact returns" in call(*request,"--report","--observations",extra,fail=True)

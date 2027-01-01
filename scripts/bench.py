@@ -20,7 +20,8 @@ WORTH = 3        # tasks gained, net, on a trick's own kinds that make it worth 
 HURT = 2         # tasks lost on any kind that count as hurting
 GUESS = {"tokens": 150_000, "seconds": 60}      # one run, until the bench's own plain runs say better
 BRIEFING = {"tokens": 60_000, "seconds": 60}    # a skill version's questions, stand-in and rewrite, for one task
-B1_SHA256 = "b2771211b6b8bb83675adf1c38cb06cdce1262f5e58d4ba248a95716a24b46b8"  # Released 0.2.1 package
+B1_FOLDER = "variants/reference-0.2.1/brief"
+B1_SHA256 = "b2771211b6b8bb83675adf1c38cb06cdce1262f5e58d4ba248a95716a24b46b8"  # Frozen 0.2.1 package
 RETAIL_REVIEWS = {"retail-detail", "retail-methods"}
 # The R10 generator correction keeps archived tasks readable. Only this reviewed pair of
 # generator versions is compatible for reporting. New materials always use the current file.
@@ -601,7 +602,11 @@ def run(recipe: dict, tricks: dict, args) -> int:
     todo = scope_tasks
     own = [t for t in todo if kind_of(t) in trick["kinds"]]
     def treatment_limit(snapshot, pending=False):
-        return treatment_stop(trick, own, plains, snapshot, recipe, args.anyway, pending)
+        stop = treatment_stop(trick, own, plains, snapshot, recipe, args.anyway, pending)
+        if stop and stop[0] == 0:
+            return (0, stop[1] + " This screening stop does not establish delivery quality. "
+                    "For a complete assignment, preserve the inputs and preview bench acceptance.")
+        return stop
     if len(own) < WORTH:
         print(probe_note(len(own)))
     name = trick_name(recipe, trick, treatment)
@@ -1344,13 +1349,13 @@ def interactive_screen(recipe, tasks, args):
         raise BriefbenchError("Choose pinned check-graded tasks without a separate observer contract.")
     BriefbenchError.reject_if(recipe["worker"].get("environment") or recipe.get("native_guide"), "Unsupported interactive worker configuration.")
     arms = {"A1": None}
-    for side, spec, base in (a for a in (("B2", args.variant, Path.cwd()), ("B1", args.copy_brief and "skill:skills/brief", ROOT)) if a[1]):
+    for side, spec, base in (a for a in (("B2", args.variant, Path.cwd()), ("B1", args.copy_brief and "skill:"+B1_FOLDER, ROOT)) if a[1]):
         skill = treatments.parse(spec, os.environ, base)
         BriefbenchError.reject_if(skill["kind"] != "skill", "Use skill:<folder> for a same-session candidate.")
         if side == "B2":
             interactive.skill_text(skill)
         elif skill["sha256"] != B1_SHA256:
-            raise BriefbenchError("B1 requires the exact released Brief 0.2.1 package. Check the skill and interface.")
+            raise BriefbenchError("B1 requires the exact frozen Brief 0.2.1 package. Check the skill and interface.")
         print("Against ordinary A1:", "B1 copied Brief 0.2.1" if side == "B1" else "B2 same-session workflow", skill["sha256"])
         arms[side + "-" + skill["sha256"]] = skill
     limit = args.max_tokens or recipe["max_tokens"]
@@ -1408,6 +1413,17 @@ def interactive_screen(recipe, tasks, args):
 
 def main(argv=None) -> int:
     argv = sys.argv[1:] if argv is None else argv
+    if argv and argv[0]=="acceptance":
+        run_acceptance = load_script("acceptance.py")["main"]
+        if "--report" in argv and not {"--json", "--help", "-h"} & set(argv):
+            from contextlib import redirect_stdout
+            output = io.StringIO()
+            with redirect_stdout(output):
+                code = run_acceptance(argv[1:], ROOT)
+            if not code:
+                print(load_script("acceptance_report.py")["render"](json.loads(output.getvalue())))
+            return code
+        return run_acceptance(argv[1:], ROOT)
     if argv and argv[0]=="quality":
         return load_script("quality_flow.py")["main"](argv[1:])
     if argv and argv[0] in ("preview", "screen", "article", "receive"):
@@ -1435,7 +1451,8 @@ def main(argv=None) -> int:
             site, plan = ROOT / "site", io.StringIO()
             if cli.run(["init","offline","--b","skill:skills/brief","--preview"], cwd=ROOT, stdout=plan):
                 parser.error("Cannot preview the checkout's Brief.")
-            data = dict(public=read(ROOT/"bench/public-evidence.json"), brief=json.loads(plan.getvalue()))
+            data = dict(public=read(ROOT/"bench/public-evidence.json"), brief=json.loads(plan.getvalue()),
+                        techniques=read(site/"techniques.json"))
             snapshot = json.dumps(data, separators=(",",":")).replace("<", "\\u003c")
             page, css, js = ((site/p).read_text(encoding="utf-8") for p in ("index.html","styles.css","app.js"))
             page = page.replace('<link rel="stylesheet" href="styles.css">', f"<style>{css}</style>")

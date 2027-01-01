@@ -1,4 +1,5 @@
 """`briefbench test`, the one entry behind /brief --bench: zero-call cards, results, keep and undo. Offline, no agents."""
+import hashlib
 import io
 import json
 import os
@@ -34,7 +35,10 @@ def lines(c):
 
 def test_the_guide_lists_the_agent_steps_and_flags_stay_paired():
     code, out, _ = run("--guide")
-    assert code == 0 and "briefbench test --keep ID --rule FILE --yes" in out and "Never put private text" in out
+    assert code == 0 and "Never put private text" in out and "review --yes --expect HASH" in out
+    assert all(s in out for s in ("one numbered list","which numbers to keep","No automatic adoption","Use Brief as usual"))
+    assert all(s not in out for s in ("--handoff","--brief-dir","private Brief","portable candidate","--rule FILE --yes"))
+    assert card("--guide")["steps"]==out.splitlines()
     assert run("R07", "--yes")[0] == 2 and run("--keep", "R07", "--undo", "R07", "--yes")[0] == 2
 
 
@@ -52,23 +56,26 @@ def test_a_public_id_gets_the_fixed_result_card_and_search_words_get_a_list():
 def test_private_materials_get_a_test_card_and_pasted_text_stays_private(tmp_path):
     folder = ROOT / "skills" / "brief"
     skill = card(str(folder))
-    assert lines(skill)["Detected"] == "private rewriting skill" and skill["missing"] == ["success check"]
-    command = shlex.split(lines(skill)["Next"].split(" · ", 1)[0])
+    assert lines(skill)["Detected"] == "private rewriting skill" and skill["missing"] == ["measure"]
+    assert skill["next_action"] == "ask" and "briefbench init" not in lines(skill)["Next"]
+    command = shlex.split(lines(card(str(folder), "--measure", "tests pass"))["Next"].split(" · ", 1)[0])
     assert command[-2:] == ["--b", f"skill:{folder}"]
     assert "Nothing runs" in lines(skill)["Approval"]
     pasted = card("-", "--measure", "tests pass", stdin="Write the plan before any code.\n")
     saved = log.data_dir(os.environ) / "inputs"
     path, = saved.iterdir()
-    assert path.read_text() == "Write the plan before any code.\n" and not pasted["missing"]
+    assert path.read_text() == "Write the plan before any code.\n" and pasted["missing"] == ["control"]
     assert_private(saved)
     assert_private(path)
     assert lines(pasted)["Detected"].startswith("private prompt") and "F19" in lines(pasted)["Similar records"]
-    assert str(path) in lines(pasted)["Next"] and run("-", stdin=" \n")[0] == 2
+    assert "briefbench init" not in lines(pasted)["Next"] and run("-", stdin=" \n")[0] == 2
+    snippet = card(str(path), "--as-snippet", "--measure", "tests pass", "--against", "original")
+    assert shlex.split(lines(snippet)["Next"].split(" · ", 1)[0])[-1] == f"snippet:{path}"
 
 
 def test_an_article_link_lists_its_recorded_advice_without_calls():
     c = card("https://www.ycrootaccess.com/p/boris-cherny-building-claude-code")
-    assert lines(c)["Detected"] == "article" and lines(c)["F01"] == "public record · briefbench test F01"
+    assert lines(c)["Detected"] == "article" and lines(c)["F01"] == "public record · briefbench test --lookup -- F01"
     assert "--source-url" in lines(c)["Next"]
 
 
@@ -93,8 +100,8 @@ def test_private_history_joins_url_card_and_page_without_overriding_public_grade
     experiment.write_private(path, {"R07": dict(notes=notes), "N24": dict(source=url, notes=notes)})
     assert card("R07")["verdict"] == "no-room" and lines(card("R07"))["Local · Verdict"] == "Local reading"
     assert lines(card("n24"))["Local · title"] == "Local title"
-    assert lines(card(url + "/#section"))["N24"] == "private record · briefbench test N24"
-    assert lines(card("local title"))["N24"] == "private record · briefbench test N24"
+    assert lines(card(url + "/#section"))["N24"] == "private record · briefbench test --lookup -- N24"
+    assert lines(card("local title"))["N24"] == "private record · briefbench test --lookup -- N24"
     page = tmp_path / "history.html"
     assert run("--page", str(page))[0] == 0 and "Local title" in page.read_text()
     assert_private(page)
@@ -114,7 +121,7 @@ def test_a_local_experiment_gets_the_same_result_card():
     c = card("fx")
     assert c["verdict"] == "helped" and lines(c)["Counts"] == "brief won 16 · original won 4 · ties 0"
     assert lines(c)["Failed and excluded"] == "0 failed, 0 rerun · 0 excluded" and "against your 50% cap" in lines(c)["Extra cost"]
-    assert c["evidence"].startswith("your development experiment") and "fx · briefbench test NAME" in lines(card())["Local results"]
+    assert c["evidence"].startswith("your development experiment") and "fx · briefbench score NAME" in lines(card())["Local results"]
 
 
 def test_keep_and_undo_change_only_the_private_brief_under_the_users_yes(tmp_path):
@@ -130,6 +137,9 @@ def test_keep_and_undo_change_only_the_private_brief_under_the_users_yes(tmp_pat
     record = log.json_object((home / "brief-kept.json").read_bytes())
     assert [(r["id"], r["verdict"]) for r in record["rules"]] == [("R07", "no-room")]
     assert_private(home / "brief-kept.json")
+    state = card()["daily_evidence"]
+    assert state["kept_rules"]==1 and state["matches_record"] and state["private_package"]=="verified"
+    assert all(state[k] is None for k in ("comparison_increment","ordinary_invocation","exception","undo","reload"))
     assert lines(card())["Kept R07"].startswith("Personal wording untested")
     assert lines(card())["Source R07"].startswith("No difference") and run("--keep", "R07", "--rule", str(rule), "--yes")[0] == 2
     (tmp_path / "habit.txt").write_text(RULE.replace("Insist", "Repeat") + "\n")
@@ -139,6 +149,7 @@ def test_keep_and_undo_change_only_the_private_brief_under_the_users_yes(tmp_pat
     assert run("--undo", "R07", "--yes")[0] == 0 and run("--undo", "R07", "--yes")[0] == 2
     assert RULE not in treatments.daily_base(ROOT, os.environ)["SKILL.md"].decode()
     assert run("--rebase", "--yes")[0] == 0 and run("--undo", "my-habit", "--yes")[0] == 0
+    assert card()["daily_evidence"]["kept_rules"]==0 and card()["daily_evidence"]["undo"] is None
     assert treatments.daily_base(ROOT, os.environ) == original
     (home / "brief" / "SKILL.md").write_bytes(original["SKILL.md"] + b"\nedited by hand\n")
     code, _, err = run("--keep", "R07", "--rule", str(rule), "--yes")
@@ -158,7 +169,7 @@ def test_the_history_page_is_read_only_and_never_replaces_a_file(tmp_path):
 
 
 def test_the_routing_candidate_changes_only_the_three_agreed_places():
-    base, candidate = (treatments.manual_files(ROOT / path) for path in ("skills/brief", "variants/bench-entry/brief"))
+    base, candidate = (treatments.manual_files(ROOT / path) for path in ("variants/reference-0.2.1/brief", "variants/bench-entry/brief"))
     assert candidate["agents/openai.yaml"] == base["agents/openai.yaml"]
     old, new = (files["SKILL.md"].decode().splitlines() for files in (base, candidate))
     added = [line for line in new if line not in old]
@@ -252,6 +263,49 @@ def keep_one(tmp_path, text=RULE, rid="R07"):
 
 def active_state(home):
     return treatments.brief_files(home / "brief"), (home / "brief-kept.json").read_bytes()
+
+
+def test_private_preview_handoff_and_undo(tmp_path, agents):
+    home = log.data_dir(os.environ)
+    source = ROOT/"variants/portable/brief"
+    wording = "A team summary is requested\nA verbatim quote\nPrefer short headings."
+    args = ("--keep", "style", "--rule", "-", "--kind", "wording", "--brief-dir", str(source))
+    plan = card(*args, "--preview", stdin=wording)
+    assert "Personal prompt wording" in lines(plan)["Personal rule"] and not plan["approved"]
+    assert run("--handoff", plan["sha256"])[0] and run(*args, "--yes", stdin=wording)[0]
+    assert run(*args, "--yes", "--expect", plan["expect"], stdin=wording+" Changed.")[0]
+    assert not home.exists()
+    saved = card(*args, "--yes", "--expect", plan["expect"], stdin=wording)
+    original = treatments.brief_files(home/"brief")
+    assert saved["sha256"] == plan["sha256"] == treatments.files_sha256(original)
+    path = tmp_path/"preference.txt"
+    path.write_text("A large revision\nA small fix\nSuggest /review before edits.")
+    command = ("--keep", "review", "--rule", str(path), "--kind", "command")
+    plan = card(*command, "--preview")
+    rule = lines(plan)["Personal rule"]
+    assert all(s in rule for s in [*path.read_text().splitlines(), "outside the prompt", "separate user or host approval"])
+    key = card(*command, "--yes", "--expect", plan["expect"])["sha256"]
+    status = card()
+    assert key == status["brief"]["private_sha256"] and "/review" not in str(status)
+    assert run("--handoff", saved["sha256"])[0]
+    snapshot = card("--handoff", key)
+    skill = lines(snapshot)["SKILL.md"]
+    assert snapshot["activation"] == "unknown" and snapshot["skill_sha256"] == hashlib.sha256(skill.encode()).hexdigest()
+    assert rule in skill and lines(card("--undo", "style", "--preview"))["Personal rule"] in skill
+    host = tmp_path/"host"
+    assert treatments.keep_skill(host, treatments.brief_files(home/"brief"), True)
+    assert card("--brief-dir", str(host))["brief"]["matches_private"] is True
+    (host/"SKILL.md").write_bytes(skill.replace("/review", "/other").encode())
+    observed = card("--brief-dir", str(host))["brief"]
+    assert observed["version"] == status["brief"]["version"] and observed["matches_private"] is False
+    undo = card("--undo", "review", "--preview")
+    assert lines(undo)["Personal rule"] == rule
+    assert card("--undo", "review", "--yes", "--expect", undo["expect"])["sha256"] == saved["sha256"]
+    assert treatments.brief_files(home/"brief") == original and run("--handoff", key)[0]
+    assert "/other" in (host/"SKILL.md").read_text() and "/review" not in lines(card("--handoff", saved["sha256"]))["SKILL.md"]
+    (home/"brief"/"SKILL.md").write_bytes(original["SKILL.md"] + b"local edits")
+    assert run("--handoff", saved["sha256"])[0] and run("--undo", "style", "--yes")[0]
+    assert (home/"brief"/"SKILL.md").read_bytes().endswith(b"local edits") and not agents()
 
 
 def plant(path, data, linked, tmp_path):

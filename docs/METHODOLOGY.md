@@ -12,6 +12,10 @@ To stay cheap without lowering its bar for public claims, BriefBench separates f
 
 ## What to conclude from an article
 
+Separate the published action, what was tested and the incremental contribution of Brief. For a single rewrite, preserve the task and available opportunities. Let the ordinary worker choose how to act. For runtime advice distinguish an appropriate suggestion, verified activation and the effect of acting on it. A combined intervention supports a combined conclusion only.
+
+An endpoint must allow a compliant but harmful delivery to lose, a better alternative to win and an equivalent result in another optional format to tie. A required format remains an acceptance condition. Try a constant addition on already qualified work before pricing a private quality panel. A successful shortcut limits interpretation to compliance. An unsuccessful shortcut leaves the independent check open. Report the target denominator separately from guards, omissions, both failures, disagreement and unresolved use. A stored preference still needs evidence of normal invocation, exceptions, undo and reload.
+
 Separate the effect of the published prompt change, its incremental effect
 on the current Brief and the adoption decision. A control-only stop leaves
 the treatment unmeasured. A measured tie concerns the frozen endpoint.

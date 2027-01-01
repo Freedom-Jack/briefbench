@@ -54,6 +54,16 @@ def design(candidate,channel):
                       +(" The result applies only to the whole workflow. No component attribution." if together else ""))
 
 
+def check_worker(worker, operation, factors):
+    """The trace pins each arm. Shared settings must also describe the declared worker."""
+    shared = operation["ordinary"]
+    for key,value in worker.items():
+        field = "host" if key=="agent" else key
+        if field in shared and field not in factors:
+            require(value==shared[field],
+                    f"Supplied worker and operation disagree on shared {field}. Check both arms before freezing.")
+
+
 def reconcile(plan,data):
     """Typed event records constrain a supplied comparison. They cannot prove who produced a file."""
     expected = defaultdict(dict)

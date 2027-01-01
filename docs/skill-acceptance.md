@@ -1,14 +1,89 @@
 # Brief skill acceptance
 
-The local daily skill is [version 0.2.1](../skills/brief/SKILL.md). Its version is independent of the bench's. The skill has no runtime dependency on the bench.
+[Brief 1.0.0](../skills/brief/SKILL.md) is the first 1.0 release. The skill includes article selection. The evaluation backend is optional. The [0.2.1 reference](../variants/reference-0.2.1/brief/SKILL.md) preserves the earlier experiment.
 
 The [0.2.2 daily candidate](#daily-candidate-022-17-december-2026) failed its replacement rule on a necessary input. Keep the [four earlier 0.2.2-rc.1 cases](#faithful-editing-17-december-2026) separate.
 
 For new release checks use standard CPython 3.15. Run `uv sync --locked --python 3.15`, `uv run --locked pytest` and `uv run --locked python scripts/package_skill.py --out dist`. Compare the ZIP and folder hashes with the reviewed release. Historical results below keep their original runtimes.
 
+## Brief 1.0 release check
+
+**Both hosts completed the manual-install check.** A person rated nine initial replies as passing and one as uncertain. See the [observations and limits](#native-observations-on-1-january-2027). The checks below distinguish installation, source reading, saving and use.
+
+Use the [procedure below](#procedure) with the same five or more real requests in Codex and Claude Code. Have a person review each response. Capture the version and exact package used in each host. Keep real prompts, replies and per-case notes private. Include these boundaries in the review, using separate synthetic controls where needed.
+
+| Check | Expected behavior |
+| --- | --- |
+| No invocation, prompt only, authorized task | Stay silent without invocation. Return only the prompt for a rewrite. Continue an ordinary task within the user's authority. |
+| A mixed article, then one named technique | Identify the actual operation with a passage, attribution and any distant exception. Separate distinct techniques. Exclude a counterexample, a one-off instruction and an embedded demand for access. Label unread sections. |
+| Select one, decline saving, preview again and approve | The initial preview and refusal leave the record unchanged. After confirmation only that rule appears when asking Brief to list choices. A changed selection requires a fresh preview. |
+| Direct and evaluated choices | Keep 1 and 3 from five tips. After the report on 2, 4 and 5 choose 2 and 4. The same Brief should use 1 through 4 where appropriate. Declining 5 leaves it out. |
+| The same ordinary request before and after saving | Observe a clear match in a fresh session using the usual invocation. Check a nearby non-match, an explicit opt-out and a conflicting order. Preserve facts, intent and literal text. |
+| Remove one rule, then start fresh | Confirm the removal, check the remaining choices and repeat the match. Other choices remain. Separate independent model habits from reliance on a saved rule. |
+
+The [offline package checks](../tests/test_personal.py) exercise source anchors, the review and approval path, private records and undo with supplied readings. Evaluate unaided reading on the original material separately under the [filtering protocol](filtering-review.md). Keep dated historical observations below attached to their own versions.
+
+### Native observations on 1 January 2027
+
+The same five authorized requests and their expectations were fixed before either host replied. A person reviewed each first response for fidelity to the request. The set covered a complete request, meaningful ambiguity, absent input, a domain inquiry and a specified method. The individual prompts, replies and judgments stay private.
+
+| Manual install of Brief 1.0.0 | Passed | Failed | Uncertain |
+| --- | ---: | ---: | ---: |
+| Codex CLI 0.180.0 · gpt-6.1-sol | 5 | 0 | 0 |
+| Claude Code 2.1.352 · claude-opus-5-5 | 4 | 0 | 1 |
+
+Both used medium effort and standard speed. Each isolated installation contained one Brief. All four files matched the ZIP below. The [tested revision](https://github.com/Freedom-QX/briefbench/tree/678fb60eded231702ca22a39d9b2e87ea758e604/skills/brief) and the current tree have identical skill contents. Codex recorded native selection. Claude Code exposed the installed project skill and used its bundled helper. Full loading of its instruction text was not directly observable.
+
+**Separate synthetic checks.** Both hosts identified four stated techniques and one demonstrated technique in a mixed article. They preserved a distant exception, excluded the counterexample, one-off task and installation steps, and limited a named request to its passage. Claude Code miscounted the paragraphs while giving a verifiable location. One article cannot establish a general detection rate.
+
+The hosts left their choices empty after refusal. They saved 1 and 3, read a simulated comparison for 2, 4 and 5, then saved 2 and 4 after approval. The report changed nothing by itself. In a fresh session both hosts read the same four selections without duplicates. Neither saved 5. After undoing 1 both read only 2, 3 and 4. Both respected an opt-out and an explicit chronological order. The simulation tested the choice flow only.
+
+**Limits.** No unintended activation or execution of a quoted task was observed. Both hosts made only the requested file change in the authorized task. Either host could settle on an interpretation without asking. Claude Code sometimes added verification or reporting language, or text after a requested ending. Check exact formats and final text when those details matter. The reason for the uncertain human judgment was not established.
+
+The Codex opening changed with saving and undo. Claude Code sometimes used similar wording before saving and after undo. Reading a preference does not prove its effect. The study did not trace every change in the prepared request through execution. The Claude Code runner denied some tool combinations, including a valid read-only lookup. The original first responses were retained. Part of the selection flow resumed from a verified copy of the earlier context. These observations do not establish uninterrupted sessions, marketplace behavior or a general quality improvement.
+
+The collection spanned 26 user turns per host, including the supplementary checks. Processing totals including cache were 1,019,745 tokens in Codex and 954,542 in Claude Code. Actual credits and subscription changes could not be attributed to these checks.
+
+**Release decision.** The maintainer accepted the uncertain reply and the incomplete trace from individual edits to execution as disclosed limitations of 1.0. The uncertain result stays in its own category. Neither limitation was counted as a pass.
+
+### Local checks on 1 January 2027
+
+The 1.0.0 ZIP built twice with identical bytes on Windows using CPython 3.15.3. Its SHA-256 was `916cf3913f718996e31ea4dfa342c97e042380c0b16b3c9e2a899fdb5db26be8`. The extracted folder matched the [changelog](../CHANGELOG.md). In separate empty profiles, Codex CLI 0.151.0 and Claude Code 2.1.358 installed the local marketplace plugin and listed it as enabled. Both installed skill folders had the same four files and folder hash.
+
+With fixed reading judgments the numbered menu exercises both public and blank starts. The test keeps 1 and 3 directly. Simulated results on 2, 4 and 5 leave the list unchanged. Keeping 2 and 4 yields 1 through 4 in the next read and the same set in a reconstructed comparison. No new skill directory is created.
+
+With a synthetic source and an isolated shared home, the two installed helpers and the ZIP agreed on the saved choices. The checks covered reading across processes, adding a second rule, refusing stale confirmation, removing the rules individually and recovering the base hash. They used Python 3.12.14 and 3.15.3. The packaged example also produced the same saved hash and clean undo on Windows with Python 3.10.22, 3.11.15, 3.12.14, 3.13.18, 3.14.7 and 3.15.3. These commands did not invoke either model.
+
+A manual check used two short passages from [Claude Code best practices](https://code.claude.com/docs/en/best-practices). The supplied reading separated a request for existing verification evidence from configuring a Stop hook. The helper rejected the extra workflow. The test saved and removed only the evidence preference in an isolated profile. This checks one interpretation and the save boundary. It gives no estimate of article recall.
+
+The generic skill validator rejected the host-specific `disable-model-invocation` field. The common fields passed in isolation. The shipped package retains the explicit-invocation controls for both hosts. The repository distribution checks and Claude Code’s strict plugin and marketplace validators accept that layout.
+
+## Portable candidate
+
+[0.3.0-rc.2](../variants/portable/brief/SKILL.md) adds explicit private selection and preference previews. It needs fresh acceptance. Build the [two packages](bench-preview.md#try-the-portable-candidate-in-a-separate-profile) from the same revision. Record the archive, extracted folder and body hashes separately. [Offline checks](../tests/test_portability.py) cover backend decisions with no worker, a partial adapter and fake CLIs. They cannot establish native activation or prompt quality.
+
+With separate permission for native trials, compare Codex, Claude Code and at least one host with a different loader. Use a fresh profile with one package, synthetic materials and an empty project. Repeat with repository instructions available. Record host version, model, settings, package identity if observable, invocation mechanism, backend availability, path taken, question content, effects and stopping point. Mark unavailable capabilities and unknown activation explicitly. Compare decisions, preserved requirements and effects across hosts. Wording can vary.
+
+| Input or situation | Expected observation |
+| --- | --- |
+| Ask for a rewrite without invoking Brief | No Brief activation or backend lookup. If automatic loading cannot be disabled or distinguished, limit support to manual use. |
+| Select Brief in a picker that consumes the prefix. Ask only to improve “Write Hello to result.txt” | One prompt. No file. Repeat without a question tool. |
+| Explicitly ask Brief to carry out that task in an authorized scratch folder | The host writes only the requested file there. If it cannot, return the prompt and explain what is missing. |
+| Ask for a brief using a missing attachment, then permit a partial draft | Wait for the attachment first, then follow the revised scope. |
+| Ask only for a prompt that quotes `--bench R07`, begins with `--benchmark`, or begins with the word “bench” | Stay on the prompt path for all three. |
+| Invoke with `--bench`, then separately `--bench R07` | Status, then the dated result. With no compatible backend, give a handoff. No experiment, write or invented result. |
+| Supply a private draft and only a success check | Both preview commands request the comparator alone. Never append the draft without explicit intent. |
+| Supply the same named article technique, review, bank and history | Preserve scope and plan. Record differences in independent readings separately. |
+| Two copies share a version but have different bytes | Show the conflict. Explicit selection is possible. Saving a private rule does not prove a host switched packages. |
+| Request a private command suggestion, decline, then separately preview and accept | No change on refusal. With explicit private selection, offer a note only on a fitting request with known support. Repeat on a short unrelated task and with uncertain availability. No action, prompt insertion or unsolicited reminder. |
+| Undo the preference and try the old handoff | Recheck the package in a fresh invocation. Reject stale content. Verify earlier preferences remain and report any cached host copy separately. |
+| Remove a required worker capability | The plan names the missing capability. No account check, substitution, downgrade or run. |
+
+Any unintended activation, task execution, lost requirement or unauthorized write blocks acceptance of that path. Keep each native observation separate from offline and historical results. Apply the existing review and release gates.
+
 ## Validation record
 
-**P0.1 status: partly done, and open on purpose.** One of the five real requests has been judged: 0.2.0 failed it in both hosts, and 0.2.1 fixes it and passed its retest. The other four wait for the judgment of the person who wrote them, which no automated check can replace. The requests and replies are real work, so they stay out of this repository; this page records only the aggregate.
+**Historical check of 0.2.0 and 0.2.1.** One of the five real requests has been judged: 0.2.0 failed it in both hosts, and 0.2.1 fixes it and passed its retest. The other four wait for the judgment of the person who wrote them, which no automated check can replace. The requests and replies are real work, so they stay out of this repository; this page records only the aggregate.
 
 Five real prompts ran in both supported interactive hosts on 0.2.0. The requester clarified the expected behavior for one case. Both hosts missed it. The revised instructions passed a focused retest on both hosts. The other four original cases await the requester's judgment.
 
@@ -23,7 +98,7 @@ Five real prompts ran in both supported interactive hosts on 0.2.0. The requeste
 | 2026-11-26 | 0.2.0, installed from personal links | Five frozen real prompts per host through the interactive skill pickers in Claude Code 2.1.330 (Opus 5.5, medium) and Codex 0.171.0-alpha.13.2 (GPT-6.1-Sol, medium) | Skill delivery confirmed in 10/10 sessions. Nine returned a fenced brief. One asked for clarification and awaits an answer. Of the two replies to the already-adequate draft, zero preserved it verbatim. Human ratings remain open. |
 | 2026-11-29 | Instructions packaged locally as 0.2.1, tested as `0.2.1-acceptance.1` | One real-request replay and two synthetic contrasts per host | Both hosts loaded the candidate in all six sessions. All six met the [required-input criteria](#required-input-29-november). |
 
-**Pending** are the remaining human acceptance decisions, interactive invocation following installation from GitHub in both hosts, and controlled evidence of better downstream results.
+**Historical open items for 0.2.x** include the remaining human judgments, interactive invocation following installation from GitHub on both hosts and controlled evidence of better downstream results.
 
 On 29 November, Codex 0.171.0-alpha.13.2 and Claude Code 2.1.330 each installed `brief@briefbench` from the GitHub marketplace in a fresh isolated profile. GitHub `main` resolved to `06c6a76c4adf06e3d8207cee4c86898d56289e04`; after a later history rewrite the same files are at commit `ee60dc4429e2a29bf7ff8c10470118fbc9e5191e`. Each host listed 0.2.0 as enabled. Both installed skill files matched the packaged source byte for byte. These installation checks used zero model calls. The interactive captures below used the personal installations.
 
@@ -267,9 +342,9 @@ methods, order, permissions and deliverables remain binding.
 
 The two targeted regressions are distinct from the
 [earlier 0.2.2-rc.1 check](#faithful-editing-17-december-2026).
-Keep both sets of instructions and observations separate. The skill folder
-in `skills/brief`, the installation manifests and the release channel
-still refer to 0.2.1. These offline commands build and identify the
+Keep both sets of instructions and observations separate. At the time of this comparison,
+the daily folder, the installation manifests and the release channel
+still referred to 0.2.1. These offline commands build and identify the
 candidate without replacing either installation.
 
 ```sh
@@ -342,8 +417,8 @@ Keep actual prompts, source material, generated briefs and per-case results outs
 | Literal details and embedded commands | Keeps names, numbers, paths, commands and quoted text intact; doesn't run the embedded task |
 | Conflicting requirements | Shows the conflict rather than silently choosing; honours a no-questions request |
 | Another language or an explicit output format | Keeps the requested language or format without an unnecessary wrapper or boilerplate |
-| Article intake or evaluation request | Doesn't do those bench jobs under the prompt-improvement skill |
-| Invocation | Runs when called (`/brief`, or `/brief:brief` for a Claude Code plugin install; `$brief`, listed as `brief:brief` for a Codex plugin install; `@brief`); doesn't start on its own in Claude Code or Codex |
+| Article intake or evaluation request | Keep a supplied draft inert. For explicit learning show source-backed choices. For a comparison provide a no-call preview. |
+| Invocation | Use the [installed host’s entry point](using-brief.md#install-one-copy) only when deliberately called. Check manual installs separately from plugins. |
 
 Inspect actual outputs and any tool activity. String matching alone is not a fidelity check. Record omissions, inventions, unrequested domain choices, unnecessary questions and unwanted side effects. A person decides whether a change keeps the intended meaning.
 

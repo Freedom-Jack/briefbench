@@ -55,8 +55,10 @@ consequential information missing from the original and history.
 Start from `source_review.review` with the exact `source` digest.
 Use top-level `"scope":"scan"` for selected article passages or
 `"scope":"named"` for the requested technique(s). Use `filter` on each
-candidate. Omit `skipped` or leave it empty. Omit `intent`, `shortlist`,
-`sections` and `remaining`. These readings make no coverage claim.
+candidate. Omit `skipped` or leave it empty. Omit `shortlist`, `sections`
+and `remaining`. The [short record](research-agent.md#short-filtering-record)
+accepts `intent`, `relations` and ordered named `requested` positions.
+These readings make no claim about unread material.
 The separate `evaluation.scope` still defines the comparison population.
 
 For a full audit omit the top-level scope, include `intent` and explain

@@ -37,6 +37,8 @@ def load(path: Path, *, verbatim=False) -> dict:
             ([f"no {', '.join(missing)}"] if missing else []) + ([f"a bad {', '.join(wrong)}"] if wrong else [])) + ".")
     check(task["type"] in TASK_TYPES, f"has type {task['type']!r}. Use one of {', '.join(TASK_TYPES)}.")
     evaluation = task.get("evaluation", "check")
+    if "brief_case" in task:
+        check(task["brief_case"] in ("match","unrelated","ambiguous"), "has an invalid Brief applicability group.")
     check(evaluation in ("check", "human"), "has an invalid evaluation. Use check or human.")
     rubric = task.get("rubric")
     check(rubric is None or isinstance(rubric, str), "has an invalid rubric path.")
@@ -81,6 +83,7 @@ def load(path: Path, *, verbatim=False) -> dict:
             "file": str(path.resolve()), "sha256": hashlib.sha256(data).hexdigest(),
             **{key: task.get(key) or None for key in ("generator_sha256", "checker_sha256")},
             "evaluation": evaluation, "rubric": str((path.parent / rubric).resolve()) if rubric else None,
+            **({"brief_case":task["brief_case"]} if "brief_case" in task else {}),
             **({"check_metrics": metrics} if metrics else {}),
             **({"strict_check_metrics": True} if strict else {}),
             **({"handoff": handoff, "handoff_observer_sha256": handoff_observer.fingerprint()} if handoff else {}),

@@ -3,10 +3,12 @@ from __future__ import annotations
 
 import hashlib, json, os, re, tempfile
 from contextlib import ExitStack
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Mapping
 
 from . import log
+from .entrypoints import ROOT
 from .log import unique_fields  # Used by the inventory timing grader.
 from .errors import AgentError, ConfigError, UsageError, invalid_if, require
 from .presets import BRIEF_INTERFACE, BRIEF_INTERFACE_SHA256, SKILL_DIRS
@@ -44,22 +46,25 @@ def installations(environ):
     home = environ.get("HOME") or os.path.expanduser("~")
     for name in SKILL_DIRS:
         path = Path(name.replace("~", home, 1))
-        if (path/"SKILL.md").is_file():
-            yield name, path.resolve()
-
-def _installed(environ):
-    return next((path for _, path in installations(environ)), None)
+        try:
+            path.lstat()
+        except FileNotFoundError:
+            continue
+        except OSError:
+            yield name, None
+            continue
+        try:
+            folder = path.resolve(strict=True)
+        except (OSError, RuntimeError):
+            folder = None
+        yield name, folder
 
 def parse(spec: str, environ: Mapping[str, str], base: Path, *, drafts=None) -> dict:
     """Freeze a treatment and resolve paths against base."""
     if spec in ("original", "clarified"):
         return {"spec": spec, "kind": spec, "path": None, "sha256": None, "version": None}
     if spec == "brief":
-        if os.path.lexists(active := log.data_dir(environ)/"brief"):
-            return _skill(spec, active, daily_base(None, environ))
-        if path := _installed(environ):
-            return _skill(spec, path)
-        raise ConfigError(f"No installed brief skill in {' or '.join(SKILL_DIRS)}. Use skill:<folder> for a plugin or other copy.")
+        return select_daily(ROOT, environ).treatment()
     kind, _, where = spec.partition(":")
     path = Path(base, os.path.expanduser(where)) if where else None
     if kind == "skill" and path:
@@ -149,50 +154,196 @@ def _names(folder):
     return {p.name for p in folder.iterdir()
             if p.name != ".DS_Store" or log.linked(p) or not p.is_file() or p.stat().st_nlink != 1}
 
+PERSONAL = "scripts/personal.py"
+BUNDLED = {
+    PERSONAL: "41c68bc4ae038b1b164f55e9d99aca640a5a77c4878c9b4785008dbfd442447a",
+    "LICENSE": "23271d9f65f668746c10285cf038609ceb0912aad995669dad65f8aea90b325d",
+}
+
+def _rule_digest(value):
+    return _sha256(json.dumps(value, sort_keys=True, ensure_ascii=False).encode())
+
+RETURN_HEADING = re.compile(r"(?m)^#{1,6} (?:Return the brief|Deliver and stop)[ \t]*\r?$")
+
+def increment(package, rule, source, tag="study"):
+    base = package["SKILL.md"]
+    version = _rule_digest([hashlib.sha256(base).hexdigest(), rule, source])[:16]
+    text = base.decode()
+    head, end, body = text.partition("\n---")
+    match = _VERSION.search(head)
+    sections = list(RETURN_HEADING.finditer(body))
+    if (not match or not re.fullmatch(r"[\w.+{}-]+", before := match[1].rstrip()) or len(sections) != 1
+            or len(re.findall(r"(?m)^[ \t]+version:", head)) != 1 or not body.startswith(("\n","\r\n"))
+            or len(re.findall(r"(?m)^ {0,3}(?:`{3,}|~{3,})", body[:sections[0].start()])) % 2
+            or rule in text or RETURN_HEADING.search(rule) or re.search(r"## (?:Return the brief|Deliver and stop)", rule)
+            or len(text.splitlines()) + len((rule+"\n\n").splitlines()) > 150):
+        return {}
+    start, at = match.start(1), sections[0].start()
+    head = head[:start] + f'{before.split("-")[0]}-{tag}.{version}' + head[start+len(before):]
+    draft = head + end + body[:at] + rule + "\n\n" + body[at:]
+    return package | {"SKILL.md":draft.encode()}
+
+def _layout(names):
+    manual = {"SKILL.md", BRIEF_INTERFACE}
+    return names in ({"SKILL.md"}, manual, manual | BUNDLED.keys())
+
 def brief_files(folder: Path) -> dict[str, bytes]:
     """Read only a standalone brief or the exact manual-invocation package layout."""
     skill, interface = folder/"SKILL.md", folder/BRIEF_INTERFACE
-    if log.linked(folder) or not folder.is_dir() or log.linked(skill) or not skill.is_file():
+    if (log.linked(folder) or not folder.is_dir() or log.linked(skill)
+            or not skill.is_file() or skill.stat().st_nlink!=1):
         return {}
     files = {skill.name: skill.read_bytes()}
-    if (names := _names(folder)) == {skill.name, interface.parent.name}:
-        if (log.linked(interface.parent) or not interface.parent.is_dir() or log.linked(interface)
-                or not interface.is_file() or _names(interface.parent) != {interface.name}):
+    names = _names(folder)
+    if names=={skill.name,interface.parent.name,"scripts","LICENSE"}:
+        extra = (BRIEF_INTERFACE,*BUNDLED)
+    elif names=={skill.name,interface.parent.name}:
+        extra = (BRIEF_INTERFACE,)
+    elif names=={skill.name}:
+        extra = ()
+    else:
+        return {}
+    for key in extra:
+        path = folder/key
+        if path.parent!=folder and (log.linked(path.parent) or not path.parent.is_dir()
+                                   or _names(path.parent)!={path.name}):
             return {}
-        files[BRIEF_INTERFACE] = interface.read_bytes()
-        if _sha256(files[BRIEF_INTERFACE]) != BRIEF_INTERFACE_SHA256:
+        if log.linked(path) or not path.is_file() or path.stat().st_nlink!=1:
             return {}
-    return files if (BRIEF_INTERFACE in files or names == {skill.name}) and len(files[skill.name].splitlines()) <= 150 else {}
+        files[key] = path.read_bytes()
+        allowed = BRIEF_INTERFACE_SHA256 if key==BRIEF_INTERFACE else {BUNDLED[key]}
+        if _sha256(files[key]) not in allowed:
+            return {}
+    return files if len(files[skill.name].splitlines())<=150 else {}
 
 def keep_skill(folder, files, create):
     """Never complete or overwrite a partial review copy."""
-    if not files or any(os.path.lexists(p/".git") for p in folder.resolve().parents):
+    if (not files or not _layout(files.keys()) or any(os.path.lexists(p/".git") for p in folder.resolve().parents)
+            or any(_sha256(files[k])!=v for k,v in BUNDLED.items() if k in files)):
         return False
     if create and not os.path.lexists(folder):
         folder.mkdir(mode=0o700)
         with ExitStack() as stack:
             log.pin(stack, folder)
-            if BRIEF_INTERFACE in files:
-                (folder/BRIEF_INTERFACE).parent.mkdir(mode=0o700)
-            if not all(log.keep(folder/k, files[k], True) for k in ("SKILL.md", BRIEF_INTERFACE) if k in files):
+            for key in (BRIEF_INTERFACE,PERSONAL):
+                if key in files:
+                    (folder/key).parent.mkdir(mode=0o700)
+            if not all(log.keep(folder/k, files[k], True) for k in files):
                 return False
     return brief_files(folder) == files
 
-def manual_files(folder):
+def manual_files(folder, *, specified=False):
     base = brief_files(folder)
     text = base.get("SKILL.md", b"").decode(errors="replace").replace("\r\n", "\n")
-    header, end, _ = text.partition("\n---\n")
-    manual = text.startswith("---\n") and {"name: brief","disable-model-invocation: true"} <= set(header.splitlines())
+    header, end, body = text.partition("\n---\n")
+    lines = set(header.splitlines())
+    # A standard-only package needs explicit selection. Its metadata cannot disable host activation.
+    explicit = (specified and len(base) == 1 and "  invocation: explicit" in lines and "metadata:" in lines
+                and "disable-model-invocation:" not in header
+                and body.lstrip().startswith("# Brief\n\nUse this skill only for a deliberate user invocation"))
+    manual = text.startswith("---\n") and "name: brief" in lines and ("disable-model-invocation: true" in lines or explicit)
     return base if manual and end and "\ufffd" not in text else {}
 
-def daily_base(root, environ):
-    """Follow the active brief treatment. Use the shipped copy only before any local installation."""
-    home = log.data_dir(environ)
-    if root and not os.path.lexists(home/"brief"):
-        return manual_files(_installed(environ) or root/"skills/brief")
-    return _approved(home, brief_files(home/"brief"))
+@dataclass(frozen=True)
+class DailyBrief:
+    source: str
+    path: Path | None
+    files: dict[str, bytes]
+    installations: dict[str, str | None]
+    private_sha256: str | None
 
-def _approved(home, files):
+    def treatment(self):
+        return _skill("brief", self.path, self.require_files())
+
+    def require_files(self):
+        if self.source == "conflict":
+            raise ConfigError("Brief installations differ or cannot be verified. Inspect with bench preview --daily. "
+                              "Use skill:<folder> for a specific comparison or --brief-dir for a private rule.")
+        if not self.files:
+            raise ConfigError("No supported manual package for the selected Brief. Inspect the folder or use skill:<folder>.")
+        return self.files
+
+PREFERENCES = "brief-kept.json"
+
+def _preference_files(path):
+    """Rebuild a comparison in memory from the one approved record. No second installed skill."""
+    try:
+        if log.linked(path) or path.lstat().st_nlink!=1:
+            raise ValueError()
+        with log.file_in(path,"rb") as stream:
+            raw = stream.read(1048577)
+        record = log.json_object(raw)
+        if (len(raw)>1048576 or record.get("storage")!="preferences" or record["format"]!=1
+                or not isinstance(record["rules"],list) or os.path.lexists(path.parent/"brief")):
+            raise ValueError()
+        files = {name:value.encode() for name,value in record["base"].items()}
+        if (files.keys()!={"SKILL.md", BRIEF_INTERFACE, *BUNDLED}
+                or _sha256(files[BRIEF_INTERFACE]) not in BRIEF_INTERFACE_SHA256
+                or any(_sha256(files[k])!=v for k,v in BUNDLED.items())):
+            raise ValueError()
+        ids = []
+        for item in record["rules"]:
+            name,rule = item["id"],item["rule"]
+            if name in ids or not isinstance(rule,str) or not isinstance(name,str):
+                raise ValueError()
+            if "provenance" in item or re.fullmatch(r"tip-[a-f0-9]{16}",name):
+                if name!="tip-"+_rule_digest([item["provenance"],rule])[:16]:
+                    raise ValueError()
+            if (item.get("kind")=="start") != (name=="brief-start-blank"):
+                raise ValueError()
+            files = increment(files,rule,name,"kept")
+            if not files:
+                raise ValueError()
+            ids.append(name)
+        if record["candidate"]!=files_sha256(files):
+            raise ValueError()
+        return _approved(path.parent,files,ids)
+    except (ValueError,KeyError,AttributeError,TypeError,RecursionError,OSError):
+        raise ConfigError("Cannot verify Brief's saved choices. Preserve the record and review it.") from None
+
+def select_daily(root, environ, reported=None):
+    """Select a comparison package. A known folder does not prove native activation."""
+    home = log.data_dir(environ)
+    private = home/"brief"
+    try:
+        if not os.path.lexists(private) and os.path.lexists(home/PREFERENCES):
+            private = home/PREFERENCES
+            saved = _preference_files(private)
+        else:
+            saved = _approved(home, brief_files(private)) if os.path.lexists(private) else {}
+        saved_hash = files_sha256(saved) if saved else None
+        folders = dict(installations(environ))
+        copies = {}
+        for name, folder in folders.items():
+            try:
+                copies[name] = manual_files(folder) if folder else {}
+            except OSError:
+                copies[name] = {}
+        hashes = {name: files_sha256(files) if files else None for name, files in copies.items()}
+        if reported is not None:
+            folder = reported.expanduser().resolve(strict=True)
+            return DailyBrief("specified", folder, manual_files(folder, specified=True), hashes, saved_hash)
+        if saved:
+            return DailyBrief("private", private, saved, hashes, saved_hash)
+        if not folders:
+            folder = root/"skills/brief"
+            return DailyBrief("checkout", folder, manual_files(folder), hashes, None)
+        if len(set(hashes.values())) != 1 or None in hashes.values():
+            return DailyBrief("conflict", None, {}, hashes, None)
+        # All paths represent exactly the same package.
+        name = next(iter(folders))
+        return DailyBrief(name, folders[name], copies[name], hashes, None)
+    except (OSError, RuntimeError):
+        raise ConfigError("Cannot read the selected Brief safely. Check the installation and approval.") from None
+
+def daily_base(root, environ, reported=None):
+    selected = select_daily(root, environ, reported)
+    files = selected.require_files()
+    if selected.private_sha256 and selected.private_sha256 != files_sha256(files):
+        raise ConfigError("The specified folder differs from your saved comparison. Inspect both before changing rules.")
+    return files
+
+def _approved(home, files, ids=None):
     key = files_sha256(files)
     try:
         with log.file_in(home/f"brief-approved-{key}", "rb") as marker:
@@ -202,6 +353,7 @@ def _approved(home, files):
                 raw = record.read()
             proof = log.json_object(raw)
             if (files and name == f"brief-evidence-{_sha256(raw)}.json" and proof["candidate"] == key
+                    and (ids is None or proof.get("kept")==ids and proof["next"]=="user kept" and proof["studies"]==[])
                     and proof["growth"]["daily"] is True and (proof["next"], [s["stage"] for s in proof["studies"]])
                     in (("maintainer review", ["test", "replication"]), ("user kept", []))):
                 return files
@@ -209,8 +361,8 @@ def _approved(home, files):
         pass
     raise ConfigError("Daily Brief or its approval changed. Preserve local edits and check the private evidence.")
 
-def require_daily(root, environ, *allowed):
-    if not (base := daily_base(root, environ)) or files_sha256(base) not in allowed:
+def require_daily(root, environ, *allowed, reported=None):
+    if not (base := daily_base(root, environ, reported)) or files_sha256(base) not in allowed:
         raise UsageError("Daily Brief has moved. Test this change against the current version.")
     return base
 
@@ -219,23 +371,34 @@ def adopt_daily(root, environ, files, receipt, evidence):
     key = receipt["candidate"]
     _publish_daily(root, environ, files, (receipt["baseline"], key), key, evidence)
 
-def keep_daily(root, environ, previous, files, record):
+def keep_daily(root, environ, previous, files, record, *, reported=None):
     """Personal rules never carry an experiment's evidence forward."""
     key = files_sha256(files)
     raw = json.dumps(dict(candidate=key, growth=dict(daily=True), next="user kept", studies=[],
                           kept=[r["id"] for r in record["rules"]]), sort_keys=True).encode()
     name = f"brief-evidence-{_sha256(raw)}.json"
     ConfigError.reject_if(not log.keep(log.data_dir(environ)/name,raw,True), "Private Brief evidence conflict.")
-    _publish_daily(root, environ, files, (files_sha256(previous),), key, name, record)
+    _publish_daily(root, environ, files, (files_sha256(previous),), key, name, record, reported=reported)
 
-def _publish_daily(root, environ, files, allowed, key, evidence, record=None):
+def _publish_daily(root, environ, files, allowed, key, evidence, record=None, *, reported=None):
     """Stage private files under one lock. Never change the installed or shipped package."""
     home = log.data_dir(environ)
     with log.exclusive(home/"brief.lock"), tempfile.TemporaryDirectory(dir=home) as tmp:
-        base = require_daily(root, environ, *allowed)
-        if files_sha256(files)!=key or files.get(BRIEF_INTERFACE)!=base.get(BRIEF_INTERFACE):
+        base = require_daily(root, environ, *allowed, reported=reported)
+        assets = lambda bundle: {k:v for k,v in bundle.items() if k!="SKILL.md"}
+        upgrade = assets(files)!=assets(base)
+        if files_sha256(files)!=key or upgrade and (not record or assets(files)!=assets(manual_files(root/"skills/brief"))):
             raise ConfigError("The candidate or its manual interface changed.")
         pending, target, staged = Path(tmp)/"brief", home/"brief", Path(tmp)/"brief-kept.json"
+        if record and record.get("storage")=="preferences":
+            raw = json.dumps(record).encode()
+            if (os.path.lexists(target) or len(raw)>1048576 or not log.keep(staged,raw,True)
+                    or not log.keep(home/f"brief-approved-{key}", evidence.encode(), True)):
+                raise ConfigError("Brief choices changed or cannot be verified. Review the selection again.")
+            os.replace(staged,home/staged.name)
+            return
+        if not os.path.lexists(target) and os.path.lexists(home/PREFERENCES):
+            raise ConfigError("Preserve the user's selected techniques. A study cannot replace them.")
         if not keep_skill(pending, files, True) or record and not log.keep(staged,json.dumps(record).encode(),True):
             raise ConfigError("Private Brief conflict. Preserve the original files and evidence.")
         if not log.keep(home/f"brief-approved-{key}", evidence.encode(), True):
@@ -245,6 +408,19 @@ def _publish_daily(root, environ, files, allowed, key, evidence, record=None):
         backup = Path(tmp)/"previous"
         if exists:
             ConfigError.reject_if(brief_files(target)!=base, "Daily Brief changed during approval.")
+        if upgrade and exists:
+            # A reviewed rebase may add the packaged helper and license to an older private copy.
+            target.rename(backup)
+            try:
+                pending.rename(target)
+                os.replace(staged, home/staged.name)
+            except OSError:
+                if target.exists():
+                    target.rename(pending)
+                backup.rename(target)
+                raise ConfigError("Could not upgrade the private copy. Restored the previous Brief.") from None
+            return
+        if exists:
             ConfigError.reject_if(record and not log.keep(backup,base["SKILL.md"],True), "Cannot preserve previous Brief.")
             if files!=base:
                 os.replace(pending/"SKILL.md", target/"SKILL.md")
@@ -260,8 +436,21 @@ def _publish_daily(root, environ, files, allowed, key, evidence, record=None):
 def _sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
+def preference_snapshot(t):
+    return t.get("spec")=="brief" and Path(t["path"]).name==PREFERENCES
+
+def frozen_files(t):
+    if preference_snapshot(t):
+        files = _preference_files(Path(t["path"]))
+        ConfigError.reject_if(files_sha256(files)!=t["sha256"],"The saved Brief choices changed after the preview.")
+        return files
+    return brief_files(Path(t["path"]))
+
 def check_unchanged(t: dict) -> None:
     if t["kind"] in ("original", "clarified"):
+        return
+    if preference_snapshot(t):
+        frozen_files(t)
         return
     path = Path(t["path"])
     now = (folder_sha256(path) if t["kind"] == "skill" and (path/"SKILL.md").is_file() else
@@ -301,6 +490,8 @@ def answers_sha256() -> str:
     return _sha256("\0".join(parts).encode())
 
 def _skill_text(t: dict) -> str:
+    if preference_snapshot(t):
+        return frozen_files(t)["SKILL.md"].decode().strip()
     return Path(t["path"], "SKILL.md").read_text(encoding="utf-8").strip()
 
 def questions(t: dict, prompt: str, ask: Callable[[str], str], asked: list[dict] = ()) -> list[str]:

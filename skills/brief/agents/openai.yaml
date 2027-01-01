@@ -1,5 +1,5 @@
 interface:
   display_name: "Brief"
-  short_description: "Clarify prompts while leaving solutions open"
+  short_description: "Use your chosen techniques on everyday prompts"
 policy:
   allow_implicit_invocation: false

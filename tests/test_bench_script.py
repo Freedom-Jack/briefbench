@@ -774,6 +774,7 @@ def test_packet_screen_and_claim_specific_headroom(setup, agents, replace_prompt
     packet.write_bytes(saved)
     code, said = main(setup, "run", "tip", "--yes")
     assert code == 0 and "No room on the claim-specific checks" in said, said
+    assert "does not establish delivery quality" in said and "bench acceptance" in said
     assert len(agents()) == 2
     code, board = main(setup, "board")
     assert code == 0 and "No room on the claim-specific checks. Treatment skipped." in board

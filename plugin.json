@@ -1,13 +1,13 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "brief",
-  "version": "0.2.1",
-  "description": "Turns your draft prompt into a clearer brief for another AI. It keeps your details, leaves the method to the agent, and runs only when you call it.",
+  "version": "1.0.0",
+  "description": "Pick prompting techniques from articles. Brief applies the ones you choose to everyday requests, only when you call it.",
   "author": {
     "name": "Jack Xu"
   },
-  "homepage": "https://github.com/Freedom-Jack/briefbench",
-  "repository": "https://github.com/Freedom-Jack/briefbench",
+  "homepage": "https://freedom-qx.github.io/briefbench/",
+  "repository": "https://github.com/Freedom-QX/briefbench",
   "license": "MIT",
   "keywords": ["prompt", "brief", "agent-skills"]
 }

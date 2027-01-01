@@ -1,17 +1,17 @@
-# Contributing to briefbench
+# Contributing to BriefBench
 
 Thanks for helping. briefbench has one maintainer, so this guide tries to save your time and theirs. If you work with an AI coding agent, point it at [AGENTS.md](AGENTS.md) too.
 
-briefbench has two separate parts:
+Start with the part you use.
 
-- **`brief`**, an Agent Skill in [skills/brief/](skills/brief/). It improves a prompt, then stops. It keeps no records.
+- **[Brief](skills/brief/)** is the daily skill. It prepares the request and continues authorized work, or returns just the prompt when asked. Users can review, keep and remove private techniques. See [Using Brief](docs/using-brief.md).
 - **`briefbench`**, a CLI in [src/briefbench/](src/briefbench/). It runs blind paired trials of two prompt treatments on your own repo tasks. It calls models only through agent CLIs logged in with your own plans, such as Claude Code and Codex, never through paid APIs.
 
-One test has been scored: round 1 of the skill's growth, which tested the skill's own question section and gave "worse" ([report](claims/results/questions-first.md#round-1-worse)). A second round has run and is not scored yet ([status](claims/README.md#tests-of-the-skills-own-instructions)). No trick from a post has been tested yet. Nothing here shows that the skill improves results. Finding out is part of the work.
+The [technique library](docs/bench-preview.md) covers earlier studies, including failures and open questions. Check the source, comparator, version and limits before making a claim about a technique. The [acceptance record](docs/skill-acceptance.md) tracks Brief separately.
 
 ## Two ways to help
 
-1. **Use the skill.** Install `brief` as the [README](README.md) shows, and use it on your own prompts. Tell us when it drops a detail, adds a requirement you didn't ask for, asks a needless question, doesn't stop after the brief, or won't install or run. This needs no experiment and no API key.
+1. **Use Brief.** Install it as the [README](README.md) shows. Report changed intent, missed exceptions, ungrounded advice, unauthorized actions, persistence issues or an installation problem with a small public example.
 2. **Improve the evidence.** Suggest a prompting claim to test, contribute a public task, propose or reproduce an experiment, or point out a grading error. Negative and inconclusive results count as much as positive ones.
 
 ## What to send
@@ -45,9 +45,9 @@ Then nobody spends time or plan usage on work the project can't review or suppor
 
 The files in `skills/brief/` are what the experiments measure.
 
-- A pull request that changes any file in `skills/brief/` must bump `metadata.version` in `SKILL.md`, give `plugin.json` the same version, and add an entry at the top of `CHANGELOG.md` with the folder's new bench hash. The offline tests fail until these agree, and print the hash. Codex installs what is on `main`, so its users get the change as soon as it merges.
+- A pull request that changes any file in `skills/brief/` must bump `metadata.version` in `SKILL.md`, give `plugin.json` the same version, and add an entry at the top of `CHANGELOG.md` with the folder's new bench hash. The offline tests fail until these agree, and print the hash. Check [the install paths](docs/using-brief.md#install-one-copy) including the ZIP.
 - A changed skill starts a new experiment. `briefbench init` records a hash of the skill's folder, and `briefbench ab` refuses to run after the folder changes. Results for the old version don't transfer to the new one. Say this in the pull request.
-- Keep the skill's boundary. It improves a prompt and stops. It doesn't do the task, choose methods, write files or manage evidence.
+- Keep invocation explicit. Preserve facts, requested methods, authority and prompt-only boundaries. Changes to personal choices require a preview and explicit approval. Test a match, an exception, refusal and undo.
 - Keep each change small. Name the failure it fixes, or link the evidence behind it.
 
 ## Code and tests
@@ -61,7 +61,7 @@ uv run --locked pytest   # offline tests, on the checkout's pinned Python (3.15)
 
 This one run must pass. The offline tests use fake agent CLIs, with no keys and no network, and never touch your `~/.briefbench/`. CI runs them on Python 3.15 for pull requests and for pushes to `main` ([tests.yml](.github/workflows/tests.yml)), so you don't need a second local run.
 
-The live tests (`uv run pytest -m live`) call real agent CLIs on your own plan logins. CI never runs them.
+The live tests (`uv run pytest -m live`) call real agent CLIs on a subscription. They require separate scope and budget approval. CI excludes them.
 
 Reviewers check the rules in [AGENTS.md](AGENTS.md). Three that often matter:
 

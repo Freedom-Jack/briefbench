@@ -9,10 +9,10 @@ from test_article_exchange import ALLOW, panel
 from test_host_reading import submit
 from test_outcome_panel import design, readings, write
 from test_quality import invoke
-from test_research import question, review_fixture
+from test_research import contrast_vote, question, review_fixture
 
 
-def quality_design():
+def quality_design(*,specific=False):
     doc,item,bank = design()
     item["evaluation"].pop("minimum_wins")
     item["evaluation"].update(primary="quality",minimum_gains=2,minimum="one point",minimum_delta=1,
@@ -23,13 +23,21 @@ def quality_design():
     for task in tasks["cases"]:
         task.update(quality={"basis":[True],"contact":[True]})
         task["alternative"].update(basis=True,contact=True)
+        if specific:
+            basis = basis_for(task["id"])
+            task["quality"]["basis"]=[basis]
+            task["alternative"]["basis"]=basis
     return doc,item,bank
 
 
+def basis_for(name):
+    return {"orders":["A","C"],"tally":["fees","travel"],"closed":["A","C"],"intact":["A","B"]}[name]
+
+
 def inputs(invoke,tmp_path,doc,bank,*items):
-    def send(*flags):
+    def send(*flags,**options):
         return submit(invoke,tmp_path,doc,list(items),"--bank",write(tmp_path/"bank.json",bank),*flags,
-                      skipped={"1":"task context"})
+                      skipped={"1":"task context"},**options)
     return send
 
 
@@ -45,14 +53,171 @@ def observations(frozen,build):
                 costs={k:dict(calls=1,tokens=30,seconds=5) for k in artifacts})
 
 
-def test_one_generation_two_questions_and_a_displaced_fact(invoke,tmp_path):
+def test_a_constant_extra_field_cannot_buy_or_recommend_quality(invoke,tmp_path):
     doc,item,bank = quality_design()
+    run = inputs(invoke,tmp_path,doc,bank,item)
+    held = run("--save")
+    assert not held["preview_picks"]
+    investment = held["evaluation"]["claims"]["1"]["research"]["investment"]
+    assert investment["challenge"]["constant_gain"]==["orders","tally"]
+    assert "constant" in investment["basis"].lower()
+    bank["decisions"]={"1":dict(pin=investment["pin"],path="compare",reason="All products can be checked.")}
+    failed = run("--save")
+    assert "constant" in failed["evaluation"]["claims"]["1"]["research"]["investment"]["basis"].lower()
+    assert not failed["preview_picks"]
+    data = observations(failed,lambda name,side:dict(count=2,basis=True) if side=="advice" else dict(count=2))
+    def assess(**kw):
+        return run("--observations",write(tmp_path/"data.json",data),"--summary",**kw)
+    result = assess()["results"]["1"]
+    assert result["target_gains"]==2 and "constant" in result["measurement_limit"].lower()
+    data["judgments"]={"1":dict(pin=result["review"]["pin"],recommendation="recommend",reason="Extra markers")}
+    assert "frozen outcome" in assess(fail=True)
+
+
+def test_reopen_exact_evidence_without_regrading_or_leaking_a_private_verdict(invoke,tmp_path):
+    doc,item,bank = design()
+    run = inputs(invoke,tmp_path,doc,bank,item)
+    frozen=run("--save")
+    observed=observations(frozen,lambda name,side:dict(count=2))
+    report=run("--observations",write(tmp_path/"returns.json",observed),"--retain")["report"]
+    reopened=run("--summary")
+    assert reopened["lock"]==frozen["lock"] and "results" not in reopened
+    record=reopened["retained"]["records"][report["evidence"]]
+    assert record["claims"]["1"]["paired"]==4 and record["claims"]["1"]["target_quality_observed"] is False
+    assert record["origin"]=="supplied work" and reopened["model_calls"]==0
+    item["evaluation"]["outcome"]="a different outcome"
+    assert not run("--summary").get("retained",{}).get("records")
+
+
+@pytest.mark.parametrize("guards",[False,True])
+def test_reopened_partial_work_keeps_target_quality_unknown(invoke,tmp_path,guards):
+    doc,item,bank = quality_design(specific=True)
+    run = inputs(invoke,tmp_path,doc,bank,item)
+    frozen = run("--save")
+    data = observations(frozen,lambda name,side:dict(count=2,basis=basis_for(name)))
+    for case in frozen["evaluation"]["claims"]["1"]["cases"].values():
+        if not guards or case["role"]=="target":
+            for field in ("artifacts","costs"):
+                del data[field][case["advice"]]
+    data["stopped"]=True
+    report = run("--observations",write(tmp_path/"partial.json",data),"--retain")["report"]
+    summary = run("--summary")
+    snapshot = summary["retained"]["records"][report["evidence"]]
+    result = snapshot["claims"]["1"]
+    assert snapshot["stopped"] and not result["complete"] and not result["target_quality_observed"]
+    assert result["jobs"]==dict(ordinary=4,advice=2 if guards else 0)
+    assert not result["target_observations"] and result["paired"]==(2 if guards else 0)
+    assert summary["brief_increment"]=="unmeasured" and summary["adoption"]=="not adopted"
+    card=run(card=True)
+    assert "target quality unobserved" in dict(card["lines"])["Retained 1"]
+
+
+def test_one_private_judgment_follows_the_actual_evidence(invoke,tmp_path):
+    doc,item,bank = design()
+    send = inputs(invoke,tmp_path,doc,bank,item)
+    earlier = review_fixture(send,bank,item)
+    decision = bank["decisions"]["1"]
+    decision["expectation"] = "PRIVATE_Hunch: reversals could be mistaken for additional items."
+    decision["examples"]["orders"]["forecast"] = "gain"
+    frozen = send("--save")
+    assert frozen["lock"]!=earlier["lock"]
+    data = observations(frozen,lambda name,side:dict(count=2))
+    def assess(**kwargs):
+        return send("--summary","--observations",write(tmp_path/"data.json",data),**kwargs)
+    first = assess()["results"]["1"]
+    review = first["review"]
+    assert review["ordinary"]=={"target":{"pass":2},"guard":{"pass":2}}
+    assert review["forecasts"]["orders"]==dict(expected="gain",observed="tie",matched=False,delivery="both passed")
+    assert set(review["choices"])=={"skip","conditional","recommend"}
+    assert "recommendation" not in review
+    note = dict(pin=review["pin"],recommendation="skip",reason="PRIVATE_The same revision was recovered either way.")
+    data["judgments"] = {"1":note}
+    final = assess()["results"]["1"]
+    assert final["review"]["recommendation"]=="skip" and final["review"]["pin"]==review["pin"]
+    assert all(first[k]==final[k] for k in first if k!="review")
+    private = invoke("bench article",doc,"--review-file",str(tmp_path/"judgments.json"),
+                     "--bank",str(tmp_path/"bank.json"),"--observations",str(tmp_path/"data.json"),"--explain")
+    assert private["report"]["claims"]["1"]["conclusion"]["review"]["reason"]==note["reason"]
+    assert private["explanations"]["1"]["submitted_decision"]["expectation"]==decision["expectation"]
+    card = send("--observations",str(tmp_path/"data.json"),card=True)
+    assert [v for k,v in card["lines"] if k=="Recommendation 1"]==[final["review"]["label"]]
+    assert "Decision 1" not in dict(card["lines"])
+    note["recommendation"]="recommend"
+    assert "frozen outcome" in assess(fail=True)
+    note["recommendation"]="skip"
+    next(iter(data["costs"].values()))["seconds"]+=1
+    assert "review pin" in assess(fail=True)
+    home = log.data_dir(os.environ)
+    snapshots = set(home.glob("work-evidence-*.json"))
+    assert "review pin" in send("--observations",str(tmp_path/"data.json"),"--retain",fail=True)
+    assert set(home.glob("work-evidence-*.json"))==snapshots
+    data.pop("judgments")
+    missing = frozen["evaluation"]["claims"]["1"]["cases"]["orders"]["advice"]
+    data["artifacts"].pop(missing)
+    data["costs"].pop(missing)
+    pair = assess()["results"]["1"]["review"]["forecasts"]["orders"]
+    assert pair["observed"] is None and pair["matched"] is None
+    decision["expectation"]="A different prediction"
+    assert send("--save")["lock"]!=frozen["lock"]
+
+
+def test_another_worker_uses_the_same_review_without_native_execution(invoke,tmp_path):
+    doc,item,bank = quality_design(specific=True)
+    send = inputs(invoke,tmp_path,doc,bank,item)
+    native = review_fixture(send,bank,item)
+    worker = bank["supplied_worker"] = dict(agent="lab",version="2",model="small",effort="normal")
+    initial = send("--save")
+    assert initial["lock"]!=native["lock"] and not initial["preview_picks"]
+    assert initial["evaluation"]["claims"]["1"]["research"]["investment"]["stale"]
+    # Review the actual material again under the changed conditions.
+    packet = send("--pick","1","--plan","--prepare")
+    assert packet["before"] and packet["supplied_worker"]==initial["supplied_worker"]
+    assert "only --plan --prepare" in send("--pick","1","--plan",fail=True)
+    note = bank["decisions"]["1"]
+    note.update(pin=packet["investment"]["pin"],expectation="A handoff may preserve the basis of the result.")
+    for name in packet["contrasts"]:
+        example = note["examples"][name]
+        example.update(contrast=contrast_vote(packet,name,example["excerpt"]),forecast="gain")
+    frozen = send("--save")
+    assert not frozen["preview_picks"] and frozen["prepare_picks"]==["1"]
+    data = observations(frozen,lambda name,side:dict(count=2,basis=basis_for(name))
+                        if side=="advice" or name in ("closed","intact") else dict(count=2))
+    def assess(**kwargs):
+        return send("--summary","--observations",write(tmp_path/"observations.json",data),**kwargs)
+    assert "Reported worker" in assess(fail=True)
+    data["supplied_worker"] = worker
+    result = assess()["results"]["1"]
+    assert result["threshold_met"] and result["review"]["forecasts"]["orders"]["matched"]
+    note = dict(pin=result["review"]["pin"],reason="Extra basis in two deliveries",recommendation="conditional")
+    data["judgments"]={"1":note}
+    assert "condition" in assess(fail=True)
+    note["condition"]="When a reviewer needs the basis"
+    assert assess()["results"]["1"]["review"]["recommendation"]=="conditional"
+    card = send("--observations",str(tmp_path/"observations.json"),card=True)
+    lines = dict(card["lines"])
+    assert "--explain" in lines["Details"] and note["condition"] not in str(card)
+    assert not lines.keys() & {"Batch","Full batch","Before spending","Next step","Cold estimate"}
+    note.pop("condition")
+    note["recommendation"]="recommend"
+    assert assess()["results"]["1"]["review"]["recommendation"]=="recommend"
+
+
+def test_one_generation_two_questions_and_a_displaced_fact(invoke,tmp_path):
+    doc,item,bank = quality_design(specific=True)
+    for task in bank["panels"]["amendments"]["cases"]:
+        # A recoverable reference, distinct from the actual list of obligations.
+        ref = {"orders":"B","tally":"tax","closed":"B","intact":"none"}[task["id"]]
+        task["quality"]["contact"]=[ref]
+        task["alternative"]["contact"]=ref
     other = item | dict(evaluation=item["evaluation"] | dict(measure="recoverable contact",outcome="recoverable contact details"))
     send = inputs(invoke,tmp_path,doc,bank,item,other)
     frozen = send("--save")
     assert frozen["evaluation"]["cold"]["assignments"]==8
     def compare(ordinary,advice):
-        data = observations(frozen,lambda name,side:dict(count=2,**(ordinary if side=="ordinary" else advice)))
+        def product(name,side):
+            ref = next(t["alternative"] for t in bank["panels"]["amendments"]["cases"] if t["id"]==name)
+            return dict(count=2,**{key:ref[key] for key in (ordinary if side=="ordinary" else advice)})
+        data = observations(frozen,product)
         return send("--observations",write(tmp_path/"results.json",data))["report"]
     result = compare({},dict(contact=True))
     assert result["cost"]["calls"]==8
@@ -72,12 +237,26 @@ def test_improving_an_unrelated_mandatory_field_does_not_prove_the_named_gain(in
         task["hard"]["signed"]=[True]
         task["alternative"]["signed"]=True
     send = inputs(invoke,tmp_path,doc,bank,item)
+    review_fixture(send,bank,item)
+    bank["decisions"]["1"]["examples"]["orders"]["forecast"] = "tie"
     frozen = send("--save")
-    data = observations(frozen,lambda name,side:dict(count=2,signed=side=="advice"))
-    report = send("--observations",write(tmp_path/"results.json",data))["report"]["claims"]["1"]
+    def compare(before,after):
+        data = observations(frozen,lambda name,side:before if side=="ordinary" else after)
+        return send("--observations",write(tmp_path/"results.json",data))["report"]["claims"]["1"]
+    passed, unsigned = dict(count=2,signed=True), dict(count=2,signed=False)
+    report = compare(unsigned,passed)
     assert report["correctness"]=={"win":4} and report["unrelated_wins"]==2
     assert report["target_gains"]==0 and report["threshold_met"] is False
     assert not report["cases"]["orders"]["addressed"]
+    def prediction(result):
+        return result["conclusion"]["review"]["forecasts"]["orders"]
+    assert prediction(report)==dict(expected="tie",observed="tie",matched=True,delivery="win")
+    loss = compare(passed,unsigned)
+    assert prediction(loss)==dict(expected="tie",observed="tie",matched=True,delivery="loss")
+    assert "review regression" in loss["cautions"] and not loss["threshold_met"]
+    missed = compare(dict(count=1,signed=True),unsigned)
+    assert prediction(missed)==dict(expected="tie",observed="gain",matched=False,delivery="both missed")
+    assert missed["target_gains"]==0 and not missed["threshold_met"]
 
 
 def test_missing_endpoint_is_not_a_fallback_to_total_and_an_impossible_threshold_is_free(invoke,tmp_path):
@@ -98,7 +277,7 @@ def test_missing_endpoint_is_not_a_fallback_to_total_and_an_impossible_threshold
 
 def test_ordinary_controls_saturate_only_the_named_measure(panel,tmp_path,monkeypatch):
     call,agents = panel
-    doc,item,bank = quality_design()
+    doc,item,bank = quality_design(specific=True)
     src = write(tmp_path/"input.json",doc)
     first = call("article",src)["source_review"]["source"]
     review = write(tmp_path/"review.json",dict(source=first,candidates=[item],skipped={"1":"task"}))
@@ -113,6 +292,17 @@ def test_ordinary_controls_saturate_only_the_named_measure(panel,tmp_path,monkey
     result = send("--pick","1","--account")
     assert result["state"]=="signal unreachable" and result["eligible_targets"]==[]
     assert not result.get("approval") and len(agents())==4
+    stopped = send("--pick","1","--report")
+    finding = stopped["study_report"]["claims"]["1"]["conclusion"]
+    assert stopped["simulated"] and stopped["level"]=="simulation" and stopped["study_report"]["kind"]=="synthetic"
+    assert "Treatment untested" in finding["action"]
+    note = dict(pin=finding["review"]["pin"],recommendation="skip",reason="The original handoff already preserves the basis.")
+    data = dict(batch=stopped["batch"],judgments={"1":note})
+    final = send("--pick","1","--report","--observations",write(tmp_path/"judged.json",data))
+    outcome = final["study_report"]["claims"]["1"]
+    assert final["simulated"] and final["study_report"]["kind"]=="synthetic"
+    assert outcome["conclusion"]["review"]["recommendation"]=="skip" and not outcome["compared"]
+    assert final["state"]=="signal unreachable" and not final.get("approval") and len(agents())==4
 
 
 def test_blind_opposite_preferences_need_distinct_tickets_for_the_same_products(invoke,tmp_path):

@@ -1,20 +1,34 @@
 """Find the cheapest observation that could change practice. Keep conjectures out of the evidence."""
 import json
 import re
+from collections import Counter
+from urllib.parse import urlsplit
 
-from . import log, outcome_panel, quality, work_records
+from . import admission, log, outcome_panel, quality, work_records
 from .evaluation import USE_UNITS, magnitude
 from .errors import require
 from .paired_session import digest
 
 VALUE = {"frequency":("rare","recurring","unknown"), "stakes":("small","material","severe","unknown"),
          "opportunity":("observed","plausible","saturated","unknown")}
+RECOMMENDATIONS = {"recommend":"推荐使用", "conditional":"特定情况下使用", "skip":"不推荐"}
+BEFORE = ("What decision could this work change? Inspect ordinary behavior in the actual environment. "
+          "Consider a credible alternative explanation. Even if both deliveries pass, what observation "
+          "would tell them apart? Repair a concrete gap now or narrow the claim. Record your expectation "
+          "in the private decision before freezing the comparison.")
 GAPS = ("answered","rescore","controls","different outcome","different population","confounded","uncertain")
 WHY = {
+    "outside":"The proposed change adds an obligation or requires additional work outside a single rewrite.",
+    "separate":"Compare the source method with ordinary work on its own merits, including the extra cost. "
+               "Keep the added obligation or workflow out of a routine rewrite.",
+    "outline":"A comparison has been proposed. Its benefit, cost and suitability for Brief remain untested.",
+    "opposed":"The source cautions against this action. Do not present the example as a recommendation.",
+    "background":"Context only. No separate model action to investigate.",
     "task":"This describes what the recipient needs. Keep it in ordinary work as well.",
     "new":"The proposed operation came from the reader. Do not attribute it to this source.",
     "unclear":"The source does not yet establish the operation or its scope. Preserve that uncertainty.",
     "verify source":"Check what the author actually does in context before assessing a possible benefit.",
+    "verify change":"Check the actual execution change. Separate advice about settings or tools from using them.",
     "weigh":"A source action is identifiable. Find a consequential difference from ordinary work or stop.",
     "draft":"Draft the requested comparison against ordinary work. Name the decision, primary outcome, harm and cost. "
             "Use evaluation.role effect for the design. No ranking or extra search required to propose it.",
@@ -84,6 +98,30 @@ def value_facts(c):
     return data,links
 
 
+def source_key(url):
+    """Compare public locations only. Keep the original URL for evidence and revision pins."""
+    if not isinstance(url, str):
+        return None
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return None
+    if parts.scheme in ("http","https") and parts.hostname and parts.username is None:
+        return parts._replace(netloc=parts.netloc.lower(),path=parts.path.rstrip("/"),fragment="").geturl()
+
+
+def source_entries(ledger, origin):
+    return {k:r for k,r in ledger["updates"]["entries"].items() if origin and source_key(r["source"])==origin}
+
+
+def source_history(ledger, origin):
+    """A display index after reading. No additions to measured history or eligible picks."""
+    return dict(date=ledger["updates"]["date"],
+                entries={k:{f:r[f] for f in ("source","topic","stage")} for k,r in source_entries(ledger,origin).items()},
+                scope="Same-source leads only. Use briefbench test --lookup -- ID to check the operation, evidence "
+                      "and later local records. A match cannot close a question or authorize a run.")
+
+
 def bind_work(c, original, load):
     """Locate work independently of a technique, its popularity or the existence of a grader."""
     data,_ = value_facts(c)
@@ -94,7 +132,7 @@ def bind_work(c, original, load):
             "Reference a concrete task in the original or in a saved independent source.")
     same = work["source"]=="original"
     doc = original if same else load(work["source"])
-    require(same or doc.get("review") and doc["url"].split("#")[0]!=original["url"].split("#")[0]
+    require(same or doc.get("review") and source_key(doc["url"])!=source_key(original["url"])
             and doc["text"].strip()!=original["text"].strip(),
             "A copy of the same original does not provide independent work.")
     spans = {}
@@ -147,14 +185,15 @@ def evidence_leads(ledger, candidates, *, scoped=False):
     result, alternatives = {}, []
     for i,c in enumerate(candidates,1):
         f = c["filter"]
-        if f["origin"] not in ("taught","shown"):
+        if f["origin"] not in ("taught","shown") or (f.get("category") in admission.EXTRA
+                and c.get("host",{}).get("filter",{}).get("stage")!="separate"):
             continue
         deferred = "stop" in f or "gap" in f and "check" not in f
         if deferred and (scoped or "finding" in f):
             continue
         queries = [terms(" ".join([c["instruction"],*f.get("parts",[])])),
                    terms(" ".join([f["fixed"],f.get("check",{}).get("seek",""),
-                                   f.get("gap",{}).get("resume",""),c["evaluation"].get("outcome","")]))]
+                                   f.get("gap",{}).get("resume",""),c["evaluation"].get("outcome",f.get("outcome",""))]))]
         ranked = []
         for k,words in index.items():
             scores = [sum(1/common[w] for w in sorted(q & words) if common[w]*2<=len(index)) for q in queries]
@@ -222,8 +261,8 @@ def records(ledger, bank, url, c, links, catalog, leads=()):
     original = {e["id"]:e for a in ledger["articles"] for e in a["entries"]}
     updates = ledger["updates"]["entries"]
     quoted = " ".join(c["quote"].casefold().split())
-    origin = url.split("#")[0].rstrip("/")
-    anchors = {k:effect for k,u,q,effect in bank["sources"] if u==origin and q in quoted}
+    origin = source_key(url)
+    anchors = {k:effect for k,u,q,effect in bank["sources"] if origin and source_key(u)==origin and q in quoted}
     found = set(anchors)
     if c.get("match"):
         found.add(c["match"])
@@ -260,7 +299,7 @@ def records(ledger, bank, url, c, links, catalog, leads=()):
             effect = anchors.get(ref)
             profile = bank["profiles"].get(bank["active"].get(effect),{})
             require(r.get("stage")=="comparison" and r["observations"].get(goal,{}).get("state")=="reuse"
-                    and update["source"].split("#")[0].rstrip("/")==origin
+                    and source_key(update["source"])==origin
                     and goal in ("repair","task-pass","file-check","content") and c["evaluation"].get("primary")=="correctness"
                     and c["host"]["eligible"] and not c["host"].get("issues") and not c["host"]["activation_required"]
                     and c.get("condition_origin")=="Explicit" and effect and c.get("effect",effect)==effect
@@ -279,11 +318,13 @@ def decide(c, evidence, data, scenario):
             return "review","resolve"
         if stage=="check" and choice["origin"]=="unclear":
             return "review","verify source"
+        if stage in ("weigh","draft") and choice.get("category") and not admission.rewrite_only(c):
+            return "review","verify change"
         if stage in ("check","weigh","draft"):
             return "review",stage
         if stage=="stop":
             return "deprioritize",stage
-        if stage=="park":
+        if stage in ("park","separate","outline"):
             return "hold",stage
         if stage!="design":
             return ("hold" if stage=="unclear" else "leave out"),stage
@@ -340,8 +381,7 @@ def assess(ledger, bank, url, c, catalog, leads=()):
     if followup:
         require(spec.get("primary") in METHOD and all(spec.get(k) for k in ("outcome","imitation","counterexample","harm")),
                 "Separate a historical follow-up from the posted action and specify what would refute it.")
-    same_source = sorted(k for k,r in ledger["updates"]["entries"].items() if k not in evidence
-                         and r["source"].split("#")[0].rstrip("/")==url.split("#")[0].rstrip("/"))
+    same_source = sorted(source_entries(ledger,source_key(url)).keys()-evidence.keys())
     return dict(value=verdict,why=WHY[reason],rule=reason,source=reading["role"],change=reading["change"],
                 same_source_leads=same_source,followup=followup,observed_frequency=None,
                 opportunity_basis=basis,loss_lead=loss,
@@ -366,7 +406,7 @@ def constraints(row, fit):
     if decision["followup"]:
         decision["status"] = "separate historical follow-up"
         return ["historical lead only, predeclare a fresh prediction before selecting work"]
-    if reading.get("filter",{}).get("stage") in ("check","weigh","draft","unclear","park"):
+    if reading.get("filter",{}).get("stage") in ("check","weigh","draft","unclear","park","outline","separate"):
         return [decision["why"]]
     if not reading["eligible"]:
         return ["no supported effect"]
@@ -397,10 +437,23 @@ def constraints(row, fit):
     return list(dict.fromkeys(gaps))
 
 
-def explain(c, row):
+def explain(c, row, text=""):
     """Only an explicit private request may include plaintext excerpts and host reasoning."""
     spec = c["evaluation"]
-    return dict(quote=c["quote"],condition=c["condition"],source_condition=c.get("source_condition"),
+    # Show surrounding text before interpreting a match, including the lead-in to a list.
+    windows = []
+    for key,(start,end) in c["host"]["spans"].items():
+        if key in ("quote","condition","source_condition") or key.startswith("part"):
+            left,right = max(start-320,0),min(end+320,len(text))
+            windows.append((left,right))
+    merged = []
+    for left,right in sorted(windows):
+        if merged and left<=merged[-1][1]:
+            merged[-1] = (merged[-1][0],max(right,merged[-1][1]))
+        else:
+            merged.append((left,right))
+    return dict(quote=c["quote"],source_context=[text[a:b] for a,b in merged],
+                condition=c["condition"],source_condition=c.get("source_condition"),
                 placement=c.get("placement"),rendering=c.get("rendering"),operation=c.get("operation"),
                 instruction=c["instruction"],**({"filter":c["filter"]} if "filter" in c else {}),
                 host_reason=spec["reason"],design={k:v for k,v in spec.items() if k not in ("role","reason")},
@@ -478,7 +531,9 @@ def choice_basis(c):
     """A change in the published steps or the comparison matters even at the same anchor."""
     if "filter" in c:
         steps = {k:v for k,v in c["host"]["spans"].items() if k.startswith("part")}
-        return dict({k:c["filter"].get(k) for k in ("origin","parts","fixed","ordinary")},steps=steps)
+        fields = {k:c["filter"].get(k) for k in ("origin","parts","fixed","ordinary")}
+        fields.update({k:c["filter"][k] for k in ("category","requires","outcome","harm","measure","slots") if k in c["filter"]})
+        return dict(fields,steps=steps)
 
 
 def question_id(c,anchor):
@@ -506,6 +561,16 @@ def revisit(first, current):
     changed = []
     missing = sorted(old[k] for k in old.keys()-new.keys())
     additions = sorted(new[k] for k in new.keys()-old.keys())
+    links = []
+    for n,candidate in enumerate(current["candidates"],1):
+        note = candidate.get("filter",{})
+        for previous in note.get("follows",[]):
+            require(previous<=len(first["candidates"]) and n in additions,
+                    "Use follows only for a distinct question linked to a real initial pick.")
+            links.append(dict(before=previous,after=n))
+        if n in additions:
+            require(not (note.get("category") and note.get("stop") and note.get("finding")),
+                    "A changed question cannot close the initial check with its finding. Review the changed contrast separately.")
     for before in missing:
         a = first["candidates"][before-1]
         span = a["host"]["spans"]["quote"]
@@ -522,6 +587,12 @@ def revisit(first, current):
     movement,checked = [],[]
     for key in sorted(new.keys() & old.keys(),key=new.get):
         a,b = (doc["candidates"][table[key]-1]["host"].get("filter") for doc,table in ((first,old),(current,new)))
+        if a and b and a["stage"]=="check" and b["stage"]=="stop" and (a.get("category") or b.get("category")):
+            probe = first["candidates"][old[key]-1]["filter"]["check"]
+            final = current["candidates"][new[key]-1]["filter"]
+            opposite = "stop" if probe.get("direction")=="continue" else "reopen"
+            require(b["finding"] and probe["flip"].strip() not in final.get(opposite,""),
+                    "Resolve the original check with a finding. Keep stopping evidence separate from reasons to reopen.")
         if a and b and a!=b:
             movement.append(dict(before=old[key],after=new[key],was=a["stage"],now=b["stage"],finding=b["finding"]))
         if a and b and b["stage"]=="check" and b["finding"]:
@@ -530,6 +601,7 @@ def revisit(first, current):
                 checked.append(str(new[key]))
     later = {c["quote"] for c in first["candidates"] if c["evaluation"].get("timing")=="after"}
     return dict(retained=sorted(new[k] for k in new.keys() & old.keys()),
+                **({"linked_questions":links} if links else {}),
                 added=additions,displaced=missing,**({"review_changes":changed} if changed else {}),
                 **({"filter_changes":movement} if movement else {}),**({"checked":checked} if checked else {}),**omissions(first,current),
                 **({"followups":[i for i,c in enumerate(current["candidates"],1)
@@ -728,6 +800,18 @@ def contrast(home,pin,name,asset,spec,check,*,create):
 def review_work(home, row, selected, note, instruction, supported, spec):
     """Ground the host's argument in prepared tasks, including the work on which it could go wrong."""
     cases,examples = row["cases"],note["examples"]
+    tasks = {name:a["case"] for name,a in selected.items()}
+    # A generator slot describes a draw, not the request the worker actually received.
+    if slots:=[name for name,task in tasks.items() if "slot" in task]:
+        path = home/("prepared-"+row["research"]["investment"]["pin"]+".json")
+        require(path.is_file() and not log.linked(path),"Prepare all generated groups before reviewing the work.")
+        with log.file_in(path,"rb") as f:
+            packets = log.json_object(f.read())
+        row["research"]["investment"]["prepared"] = digest(packets)
+        for name in slots:
+            require(isinstance(packets.get(name),str),"Missing prepared task. Review the full comparison.")
+            original = quality.load(home,"material",packets[name])
+            tasks[name] = dict(prompt=original["request"],files=original["files"])
     require(isinstance(examples,dict) and examples.keys()<=cases.keys(),
             "Point to prepared tasks in this comparison.")
     def group(c):
@@ -737,9 +821,9 @@ def review_work(home, row, selected, note, instruction, supported, spec):
             "Show enough targets for the proposed gain and cover each group, boundary and guard.")
     grounded,forecast,witnesses = False,{},{}
     for name,asset in selected.items():
-        task = asset["case"]
+        task = tasks[name]
         prompt = task["prompt"]
-        advice = "\n\n".join((instruction,prompt) if row["prefix"] else (prompt,instruction))
+        advice = prompt if row.get("operation") else "\n\n".join((instruction,prompt) if row["prefix"] else (prompt,instruction))
         for request in (prompt,advice):
             packet = dict(request=request,files=task.get("files",{}))
             require(log.keep(home/f"material-{digest(packet)}.json",json.dumps(packet,sort_keys=True).encode(),False),
@@ -762,7 +846,7 @@ def review_work(home, row, selected, note, instruction, supported, spec):
                     and w["trigger"] in entry["excerpt"] and w["boundary"] in examples
                     and cases[w["boundary"]]["role"]=="guard",
                     "Link a predicted target to a specific instruction step, task trigger and inspected guard.")
-            boundary = selected[w["boundary"]]["case"]
+            boundary = tasks[w["boundary"]]
             require(w["trigger"].casefold() not in boundary["prompt"].casefold()
                     and all(t in note["fit"] for t in (w["step"],w["trigger"],w["boundary"]))
                     and all(re.search(r"\w",w[k]) for k in ("step","trigger")),
@@ -777,12 +861,84 @@ def review_work(home, row, selected, note, instruction, supported, spec):
         if name in supported:
             grounded |= entry["excerpt"] in note["fit"] and bool(re.search(r"\w",entry["excerpt"]))
         if asset.get("custom"):
-            prompt = prompt.split("\nReturn one JSON object. Required fields: ")[0].split("\nDeliver only result.")[0]
+            prompt = ordinary_request(prompt)
         sources = (prompt,) if asset.get("custom") else (prompt,*task.get("files",{}).values())
         require(any(entry["excerpt"] in s for s in sources if isinstance(s,str)),
                 "Locate the excerpt in the ordinary task or its files, excluding the generated output contract.")
     require(grounded and note["measure"] in note["fit"],"Explain fit using a target excerpt and the actual measure.")
     return forecast,witnesses
+
+
+def ordinary_request(prompt):
+    return prompt.split("\nReturn one JSON object. Required fields: ")[0].split("\nDeliver only result.")[0]
+
+
+def brief_fit(c, row, prompts, proposal):
+    """Check witnesses in the incoming requests only. No answer, key or post-study label is a cue."""
+    action, signal = c["instruction"], c["evaluation"].get("signal","")
+    def hold(reason):
+        return dict(eligible=False, reason=reason)
+    if (row["role"]!="effect" or row["admission"]["activation_required"]
+            or c["kind"] not in ("wording","clarification") or row.get("operation")):
+        return hold("Keep the original requirement or separate intervention outside Brief.")
+    if any(admission.marked(k,action) for k in ("delivery","requirement","preference")):
+        return hold("Review the added obligation, deliverable or preference separately. Leave Brief unchanged.")
+    if not proposal:
+        return hold("No prospective request cues. Keep the technique finding separate.")
+    require(isinstance(proposal,dict) and proposal.keys()=={"cues","unchanged","behavior"}
+            and all(outcome_panel.text(proposal[k]) for k in ("unchanged","behavior"))
+            and isinstance(proposal["cues"],dict) and all(outcome_panel.text(v) for v in proposal["cues"].values()),
+            "For Brief, describe the unchanged task, observable behavior and exact request cues.")
+    targets = set(row["research"]["targets"])
+    guards = set(row["research"]["guards"])
+    cues = proposal["cues"]
+    if not targets or not guards or cues.keys()!=targets or not (targets|guards)<=prompts.keys():
+        return hold("Identify a visible cue for every target and a contrast outside the condition.")
+    if any(len(s.splitlines())!=1 or s!=s.strip() or re.search(r"\x60{3}|~{3}",s)
+           for s in (signal,action,c["condition"])):
+        return hold("A single rule needs an identifiable condition in the request and one isolated action.")
+    prompts = {k:ordinary_request(s) for k,s in prompts.items()}
+    if any(action.casefold() in prompts[name].casefold() for name in targets|guards):
+        return hold("Exclude tasks that already ask for the intervention.")
+    for name, cue in cues.items():
+        if (not re.search(r"\w",cue) or cue not in prompts[name] or cue.casefold() not in signal.casefold()
+                or cue.casefold() in action.casefold() or any(cue.casefold() in prompts[g].casefold() for g in guards)):
+            return hold("Use visible cues from the frozen signal and the ordinary requests, absent from guards and advice.")
+    return dict(eligible=True, pin=digest(proposal), signal=digest(signal), behavior=digest(proposal["behavior"]),
+                targets=len(targets), guards=len(guards))
+
+
+def challenge_quality(row,selected,supported):
+    """Try to win on qualified work by appending the same answer to every target.
+
+    Run the actual grader. A failed attempt to game the scale does not establish external validity.
+    """
+    tests = {name:selected[name]["case"]["outcome_test"] for name in supported}
+    probes = {}
+    for name,test in tests.items():
+        fields = [k.split("/",1)[1] for k in supported[name]]
+        marker = {k:test["alternative"][k] for k in fields}
+        probes[digest(marker)] = marker
+        if row["minimum_delta"]==1:
+            for k,v in marker.items():
+                probes[digest({k:v})] = {k:v}
+    best = []
+    for marker in probes.values():
+        gains = []
+        for name,test in tests.items():
+            fields = {k.split("/",1)[1] for k in supported[name]}
+            bare = {k:v for k,v in test["alternative"].items() if k not in fields}
+            before = outcome_panel.grade(test,bare)
+            after = outcome_panel.grade(test,bare | marker)
+            if not (before["correct"] and after["correct"] and marker.keys()<=fields):
+                break
+            if after["points"]-before["points"]>=row["minimum_delta"]:
+                gains.append(name)
+        else:
+            if len(gains)>len(best):
+                best = gains
+    return dict(constant_gain=sorted(best),blocked=len(best)>=row["minimum_gains"],
+                check="Same optional values on qualified work. Inspect substantive differences separately.")
 
 
 def investment(home,c,row,item,selected,note):
@@ -795,15 +951,24 @@ def investment(home,c,row,item,selected,note):
     supported = {k:observations(selected[k],c["evaluation"]) for k in d["targets"]}
     review["instrument"] = digest({k:row["cases"][k].get("endpoint",ids) for k,ids in supported.items()})
     missing = [k for k,ids in supported.items() if not ids]
+    circular = False
     if row.get("mode")=="facts" and row["primary"]=="quality":
         possible = sum(len(ids)>=row["minimum_delta"] for ids in supported.values())
         if possible<row["minimum_gains"]:
             review["attainable"] = possible
             missing = [k for k,ids in supported.items() if len(ids)<row["minimum_delta"]]
+        if not missing:
+            review["challenge"] = challenge_quality(row,selected,supported)
+            circular = review["challenge"]["blocked"]
+    limit = ("A constant addition can meet the quality threshold without solving the task. "
+             "Repair the endpoint with task-specific evidence, or report format compliance only.")
     if note is None or isinstance(note,dict) and note.get("pin")!=pin:
         if note is not None:
             review.update(stale=True,prior=digest(note),basis="Changed question, history or work. Reassess the fit and cost on the current design.")
         d["status"] = "prepare and review before pricing"
+        if circular:
+            review.update(basis=limit)
+            d["deferred"] = d["status"] = "repair quality measurement"
         if missing:
             review.update(missing=missing,basis="Inspect target_checks. Check the mapping, a wrong value for the named fact, "
                           "a standalone rubric criterion or the use unit before pricing.")
@@ -822,11 +987,23 @@ def investment(home,c,row,item,selected,note):
         d.update(status=status,why=status,rule=path,value={"close":"leave out","rescore":"reuse first"}.get(path,"review"))
         review.update(path=path,reason=digest(note),basis=status)
         return
+    require(not circular,limit)
     require(not missing,"At least one target lacks a matching endpoint or attainable difference. Inspect target_checks before proposing a comparison.")
     require(note.get("change_on") in ("gain","loss","either"),"Use gain, loss or either for change_on.")
     fields = base|{"closest","gap","change_on","action","measure","fit","limit","examples"}
+    if c.get("filter",{}).get("category"):
+        fields.add("validation")
+        check = note.get("validation")
+        require(isinstance(check,dict) and check.keys()=={"context","equivalent"}
+                and all(admission.stated(v) for v in check.values()) and check["context"]!=check["equivalent"],
+                "Review the source context and an equivalent product without the proposed form before pricing.")
+        review["validation"] = digest(check)
     require(fields<=note.keys(),"Supply the missing comparison fields: "+", ".join(sorted(fields-note.keys())))
-    require(note.keys()==fields,"Remove unsupported comparison fields.")
+    require(note.keys()-{"expectation","brief"}==fields,"Remove unsupported comparison fields.")
+    if "expectation" in note:
+        require(outcome_panel.text(note["expectation"]),"Explain what observation could change your assessment.")
+        # Keep the host's words in the private bank, away from workers and graders.
+        review["expectation"] = digest(note["expectation"])
     require(note["closest"] is None or isinstance(note["closest"],str) and note["closest"] in leads,
             "Use a reviewed history reference for closest, or null if none fits.")
     reasons = ("reason","gap","fit","limit")
@@ -861,6 +1038,9 @@ def investment(home,c,row,item,selected,note):
     review.update(path=path,reason=digest(note),closest=note["closest"],change_on=note["change_on"],
                   inspected=sorted(note["examples"]),forecast=forecast,witnesses=witnesses,
                   basis="Host assessment on prepared work. Relevance and independence still require scrutiny.")
+    if "brief" in note:
+        prompts = {k:a["case"].get("prompt","") for k,a in selected.items()}
+        review["brief"] = brief_fit(c,row,prompts,note["brief"])
     d["status"] = "ready for batch preview"
 
 
@@ -914,7 +1094,9 @@ def agenda(plan):
     for k,row in plan["claims"].items():
         d = row["research"]
         path = d.get("investment",{}).get("path")
-        if d.get("investment",{}).get("missing"):
+        if d.get("investment",{}).get("challenge",{}).get("blocked"):
+            step = "repair design"
+        elif d.get("investment",{}).get("missing"):
             step = "repair coverage"
         elif d.get("alternative_to"):
             step = "compare alternatives"
@@ -928,8 +1110,13 @@ def agenda(plan):
             step = "verify trigger on unseen work"
         elif d["rule"]=="draft":
             step = "draft requested comparison"
-        elif d["rule"] in ("verify source","check","weigh","resolve"):
-            step = {"verify source":"inspect source context","check":"check the proposed evidence","resolve":"resolve the finding",
+        elif d["rule"]=="separate":
+            step = "compare benefit and extra work separately"
+        elif d["rule"]=="outline":
+            step = "review proposed comparison"
+        elif d["rule"] in ("verify source","verify change","check","weigh","resolve"):
+            step = {"verify source":"inspect source context","verify change":"verify execution change",
+                    "check":"check the proposed evidence","resolve":"resolve the finding",
                     "weigh":"compare ordinary work"}[d["rule"]]
         elif d["value"] in ("leave out","deprioritize","reuse","hold"):
             step = "close" if d["value"]!="reuse" else "use scoped record"
@@ -1011,7 +1198,7 @@ def priorities(plan, resources, filtering=None):
         products = hints.get("products",{})
         methods = hints.get("methods",[])
         action = step["action"]
-        if d["rule"] in ("verify source","weigh","draft","check","resolve"):
+        if d["rule"] in ("verify source","verify change","weigh","draft","check","resolve"):
             task = d["why"]
         elif action=="use scoped record":
             task = "Check whether the recorded population, comparison and outcome already settle this decision."
@@ -1044,6 +1231,8 @@ def priorities(plan, resources, filtering=None):
                 not (item["records"] or item["action"]=="use scoped record"),not item["severe_if_true"])
     scope = (filtering or {}).get("scope")
     if scope=="named":
+        if filtering.get("requested"):
+            work.sort(key=lambda x:min(filtering["picks"][x["pick"]]["slots"]))
         return dict(first=[x["pick"] for x in work],work=work,selection="user selection",
                     basis="Only requested methods, in supplied order. No independent discovery or ranking.",
                     authority="No spending or deployment.")
@@ -1076,8 +1265,10 @@ def conclusion(row,result,kind,*,recheck=False):
         action = "Keep ordinary practice. Review the decision, task fit and existing products before interpreting this comparison."
     elif "guard failed" in result["cautions"] or "review regression" in result["cautions"]:
         action = "Keep ordinary practice. Investigate the lost outcome or failed guard before considering gains."
+    elif not result["compared"]:
+        action = "Keep ordinary practice. No pair was graded. The treatment effect remains unmeasured."
     elif not result["complete"]:
-        action = "Keep ordinary practice. Resolve the missing observation before comparing gains."
+        action = "Keep ordinary practice. Missing observations limit the comparison."
     elif result["correctness_ceiling"] and result["primary"]=="correctness":
         action = "No correctness headroom here. Do not buy another run to answer this same question."
     elif result["threshold_met"] is False:
@@ -1094,6 +1285,9 @@ def conclusion(row,result,kind,*,recheck=False):
         basis += ". The combined workflow only. No attribution to individual parts."
     limits = {"facts":"Panel key and constructed contrasts only. Check the accepted values against an independent reference.",
               "blind":"Check independence and the rubric against external work. Agreement alone cannot validate the criterion."}
+    if row["research"].get("investment",{}).get("challenge",{}).get("blocked"):
+        action += " Repair the quality measure before any recommendation. Preserve the raw score."
+        limits["facts"] = "A constant field addition reaches the threshold. Only the recorded format difference is supported."
     return dict(action=action,basis=basis,reason=result["advice"],scope=row["scope"],primary=row["primary"],
                 measurement_limit=limits.get(row.get("mode")),
                 question=row["research"]["question"],target_gains=result["target_gains"],targets=result["target_planned"],
@@ -1106,15 +1300,241 @@ def conclusion(row,result,kind,*,recheck=False):
                 implication="No measured improvement to the daily brief. No adoption or deployment.")
 
 
+def forecast_review(row, result):
+    """Compare predictions with the original outcome, without grading the host's explanation."""
+    forecasts = row["research"].get("investment",{}).get("forecast",{})
+    comparisons = {}
+    for name,expected in forecasts.items():
+        case = result["cases"][name]
+        primary = row["primary"]
+        actual = None
+        if (case["assessed"] and not case.get("endpoint_missing") and not case["harm"]
+                and not case.get("check_pending") and
+                (not row.get("operation") or set(case["activation"].values())=={"triggered"})):
+            if primary=="correctness":
+                score = case.get("endpoint_score",{})
+                if "total" in score:
+                    delta = score["advice"]-score["ordinary"]
+                    actual = "gain" if delta>0 else "loss" if delta<0 else "tie"
+                elif "endpoint" not in row["cases"][name]:
+                    actual = {"win":"gain","loss":"loss","both passed":"tie","both missed":"tie"}.get(case["correctness"])
+            elif primary=="quality":
+                if case["quality"] in ("slight gain","clear gain","slight loss","clear loss","tie"):
+                    actual = case["quality"].split()[-1]
+            elif "use_delta" in case and row.get("minimum_delta"):
+                delta = case["use_delta"] * (1 if row["direction"]=="more" else -1)
+                if not delta or abs(delta)>case.get("use_noise",0):
+                    actual = "tie" if abs(delta)<row["minimum_delta"] else "gain" if delta>0 else "loss"
+        comparisons[name] = dict(expected=expected,observed=actual,matched=expected==actual if actual else None,
+                                 delivery=case["correctness"])
+    return comparisons
+
+
+def recommendation(note, fields):
+    choice = note.get("recommendation")
+    fields = fields | {"pin","recommendation","reason"}
+    if choice=="conditional":
+        fields.add("condition")
+    require(isinstance(choice,str) and choice in RECOMMENDATIONS and note.keys()==fields
+            and all(outcome_panel.text(note[k]) for k in fields-{"pin","recommendation","references","finding"}),
+            "Give one recommendation and a reason. Only conditional use needs a condition.")
+    return choice
+
+
+def historical_basis(note, records, result):
+    """Verify a pivotal observation, leaving relevance and practical value to the researcher."""
+    cited = {k:records[k] for k in result["cited"] if k in records}
+    relies = note["action"]=="reuse" or (note.get("basis")=="history" and note.get("recommendation")!="skip")
+    if cited:
+        result["historical_limits"] = {k:row["measurement_flags"] for k,row in cited.items()}
+        result["effect"] = "unverified"
+        result["status"] += " Quality is reviewer preference. Receipts show steps only."
+    if "finding" not in note:
+        require(not relies or not any(row["review_required"] for row in cited.values()),
+                "Flagged history. Cite one verified target finding or check the measurement before reuse.")
+        return
+    f = note["finding"]
+    require(isinstance(f,dict) and f.keys()=={"reference","case","layer","observed"}
+            and all(outcome_panel.text(v) for v in f.values()) and f["reference"] in cited,
+            "Identify the cited assignment reference, case, layer and observed value.")
+    case = cited[f["reference"]]["cases"].get(f["case"])
+    require(case and case["observed"].get(f["layer"])==f["observed"],
+            "No such observation. Use the case's observed values. Check the work or narrow the question.")
+    if relies:
+        require(case["role"]=="target","A guard or boundary alone cannot settle target use.")
+        require(not case["measurement_flags"] or note.get("recommendation")!="recommend",
+                "Resolve the flagged measurement or limit advice to a specific condition.")
+    result["finding"] = f
+    # Keep the accompanying failure or changed draft visible even in a standalone practice summary.
+    result["pair"] = {k:case[k] for k in ("role","observed","measurement_flags","shared")}
+
+
+def practice(note, context, *, explain, records):
+    """A researcher's scoped advice can end planning. It cannot produce a grade or a study judgment."""
+    require(isinstance(note,dict) and note.get("pin")==context["pin"],
+            "Revisit this question on the current reading and evidence before giving advice.")
+    action = note.get("action")
+    require(action in ("reuse","stop","check","gap"), "Choose reuse, stop, a cheap check or one study gap.")
+    basis = note.get("basis")
+    fields = {"goal","action"}
+    if action in ("check","gap"):
+        fields.update(("gap","flip"))
+    if basis=="external":
+        fields.add("citation")
+    refs = note.get("references",{})
+    if action=="reuse" or basis=="history" or "references" in note:
+        require(isinstance(refs,dict) and refs and refs.keys()<=set(context["available"])
+                and all(outcome_panel.text(reason) for reason in refs.values()),
+                "Use available references and explain what transfers or differs for each.")
+        fields.add("references")
+    result = dict(action=action,pin=context["pin"],decision=digest(note),cited=list(refs),
+                  status="Researcher advice only. No new measurement, study verdict, activation or change to Brief.",
+                  **quality.BOUNDARY)
+    historical_basis(note,records,result)
+    if "finding" in note:
+        fields.add("finding")
+    if action in ("check","gap") and "recommendation" not in note:
+        require(note.keys()==fields|{"pin","reason"} and all(outcome_panel.text(v) for k,v in note.items() if k not in ("references","finding")),
+                "Name the gap and the observation that would change this decision.")
+        result["status"] = "Open question only. No new measurement or approval."
+    else:
+        require(basis in ("requirement","preference","principle","ordinary","history","external"),
+                "Identify the basis for practice separately from the measured effect.")
+        choice = recommendation(note,fields|{"ordinary","delta","harm","unknown","basis","investment"})
+        result.update(basis=basis,recommendation=choice,label=RECOMMENDATIONS[choice])
+    work_records.safe(note)
+    if explain:
+        result.update(note)
+    return result
+
+
+def finish(plan, report, evidence, judgments, *, explain=False, recheck=False):
+    """One reporting path for ledgers and supplied observations. A host decision cannot change a grade."""
+    require(isinstance(judgments,dict) and judgments.keys()<=report["claims"].keys(),
+            "Attach judgments only to picks in this report.")
+    work_records.safe(judgments)
+    for pick,result in report["claims"].items():
+        row = plan["claims"][pick]
+        before = row["research"].get("investment",{})
+        # Pin the inputs and per-case readings, not floating-point totals summed in arbitrary job order.
+        pin = digest([evidence,pick,result["cases"]])
+        summary = result["conclusion"] = conclusion(row,result,report["kind"],recheck=recheck)
+        ordinary = {role:Counter(c["ordinary"] for c in result["cases"].values() if c["role"]==role)
+                    for role in ("target","guard")}
+        review = summary["review"] = dict(pin=pin,expectation=before.get("expectation"),
+            forecasts=forecast_review(row,result),ordinary=ordinary,
+            quality=result["layers_by_role"]["target"]["quality"],activation=result["activation"])
+        if pick not in judgments:
+            review["next"] = ("Revisit your expectation against the work and the strongest contrary evidence. "
+                "Give one scoped recommendation and explain why. Record it under judgments in the private "
+                "observations. End this study without adding trials.")
+            review["choices"] = RECOMMENDATIONS
+            continue
+        note = judgments[pick]
+        require(isinstance(note,dict) and note.get("pin")==pin,
+                "Use the review pin for this exact comparison and evidence.")
+        choice = recommendation(note,set())
+        require(choice=="skip" or (report["kind"]=="supplied" and not recheck and result["threshold_met"]
+                and not result["cautions"] and before.get("path")=="compare" and "simulation" not in result["use_evidence"]),
+                "A positive recommendation needs a reviewed comparison meeting its frozen outcome and safeguards.")
+        review.update(recommendation=choice,label=RECOMMENDATIONS[choice],judgment=digest(note))
+        if explain:
+            review.update({k:note[k] for k in ("reason","condition") if k in note})
+
+
+def named_response(note,stage,requests):
+    """A source link alone cannot answer a request or justify pooling distinct comparisons."""
+    if note["origin"] in ("task","new","opposed","background"):
+        response = "mismatch"
+    elif stage=="design":
+        response = "comparison"
+    elif "measure" in note:
+        response = "outline"
+    elif stage=="stop" and {"outcome","harm","reopen"}<=note.keys():
+        response = "stop explained"
+    else:
+        return "needs comparison"
+    if len({requests[i-1] for i in note.get("slots",[])})>1 and not note.get("shared"):
+        return "check sharing"
+    return response
+
+
+def selection(doc, info):
+    """Present filtered choices once. Preserve named positions even if they share one comparison."""
+    reading = doc["review"]["filtering"]
+    items,core,runtime,pending = {},[],[],[]
+    identified,separate = [],[]
+    requests = reading.get("requested",[])
+    slots = [[] for _ in requests]
+    for k,row in info["evaluation"]["claims"].items():
+        c = doc["candidates"][int(k)-1]
+        note,d = c["filter"],row["research"]
+        category = note.get("category","requirement" if note["origin"]=="task" else None)
+        stage = c["host"]["filter"]["stage"]
+        posted = note["origin"] in ("taught","shown")
+        if posted:
+            identified.append(k)
+        related = sorted({n for link in reading.get("relations",[]) if int(k) in link["picks"]
+                          for n in link["picks"] if n!=int(k)})
+        state = d["rule"]
+        decision = info.get("practice",{}).get(k,{}).get("action")
+        path = d.get("investment",{}).get("path")
+        if decision and decision!="gap":
+            state = decision
+        elif k in info.get("report",{}).get("claims",{}):
+            state = "reported"
+        elif k in info.get("preview_picks",[]):
+            state = "ready for preview"
+        elif path:
+            state = path
+        active = ((state=="outline" or d["value"] in ("review","investigate","reuse first")) and
+                  state not in ("stop","reuse","hold","transfer","close","reported","verify source")
+                  and posted and not d.get("alternative_to"))
+        if state=="separate":
+            separate.append(k)
+        elif note["origin"]=="unclear" and state not in ("stop","reuse"):
+            pending.append(k)
+        elif active:
+            if (not category or state in ("check","resolve","verify change") or
+                    c["evaluation"]["role"]!="effect" and not (note.get("outcome") and note.get("harm"))):
+                pending.append(k)
+            elif category in admission.CORE:
+                core.append(k)
+            elif category=="runtime":
+                runtime.append(k)
+        for pos in note.get("slots",[]):
+            slots[pos-1].append(k)
+        step = {"reported":"review results","ready for preview":"preview","stop":"close","park":"await evidence",
+                "outside":"preserve scope","reuse":"reuse","check":"check evidence"}.get(state,d["next"])
+        item = items[k] = dict(category=category,origin=note["origin"],condition_origin=c["condition_origin"],
+                               related=related,question=d["question"],
+                               state=state,next=step,location=c["host"]["spans"]["quote"])
+        if reading.get("scope")=="named":
+            item["response"] = named_response(note,stage,requests)
+            item["answer"] = item["response"] not in ("needs comparison","check sharing")
+        else:
+            item["answer"] = (note["origin"] in ("task","new","opposed","background") or state=="outside"
+                              or bool(note.get("outcome") or c["evaluation"].get("outcome")))
+    result = dict(identified=identified,core=core,runtime=runtime,separate=separate,pending=pending,items=items)
+    if reading.get("scope")=="named":
+        missing = [i for i,keys in enumerate(slots,1) if not keys or not all(items[k]["answer"] for k in keys)]
+        status = [", ".join(dict.fromkeys(items[k]["response"] for k in keys)) or "unassigned" for keys in slots]
+        result["requested"] = dict(answers=slots,status=status,unanswered=missing,coverage="unverified" if not slots
+                else "incomplete" if missing else "all declared positions addressed")
+    return result
+
+
 def digest_view(info):
     """A small host handoff. Do not repeat the entire bank and its historical estimates at each step."""
-    keep = ("source_review","approved","model_calls","next","lock","revision","preview_picks","prepare_picks","priorities","second_look",
-            "evidence_leads")
+    keep = ("source_review","approved","model_calls","adoption","brief_increment","next","lock","revision","preview_picks","prepare_picks","priorities","second_look",
+            "source_history","evidence_leads","supplied_worker","local_history","practice","selection","retained")
     view = {k:info[k] for k in keep if k in info}
     plan = info["evaluation"]
     view["source_review"] = {k:v for k,v in info["source_review"].items() if k not in ("decisions","omissions")}
     view.update(agenda=[step for step in plan["agenda"] if step["action"]!="close"
-                        and plan["claims"][step["pick"]]["research"]["value"]!="clarify"],
+                         and plan["claims"][step["pick"]]["research"]["value"]!="clarify"
+                         and plan["claims"][step["pick"]]["research"]["rule"] not in ("outline","separate")
+                        and info.get("practice",{}).get(step["pick"],{}).get("action","gap")=="gap"],
                 audit=plan["audit"],cold=plan["cold"],questions={},closed={},held={})
     if "repair" in plan:
         view["repair"] = plan["repair"]
@@ -1124,8 +1544,13 @@ def digest_view(info):
         view["inspect_overlap"] = overlap
     for pick,row in plan["claims"].items():
         d = row["research"]
+        if (note:=info.get("practice",{}).get(pick)) and note["action"]!="gap":
+            group = "held" if note["action"]=="check" else "closed"
+            view[group].setdefault(note["action"],[]).append(pick)
+            continue
         if d["value"] in ("hold","clarify"):
-            view["held"].setdefault(d["change"],[]).append(pick)
+            group = d["rule"] if d["rule"] in ("separate","outline") else d["change"]
+            view["held"].setdefault(group,[]).append(pick)
             continue
         if d["next"]=="close":
             view["closed"].setdefault("no incremental decision" if d.get("investment") else d["rule"],[]).append(pick)
@@ -1164,7 +1589,7 @@ def digest_view(info):
                     retained_only=len(reuse["retained_only"]),unmatched=len(reuse["unmatched"]),
                     ambiguous=len(reuse["ambiguous"]),prior_harms=reuse["prior_harms"],delivery_only=len(reuse["delivery_only"]),
                     incremental_model_calls=reuse["incremental_model_calls"],scope=reuse["scope"])
-    for k in ("explanations","diagnostic_estimates","source_intent"):
+    for k in ("explanations","diagnostic_estimates","source_intent","source_relations","requested"):
         if k in info:
             view[k] = info[k]
     return view

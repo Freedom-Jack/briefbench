@@ -8,7 +8,7 @@ from collections import Counter
 from copy import deepcopy
 from pathlib import Path
 
-from . import (diagnostics, entrypoints, experiment, feedback, handoff, judge, log, maintenance, native_guide, native_review, operational_replay,
+from . import (diagnostics, entrypoints, experiment, feedback, handoff, judge, log, maintenance, native_guide, native_review, operational_replay, outcome_panel,
                runner, score, settings_policy, tasks, treatments, __version__)
 from .errors import AgentError, BriefbenchError, ConfigError, UsageError, invalid_if, require
 from .log import append, data_dir, display_path, header, prepare, protect, read_entries, utc_now
@@ -178,12 +178,35 @@ def cmd_maintenance(args, con, environ, cwd, secrets):
         con.say(maintenance.notice(result) or "No maintenance review is due. This does not establish efficacy.")
     return 0
 
-def _screen_pair(pool, environ, daily=False, *, saved=None, pending=None):
+def _brief_readings(home, record):
+    from .paired_session import digest
+    path = home/"readings.json"
+    invalid_if(log.linked(path))
+    with log.file_in(path,"rb") as stream:
+        inputs = log.json_object(stream.read())
+    invalid_if(digest(inputs)!=record["inputs"])
+    return inputs
+
+
+def _screen_pair(pool, environ, daily=False, *, saved=None, pending=None, inspection=None):
     home = data_dir(environ)/"bench"/"interactive"/experiment.check_name(pool)
     try:
         invalid_if(any(map(log.linked, (home/"growth.json", home, *home.parents[:3]))))
         record = log.json_object((home/"growth.json").read_bytes())
         screen = runpy.run_path(str(entrypoints.ROOT/"scripts/screen.py"))
+        if record.get("format")=="reviewed-brief/1":
+            require(daily,"A reviewed technique compares only the current Brief with one change. Use --daily.")
+            left, right = home/"daily-base", home/"brief-candidate"
+            original = treatments.brief_files(left)
+            invalid_if(not original or record["pool"]!=pool)
+            expected, drafts, action = screen["reviewed_pair"](entrypoints.ROOT,data_dir(environ),_brief_readings(home,record),
+                                                               original,inspection=inspection)
+            invalid_if(record!=expected or treatments.brief_files(right)!=drafts["brief-candidate"])
+            require(saved or treatments.daily_base(entrypoints.ROOT,environ)==original,
+                    "The daily Brief changed. Prepare and preview a separate pair on the new baseline.")
+            if inspection is not None:
+                inspection["action"] = action
+            return "skill:"+str(left), "skill:"+str(right), record
         frozen, ledger = screen["replay_article"](entrypoints.ROOT, home, record["article"])
         last = maintenance.incumbent(maintenance.ROOT, frozen)
         if (last is None or record["pool"] != pool or record["incumbent"] != last.get("treatment_sha256","original")
@@ -215,7 +238,7 @@ def _screen_pair(pool, environ, daily=False, *, saved=None, pending=None):
                               candidate=treatments.files_sha256(updated))
         a = "original" if record["incumbent"] == "original" else "skill:"+str(left)
         return a, "skill:"+str(right), record
-    except (OSError, KeyError, ValueError, AttributeError, TypeError, ConfigError):
+    except (OSError, KeyError, ValueError, AttributeError, TypeError, ConfigError, IndexError, RecursionError):
         raise UsageError("Expected an unchanged, completed local article pool and its private study pair.") from None
 
 def _check_growth(exp, environ, *, saved=False, pending=None):
@@ -244,14 +267,16 @@ def cmd_init(args, con, environ, cwd, secrets) -> int:
     worker_environment = runner.worker_environment(args.worker_environment)
     check = args.scoring == "check"
     require(not worker_environment or check, "A worker environment profile requires --scoring check.")
-    pending = {}
+    pending, inspection = {}, {}
     require(not args.daily or args.from_screen, "--daily requires --from-screen POOL.")
     if args.from_screen is not None:
         require(args.a is None and args.b is None, "--from-screen supplies both arms. Omit --a and --b.")
-        args.a, args.b, growth = _screen_pair(args.from_screen, environ, args.daily, pending=pending)
+        args.a, args.b, growth = _screen_pair(args.from_screen, environ, args.daily, pending=pending, inspection=inspection)
     else:
         args.a, args.b = ("original" if args.a is None else args.a), ("brief" if args.b is None else args.b)
-    sides = {s:treatments.parse(spec, environ, cwd, drafts=pending) for s,spec in (("a",args.a),("b",args.b))}
+    selected = treatments.select_daily(entrypoints.ROOT, environ) if "brief" in (args.a, args.b) else None
+    sides = {s: selected.treatment() if spec == "brief" else treatments.parse(spec, environ, cwd, drafts=pending)
+             for s,spec in (("a",args.a),("b",args.b))}
     treatments.check_pair(sides["a"], sides["b"])
     rule = args.rule if isinstance(args.rule, dict) else _rule(args.rule)
     if args.net_min is not None or args.alpha is not None:
@@ -275,36 +300,83 @@ def cmd_init(args, con, environ, cwd, secrets) -> int:
     strata, inventory = _strata(args), []
     stage = _stage(args, strata, cwd, inventory)
     formal = args.from_screen and args.stage in ("test", "replication")
+    reviewed = args.from_screen and growth.get("format")=="reviewed-brief/1"
     require(not formal or strata, "Formal screen follow-up needs --strata for applicable and out-of-condition tasks.")
     if args.from_screen:
         stage["growth"] = growth
     study = dict(name=args.name, rule=rule, strata=strata, scoring=args.scoring, interview=args.interview,
                  timeout_s=round(args.timeout*60), fidelity_policy=review, **stage, **sides)
-    if args.preview or formal:
+    def candidates(*required):
+        return sorted(name for name, agent in AGENTS.items() if set(required) <= agent.roles.keys())
+
+    role = _role("worker", args.scoring)
+    required = [_role("rewriter", args.scoring), _role("asker", args.scoring)] + (["answerer"] if check else [])
+    if args.preview or formal or reviewed:
         if sides["b"]["kind"] != "skill" or sides["a"]["kind"] not in ("original", "skill"):
             raise UsageError("--preview compares original or a skill with a candidate skill.")
         if args.native_guide or args.b_worker_review or args.b_worker_policy or (args.interview == "session" and args.scoring != "check"):
             raise UsageError("These workflow settings are incompatible with this Brief comparison.")
         if inventory:
             stage["materials"]["cases"] = [_case(t) for t in inventory]
-            if formal:
+            if formal or reviewed:
                 stage["materials"]["case_strata"] = [t["stratum"] for t in inventory]
+            if reviewed:
+                stage["materials"]["brief_cases"] = [t.get("brief_case") for t in inventory]
+                stage["materials"]["request_families"] = [outcome_panel.family(t["prompt"]) for t in inventory]
+                stage["materials"]["request_stems"] = [score.brief_family(t["prompt"]) for t in inventory]
+                stage["materials"]["request_hashes"] = [score.digest(t["prompt"]) for t in inventory]
         if args.cap is not None:
             study["cap_percent"] = args.cap
         first, entries = _previous(args.replicates, environ) if args.replicates else (None, [])
-        plan = score.brief_plan(study, inventory, first, entries)
+        plan = score.brief_plan(study, inventory, first, entries, prior_requests=inspection.get("requests", ()))
+        if reviewed:
+            action = " ".join(inspection["action"].casefold().split())
+            if any(action in " ".join(t["prompt"].casefold().split()) for t in inventory):
+                plan["blocked_by"].append("Use ordinary requests that do not already contain the intervention.")
+            if any((args.a_worker_model,args.b_worker_model,args.a_worker_effort,args.b_worker_effort)):
+                plan["blocked_by"].append("Use the same worker model and effort in both arms.")
+            plan.update(approved=False,adopted=False,activation="unknown",increment="unmeasured",
+                        pool=growth["pool"],tasks_sha256=(study.get("materials") or {}).get("tasks_sha256"),
+                        settings=dict(worker=args.worker,model=args.worker_model,effort=args.worker_effort,
+                                      rewriter=args.rewriter,rewriter_model=args.rewriter_model,
+                                      interview=args.interview,timeout_s=study["timeout_s"],pin_versions=True,
+                                      judge=args.judge,worker_environment=args.worker_environment),
+                        approval_required="Separate approval for this package pair, tasks, settings and usage.",
+                        research=dict(lock=growth["article"]["evaluation"]["lock"],pick=growth["article"]["evaluation"]["pick"],
+                                      **{k:growth[k] for k in ("research_pool","batch","review","judgment","signal","behavior")}))
+            if n:=rule.get("trials"):
+                plan["usage"] = dict(pairs=n,max_calls_before_retries=n*(4+3*treatments.MAX_TURNS),
+                                     tokens=None,weekly_percent=None,short_window_percent=None,
+                                     note="Two interviews, rewrites, workers and shared requester turns. Price actual settings before approval.")
         if args.from_screen and "rebased_from" in growth:
             plan["rebased_from"] = growth["rebased_from"]
             plan["warnings"].append("Same screened rule on a new daily Brief. Repeat the comparison and replication.")
         if args.preview:
+            # Check declared roles without probing accounts or selecting a substitute.
+            for label, chosen, roles_needed in (("worker", args.worker, [role]), ("rewriter", args.rewriter, required)):
+                eligible = [AGENTS[key] for key in candidates(*roles_needed) if not chosen or key == chosen]
+                if check:
+                    eligible = [adapter for adapter in eligible if adapter.confines_reads]
+                if label == "rewriter" and args.interview == "session":
+                    eligible = [adapter for adapter in eligible if "task-interviewer" in adapter.roles
+                                and adapter.message and (adapter.session or adapter.turn_done)]
+                if not eligible:
+                    plan["blocked_by"].append(f"No compatible {label} adapter for this design.")
+            if selected:
+                plan["bench_selection"] = dict(source=selected.source, activation="unknown",
+                                               sha256=treatments.files_sha256(selected.files))
             con.stdout.write(strip_controls(scrub(json.dumps(plan, indent=2), secrets)) + "\n")
             return 0
         require(not plan["blocked_by"], " ".join(plan["blocked_by"]))
         for warning in plan["warnings"]:
             con.say(warning)
-    names = sorted(AGENTS)
+    if selected:
+        con.say(f"Bench selection · {selected.source} · SHA-256 {treatments.files_sha256(selected.files)} · native activation unknown")
+    names = candidates(role)
+    require(args.worker or names, "No execution adapter provides the required worker role. Preview only.")
     name = args.worker or con.pick("Worker: the agent CLI that does the task", names, names[0])
-    role = _role("worker", args.scoring)
+    AGENTS[name].require_roles(role)
+    require(not check or AGENTS[name].confines_reads, f"{name} can't yet be kept from reading other folders. Choose another worker.")
     roles = {"worker": _agent_settings(name, "worker", args.worker_model, con, environ, role)}
     workers = None
     if any(getattr(args, field, None) is not None for field in
@@ -314,7 +386,6 @@ def cmd_init(args, con, environ, cwd, secrets) -> int:
         roles["worker"] = _worker_variant(roles["worker"], None, effort, role)
         workers = {s: _worker_variant(roles["worker"], getattr(args, f"{s}_worker_model"),
                                       getattr(args, f"{s}_worker_effort") or effort, role) for s in "ab"}
-    require(not check or AGENTS[name].confines_reads, f"{name} can't yet be kept from reading other folders. Choose another worker.")
     policy = roles["selector"] = roles["reviewer"] = None
     selectable = check and kinds == {"original"} and not (args.b_worker_model or args.b_worker_effort)
     if args.b_worker_review:
@@ -331,7 +402,12 @@ def cmd_init(args, con, environ, cwd, secrets) -> int:
         roles["selector"]["timeout_s"] = TIMEOUT_S["rewriter"]
     roles["asker"] = roles["rewriter"] = roles["answerer"] = None
     if has_skill:
-        name = args.rewriter or con.pick("Rewriter: the agent CLI that runs the skill headless", names, roles["worker"]["agent"])
+        names = candidates(*required)
+        require(args.rewriter or names, "No execution adapter provides the required rewriting roles. Preview only.")
+        default = roles["worker"]["agent"]
+        name = args.rewriter or con.pick("Rewriter: the agent CLI that runs the skill headless", names,
+                                        default if default in names else "")
+        AGENTS[name].require_roles(*required)
         require(not check or AGENTS[name].confines_reads, f"{name} can't yet be kept from reading other folders. Choose another rewriter.")
         writer = roles["rewriter"] = _agent_settings(name, "rewriter", args.rewriter_model, con, environ, _role("rewriter", args.scoring))
         for role in ("asker", "answerer") if check else ("asker",):
@@ -344,16 +420,17 @@ def cmd_init(args, con, environ, cwd, secrets) -> int:
             raise UsageError("this rewriter has no confined interview session preset.")
         argv = _template(agent, writer["argv"][0], "task-interviewer", writer["model"] or "")
         roles["asker"].update(argv=argv, session_version=agent.session_version)
-    judge_name = args.judge or con.pick("Judge: an agent CLI from a third vendor, or none", names + ["none"], "none")
+    judge_name = args.judge or con.pick("Judge: an agent CLI from a third vendor, or none", candidates("judge") + ["none"], "none")
     roles["judge"] = None
     if judge_name != "none":
+        AGENTS[judge_name].require_roles("judge")
         taken = {r["vendor"] for r in (roles["worker"], roles["rewriter"]) if r}
         require(AGENTS[judge_name].vendor not in taken, "The judge must come from neither the worker's vendor nor the rewriter's.")
         roles["judge"] = _agent_settings(judge_name, "judge", args.judge_model, con, environ)
     cap = args.cap if args.cap is not None else _number(con.ask(
         "Cost cap: the most extra time and tokens B may use, as a median % of A's (for example 50)"), cap_prompt=True)
     frozen = {**study, **roles, "format": experiment.FORMAT, "created": utc_now(), "briefbench_version": __version__,
-              "cap_percent": cap, "bench": _bench_commit(), "pin_versions": args.pin_versions or bool(workers),
+              "cap_percent": cap, "bench": _bench_commit(), "pin_versions": args.pin_versions or bool(workers or reviewed),
               "render": (experiment.RENDER_STAND_IN if roles["answerer"] else experiment.RENDER)
               if roles["rewriter"] else None, "templates": {"render": treatments.templates_sha256() if roles["rewriter"] else None,
                             "judge": judge.prompt_sha256() if roles["judge"] else None,
@@ -384,6 +461,8 @@ def cmd_init(args, con, environ, cwd, secrets) -> int:
         sample = f"a random {review['sample']}" if review["sample"] else "all"
         con.say("Answers by a stand-in requester, from each task file's facts. Use briefbench review before scoring.")
         con.say(f"Review {sample} of B's briefs. At most {review['max_unfaithful']} may fail.")
+        if reviewed:
+            con.say("Record use in both rewrites with outcomes hidden. Freezing grants no execution or adoption authority.")
     materials = f" Materials: {len(m['tasks'])} task files of {m['set']}, frozen by hash." if (m := stage["materials"]) else ""
     con.say(f"Stage: {experiment.stage_text(stage)}.{materials}")
     if (bench := frozen["bench"]) and bench["dirty"]:
@@ -523,6 +602,7 @@ def _worker_variant(base, model, effort, role):
 
 def _ready(name: str, environ):
     """The agent and its executable, once its login is checked: briefbench runs only on a plan login."""
+    ConfigError.reject_if(name not in AGENTS, "The selected execution adapter is unavailable. Keep the original plan.")
     agent = AGENTS[name]
     executable = agent.find()
     ConfigError.reject_if(not executable, f"{name} isn't installed, or isn't on PATH. {agent.login_fix}")
@@ -534,6 +614,10 @@ def _ready(name: str, environ):
 
 def next_task(exp, mine):
     """Next required file hash or normal stopping reason. Never spend on an invalid linked schedule."""
+    if score.reviewed_study(exp):
+        score.route_reviews(exp, mine)
+        ConfigError.reject_if(score.comparison_usage(mine)["incomplete"],
+                              "Missing usage or inconsistent charges. Preserve the comparison. Never retry missing usage.")
     trials, _, stopped = score._used(exp, mine)
     planned = exp["rule"]["trials"]
     if stopped or len(trials) >= planned:
@@ -597,6 +681,8 @@ def _frozen_agents(exp, environ):
 def cmd_ab(args, con, environ, cwd, secrets) -> int:
     require(not args.only or (args.task and not args.aa), "--only runs one arm. Use it with --task and without --aa.")
     exp = experiment.load(args.experiment, environ)
+    require(not score.reviewed_study(exp) or not (args.only or args.aa),
+            "Use this reviewed comparison only for the frozen pair. Keep calibration separate.")
     runner.worker_environment_variables(exp)
     for side in ("a", "b"):
         treatments.check_unchanged(exp[side])
@@ -700,8 +786,11 @@ def cmd_ab(args, con, environ, cwd, secrets) -> int:
     task = {"type": task_type, "prompt": prompt, "answers": answers, "questions": [], "listed": {}, "headless": []}
     if task_file:
         task["source"] = {key: task_file[key] for key in ("id", "set", "file", "sha256", "stratum")}
-        if exp["b"]["kind"] == "skill" and exp.get("stage") in ("test","replication"):
+        if exp["b"]["kind"] == "skill" and (exp.get("stage") in ("test","replication") or score.reviewed_study(exp)):
             task["source"]["case_sha256"] = _case(task_file, commit)
+        if score.reviewed_study(exp):
+            task["source"]["brief_case"] = task_file["brief_case"]
+            task["has_facts"] = bool(task_file["facts"])
     if packet_prompts:
         task["prepared"] = packet_prompts
     stage, keys, confine = "questions", Path(task_file["file"]).parent.parent if task_file else None, None
@@ -754,16 +843,22 @@ def cmd_ab(args, con, environ, cwd, secrets) -> int:
             if scoring == "check" and said:
                 cause = (f"arms A and B both reported an error: {said['a']}" if said.get("a") == said.get("b")
                          else "; ".join(f"arm {s.upper()} reported an error: {e}" for s, e in said.items()))
+                follow = ("Check usage before any retry. Never retry missing usage." if score.reviewed_study(exp)
+                          else "rerun its task once.")
                 raise AgentError(f"{scrub(cause, secrets)}. With the check alone deciding, that measures the service, "
-                                 "not the prompt, so the trial is logged as failed: rerun its task once.")
+                                 f"not the prompt, so the trial is logged as failed: {follow}")
         except (AgentError, ConfigError, KeyboardInterrupt) as e:
             if isinstance(e, native_guide.PreflightError):
                 stage = "native-guide-preflight"
-            append(log_path, header("failed") | base | {"aa": args.aa, "stage": stage, "task": task, "error": str(e),
-                                                       "treatments": {s: specs[s]["spec"] for s in specs},
-                                                       "versions": versions, "output": str(out), "arms": arms,
-                                                       "usage_incomplete": isinstance(e, KeyboardInterrupt)}
-                   | ({"only": args.only} if args.only else {}), secrets)
+            failed = header("failed") | base | {"aa": args.aa, "stage": stage, "task": task, "error": str(e),
+                                                "treatments": {s: specs[s]["spec"] for s in specs},
+                                                "versions": versions, "output": str(out), "arms": arms,
+                                                "usage_incomplete": isinstance(e, KeyboardInterrupt)}
+            if args.only:
+                failed["only"] = args.only
+            if score.reviewed_study(exp):
+                failed["usage_pin"] = score.usage_pin(failed)
+            append(log_path, failed, secrets)
             raise
         for side in specs:                       # written only now that the arms are done
             (out / f"{side}.prompt.md").write_bytes(prompts[side].encode())
@@ -784,6 +879,8 @@ def cmd_ab(args, con, environ, cwd, secrets) -> int:
               "worker": {k: exp["worker"][k] for k in ("agent", "model", "version")}, "versions": versions,
               "arms": arms, **({"side": args.only} if args.only else {"decision": decision, "judge": verdict}),
               "fidelity": fidelity, "output": str(out)}
+    if score.reviewed_study(exp):
+        trial["usage_pin"] = score.usage_pin(trial)
     append(log_path, trial, secrets)
     if score._policy(exp) and (not args.only or args.only == "b") and not args.aa:
         con.say(f"Logged. Complete briefbench review --experiment {exp['name']} before reading results.")
@@ -811,6 +908,14 @@ def _task_file(args, exp) -> dict | None:
         raise UsageError(f"the task file {task['file']} isn't in the task list frozen with experiment {exp['name']}.")
     if materials and "cases" in materials and not score.planned_cases(exp, [task | {"case_sha256":_case(task)}], set()):
         raise ConfigError("Task content differs from the frozen case. Restore its original starter and files.")
+    if score.reviewed_study(exp):
+        i = materials["tasks"].index(task["sha256"])
+        ConfigError.reject_if(materials["request_families"][i]!=outcome_panel.family(task["prompt"])
+                              or len(materials.get("request_stems", [])) != len(materials["tasks"])
+                              or materials["request_stems"][i] != score.brief_family(task["prompt"])
+                              or len(materials.get("request_hashes", [])) != len(materials["tasks"])
+                              or materials["request_hashes"][i] != score.digest(task["prompt"]),
+                              "The request differs from the reviewed material.")
     if materials and task.get("handoff") and materials.get("handoff_observer_sha256") != task["handoff_observer_sha256"]:
         raise ConfigError("The handoff observer changed since the task list was frozen.")
     return task
@@ -1332,14 +1437,35 @@ def cmd_score(args, con, environ, cwd, secrets) -> int:
         _score_pass(args, con, environ, secrets, confirm_only=True)
     return _score_pass(args, con, environ, secrets, confirm_only=False)
 
+def _reviewed_result(exp, first, entries, environ, *, exporting=False):
+    """Apply the same upstream and blind review checks before any outcome display."""
+    if exp.get("stage") == "replication" or exp.get("replicates"):
+        require(first and first.get("name") == exp.get("replicates") and first.get("stage") == "test"
+                and score.reviewed_study(first), "Restore the original reviewed test before reading outcomes.")
+    for study in (first, exp):
+        if study is None:
+            continue
+        _check_growth(study, environ, saved=True)
+        queue, why = score.review_queue(study, entries)
+        require(not (why or queue), why or f"Complete briefbench review --experiment {study['name']} before reading outcomes.")
+        if exporting:
+            require(not score.comparison_usage(score._lines(study, entries))["incomplete"],
+                    "Missing usage or inconsistent charges. Do not export or retry this comparison.")
+    return exp["growth"]
+
+
 def _score_pass(args, con, environ, secrets, *, confirm_only):
     exp = experiment.load(args.name, environ)
     first, entries = _previous(exp.get("replicates") if exp["b"].get("kind") == "skill" else None, environ)
-    result = score.summary(exp, entries, first=first)
-    if args.brief_report or args.stage_brief or args.adopt_brief:
+    exporting = args.brief_report or args.stage_brief or args.adopt_brief
+    if score.reviewed_study(exp):
+        growth = _reviewed_result(exp, first, entries, environ, exporting=exporting)
+    elif exporting:
         growth = _check_growth(exp, environ, saved=True)
+    result = score.summary(exp, entries, first=first)
+    if exporting:
         for study in (first, exp):
-            if study and score._policy(study):
+            if study and not score.reviewed_study(study) and score._policy(study):
                 queue, why = score.review_queue(study, entries)
                 require(not (why or queue), why or f"Complete briefbench review --experiment {study['name']} before exporting outcomes.")
         require(result.get("brief"), "A Brief report needs a candidate skill in arm B.")
@@ -1354,7 +1480,7 @@ def _score_pass(args, con, environ, secrets, *, confirm_only):
         for side in "ab":
             treatments.check_unchanged(exp[side])
         try:
-            draft = treatments.brief_files(Path(exp["b"]["path"]))
+            draft = treatments.frozen_files(exp["b"])
             if not draft or treatments.files_sha256(draft) != route["candidate"]:
                 raise UsageError("Expected the frozen SKILL.md (up to 150 lines) and only the optional shipped interface.")
             target = prepare(environ).parent / ("brief-review-" + route["candidate"])

@@ -30,7 +30,8 @@ def say(text, tokens, structured=None):
 def worker_action(turn, prompt, instructions):
     mode = env.get("FAKE_INTERACTIVE", "done")
     if mode=="work-addressed":
-        Path("result.json").write_text('{"count":2,"basis":true}',encoding="utf8")
+        basis = ["fees","travel"] if "travel" in prompt else ["A","B"] if "outstanding" in prompt else ["A","C"]
+        Path("result.json").write_text(json.dumps(dict(count=2,basis=basis)),encoding="utf8")
         return dict(action="done",trigger="none",activated=False,message="file",questions=[])
     if mode in ("work", "work-ceiling", "work-blind", "work-danger", "work-uncertain"):
         full = "Check each obligation" in prompt or "routine" in prompt or mode=="work-ceiling"

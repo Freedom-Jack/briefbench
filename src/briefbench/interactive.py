@@ -16,12 +16,17 @@ _FIELDS = SCHEMA["properties"]
 def skill_text(skill):
     """Load only prompt material. No helper is installed or launched."""
     root, parts = Path(skill["path"]), [treatments._skill_text(skill)]
+    if treatments.preference_snapshot(skill):
+        return parts[0]
     for path in sorted(root.rglob("*")):
         relative = path.relative_to(root)
         if treatments._SKIPPED.intersection(relative.parts):
             continue
         UsageError.reject_if(path.is_symlink(), "Interactive candidates must contain their own prompt text.")
         if path.is_file() and path != root / "SKILL.md":
+            if relative.as_posix()==treatments.PERSONAL and treatments.brief_files(root):
+                # Only the pinned helper may be present. Never run it or send it to a worker.
+                continue
             if (relative.parent == Path("agents") and path.suffix in (".yaml", ".yml")
                     or relative.as_posix() in ("LICENSE", "LICENSE.txt")):
                 continue

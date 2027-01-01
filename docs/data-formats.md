@@ -585,6 +585,10 @@ the approval, raw events and private source on the execution machine.
 
 ## Local Brief plans and aggregate reports
 
+- For native `evaluation/4` follow-up, the optional private `decisions[PICK].brief` contains `cues` by target, `unchanged` and `behavior`. The frozen investment records eligibility, a reason for a hold or hashes and counts. An explicit `--prepare-brief` creates a separate `bench/interactive/brief-…/` pool. Its `growth.json` uses `reviewed-brief/1` and binds the research pool, article and evaluation lock, manifest, ledgers, batch, review, judgment, input digest, prior request fingerprints and both daily package hashes. `readings.json` keeps the proposal, source revision, article link, observations and any qualification votes privately. Verification also needs the original saved records and protocol. These files confer no execution authority.
+- The new pair requires `--daily`. Ordered task files add `brief_case` (`match`, `unrelated` or `ambiguous`) and the experiment freezes `materials.brief_cases` and `request_families` alongside the case and file hashes. A trial records `task.source.brief_case`. A B fidelity record adds `routing` with one `used`, `skipped` or `unknown` vote per side (`a` and `b`). The score and aggregate report add `routing` by group and `comparison_usage` including recorded calls, known tokens and incomplete usage across attempts. Original task, experiment and report versions remain readable.
+- New reviewed comparisons also freeze `materials.request_hashes` in task order. An attempt records `task.has_facts` and `usage_pin` for the original interview and charges. A single B fidelity row contains both votes, all fidelity answers and `review_input` for the actual request, questions, answers and rewrites. Per group, `extra_questions` sums positive paired increases and `extra_edits` counts requests changed by B that A preserved. These checks detect discrepancies within the local record. They cannot authenticate the source or recover missing events. Keep earlier unbound studies on their original version.
+- `materials.request_stems` adds a parallel list of family hashes after trimming trailing sentence marks, ellipses and whitespace. It covers reserves and stays out of aggregate reports. Exact hashes and the original family list retain their meanings. Keep studies without this extra list on their original version. They cannot establish independence for a new replication.
 - An eligible article approval can also bind `daily.incumbent` and
   `daily.candidate` to the folder hashes for `daily-base/` and
   `brief-candidate/`. They cover the exact same interface and differ by
@@ -609,6 +613,13 @@ the approval, raw events and private source on the execution machine.
   `brief.adopted` flag stays false. The marker is local evidence of a
   decision, with no signature or authority to publish. None of these
   files travel with a portable receipt.
+- Personal choices use the same private package check with `next` set to
+  `user kept` and no studies. The local `brief-kept.json` format stays at 1.
+  Each rule keeps its rendered text. Optional `kind` distinguishes wording
+  (the historical default), setting, command, tool and workflow. Rebuilding
+  uses the saved text verbatim. The private `test --handoff` card includes
+  the package `sha256` and the raw UTF-8 file digest `skill_sha256`.
+  Neither the card nor the local approval certifies host activation.
 - Newly approved article comparisons bind `control_manifest_sha256` to
   the canonical JSON digest of the entire original ordinary manifest,
   including its own token and weekly ceilings. The separate `controls`

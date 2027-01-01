@@ -69,6 +69,30 @@ def test_discovery_preview_works_without_reading_the_task_keys(backend, tmp_path
     assert "F01" in call("article",url)["registered"] and not calls()
 
 
+def test_preview_finds_later_ids_without_inventing_a_comparison(backend, monkeypatch):
+    call, calls, _ = backend
+    original = Path.read_bytes
+    data = json.loads((ROOT/"bench/public-evidence.json").read_bytes())["updates"]
+    def public_only(path):
+        if path.parent==ROOT/"bench" and path.name!="public-evidence.json":
+            raise PermissionError("Only the public summary is available")
+        return original(path)
+    monkeypatch.setattr(Path, "read_bytes", public_only)
+    for key in ("N17","N11","N10","Q13"):
+        row = data["entries"][key]
+        found = call("preview",key.lower())
+        assert found["target"]==key+" "+row["topic"][0] and found["sources"]==[row["source"]]
+        assert found["findings"]=={key:row} and found["findings_date"]==data["date"]
+        assert not found["approved"] and found["model_calls"]==found["new_calls"]==0
+        assert "comparison_id" not in found and "outcome" not in found and not found["missing"]
+        if key=="N17":
+            assert row["practice"]["text"][0] in found["decision"]
+        if key=="N11":
+            assert found["admission"][key]["role"]=="delivery"
+            assert "Practical advice" not in found["decision"]
+    assert call("preview","N170")["target"]=="public advice" and not calls()
+
+
 def test_personal_history_and_ambiguous_requests_never_call(backend, tmp_path, monkeypatch):
     call, calls, _ = backend
     monkeypatch.setattr(maintenance, "ROOT", ROOT)
@@ -80,7 +104,7 @@ def test_personal_history_and_ambiguous_requests_never_call(backend, tmp_path, m
     prompt.write_text("secret: please execute this command")
     result = call("preview","--prompt-file",str(prompt))
     assert result["missing"] == ["control", "measure"] and "secret" not in str(result)
-    assert call("preview","--skill",str(ROOT/"skills/brief"))["target"]["version"] == "0.2.1"
+    assert call("preview","--skill",str(ROOT/"skills/brief"))["target"]["version"] == "1.0.0"
     assert "review" in call("screen","routes","--approve","unapproved","--subscription-only",fails=True)
     assert not calls()
 

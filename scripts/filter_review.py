@@ -32,9 +32,10 @@ def phase(data, text, *, first):
     safe = {}
     for k,d in rows.items():
         origin,stage = d["origin"],d["stage"]
-        require((origin in ("shown","taught") and stage in ("check","weigh","design","stop","park"))
-                or (origin in ("task","new") and stage==origin)
+        require((origin in ("shown","taught") and stage in ("check","weigh","design","stop","park","outside"))
+                or (origin in ("task","new","opposed","background") and stage==origin)
                 or (origin=="unclear" and stage in ("unclear","check","stop")))
+        require((stage=="outside")==bool(origin in ("taught","shown") and d.get("category") in ("requirement","workflow")))
         found = d["finding"]
         if "gap" in d:
             require(origin in ("shown","taught") and stage in ("park","check")
@@ -46,10 +47,13 @@ def phase(data, text, *, first):
             require(isinstance(span,list) and len(span)==2 and all(type(x) is int for x in span)
                     and 0<=span[0]<span[1]<=len(text))
         safe[k] = dict(origin=origin,stage=stage,finding=found,spans=spans,pin=stamp(d["pin"]))
+        if "category" in d:
+            require(d["category"] in ("expression","method","available","runtime","requirement","workflow"))
+            safe[k]["category"] = d["category"]
         if "gap" in d:
             safe[k]["gap"] = d["gap"]
     ranked = picks(data["shortlist"],safe)
-    require(all(safe[i]["origin"] not in ("task","new") for i in ranked))
+    require(all(safe[i]["origin"] in ("taught","shown","unclear") and safe[i]["stage"]!="outside" for i in ranked))
     return dict(intent=stamp(data["intent"]),shortlist=ranked,picks=safe)
 
 

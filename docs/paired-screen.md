@@ -9,24 +9,24 @@ regression test remains a requirement. The host owns this routing.
 
 ## Browse the public evidence
 
-The [public findings](https://freedom-jack.github.io/briefbench/) open on
-122 source IDs. Use **Latest batch** for the 17 follow-ups. The article
+The [technique library](https://freedom-qx.github.io/briefbench/#library) opens with everyday examples. Filter by source, type or study coverage. Enter a complete technique or comparison ID to open just that record. The [January review](../bench/2027-01-01-techniques.md) explains the group ranks and corrections.
+
+[Earlier findings](https://freedom-qx.github.io/briefbench/#results) lists 122 source IDs. Open a row to copy a source-specific learning request for a manually installed Brief. The host checks the source and asks before saving. Use **Latest batch** for the 17 follow-ups from December. The article
 view and screening log retain the 9 December snapshot. Open
-[a finding](https://freedom-jack.github.io/briefbench/#results-q09)
+[a finding](https://freedom-qx.github.io/briefbench/#results-q09)
 to see the method, usage group and links back to earlier evidence.
 
 For a self-contained copy, run
 `uv run briefbench bench campaign --offline ../BriefBench.html` from
-the checkout. Open the new file directly. It bundles the three site files,
-the audited public evidence and a zero-call preview of the checkout's
+the checkout. Open the new file directly. It bundles the page, [reviewed techniques](../site/techniques.json),
+historical evidence and a zero-call preview of the checkout's
 skill against the original prompt. It refuses to overwrite an existing
 file or include private estimates. External documentation links need a
-connection. The JSON download contains only the public evidence.
+connection. The JSON download in the archive contains only historical public evidence.
 
 For a local preview run `uv run python -m http.server 8000 --bind 127.0.0.1`
 at the checkout root and open `http://127.0.0.1:8000/site/`. Stop with Ctrl+C
-when finished. The page opens the [evidence file](../bench/public-evidence.json)
-that supplied the rows. Select a row to inspect the task, grading method,
+when finished. The historical views use the [evidence file](../bench/public-evidence.json). Select a row to inspect the task, grading method,
 observed outcomes, costs and adoption decision. The [Markdown log](../bench/campaign.md)
 also works offline.
 
@@ -169,7 +169,7 @@ The private view never accepts adoption, scores or added value.
 
 ## Use Brief and check a rewrite
 
-Open **Brief** (or the `#brief` fragment). Choose your installation and
+Open **Prompt check** (or the `#brief` fragment). Choose your installation and
 copy the invocation. Use it in the host with the draft you want rewritten.
 The host supplies the model and uses its usual allowance. The browser
 does no inference. The earlier examples and the historical question study
@@ -226,6 +226,37 @@ A file describes a decision made by the local scorer.
 The page cannot certify the evidence or authorize any next step.
 
 ## Review a Brief candidate
+
+### Reviewed article comparisons
+
+For a native `evaluation/4` study, start with the [prospective fit](research-agent.md#prospective-brief-fit) and [finish the study](research-agent.md#finish-the-study). The original report is read-only. An eligible result needs a complete, metered comparison, at least two named target gains, the frozen threshold, safeguards and a positive judgment on those exact returns. A conditional judgment must reuse the original signal or condition. A stop, simulated run, imported receipt, supplied-worker result or retrospective rescore cannot prepare this pair.
+
+When `brief.action` offers a fit review, inspect the source, unchanged task, checks, predicted behavior and limits. To preserve a private pair, repeat that same report with `--prepare-brief`. Keep the original `--source-url` and `--qualification` if applicable.
+
+```text
+uv run briefbench bench article ORIGINAL --review-file READING --bank BANK --pick N --report --observations JUDGED --prepare-brief --json
+uv run briefbench init NAME --from-screen POOL --daily --preview
+```
+
+Use the returned `brief.pool` or copy `brief.daily.preview`. The second command replays the verification locally and identifies missing comparison inputs. Inspect `daily-base/` and `brief-candidate/` in the private pool. Only the conditional advice and study version should differ. If the selected daily package changes, prepare a new pair on it and review the new hashes. Preserve every prior experiment.
+
+Build a fresh ordered check-scored list with the [task file format](data-formats.md#task-files-format-1). Use independent requests that omit the advice. Mark each file with `brief_case` and its `stratum`. Use `match` for the benefit stratum, `unrelated` and `ambiguous` for the harm stratum. An ambiguous case lacks enough evidence to apply this rule. Include all three in the first planned trials. Use reserves only for the same kind of case. Inspect semantic overlap, hidden checks and the consequences of extra questions or obligations yourself.
+
+```text
+uv run briefbench init NAME --from-screen POOL --daily --preview --tasks LIST --seed-source ORIGIN --scoring check --rule fixed:COUNT --net-min 0 --strata inside,outside --cap PERCENT --worker WORKER --worker-model MODEL --rewriter REWRITER --rewriter-model WRITER_MODEL --judge none
+```
+
+Replace placeholders with the planned values. Here `inside` means match and `outside` covers both other groups. Check `blocked_by`, warnings, model settings, sample size and harm bound. The median overhead cap compares B with A. Price the full run, retries, subscription windows and human checks separately. Neither command approves work. Only after the applicable approvals, omit `--preview` to freeze and use the normal `tasks` path with that list. Keep calibration, published test and replication gates separate. Stop on missing usage.
+
+Use `briefbench review --experiment NAME` before reading outcomes. Record whether the behavior was used, skipped or unknown for each rewrite in random order. Then review B for fidelity. In `score NAME --json` compare `routing` across request groups, including missed and incorrect triggers, changes, questions, gains, losses and overhead. Check `comparison_usage` for all attempts. Neither a correct trigger nor a changed rewrite establishes a benefit. Development cannot qualify a change for adoption. Activation in the user's host remains a separate check.
+
+For a reviewed pair, the local result card and score both wait for the blind review, including the original test when reading a replication. A blocked comparison can show counts while its conclusion remains open. Keep one complete record per pair. If a request, question, answer or rewrite changed, preserve the original files and investigate the discrepancy. A second record cannot replace an unfavorable review. Inspect added questions and edits within each pair even if the group totals match.
+
+Check the entire first list against the replication, including unused reserves. Changing the final period to a question mark or an ellipsis still repeats the request. Inspect less literal overlap yourself. On a failed attempt, preserve all completed interviews and requester turns. Only the stage that failed may be partial.
+
+Reconcile both preparation subtotals with the individual calls. Count each shared requester turn once, including a turn that returned no useful facts. No requester call is needed without facts. Missing or inconsistent usage prevents continuation and export. Preserve all known costs and never repeat uncertain work. Use the original version for earlier unbound records.
+
+### Earlier article screens
 
 On a real completed article screen, a qualifying wording or clarification
 signal can create a private `growth/SKILL.md` and `growth.json` under the
@@ -418,8 +449,8 @@ and [release gates](build-plan.md#7-p4-first-public-release) still apply.
 
 ### Activate a reviewed daily Brief
 
-The first comparison uses the same installation order as the `brief`
-treatment. An existing private approval takes precedence. The installed
+The first comparison uses the same package as the `brief` treatment.
+An existing private approval takes precedence. The selected
 copy must be a self-contained manual Brief with the supported layout,
 one metadata version and exactly one output heading. The supported names
 are `Return the brief` and `Deliver and stop`.
@@ -489,9 +520,9 @@ This local decision leaves the public registry and release unchanged.
 
 ## Connect a workspace
 
-In this project, open Claude Code or Codex at the root and let it load
-the project instructions. Try “Show the existing evidence for F19.
-Preview only.” The host can look up records without starting a worker.
+With [Brief](using-brief.md) installed,
+invoke Brief explicitly using the host's own controls. Try `--bench F19`.
+The host can look up records without starting a worker.
 For an explicit command use `uv run briefbench bench preview F19 --history`.
 The host you ask and the worker a plan would run are separate choices.
 The default paired recipe uses Codex. Select `--worker claude-code`
@@ -504,14 +535,18 @@ Actual subscription and host behavior still need on-device acceptance.
 Start from this checkout. Run `uv sync --locked --python 3.15` and `uv run briefbench bench --help`.
 To work from another project, install the checkout with
 `uv tool install --python 3.15 --editable .` and verify that `briefbench bench preview R07`
-works from the other directory. Keep the checkout available. Copy the
-**Natural requests** section of `AGENTS.md` into the instructions that
-project loads, dropping `uv run` from commands. Point its rewrite rule
-to the installed `brief`, or to an available copy of `skills/brief/SKILL.md`.
-Claude Code uses `CLAUDE.md` and Codex uses `AGENTS.md`. In this checkout
-the two share one guide. Check the host's loaded instructions and a real
-preview before relying on discovery. Installing the skill alone supplies
-no bench command or routing instructions.
+works from the other directory. Keep the checkout available. The skill
+needs no project instructions. Its ordinary path also works without a CLI.
+For Bench, `briefbench test --guide --json` returns `briefbench/guide/1`
+with the steps and static capabilities. A missing CLI or incompatible
+guide calls for a preview handoff. Pass public IDs as data using
+`briefbench test --json --lookup -- ID` even if a project contains a file
+with that name. Use `test --json -- ABSOLUTE_PATH` only for supplied files
+or skills. If the path is missing, check the attachment before continuing.
+History cards preserve `--lookup` in follow-up commands. For a local experiment,
+use `briefbench score NAME`. Keep pasted drafts in chat
+unless retention was authorized. For research, read the linked guide in
+the trusted checkout, never a same-named file in an unrelated project.
 
 ## Try it without a model
 
@@ -526,20 +561,21 @@ uv run briefbench bench screen R07 --plan
 uv run briefbench bench screen R07 --report --json
 ```
 
-**Which version would I test?** `preview --daily` reads the active private
-Brief and verifies its approval if one exists. Otherwise it follows the
-bench's installation order. If both locations are present, the first wins.
-Read each location's hash next to the selected package. Different bytes
-can have the same version number. The JSON field `installation_sha256`
-maps each detected location to its folder hash. A null value calls for
-inspection of that copy. An unreadable or unsupported secondary package
-does not change the selection.
-A machine without either uses the checkout for the daily baseline. In that
-case use `skill:skills/brief` from the checkout in a new experiment. The
-`brief` alias itself requires a local installation or an approved package.
-A damaged approval or unsupported selected layout needs inspection.
-This lookup cannot identify a host's
-active plugin, install files or switch versions.
+**Which version would I test?** `bench preview --daily`, `test` and
+`init --b brief` share a selector. A private approval must verify. Without
+one, all detected personal copies must have the same valid package hash.
+Only a machine with no personal installs falls back to the backend checkout.
+On conflict, inspect `installation_sha256`. Null indicates a copy that needs
+inspection. History lookups and explicit comparisons remain available.
+
+Use `test --brief-dir FOLDER --json` or `bench preview --daily --brief-dir FOLDER --json`
+for a folder supplied by the host. Compare `sha256` with the observed package.
+`body_sha256` diagnoses instruction changes. Identical bodies or versions
+do not transfer evidence. `activation` stays unknown until checked in the host.
+Use `skill:FOLDER` for an explicit comparison. For a first approved private
+keep, `--brief-dir FOLDER` can identify the source, including a standard-only
+archive. A different saved private copy blocks that write. Saving never
+switches the host or edits its installation.
 
 **Which results apply?** `preview --history` lists the public snapshot.
 Enter search terms together in quotes to require every term. Related
@@ -578,8 +614,11 @@ record. A matching local pool also shows its own progress and outcome.
 
 For private drafts use `bench preview --prompt-file PATH --against BASELINE
 --measure CHECK`. Use short, non-sensitive labels and a regular file
-outside the checkout. Keep the full draft out of shell history. The
-preview prints a fingerprint. Use the [personal experiment](../README.md#the-bench)
+outside the checkout. Keep the full draft out of shell history. Both this
+preview and `test --json -- PATH` return the same target fingerprint,
+`missing` fields and `next_action`. Ask for missing choices together. A whole
+prompt remains a prompt. Use `--as-snippet` only for advice to append.
+Use the [personal experiment](bench-preview.md#the-bench)
 for a local rewriting skill, with `original` against `skill:FOLDER` and
 the default two-step rule. The shared bank has no authority to execute
 an arbitrary pasted task. A new private comparison needs a judgeable
@@ -606,7 +645,7 @@ A new article must identify an independently checkable consequence.
 Adding a list of sources alone leaves no eligible treatment. The following
 instructions cover historical records and the original protocol.
 
-For Q09, `uv run briefbench test Q09` shows the registered source before
+For Q09, `uv run briefbench test --lookup -- Q09` shows the registered source before
 any return. Check each private receipt with `uv run briefbench bench receive FILE`.
 After review, add `--save` to include it in local history. A control-only
 card means that treatment is unverified. A treatment receipt also carries
@@ -633,9 +672,9 @@ would be a separate experiment.
 
 ### Private history
 
-Run `uv run briefbench test ID` for a card, or pass a source URL to find
+Run `uv run briefbench test --lookup -- ID` for a card, or pass a source URL to find
 IDs. A clean checkout reads the public `updates` index as well as the
-historical grades. Use `uv run briefbench test "Q02 Q16"` to look up a
+historical grades. Use `uv run briefbench test --lookup -- "Q02 Q16"` to look up a
 group. A current finding and any conditional advice appear first.
 The historical section retains its own verdict and counts. The public
 [reconciliation](../bench/2026-12-18-findings.md#reconciliation-on-20-december)
@@ -643,22 +682,78 @@ lists corrected classifications and limitations. `bench preview --history`
 accepts explicit IDs and returns a separate `findings` map. Multiple IDs
 can point to one usage group. A lookup has no execution authority.
 
-The default next step is inspection. A user may explicitly choose personal
-wording even when a source comparison was unfavorable. Review the exact
-condition, fit, risks and user requirements. Never propose saving a model
-setting, native command, workflow, extra deliverable or goal change as a
-prompt-editing rule. Put one UTF-8 line of at most 2,048 characters in a
-private file outside Git, with a nonempty condition and instruction.
+**Keep a preference.** In Brief 1.0, [learn from a passage](using-brief.md#learn-from-a-source) and choose which suggestions to keep. The installed helper and the checkout share the private record. The host reads verified choices for everyday requests and skips unrelated or conflicting suggestions.
+
+**Older portable candidate.** To reproduce [the earlier protocol](bench-preview.md#try-the-portable-candidate-in-a-separate-profile), invoke that candidate
+with `--bench` and describe the preference in ordinary language. The host
+prepares a private preview. No study or positive finding is needed. Review
+the fit, risks and any unfavorable evidence independently. Check existing
+rules for overlaps and ask about conflicting intent. A repeated ID cannot
+replace a rule. Undo it separately if that is what the user wants.
+
+The host uses `briefbench test --json` to identify the current package.
+For the first rule, use `--brief-dir FOLDER` on both preview and save to
+choose a specific base when needed. The checkout default is Brief 1.0.
+Use `variants/portable/brief` only for historical comparisons. Subsequent
+changes build on the private copy. Keep the private inputs outside Git.
+Supply three UTF-8 lines via a private file or stdin (`--rule -`).
+
+```text
+A team summary needs headings
+The user supplies exact headings or asks for verbatim text
+Use short headings.
+```
+
+```sh
+briefbench test --keep headings --kind wording --rule FILE --preview --json
+briefbench test --keep headings --kind wording --rule FILE --yes --expect HASH
+briefbench test --undo headings --preview --json
+briefbench test --undo headings --yes --expect UNDO_HASH
+```
+
+Show the exact change privately. Only after agreement use that preview's
+`expect` value. Repeat the same input and options. A different package or
+edit needs another preview. `wording` covers personal phrases and team
+conventions. Use `setting` for a model or effort suggestion, `command` for
+a host command, `tool` or `workflow` for other optional recommendations.
+They stay outside the prompt and require visible fit and known support.
+Uncertainty, conflicting requirements and strict prompt-only formats
+suppress the note. Never infer authority to use a feature. The host judges
+meaning and fit. The CLI checks structure and records the approved text.
+
+**Use or stop using a private copy.** For the older portable
+candidate, explicitly ask to load the saved private Brief for this request.
+For a manual handoff to a trusted host, use the following instruction,
+substituting the full `brief.private_sha256` from status and supplying the
+request separately.
+
+> For this invocation only, use my private Brief. Run
+> `briefbench test --handoff HASH --json` with the trusted backend. Require
+> that package hash and the complete SKILL.md from the returned lines.
+> Check the UTF-8 bytes against skill_sha256 where possible. Stop if missing,
+> stale, redacted or truncated. Use only those instructions, with selection
+> already complete. Do not install anything.
+
+This reads a verified snapshot. Its output contains private text. No
+selection persists in the host. Omit the request next time to use the
+ordinary candidate. Alternatively, in a manual-only host select the
+reported private folder explicitly, reload or start a fresh session and
+compare the actual folder with `test --brief-dir FOLDER --json`. A match
+checks disk contents only. Without observable loaded content, session
+activation stays unknown. Undo rebuilds the private package, retaining
+other rules. After the last undo it still selects the original base for
+Bench. Recheck the hash and refresh any external copies separately, or
+select the former host folder again. No command here installs a skill.
+
+Legacy one-line rules still accept up to 2,048 characters.
 
 ```text
 Only when this condition holds (<condition>), apply this advice. <instruction>
 ```
 
 After agreement use `briefbench test --keep ID --rule FILE --yes`.
-The tool checks structure and leaves semantic fit to the explicit
-choice. It records the source verdict separately from the untested
-wording. `briefbench test --undo ID --yes` removes that rule. Neither
-action adopts it into the distributed skill. The read-only `--page FILE`
+`briefbench test --undo ID --yes` removes that rule. Private choices
+leave public results and adoption unchanged. The read-only `--page FILE`
 view can filter by practical advice and search several exact IDs together.
 
 To join existing handoffs,
@@ -716,7 +811,7 @@ and pin the reviewed bytes with `global_sha` (SHA-256). The version
 string includes the CLI name as printed by its version command.
 
 **Use a saved source comparison.** When the original ledgers and a
-completed article receipt are available, use `uv run briefbench test ID`
+completed article receipt are available, use `uv run briefbench test --lookup -- ID`
 to find the treatment receipt hash. Supply it in a top-level `receipt`
 field. Under `pairs`, use the existing case IDs and supply only a neutral
 `goal` per task, plus optional `values`. Omit `answers` and `sources`.

@@ -4,6 +4,16 @@ Versions of the `brief` skill, newest first. The bench has its own version, in `
 
 A skill version is the `metadata.version` in [SKILL.md](skills/brief/SKILL.md). [plugin.json](plugin.json) carries the same number, because Claude Code compares it to offer an update. Each entry also gives the bench's hash of the skill folder (`scripts/package_skill.py` prints it), the identity experiments record. A test checks that the newest entry matches the folder as it is, so a change to `skills/brief/` needs a new version and entry. A release is the git tag `brief--v<version>` and a GitHub release with the reproducible ZIP.
 
+## brief 1.0.0 (2027-01-01)
+
+Bench hash: `979150205cfd8d55ffd7f49ad38884012f7b21cf3395225db4f56a22d7110296`
+
+- Call Brief with an ordinary request. The host continues authorized work here. Ask for just a prompt when you want to copy it elsewhere.
+- Give Brief an article with `--bench` and choose techniques by number. Skip testing or compare a subset first. Confirm additions to the same Brief. Ask to start blank, list choices or remove one at any time.
+- The ZIP includes an offline Python helper and the MIT license. Personal choices stay outside the installation and share the same record as BriefBench.
+- Bench 0.1 offers optional comparisons. A personal choice makes no claim about effectiveness. The new skill starts a new experiment. Earlier observations retain their original versions.
+- A person reviewed five requests per host. Nine initial replies passed and one Claude Code reply was uncertain. Check strict formats and endings. The checks could not trace every individual edit through execution. See the [acceptance record](https://github.com/Freedom-QX/briefbench/blob/brief--v1.0.0/docs/skill-acceptance.md#brief-10-release-check).
+
 ## brief 0.2.1 (2026-11-29)
 
 Bench hash: `b2771211b6b8bb83675adf1c38cb06cdce1262f5e58d4ba248a95716a24b46b8`

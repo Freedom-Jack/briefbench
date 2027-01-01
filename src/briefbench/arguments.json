@@ -35,7 +35,7 @@
   },
   "workflows": {
     "bench": ["bench.py", "prepare, run or report the shared development bench"],
-    "test": ["user_entry.py", "preview a technique, inspect results or manage private Brief rules"],
+    "test": ["user_entry.py", "read an article, inspect results or manage choices in Brief"],
     "tasks": ["run_tasks.py", "run a frozen task list"],
     "review": ["review_briefs.py", "review brief fidelity with outcomes hidden"],
     "plan": ["plan_trials.py", "plan a confirmatory comparison without model calls"],
@@ -136,6 +136,7 @@
     "development-study": ["study-mode"]
   },
   "bench": {
+    "acceptance": "freeze a complete assignment and compare both deliveries including quality",
     "preview": "look up a claim or plan a private comparison without any model calls",
     "screen": "plan or resume a frozen paired development screen",
     "article": "inspect sources or compare one reviewed claim with shared controls",
@@ -257,6 +258,8 @@
     "--coverage": {"type": "Path", "help": "look up an exact ID in a local coverage CSV with --history"}
   },
   "preview-comparison": {
+    "--brief-dir": {"type": "Path", "help": "with --daily, inspect the exact Brief folder supplied by the host"},
+    "--as-snippet": {"action": "store_true", "help": "the prompt file is advice to append to an ordinary request"},
     "--against": {"type": "strip"},
     "--measure": {"type": "strip"}
   },
@@ -264,10 +267,12 @@
     "original": {"help": "public URL for lookup, or private draft JSON outside checkout"},
     "--source-url": {"help": "source of a local article, prompt file or skill folder"},
     "--review-file": {"type":"Path", "help":"apply a host reading bound to this original"},
+    "--decision": {"type":"Path", "help":"check private practice advice and narrow offline preparation after reading"},
     "--seal": {"action":"store_true", "help":"privately preserve the first reading alone, before returning any earlier evidence or task choices"},
     "--controls": {"action":"store_true", "help":"select the shared ordinary side of a saved private work panel with --pick"},
     "--qualification": {"type":"Path", "help":"blind readings of the ordinary side before a private work comparison"},
     "--prepare": {"action":"store_true", "help":"construct the full frozen worker inputs locally with --pick N --plan, without execution"},
+    "--prepare-brief": {"action":"store_true", "help":"with --pick N --report --observations, preserve a qualifying one-rule daily comparison privately, without calls"},
     "--retain": {"action":"store_true", "help":"preserve local work products and attempts from observations or a selected ledger report"},
     "--regrade": {"metavar":"EVIDENCE", "help":"recheck preserved private products without generation, optionally attach new measurements with --observations"},
     "--summary": {"action":"store_true", "help":"compact host queue and results for a reading without --pick"},
@@ -312,12 +317,16 @@
     "--json": {"action": "store_true"}
   },
   "test": {
+    "--lookup": {"action": "store_true", "help": "look up an ID, search or URL without treating the subject as a path, experiment name or stdin"},
+    "--decision": {"type":"Path", "help":"check private practice advice for this lookup or reviewed article"},
+    "--brief-dir": {"type": "Path", "help": "inspect a specific folder for compatibility or a comparison"},
     "subject": {"nargs": "?", "help": "an ID such as R07, search words, a link, a skill folder, a file, - for text on stdin, or a local experiment"},
+    "--as-snippet": {"action": "store_true", "help": "treat the supplied file or stdin as advice to append to an ordinary request"},
     "--json": {"action": "store_true", "help": "machine-readable card"},
-    "--guide": {"action": "store_true", "help": "print the steps an agent follows for /brief --bench"},
+    "--guide": {"action": "store_true", "help": "show the steps for an explicit Brief --bench request, plus adapter capabilities with --json"},
     "--evaluation": {"action": "store_true", "help": "read the original or preview a reviewed offline evaluation draft"},
     "--review-file": {"type":"Path", "help":"host reading for --evaluation"},
-    "--explain": {"action":"store_true", "help":"include private passages, assumptions and study design locally with --review-file"},
+    "--explain": {"action":"store_true", "help":"include private details locally with --lookup or --review-file"},
     "--inventory": {"action":"store_true", "help":"inspect the legacy extraction diagnostic for --evaluation"},
     "--bank": {"type": "Path", "help": "preview prospective coverage for one historical ID or apply the same edition as bench article --bank"},
     "--observations": {"type": "Path", "help": "show the frozen evaluation result and inclusion advice"},
@@ -325,8 +334,12 @@
     "--against": {"type": "strip", "help": "the comparator for a private prompt or skill"},
     "--measure": {"type": "strip", "help": "the success check for a private prompt or skill"},
     "--keep": {"metavar": "ID", "help": "save your own untested conditional rule by explicit choice, regardless of the source verdict"},
-    "--rule": {"type": "Path", "help": "a file with the agreed rule, starting 'Only when this condition holds ('"},
-    "--undo": {"metavar": "ID", "help": "remove a kept rule from your private Brief"},
+    "--rule": {"type": "Path", "help": "private UTF-8 file or - for stdin. With --kind supply three lines (when, skip, advice), otherwise a legacy conditional rule"},
+    "--kind": {"choices": ["wording", "setting", "command", "tool", "workflow"], "help": "personal wording or an optional suggestion outside the prompt"},
+    "--preview": {"action": "store_true", "help": "inspect a private change before agreement, without saving"},
+    "--expect": {"metavar": "SHA256", "help": "apply only the previewed change with --yes (required for --kind)"},
+    "--handoff": {"metavar": "SHA256", "help": "inspect a legacy comparison snapshot by full hash. Output is private"},
+    "--undo": {"metavar": "ID", "help": "remove a chosen technique from Brief"},
     "--rebase": {"action": "store_true", "help": "reapply kept rules to this checkout's Brief"},
     "--yes": {"action": "store_true", "help": "the user's explicit yes for --keep, --undo or --rebase"},
     "--page": {"type": "Path", "help": "write a read-only history page to this new file"}

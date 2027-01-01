@@ -10,9 +10,29 @@ The five-article set comes from [More case studies: famous practitioners](docs/r
 
 ## Resume here
 
-Use this checkout's [article workflow](docs/research-agent.md#filtering-starts-with-the-supplied-material). The daily Brief remains 0.2.1. Selective reading and named requests are available here. Prior full audits do not establish their accuracy or savings. [Independent acceptance](docs/filtering-review.md) is a separate task.
+**Brief 1.0 release.** [Brief 1.0](docs/using-brief.md) is the only daily skill. Choosing a technique is personal. [Bench 0.1](docs/bench-preview.md) supplies optional comparisons. Keep [native acceptance](docs/skill-acceptance.md#brief-10-release-check) and new public results separate. Earlier runs stay attached to their exact versions.
+
+The [January review](bench/2027-01-01-techniques.md) covers 60 source groups. Its 20 comparisons tested individual changes. Both hosts completed the [same-package check](docs/skill-acceptance.md#native-observations-on-1-january-2027). The maintainer accepted the uncertain judgment and incomplete execution trace as documented limitations for 1.0. Reopen fidelity work for a reproducible change in meaning, permissions or requested output. New experiments need separate approval.
+
+Use the [current scope](docs/design.md#current-research-decisions) for ordinary research. Check the [ordinary acceptance protocol](docs/filtering-review.md#ordinary-research-acceptance) separately from frozen full audits. Offline repairs cannot establish improvement on unseen work. Keep all existing locks.
+
+**Whole-assignment comparisons.** The [private acceptance route](docs/acceptance.md) preserves duplicate inputs, requires separate work on both sides and checks quality among eligible deliveries. The source review found that some named operations extend the original advice, especially model substitutions, role placement, review criteria and who asks a follow-up. Keep those differences visible in the preview. Verify the source passage, related or retired advice, delivery conditions and independent quality checks before each separate study. A measured application on a different host cannot activate a daily change.
+
+Use this checkout's [article workflow](docs/research-agent.md#filtering-starts-with-the-supplied-material). Use the [0.2.1 reference](variants/reference-0.2.1/brief/SKILL.md) for its historical comparisons. Selective reading and named requests are available here. Prior full audits do not establish their accuracy or savings. [Independent acceptance](docs/filtering-review.md) is a separate task.
 
 **Development focus.** Determine whether a technique improves Brief on ordinary requests and whether it stays out of unrelated ones. Keep findings traceable to their comparisons, candidate rules and adoption decisions. Use the assigned study record for its inputs, progress, reviews and approvals.
+
+<details>
+<summary>Earlier verification notes for specific revisions</summary>
+
+**Pending offline verification.** The [Mac check of dc66378](https://github.com/Freedom-Jack/briefbench/blob/5aacd3208ce42c06a240dc082976c0e055086ba6/orders/20261226-021001-283/RESULT.md) passed the three distinct earlier failures and all 1,972 executed cases. Two Windows checks were skipped and ten live tests excluded. The session exited 1 because a concurrent maintenance query wrote to the monitored temporary data directory. Keep unrelated checks in separate homes. Verify the revised usage, blind review and result entry points and obtain a clean offline exit. The counterexamples came from altered synthetic records. No user benefit or native activation was measured.
+
+- [Research judgments at 5041eff](https://github.com/Freedom-Jack/briefbench/blob/40592322e56fe3dd0121961a4a71828936106fea/orders/20261225-205430-23824/RESULT.md). Check that contradictory shared settings stop a comparison, changing an unrelated requirement cannot change the forecast score, and a simulated control stop remains untested. A rejected judgment must leave no new retained snapshot.
+- [Portable invocation at 4b70703](https://github.com/Freedom-Jack/briefbench/blob/49c061b7bc7d5f96aff03ef08c8d78fca8bd7fa3/orders/20261225-210846-30739/RESULT.md). Follow history links in a directory with a same-named file. Verify that missing paths stop and that maintenance notices preserve execution blockers. Native host behavior still needs separate acceptance.
+
+</details>
+
+Verify the [native article to daily comparison](docs/paired-screen.md#reviewed-article-comparisons) with [offline fixtures](tests/test_brief_evidence.py) and independent counterexamples. Inspect the exact conditional change, both ledgers and the behavior on fresh requests. A simulated positive result must leave the daily Brief alone. Actual effect, host acceptance and adoption remain open.
 
 **Carry forward.** Preserve stopped ledgers, the H and U usage locks, the reports-1 hold and the closed I panel. Never repeat missing usage. Check the [bench protocol](docs/bench.md) before any execution. Past budgets confer no authority.
 

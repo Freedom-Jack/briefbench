@@ -124,9 +124,9 @@ export function searchText(e, group) {
 // ---------------------------------------------------------------------------------------------
 // Page code. Runs only in a browser.
 
-const REPO = "https://github.com/Freedom-Jack/briefbench";
-// The 9 December records cite that revision's runtime and reports. Review with the next evidence snapshot.
-const RECORDS = `${REPO}/blob/87fd63cf172b73dd5b805dde199b744ba811d9ec`;
+const REPO = "https://github.com/Freedom-QX/briefbench";
+// Public commit containing the historical evidence and the documents cited below.
+const RECORDS = `${REPO}/blob/c9cd95714ed3ab6d685a2d2db297afc206156392`;
 // The deployed site serves the evidence next to index.html; a local preview of the repository reads it in place.
 export const EVIDENCE = { deployed: "./public-evidence.json", repository: "../bench/public-evidence.json" };
 
@@ -604,8 +604,13 @@ function wireDetails() {
 
 function route({ initial = false } = {}) {
   const hash = location.hash.slice(1).toLowerCase();
-  if (!hash) return showView(landing);
-  if (Object.hasOwn(views, hash)) return showView(hash);
+  if (!hash || hash==="home" || hash==="library") return showView(landing);
+  if (Object.hasOwn(views, hash)) {
+    showView(hash);
+    if (initial) document.getElementById("library").scrollIntoView();
+    return;
+  }
+  if (hash.startsWith("tips-") && openTip) return openTip(hash.slice(5));
   if (hash.startsWith("results-")) return openFinding(hash.slice(8));
   const cmp = hash.startsWith("cmp-") ? comparisonsById.get(hash.slice(4)) : null;
   const entry = cmp ? cmp.sources[0] : model.entries.find((e) => e.id.toLowerCase() === hash);
@@ -668,11 +673,19 @@ async function load() {
 function fail(error) {
   const status = document.getElementById("status");
   status.hidden = false;
+  linkRecords();
+  document.getElementById("evidence-link").closest(".meta").hidden = true;
+  const local = location.protocol === "file:", embedded = document.getElementById("offline-snapshot");
   status.replaceChildren(
-    h("p", {}, h("strong", {}, "The evidence file did not load. "), error.message),
-    h("p", {}, "To preview locally, serve the repository root with ", h("code", {}, "uv run python -m http.server 8000 --bind 127.0.0.1"),
-      " and open ", h("code", {}, "http://127.0.0.1:8000/site/"), ". Opening the file directly does not work. You can also read ",
-      h("a", { href: `${RECORDS}/bench/campaign.md` }, "bench/campaign.md"), " on GitHub."));
+    h("p", {}, h("strong", {}, caption("The library could not load. ", "技巧库暂时无法加载。")),
+      caption("The example above still works. ", "上方演示仍然可用。"),
+      h("a", {href:RECORDS+"/bench/campaign.md"}, caption("Read the log on GitHub", "在 GitHub 阅读记录"))),
+    ...(local ? [embedded ? h("p", {}, caption("Rebuild the offline file from a trusted checkout.",
+      "请从可信的源码目录重新生成离线文件。")) :
+      h("p", {}, caption("From the repository root run ", "在仓库根目录运行 "),
+        h("code", {}, "uv run python -m http.server 8000 --bind 127.0.0.1"),
+        caption(" and open ", "，然后打开 "),h("code", {}, "http://127.0.0.1:8000/site/"))] : []),
+    h("details", {}, h("summary", {}, caption("Technical details", "技术详情")), h("p", {}, error.message)));
 }
 
 
@@ -1251,24 +1264,31 @@ function outcomeText(run) {
 
 let landing = "compare";
 let openFinding = () => {};
-const views = { results: "results-view", compare: "leaderboard", brief: "brief-view", log: "source-log" };
+const views = { tips: "tips-view", results: "results-view", compare: "leaderboard", brief: "brief-view", log: "source-log" };
 function showView(selected) {
   closeDetail();
   const writing = selected === "brief";
   document.body.classList.toggle("using-brief", writing);
-  const title = document.querySelector(".hero h1"), intro = document.querySelector(".hero .lede");
+  const title = document.getElementById("library-title"), intro = document.querySelector(".hero .lede");
   title.dataset.original ??= title.textContent;
   intro.dataset.original ??= intro.textContent;
-  title.textContent = writing ? caption("Rewrite a prompt with Brief", "用 Brief 改写提示词") : title.dataset.original;
+  title.textContent = writing ? caption("Check a rewrite", "核对改写") : title.dataset.original;
   intro.textContent = writing ? caption("Prepare a draft here, ask your installed skill to rewrite it, then check the result.",
     "准备草稿，交给已安装的 Skill 改写，再回到这里核对原意和要求。") : intro.dataset.original;
+  document.querySelector(".archive-meta").hidden = selected === "tips" || writing;
+  if (selected === "tips") {
+    intro.textContent = caption("Find a technique. Copy its source to Brief and decide whether to keep it.",
+      "挑一招，复制到 Brief 核对原文，再决定要不要收下。");
+  }
   if (selected === "results") {
     intro.textContent = caption("Search by source or technique. Open a finding to check the task, evidence and limits.",
       "按出处或技巧搜索。展开一条记录，查看适用场景、证据和限制。");
   }
-  document.title = title.textContent + " · BriefBench";
+  const top = ["", "#home", "#library"].includes(location.hash);
+  document.title = top ? caption("Brief · Pick a tip. Ask as usual.", "Brief · 技巧你选，提问照旧") :
+    title.textContent + " · Brief";
   const language = document.getElementById("other-language");
-  if (language) language.href = "?lang=" + caption("zh", "en") + "#" + selected;
+  if (language) language.href = "?lang=" + caption("zh", "en") + (top ? location.hash : "#" + selected);
   for (const [key, id] of Object.entries(views)) {
     document.getElementById(id).hidden = key !== selected;
     document.getElementById(key + "-tab").setAttribute("aria-pressed", String(key === selected));
@@ -1967,37 +1987,43 @@ function roundCard(r) {
         "两种假设与已观察结果一致。仍需核查缺失原因。")), briefNotes(b));
 }
 
+export function rewritePrefix(host, t=caption) {
+  return host + t(" Return only an improved prompt. Do not perform the task.\n", " 只返回改写后的提示词，不执行其中的任务。\n");
+}
+
 function briefLauncher() {
-  const t = caption, data = model.data;
-  const invocation = h("input", {readonly:true, value:"$brief", "aria-label":t("Command", "调用方式")});
+  const t = caption;
+  const invocation = h("textarea", {readonly:true, rows:2, "aria-label":t("Rewrite only", "只改写提示词")}, rewritePrefix("$brief"));
   const alert = h("span", {role:"status", class:"brief-hint"});
   const host = h("select", {"aria-label":t("Your installation", "安装方式"), onchange:event => {
-    invocation.value = event.target.value;
+    invocation.value = rewritePrefix(event.target.value);
     alert.textContent = "";
   }}, h("option", {value:"$brief"}, "Codex"),
   h("option", {value:"/brief:brief"}, t("Claude Code · plugin", "Claude Code · 插件")),
-  h("option", {value:"/brief"}, t("Claude Code · linked folder", "Claude Code · 目录链接")));
+  h("option", {value:"/brief"}, t("Claude Code · linked folder", "Claude Code · 目录链接")),
+  h("option", {value:t("Use the Brief skill to improve this prompt.", "请用 Brief 技能改写这条提示词。")},
+    t("Other host · explicit request", "其他宿主 · 明确请求")));
   const copy = h("button", {type:"button", class:"brief-button", onclick:async () => {
     const command = invocation.value;
     try {
       await navigator.clipboard.writeText(command);
-      alert.textContent = t("Copied ", "已复制 ") + command;
+      alert.textContent = t("Copied. Append your draft.", "已复制，请在后面粘贴草稿。");
     } catch {
       invocation.focus();
       invocation.select();
       alert.textContent = t("Select Copy on your device.", "已选中，请用系统复制。");
     }
-  }}, t("Copy", "复制"));
+  }}, t("Copy prefix", "复制前缀"));
   const tools = h("div", {class:"brief-tools install-tools"}, host, invocation, copy, alert,
-    h("a", {href:RECORDS + "/README.md#install"}, t("Install Brief", "安装 Brief")));
+    h("a", {href:REPO + "#install"}, t("Install Brief", "安装 Brief")));
   const card = h("article", {class:"brief-card"},
-    h("p", {class:"brief-phase"}, "Brief ", data.brief_version, " · ", t("Reference skill", "实验性参考版本")),
+    h("p", {class:"brief-phase"}, "Brief 1.0 · ", t("Prompt only", "只改写提示词")),
     h("h2", {}, t("Use Brief directly in your host", "在宿主里直接使用 Brief")),
     h("p", {}, t("Put the command before a draft or clearly identify a previous request. Return here only if you want to compare.",
       "在草稿前加上调用方式，也可以明确指向上一条请求。想核对变化时再回到这里。")),
-    h("p", {}, t("Brief keeps requirements, asks up to three questions when they matter and leaves a clear prompt unchanged. It never runs the task.",
-      "Brief 保留原要求，只在答案会改变结果时追问，最多三个问题。足够清楚的提示词可以原样返回。它不会执行任务。")),
-    h("p", {class:"brief-hint"}, h("a", {href:RECORDS + "/README.md#install"}, t("Installation", "安装指南")), " · ",
+    h("p", {}, t("For a rewrite, explicitly ask for a prompt only. For an ordinary task, the host continues work within your permissions.",
+      "只想改写时请明确说“只给我提示词”。普通任务会在当前对话中按你的授权继续。")),
+    h("p", {class:"brief-hint"}, h("a", {href:REPO + "#install"}, t("Installation", "安装指南")), " · ",
       t("Calling the skill uses your host’s model. This page makes no calls.", "调用 Skill 使用宿主模型，本页不调用模型。")),
     h("details", {}, h("summary", {}, t("See an earlier example · 0.2.0", "查看旧版真实示例 · 0.2.0")),
       h("blockquote", {}, "Write up the results of the caching experiment for the team."),
@@ -2110,7 +2136,7 @@ function briefCheck(host, tools) {
       copied.textContent = t("Text selected below. Copy it on your device.", "下方已选中完整内容，请用系统复制。");
     }
   }});
-  const draftCopy = copy(() => host.value + " " + source.value,
+  const draftCopy = copy(() => rewritePrefix(host.value) + source.value,
     t("Draft copied. Paste it in the host when ready.", "已复制草稿，确认后可粘贴到宿主。"));
   const rewriteCopy = copy(() => brief.value, t("Rewrite copied.", "已复制改写结果。"));
   rewriteCopy.textContent = t("Copy rewrite", "复制改写结果");
@@ -2289,17 +2315,17 @@ export async function readBriefEvidence(bytes, name) {
 
 // Use the same path, zero byte, content, zero byte sequence as treatments.files_sha256.
 export async function readBriefFolder(files, expected) {
-  if (files.length < 1 || files.length > 2) throw new Error("layout");
+  if (![1,2,4].includes(files.length)) throw new Error("layout");
   const paths = new Map(), roots = new Set();
   for (const file of files) {
     const [root, ...parts] = file.webkitRelativePath.split("/");
     const key = parts.join("/");
-    if (!root || !["SKILL.md","agents/openai.yaml"].includes(key) || paths.has(key) ||
+    if (!root || !["SKILL.md","agents/openai.yaml","scripts/personal.py","LICENSE"].includes(key) || paths.has(key) ||
         !file.size || file.size > 1024 * 1024) throw new Error("layout");
     roots.add(root);
     paths.set(key, file);
   }
-  if (roots.size !== 1 || !paths.has("SKILL.md")) throw new Error("folder");
+  if (roots.size !== 1 || !paths.has("SKILL.md") || (paths.size > 1 && !paths.has("agents/openai.yaml"))) throw new Error("folder");
   const bytes = [], zero = new Uint8Array([0]);
   let skill;
   for (const key of [...paths.keys()].sort()) {
@@ -2311,7 +2337,7 @@ export async function readBriefFolder(files, expected) {
   const text = new TextDecoder("utf-8", {fatal:true}).decode(skill).replace(/\r\n?/g, "\n").replace(/\n$/, "");
   const lines = text.split("\n");
   if (lines.length > 150) throw new Error("length");
-  return {lines, packaged:paths.size === 2};
+  return {lines, packaged:paths.size > 1};
 }
 
 export function briefDiff(a, b) {
@@ -2539,10 +2565,10 @@ export function filterFindings(all, query, scope, stage, labels) {
   });
 }
 
-function buildFindings({ date, prior, worker, panels, entries, reconciled }) {
+function buildFindings({ date, worker, panels, entries, reconciled }) {
   const t = caption, fmt = n => n.toLocaleString("en-US");
   const root = document.getElementById("results-view");
-  const archive = `${REPO}/blob/${prior}/orders/briefbench-all-advice`;
+  const evidenceLink = document.getElementById("evidence-link").href;
   const findings = `${REPO}/blob/e91a2f64bd789abe96d3d7b7f24d8c7adfd44b13/bench/2026-12-18-findings.md`;
   const labels = {
     comparison: t("Compared", "已比较"), review: t("Review pending", "有待裁定"),
@@ -2569,12 +2595,12 @@ function buildFindings({ date, prior, worker, panels, entries, reconciled }) {
         "N16 的命令和原始输出交付率从 0/4 升至 4/4。两组都修好四道题。尚未测量复核用时和识别误报的效果。下方建议保留当时的判断。")),
       link("#results-n16", t("See the comparison →", "查看这组比较 →"))),
     h("div", {class:"finding-batch"},
-      h("h3", {}, t("Latest batch", "最近一批")),
+      h("h3", {}, t("December batch", "12 月批次")),
       h("div", {class:"board-stats"}, stat(batches.length,t("candidates","项候选")),
         stat(batches.filter(([,e]) => e.run).length,t("with controls","项做了对照")),
         stat(batches.filter(([,e]) => !e.run).length,t("blocked","项受阻"))),
-      h("p", {}, t("Completed controls left no eligible gap. Two tool failures limited Q02 and Q16. No added instructions ran. Brief stays at 0.2.1.",
-        "已完成的对照未留下符合条件的缺口。两次工具失败限制了 Q02 和 Q16 的覆盖。未运行新增指令组，Brief 保持 0.2.1。")),
+      h("p", {}, t("Completed controls left no eligible gap. Two tool failures limited Q02 and Q16. The batch tested no added instructions. Its reference was Brief 0.2.1.",
+        "已完成的对照未留下符合条件的缺口。两次工具失败限制了 Q02 和 Q16 的覆盖。未运行新增指令组。当时的参照是 Brief 0.2.1。")),
       h("details", {}, h("summary", {}, sum("turns"), t(" role turns · "," 个角色回合 · "), sum("tokens"), " tokens"),
         h("p", {}, worker),
         h("p", {}, t("Ordinary requests on synthetic tasks. Two tool failures, zero retries, exclusions or missing usage. Q02 and Q16 share one group. Earlier results are excluded from this total.",
@@ -2621,12 +2647,15 @@ function buildFindings({ date, prior, worker, panels, entries, reconciled }) {
           "Q02 和 Q16 共用四次调用和其中的两次失败。")),
         e.run==="context" && h("div",{},t("The newer source also recommends asking before coding. It places the wording at the end. The planned comparison retains the original prefix.",
           "近期来源也建议缺少资料时先问，示例放在结尾。原计划保留早期来源的前置位置。")),
+        e.source && h("div",{class:"try-tip"},
+          h("span",{},t("Check this tip in Brief before keeping it.", "让 Brief 先核对原文，再决定要不要学。")),
+          copyButton(() => learningRequest(t(...e.topic),e.source,"$brief"),"Codex · "+t("Copy","复制")),
+          copyButton(() => learningRequest(t(...e.topic),e.source,"/brief"),"Claude Code · "+t("Copy","复制"))),
         h("div", {class:"finding-links"},
           origin.map((u, i) => link(u,(i ? t("Related","相关") : t("Source","原文"))+" · "+host(u))),
           (p || inBatch(e)) && link(findings + (inBatch(e) ? "#latest-batch" : "#earlier-comparisons-reviewed-on-18-december"),
             t("18 Dec findings", "12 月 18 日结果")),
-          e.coverage && link(archive+"/artifacts/coverage.csv#L"+e.coverage,t("14 Dec record","12 月 14 日记录")),
-          e.comparison_lines?.map(n => link(archive+"/artifacts/comparisons.csv#L"+n,t("Comparison row ","比较表第 ")+n+t(""," 行"))),
+          e.coverage && link(evidenceLink,t("Public data","公开数据")),
           earlierIDs.has(id) && link("#"+id.toLowerCase(),t("9 Dec log","12 月 9 日快照")),
           link("#results-"+id.toLowerCase(), t("Link to this entry","本条链接")))));
     return details;
@@ -2640,15 +2669,15 @@ function buildFindings({ date, prior, worker, panels, entries, reconciled }) {
   function reset() { query.value = scope.value = stage.value = ""; draw(); }
   query.oninput = scope.onchange = stage.onchange = draw;
   root.setAttribute("aria-label", t("All findings","全部结果"));
-  root.append(summary,h("div",{class:"board-controls"},
+  const context = h("details",{class:"study-context"},
+    h("summary",{},t("About these results","关于这些结果")," · ", date),summary);
+  root.append(h("div",{class:"board-controls"},
     query,scope,stage,count,h("button",{class:"text-button",type:"button",onclick:reset},t("Reset","清空"))),
     h("p",{class:"finding-guide"},
       reconciled && t(`Advice reviewed ${reconciled}. No measured increment over Brief 0.2.1 or formal adoption. `,
         `建议复核于 ${reconciled}。相对 Brief 0.2.1 的增益未测，均未正式采纳。`),
-      t("IDs track sources. Shared tasks count once. Browse the earlier ","按出处保留编号，共享任务只计一次。查看较早的"),
-      link(archive+"/RESULT.md", t("summary","汇总")), " · ",
-      link(archive+"/artifacts/comparisons.csv", t("counts, graders and costs","逐项计数、评判与用量"))),
-    rows);
+      t("Each ID tracks a source. Multiple entries can share one comparison. ","编号对应来源，多条记录可能来自同一次对照。"),
+      link(evidenceLink,t("Public data","公开数据"))),context,rows);
   draw();
   openFinding = slug => {
     const id = slug.toUpperCase();
@@ -2667,30 +2696,286 @@ function linkRecords() {
     link.href = new URL(link.getAttribute("href"), `${RECORDS}/site/`).href;
 }
 
+// Keep this review separate from the frozen archive and the user's local selections.
+let openTip;
+async function readTechniques() {
+  const response = await fetch("./techniques.json", {cache: "no-cache"});
+  if (!response.ok) throw new Error("Technique library unavailable");
+  return response.json();
+}
+
+function buildTechniques({sources, items, runs, date}) {
+  const t = caption, root = document.getElementById("tips-view");
+  const labels = {
+    try: t("Worth a try", "按场景试用"), mixed: t("Mixed", "有得有失"),
+    same: t("Identical output", "成品相同"), limited: t("Inconclusive", "证据不全"),
+    ordinary: t("Keep it simple", "普通做法优先"), little: t("No clear gain", "增益不足"),
+    control: t("Baseline only", "仅普通组"), untested: t("Not tested here", "本轮未测")
+  };
+  const kinds = {
+    wording: t("Wording", "改写"), method: t("Method", "方法"), context: t("Context", "已有材料"),
+    workflow: t("Workflow", "额外流程"), setup: t("Setup", "运行设置"),
+    decision: t("User decision", "用户决策"), output: t("Extra output", "额外交付"),
+    requirement: t("Requirement", "既定要求")
+  };
+  const origins = {
+    instruction: t("Source advice", "原文建议"), example: t("Example", "示范"),
+    interview: t("Interview", "访谈"), study: t("Study design", "研究操作"),
+    report: t("Reported study", "研究转述"), application: t("Application behavior", "应用层做法"),
+    excerpt: t("Partial advice", "节选")
+  };
+  const outcomes = {
+    "only-tip": t("Only the technique passed", "仅技巧通过"),
+    "only-base": t("Only the baseline passed", "仅普通通过"), neither: t("Both failed", "双方未过"),
+    tip: t("Both passed · technique preferred", "都通过 · 偏技巧"),
+    base: t("Both passed · baseline preferred", "都通过 · 偏普通"),
+    tie: t("Both passed · tie", "都通过 · 持平"), same: t("Identical · no valid votes", "成品相同 · 无合格票")
+  };
+  const ranks = {
+    tip: t("Technique first", "技巧在前"), base: t("Baseline first", "普通在前"),
+    tie: t("Tied", "并列"), none: t("Unranked", "不排名")
+  };
+  for (const {url} of Object.values(sources)) {
+    if (new URL(url).protocol !== "https:") throw new Error("Invalid source link");
+  }
+  // Start with ordinary writing choices. The comparison filter uses only study records.
+  const starters = ["N33026", "N01055", "N36066", "N21025"];
+  const order = Object.keys(runs);
+  const entries = Object.entries(items).map(([id, item]) => {
+    const refs = Object.keys(item.source);
+    const aliases = Object.keys(sources).filter(k => refs.includes(sources[k].includes));
+    const group = runs[item.run];
+    const filter = group?.cases ? "paired" : group ? "control" : "untested";
+    const text = [id, item.run, ...item.title, ...item.advice, kinds[item.kind],
+      ...refs.flatMap(k => [k, sources[k].url]), ...aliases].join(" ").toLowerCase();
+    const priority = starters.includes(id) ? starters.indexOf(id) - starters.length :
+      group ? order.indexOf(item.run) : order.length;
+    return {id, item, refs, aliases, group, filter, text, priority};
+  }).sort((a, b) => a.priority - b.priority);
+
+  const counts = key => entries.filter(row => row.filter === key).length;
+  const select = (label, options) => h("select", {"aria-label":label}, h("option",{value:""},label),
+    Object.entries(options).map(([value, name]) => h("option",{value},name)));
+  const search = h("input", {id:"tip-search",type:"search",autocomplete:"off",spellcheck:"false",
+    placeholder:t("Search by topic, site or ID  ( / )", "搜技巧、网站或编号  ( / )"),"aria-label":t("Search techniques","搜索技巧")});
+  const evidence = select(t("All evidence","全部证据"), {
+    paired: t("Paired","已配对") + " · " + counts("paired"), control: labels.control + " · " + counts("control"),
+    untested: labels.untested + " · " + counts("untested")
+  });
+  const category = select(t("All types", "全部类型"), kinds);
+  const source = select(t("All sources","全部来源"),Object.fromEntries(Object.entries(sources)
+    .map(([k, entry]) => [k, k + " · " + host(entry.url) + (entry.article ? " · " + entry.article : "")])));
+  const counter = h("span", {class:"tip-counter",role:"status"});
+  const list = h("div", {class:"tip-list"});
+  const clear = h("button",{type:"button",class:"text-button",onclick:reset},t("Clear","清除"));
+  const details = h("details", {class:"tip-notes"},
+    h("summary", {}, "Bench 0.1  ·  " + date + "  ·  " + t("How to read the results","怎么看结果")),
+    h("p", {}, t("These are candidates for discussion. Some need tools, decisions or extra work. Saving a preference never grants access.",
+      "清单包含需要工具、用户决定或额外工作的做法。并非每条都能成为日用改写，保存偏好也不会授予权限。")),
+    h("p", {}, t("Each comparison used two target cases and a boundary case. Rank counts passes first, then preferences when both passed. A loss on the boundary case matters even if the technique ranks first. Different tasks have no common score.",
+      "每组比较用两道目标题和一道边界题。组内先比通过数，再比双方都通过时的偏好数。即使技巧排在前面，边界题退步仍会影响建议。不同任务间不排总名次。")),
+    h("p", {}, t("The source positions refer to the reviewed copies. Findings cover individual changes on synthetic cases. They do not measure the full skill or its reading accuracy.",
+      "原文位置对应复核时的版本。合成任务比较的是具体改动，不能据此推断整套技能的效果或文章识别率。")),
+    h("a", {href:REPO + "/blob/HEAD/bench/2027-01-01-techniques.md"},t("Methods, costs and corrections ↗","方法、用量与更正 ↗")));
+  root.replaceChildren(h("div",{class:"tip-heading"},
+    h("strong",{},Object.keys(sources).length,t(" sources  ·  "," 组来源  ·  "),entries.length,t(" candidates"," 项候选")),
+    details),h("div",{class:"board-controls"},search,category,evidence,source,clear),
+    counter,list);
+
+  function expand(row) {
+    const {item, refs, group, id} = row;
+    const links = refs.map(k => {
+      const src = sources[k];
+      const locator = item.source[k];
+      const label = k + " · " + host(src.url) + " · " + (/^\d/.test(locator)
+        ? t("line " + locator.replaceAll("+", ", "), "复核文本第 " + locator.replaceAll("+", "、") + " 行") : locator);
+      return src.archived ? h("span",{},label,t(" · archived only"," · 仅存档")) :
+        h("a",{href:src.url,target:"_blank",rel:"noopener noreferrer"},label," ↗");
+    });
+    const primary = refs.map(k => sources[k]).find(src => !src.archived);
+    const prompt = ["setup","workflow","decision","output","requirement"].includes(item.kind)
+      ? t("Check what this requires. Brief cannot grant access or start a workflow.",
+          "先核对这招的前提。保存偏好不会授权工具或启动额外流程。")
+      : t("Ask Brief to check the source. Decide before saving.","先让 Brief 核对原文。是否保存，由你决定。");
+    const cases = [t("Target 1","目标一"),t("Target 2","目标二"),t("Boundary","边界题")];
+    const check = group && h("section",{class:"tip-run"},
+      h("strong", {}, item.run, " · ", group.cases ? t("Within this task","同一任务内") + " · " + ranks[group.rank] : labels.control),
+      h("p",{},t(...group.finding)),
+      group.cases && h("ul",{},group.cases.map((v,i) => h("li",{},cases[i]," · ",outcomes[v]))));
+    return h("div", {class:"tip-more"},
+      h("div", {class:"tip-links"},h("span",{},origins[item.origin]," · ",
+        item.recheck ? t("Found on review","补读发现") : t("First read","初读发现")), links,
+        h("a",{href:"#tips-"+id.toLowerCase()},t("Link to this tip","本条链接"))),
+      check,
+      primary ? h("div",{class:"try-tip"},
+        h("span",{},prompt),
+        ["$brief","/brief"].map((prefix,i) => copyButton(() => learningRequest(t(...item.title),primary.url,prefix),
+          (i ? "Claude Code" : "Codex") + t(" · Copy"," · 复制")))) :
+        h("p", {}, t("The live source was unavailable. Give Brief the original passage if you have it.",
+          "复查时原链接已失效。如果你有原文，请把相关段落交给 Brief。")));
+  }
+  function renderRow(row) {
+    const {id, item, group} = row;
+    const status = group?.status || "untested";
+    const el = h("details",{class:"tip-row",id:"tips-"+id.toLowerCase()},
+      h("summary", {}, h("span",{class:"tip-name"}, h("b",{},t(...item.title)),
+        h("small",{},[item.run,id,kinds[item.kind]].filter(Boolean).join(" · "))),
+        h("span",{class:"tip-advice"},t(...item.advice)),
+        h("span",{class:"tip-status " + status}, labels[status])));
+    el.addEventListener("toggle", () => {
+      if (el.open && el.childElementCount === 1) el.append(expand(row));
+    });
+    return el;
+  }
+  function renderTips() {
+    const query = search.value.trim().toUpperCase();
+    const exact = Object.hasOwn(items,query) || Object.hasOwn(runs,query);
+    const words = query.toLowerCase().split(/\s+/);
+    const hits = entries.filter(r => (!source.value || r.refs.includes(source.value) || r.aliases.includes(source.value))
+      && (!category.value || category.value === r.item.kind) && (!evidence.value || evidence.value === r.filter)
+      && (exact ? r.id === query || r.item.run === query : words.every(word => r.text.includes(word))));
+    if (evidence.value === "paired") hits.sort((a,b) => order.indexOf(a.item.run) - order.indexOf(b.item.run));
+    counter.textContent = hits.length + " / " + entries.length + t(" candidates", " 项候选");
+    clear.hidden = !(search.value || category.value || source.value || evidence.value);
+    list.replaceChildren(...hits.map(renderRow));
+    if (!hits.length) list.append(h("p",{},source.value && !entries.some(r => r.refs.includes(source.value)) ?
+      t("No independent technique was identified in this source.", "这组来源未发现可独立比较的操作。") :
+      t("No matches. Try a shorter query or clear the filters.", "未找到匹配项。试试短一点的词或清除筛选。")));
+  }
+  function reset() {
+    for (const input of [search,category,evidence,source]) input.value = "";
+    renderTips();
+  }
+  for (const input of [search,category,evidence,source]) input.oninput = renderTips;
+  openTip = slug => {
+    showView("tips");
+    if (!Object.hasOwn(items,slug.toUpperCase())) return;
+    const id = "tips-"+slug;
+    if (!document.getElementById(id)) reset();
+    const el = document.getElementById(id);
+    el.open = true;
+    document.getElementById("other-language").href = "?lang="+t("zh","en")+"#"+id;
+    el.scrollIntoView();
+  };
+  renderTips();
+}
+
+// The example is local and reversible. It never touches a profile or sends a draft.
+export function example(kept, exact, t = caption) {
+  if (exact) return {
+    request:t("Quote both notes exactly.", "原样引用这两条笔记。"),
+    result:t("The pilot ends Friday. Extend it by a week.", "试点周五结束。建议多试一周。"),
+    state:t("Original wording kept", "保留原文")
+  };
+  return {
+    request:t("Write a decision memo from these notes.", "用这两条笔记写一份决策备忘录。"),
+    lead:kept && t("Extend the pilot by a week.", "建议把试点延长一周。"),
+    result:kept ? t(" It ends Friday.", "试点原定周五结束。") :
+      t("The pilot ends Friday. We recommend a one-week extension.", "试点周五结束。建议延长一周。"),
+    state:kept ? t("Recommendation first", "先给建议") : t("Original order", "按原顺序")
+  };
+}
+
+export function learningRequest(topic, source, prefix, t = caption) {
+  // Only a source and a title, never a result, saved rule or unreviewed command.
+  const reference = JSON.stringify({topic, source});
+  return prefix + t(" --bench Check this one technique against the source. Show when to use it and when to skip it. Ask before saving.\n",
+    " --bench 只核对原文里这一招。告诉我何时使用、何时跳过，保存前先问我。\n") + reference;
+}
+
+function copyButton(makeText, label) {
+  const hint = h("span", {class:"copy-hint", role:"status"});
+  const fallback = h("textarea", {readonly:true,hidden:true,rows:4,"aria-label":label});
+  const button = h("button", {class:"copy-action",type:"button",onclick:async () => {
+    const text = makeText();
+    fallback.hidden = true;
+    try {
+      await navigator.clipboard.writeText(text);
+      hint.textContent = caption("Copied. Paste in your host.", "已复制，请到宿主里粘贴。");
+    } catch {
+      fallback.value = text;
+      fallback.hidden = false;
+      fallback.select();
+      hint.textContent = caption("Select Copy on your device.", "已选中，请用系统复制。");
+    }
+  }},label);
+  return h("div", {class:"copy-control"},button,hint,fallback);
+}
+
+function front() {
+  const t = caption, byID = id => document.getElementById(id);
+  const keep = byID("keep"), match = byID("match"), exception = byID("exception");
+  let kept = true, exact = false;
+  function renderDemo() {
+    const part = example(kept,exact);
+    keep.setAttribute("aria-checked",String(kept));
+    byID("keep-label").textContent = kept ? t("Kept","已选") : t("Keep","选用");
+    match.setAttribute("aria-pressed",String(!exact));
+    exception.setAttribute("aria-pressed",String(exact));
+    byID("demo-request").textContent = part.request;
+    byID("demo-output").replaceChildren(...(part.lead ? [h("mark",{},part.lead)] : []),part.result);
+    byID("demo-state").textContent = part.state;
+  }
+  keep.onclick = () => { kept = !kept; renderDemo(); };
+  match.onclick = () => { exact = false; renderDemo(); };
+  exception.onclick = () => { exact = true; renderDemo(); };
+  renderDemo();
+
+  const dialog = byID("install");
+  function choose(claude) {
+    byID("codex").setAttribute("aria-pressed",String(!claude));
+    byID("claude").setAttribute("aria-pressed",String(claude));
+    byID("install-path").textContent = claude ? "~/.claude/skills/brief/" : "~/.agents/skills/brief/";
+    const request = (claude ? "/brief" : "$brief") + t(
+      " --bench Show this technique. Ask before saving. “In a decision memo, lead with the recommendation.”",
+      " --bench 列出这招，保存前先问我。“写决策备忘录时，先写建议。”");
+    byID("start-example").textContent = request;
+    const control = copyButton(() => request,t("Copy example","复制示例"));
+    control.id = "copy-example";
+    byID("copy-example").replaceWith(control);
+  }
+  choose(false);
+  byID("claude").onclick = () => choose(true);
+  byID("codex").onclick = () => choose(false);
+  if (dialog.showModal) document.querySelector("[data-install]").onclick = event => {
+    if (event.ctrlKey || event.metaKey || event.shiftKey) return;
+    event.preventDefault();
+    dialog.showModal();
+  };
+}
+
+export function pageLanguage(query, preferred, defaultLang, browser) {
+  const language = [new URLSearchParams(query).get("lang"), preferred, defaultLang === "en" ? null : defaultLang,
+    browser].find(value => /^(en|zh)(-|$)/i.test(value || ""));
+  return /^zh/i.test(language || "") ? "zh" : "en";
+}
+
 function chooseLanguage(preferred) {
-  // A separately prepared local review may already have a translated masthead.
-  if (document.documentElement.lang !== "en") return;
-  const meta = document.querySelector(".hero .meta");
-  if ((new URLSearchParams(location.search).get("lang") || preferred) === "zh") {
+  const language = document.getElementById("other-language");
+  if (pageLanguage(location.search, preferred, document.documentElement.lang, navigator.language)==="zh") {
     document.documentElement.lang = "zh-CN";
-    document.title = "提示技巧 · BriefBench";
+    for (const el of document.querySelectorAll("[data-zh]")) el.textContent = el.dataset.zh;
     document.querySelector(".skip-link").textContent = "跳到结果";
-    document.querySelector(".cta").textContent = "验证一条提示技巧 →";
-    document.querySelector(".hero h1").textContent = "提示技巧";
-    document.querySelector(".lede").textContent = "每条建议都是针对具体场景的实用判断。展开技巧，查看实验证据、成本和风险。";
+    document.querySelector(".dismiss").setAttribute("aria-label","关闭");
+    document.getElementById("keep").setAttribute("aria-label","在示例中使用这项技巧");
+    document.getElementById("status").textContent = "正在加载技巧库…";
+    const meta = document.querySelector(".hero .meta");
     meta.children[0].textContent = "如何读懂结果";
     meta.children[1].textContent = "首轮报告";
-    document.getElementById("evidence-date").previousSibling.textContent = "历史快照 · ";
-    document.getElementById("evidence-link").textContent = "公开数据";
-    document.getElementById("results-tab").textContent = "全部结果";
+    document.getElementById("results-tab").textContent = "过往结果";
     document.getElementById("compare-tab").textContent = "按文章浏览";
-    document.getElementById("log-tab").textContent = "公开记录（英文）";
+    document.getElementById("brief-tab").textContent = "核对改写";
+    document.getElementById("log-tab").textContent = "历史记录（英文）";
     document.querySelector(".switcher").setAttribute("aria-label","证据与工具");
-    document.querySelector(".footer p").textContent = "原始记录沿用英文。各行可能共用同一批运行。Token 总量不能换算成订阅额度。";
+    document.querySelector(".footer p").textContent = "Brief 使用宿主的模型，本页不调用模型。部分记录共享任务，Token 总量不能换算成订阅额度。";
+    language.textContent = "English";
+    language.lang = language.hreflang = "en";
+    language.href = "?lang=en";
   }
-  meta.append(" · ", h("a", {id:"other-language", target:"_blank", rel:"noopener noreferrer",
-    title:caption("Open a new tab without your draft or imported files", "在新标签页打开，不带入草稿或导入的文件")},
-    caption("中文界面 ↗", "English ↗")));
+  // Reopening in the other language leaves any local draft or import intact.
+  language.title = caption("Open in Chinese in a new tab","在新标签页打开英文版");
+  language.target = "_blank";
+  language.rel = "noopener noreferrer";
 }
 
 async function boot() {
@@ -2698,6 +2983,8 @@ async function boot() {
   try {
     const embedded = document.getElementById("offline-snapshot");
     bundle = embedded && JSON.parse(embedded.textContent);
+    chooseLanguage(bundle?.local?.language);
+    front();
     model = buildModel(bundle?.public || await load());
     if (bundle) {
       linkRecords();
@@ -2711,7 +2998,6 @@ async function boot() {
     fail(error);
     return;
   }
-  chooseLanguage(bundle?.local?.language);
   comparisonsById = new Map(model.comparisons.map((cmp) => [cmp.id, cmp]));
   document.getElementById("status").hidden = true;
   document.getElementById("app").hidden = false;
@@ -2722,6 +3008,14 @@ async function boot() {
     buildFindings(model.data.updates);
     if (!local) landing = "results";
   } else document.getElementById("results-tab").hidden = true;
+  try {
+    buildTechniques(bundle ? bundle.techniques : await readTechniques());
+    if (!local) landing = "tips";
+  } catch {
+    document.getElementById("tips-view").append(h("p", {role:"alert"},
+      caption("The latest review could not load. Earlier findings are still available.",
+        "最新清单暂时无法加载，过往结果仍可查看。")));
+  }
   showView(landing);
   for (const key of Object.keys(views)) {
     document.getElementById(key + "-tab").onclick = () => {
@@ -2747,15 +3041,15 @@ async function boot() {
     if (event.key === "/" && !typing && !event.metaKey && !event.ctrlKey &&
         document.getElementById("brief-view").hidden && !document.querySelector("dialog[open]")) {
       event.preventDefault();
-      const target = document.getElementById("results-view").hidden ? "board-search" : "finding-search";
-      (document.getElementById("source-log").hidden ? document.getElementById(target) : search).focus();
+      const view = Object.values(views).map(id => document.getElementById(id)).find(el => !el.hidden);
+      view?.querySelector('input[type="search"]')?.focus();
     }
   });
   // In-page links (#f14, #cmp-<id>) go through the router, so a second click on the same link still reveals it.
   document.addEventListener("click", (event) => {
     const link = event.target.closest("a[href^='#']");
     if (!link || event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
-    if (!/^#((results-)?[a-z]\d+|cmp-[\w-]+)$/.test(link.getAttribute("href"))) return;
+    if (!/^#(tips-n\d+[a-z]?|(results-)?[a-z]\d+|cmp-[\w-]+)$/.test(link.getAttribute("href"))) return;
     event.preventDefault();
     if (link.getAttribute("href") !== location.hash) history.pushState(null, "", link.getAttribute("href"));
     route();

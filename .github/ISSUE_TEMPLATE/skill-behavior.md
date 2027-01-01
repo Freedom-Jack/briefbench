@@ -1,8 +1,8 @@
 ---
 name: "Skill behavior or installation"
-about: "The brief skill changed your intent, asked needless questions, didn't stop, or won't install or run."
+about: "Report a problem with installation, intent, learning, saving or when a technique applies."
 title: "Skill: "
-labels: skill
+labels: bug
 ---
 
 <!--
@@ -19,7 +19,7 @@ Never paste private prompts, briefs, outputs or keys.
 
 ## Kind of problem
 
-<!-- Keep the ones that apply: installation; discovery (the host doesn't find the skill); invocation (calling it doesn't run it); fidelity (the brief dropped, changed or added something); downstream outcome (the task went worse with the brief; one case is worth reporting, but it isn't evidence on its own). -->
+<!-- Identify installation, invocation, intent, source interpretation, approval, matching, exceptions, removal or downstream effects. Use a fictional source and made-up choices. Keep private records out of the report. -->
 
 ## Expected behavior
 

@@ -103,7 +103,7 @@ and may ask the requester. Six cold A1 tasks cost an estimated 1,080,000
 processed tokens. Use the same preview with one of the following options
 to assess a separate question.
 
-- `--copy-brief` tests the currently shipped rewriting experience. B1
+- `--copy-brief` tests the [frozen 0.2.1 baseline](../variants/reference-0.2.1/brief/SKILL.md). B1
   prepares a copyable brief and passes it to a separate worker session.
   The full 0.2.1 folder, including its interface, must match the recorded
   hash. Six B1 tasks add an estimated 1,440,000 tokens. With cold A1

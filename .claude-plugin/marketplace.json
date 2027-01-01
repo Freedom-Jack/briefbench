@@ -4,13 +4,13 @@
     "name": "Jack Xu"
   },
   "metadata": {
-    "description": "The brief skill from briefbench: a clearer brief from your draft prompt, with the method left to the agent."
+    "description": "Brief brings the prompting techniques you choose into everyday requests."
   },
   "plugins": [
     {
       "name": "brief",
       "source": "./",
-      "description": "Turns your draft prompt into a clearer brief for another AI. It keeps your details, leaves the method to the agent, and runs only when you call it."
+      "description": "Pick prompting techniques from articles. Brief applies the ones you choose to everyday requests, only when you call it."
     }
   ]
 }
