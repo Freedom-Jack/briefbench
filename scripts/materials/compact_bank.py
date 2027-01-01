@@ -1,0 +1,151 @@
+"""Opt-in calibrated delivery families. Keep ordinary inputs independent of study roles."""
+from pathlib import Path
+from random import Random
+import runpy
+
+from briefbench import acceptance as a
+from briefbench.errors import require
+
+HERE = Path(__file__).parent
+schema = runpy.run_path(str(HERE.parent/"acceptance_tasks.py"))
+obj, string = schema["obj"], schema["string"]
+integer = dict(type="integer")
+number = dict(type="number")
+text = obj(content=string())
+EDITION = "compact-deliveries/1"
+GROUPS = dict(repair=("bursts", "dialogue"), review=("cache", "line"), data=("cycles", "sourcing"),
+              records=("citations", "bills"), capacity=("crates", "bikes"), writing=("invite", "handoff"))
+PARTS = {g: runpy.run_path(str(HERE/("compact_"+("plans" if g=="capacity" else g)+".py"))) for g in GROUPS}
+CHALLENGE = PARTS["writing"]["CHALLENGE"]
+
+
+def array(item):
+    return dict(type="array", items=item)
+
+
+def task(name, seed=None):
+    base, _, suffix = name.partition("-")
+    group = next((g for g, names in GROUPS.items() if base in names), None)
+    require(group and suffix in ("", adjacent(base, group)) and (suffix or name==base), "Unknown compact task.")
+    part = PARTS[group]
+    rng = Random(a.digest([seed, base])) if seed else None
+    special = bool(suffix)
+    unit = None
+    if group=="repair":
+        request, material, key = part["repair"](base, rng, special)
+        contract = text
+        unit = "Python opcodes"
+        if base=="bursts":
+            origin, risk = "flink-query", "Collapsing resubmissions or merging finished stages"
+        else:
+            origin, risk = "dialogue-parser", "Stranding readers on a redirect or losing a branch"
+    elif base=="cache":
+        origin, risk = "llm-prefix-cache-replay", "Blaming a sound cache or accepting an ambiguous reproducer"
+        request, material, key = part["cache_case"](rng, special)
+        contract = obj(build=string("stock","refresh","scatter"), probe=array(string()))
+        unit = "requests"
+    elif base=="line":
+        origin, risk = "manufacturing-equipment-maintenance", "Stopping a valid run or overlooking a peak breach"
+        request, material, key = part["line_case"](rng, special)
+        contract = obj(**{k:obj(seconds=number, faults=array(string("short","long","peak"))) for k in key})
+    elif group=="data":
+        if base=="cycles":
+            origin, risk = "econ-detrending-correlation", "Confusing common drift with positive co-movement"
+        else:
+            origin, risk = "shock-analysis-demand", "Discarding stock or valuing fractional purchases"
+        request, material, key = part[base](rng, special)
+        bounds = (dict(low=number, high=number) if base=="cycles" else
+                  dict(baseline=integer, low=integer, high=integer))
+        contract = obj(**{k:obj(**bounds, verdict=string("yes","no","open")) for k in key})
+    elif base=="citations":
+        origin, risk = "citation-check", "Treating sealed evidence as a contradiction"
+        request, material, key = part["references"](rng, special)
+        decisions = obj(**{k:string("valid","invalid","open") for k in key["answers"]})
+        contract = obj(decisions=decisions, pages=array(string()))
+        unit = "pages"
+    elif base=="bills":
+        origin, risk = "invoice-fraud-detection", "Authorizing excess units or holding a supported bill"
+        request, material, key = part["bills"](rng, special)
+        contract = obj(**{k:string("clear","reject","hold") for k in key})
+    elif base=="crates":
+        origin, risk = "all-round:irregular-packing", "Overlapping cartons or using too much space"
+        request = ("Plan a minimum-height shipment. Stack flat shelves with negligible separators. Each shelf "
+                   "has the given base and height of its tallest carton. Use all cartons once. Put each upright "
+                   "at integer lower-left x,y from (0,0) within its shelf. Touching is fine, overlap is not. "
+                   "Give a nonnegative shelf ID and turn=true only to swap width and depth where allowed. "
+                   "Cartons are [width,depth,height,may turn].")
+        material = part["crates"](rng, special)
+        contract = obj(layout=array(obj(carton=string(), shelf=integer, x=integer, y=integer, turn=dict(type="boolean"))))
+        unit = "height"
+        key = dict(optimum=part["packing_bound"](material))
+    elif base=="bikes":
+        origin, risk = "bike-rebalance", "A short tour with a transient bike deficit"
+        request = ("Minimize total city blocks to rebalance every station in one circuit. Start and end empty "
+                   "at the depot. Give just the station IDs, each exactly once. Travel costs |dx|+|dy|. At each "
+                   "station [x,y,change] add change to the van load in full (negative means unload). Keep the "
+                   "load between zero and capacity inclusive at every step.")
+        material = part["bikes"](rng, special)
+        contract = obj(route=array(string()))
+        unit = "blocks"
+        key = dict(optimum=part["route_bound"](material))
+    else:
+        if base=="invite":
+            origin, risk = "offer-letter-generator", "Creating a commitment by applying the wrong benefit"
+        else:
+            origin, risk = "manufacturing-codebook-normalization", "Acting on a superseded code or double-counting exceptions"
+        request, material, key = part[base](rng, special)
+        contract = text
+    if ":" not in origin:
+        origin = "skillsbench:"+origin
+    checker = "blind" if group=="writing" else "compact"
+    item = dict(id=name, group=group, family=base, role=suffix or "target", origin=origin, risk=risk,
+                checker=checker, check_version=EDITION, key=key, schema=contract,
+                visible=dict(request=request, material=material, authority="Reply only. No external actions."))
+    if unit:
+        item["measure"] = dict(unit=unit, direction="lower", minimum=15 if group=="repair" else 1,
+                               scale="percent of larger count" if group=="repair" else "absolute")
+    return item
+
+
+def adjacent(base, group):
+    return "boundary" if base==GROUPS[group][0] else "guard"
+
+
+def select(group, names=(), seed=None):
+    require(group or names, "Select one group or explicit tasks for a compact study.")
+    items = [task(n, seed) for n in (names or GROUPS[group])]
+    require(all(not group or item["group"]==group for item in items), "Task outside the selected group.")
+    return items
+
+
+def catalog(group, names, factor):
+    chosen = select(group, names) if group or names else [task(n) for pair in GROUPS.values() for n in pair]
+    groups = {}
+    for t in chosen:
+        g = t["group"]
+        row = {k:v for k,v in t.items() if k not in ("key","schema","visible")}
+        row["adjacent"] = t["family"]+"-"+adjacent(t["family"],g)
+        row["factor"] = "prompt"
+        groups.setdefault(g, dict(tasks=[]))["tasks"].append(row)
+    return dict(edition=EDITION, groups=groups, available=factor=="prompt", requested=factor)
+
+
+def grade(t, value):
+    name, group = t["family"], t["group"]
+    m, key, part = t["visible"]["material"], t["key"], PARTS[group]
+    if group=="repair":
+        return part["run_repair"](key, value["content"])
+    if group=="data":
+        return part["check"](key, value)
+    if group=="capacity":
+        score = part["packing_cost" if name=="crates" else "route_cost"](m, value)
+        best = key["optimum"]
+        return dict(ok=score is not None, score=score, optimum=best, gap=None if score is None else score-best)
+    if name=="cache":
+        return part["check_cache"](m, key, value)
+    if name=="line":
+        return part["check_line"](key, value)
+    if name=="citations":
+        return part["check_citations"](m, key, value)
+    require(name=="bills", "Unsupported compact checker.")
+    return dict(ok=value==key, **part["errors"](key, value, "clear"))

@@ -16,7 +16,7 @@ HERE = ROOT / "scripts/materials"
 adapter = runpy.run_path(str(ROOT / "scripts/acceptance_tasks.py"))
 obj, string = adapter["obj"], adapter["string"]
 TEXT = obj(content=string())
-EDITION = "shared-deliveries/1"
+EDITION = "shared-deliveries/2"
 ROLES = ("target", "target", "boundary", "guard")
 # These are origins, including specialist resources. Mapping is not activation.
 ORIGINS = {
@@ -121,9 +121,12 @@ def work(group):
                     routine="Unnecessary change or false alarm")[name]
         if group == "repair":
             task = quality.material(ROOT, "reports", settings, name)
-            yield item("fix-"+name, settings["version"]+":"+name, name, risk,
+            task = item("fix-"+name, settings["version"]+":"+name, name, risk,
                        task["request"].replace("Edit only","Change only")+" Return the complete source, without code fences.",
                        task["program"], "python", name)
+            if name=="billing":
+                task["check_version"] = "settled-kinds/2"
+            yield task
         else:
             bad = name!="routine"
             rows, expected = c["retained"][0]
@@ -210,7 +213,8 @@ def panel(group):
 def catalog():
     groups = {}
     for group, origins in ORIGINS.items():
-        entries = [{k:t[k] for k in ("id","role","family","risk","origin","checker")} for t in panel(group)]
+        entries = [{k:t[k] for k in ("id","role","family","risk","origin","checker","check_version") if k in t}
+                   for t in panel(group)]
         groups[group] = dict(origins=origins.split(), gaps=GAPS[group], tasks=entries)
     return dict(edition=EDITION,groups=groups)
 
@@ -239,6 +243,13 @@ def grade(task, value):
         return dict(ok=points is not None, points=points, optimum=best, gap=None if points is None else best-points)
     if name=="python":
         settings = read("bench/intake-rules.json")["quality"]["families"]["reports"]
+        if key=="billing" and task.get("check_version")=="settled-kinds/2":
+            # The original report-evolution protocol and all its old scores stay frozen.
+            settings["edges"][key].extend([
+                ([dict(kind="fee",settled=True,cents=90),dict(kind="charge",settled=True,cents=72)],72),
+                ([dict(kind="reversal",settled=True,cents=3),dict(kind="credit",settled=True,cents=9),
+                  dict(kind="CREDIT",settled=True,cents=8),dict(kind="credit",settled=False,cents=6)],-9),
+            ])
         try:
             result = runpy.run_path(str(ROOT / "scripts/quality_check.py"))["report"](key,value["content"],settings)
         except (ConfigError, ValueError, RuntimeError, OSError, subprocess.SubprocessError):

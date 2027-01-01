@@ -278,7 +278,7 @@ def test_selective_author_path_and_private_addition(host):
             return fields
         if prompt.startswith("Independently"):
             assert "equivalent_method" not in prompt
-            return dict(route="new",supported=True,human=False,original="3",changed="2",invariant="3",foil="1",reason="Checked")
+            return dict(route="new",nearest="",supported=True,human=False,original="3",changed="2",invariant="3",foil="1",reason="Checked")
         assert set(json.loads(prompt))=={"request","material","authority"}
         return dict(value="2" if "1+1" in prompt else "3")
     host.answer = answer
@@ -449,7 +449,7 @@ def test_similar_foils_do_not_count_twice_and_reuse_has_a_target(host):
         if prompt.startswith("You maintain"):
             return fields
         if prompt.startswith("Independently"):
-            return dict(route="new",supported=True,human=False,original="7",changed="5",invariant="7",foil="6.0",reason="Checked")
+            return dict(route="new",nearest="",supported=True,human=False,original="7",changed="5",invariant="7",foil="6.0",reason="Checked")
         return dict(value="5" if "3+2" in prompt else "7")
     host.answer = answer
     report = host.run(p)
@@ -465,3 +465,33 @@ def test_wording_is_distinct_from_the_work_needed_to_test_it(host):
                     host.file("passage","Example passage."),"--paragraph","1")
         assert history["limit"] in p["gaps"] and not p["new_calls_up_to"]
     assert not host.calls and not host.probes
+
+
+@pytest.mark.parametrize("first,second,confirmed", [
+    ("damage", "damage", True), ("week", "damage", False), ("damage", "", False),
+    ("absent", "absent", False), ("damage", "absent", False), ("", "damage", False),
+])
+def test_reuse_is_a_blind_agreement_on_one_sealed_id(host, first, second, confirmed):
+    need = host.file("need", "A damaged parcel after a date correction")
+    plan = command("author", "match", "--worker", "codex", "--need", need, "--account", "--freeze")
+    author_reply = dict.fromkeys(author["DRAFT"]["required"], "author reasoning")
+    author_reply.update(route="reuse", contract="other", nearest=first)
+    audit = dict(route="reuse", nearest=second, reason="independent basis", supported=True, human=False,
+                 original="", changed="", invariant="", foil="")
+
+    def answer(prompt):
+        if prompt.startswith("You maintain"):
+            return author_reply
+        packet = json.loads(prompt.split("\n")[-1])
+        assert packet["proposal"] == {} and "author reasoning" not in prompt
+        assert packet["inventory"] == json.loads(host.calls[0].split("\n")[-1])["inventory"]
+        return audit
+    host.answer = answer
+    result = host.run(plan, "--explain")
+    assert result["reuse_existing"] == ("damage" if confirmed else None)
+    assert result["state"] == ("reuse" if confirmed else "human review")
+    assert result["inventory_edition"] == plan["edition"]
+    assert result["draft"]["reason"] == "author reasoning" and result["audit"]["reason"] == "independent basis"
+    assert len(host.calls) == 2 and not result["admitted"]
+    del audit["nearest"]
+    assert author["validate"](author_reply, audit, [], {"damage": {}})["state"] == "human review"

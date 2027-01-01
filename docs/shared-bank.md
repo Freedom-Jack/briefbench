@@ -100,3 +100,19 @@ uv run briefbench bench shared author candidate --need "$NEED" --worker codex
 Use `--discover` to have an isolated requester produce a fresh fictional need from a topic first. Review and authorize any execution as above. The author sees only the need and visible inventory. It should choose reuse, a better check, a minimal variant, new work, specialist review or decline. Each choice needs a closest existing task, the loss if removed, cost and a withdrawal condition. On a new bounded number or code decision, separate sessions solve the base, a relevant change and an irrelevant change. An independent audit gets the visible proposal without the answer key or earlier solutions. A different decision, unsupported domain, ambiguous key, duplicate, missed foil or rejected equivalent requires review. The report counts distinct wrong values, including any overlap between the proposed errors and the audit. For a reuse decision, see `reuse_existing`. The `reusable` flag describes only the proposed addition. Check the semantics of the changes and the alternative method yourself. A shape check cannot establish that a new example represents customer work.
 
 Use `report candidate --explain` privately to inspect the decision. Only a checked development proposal can join a separate preview via `--addition candidate`. Nothing is admitted automatically. For a checker repair retain the earlier version, demonstrate the old miss and preserve equivalent successes. For a variant link its family. When consolidating, merge identical risk coverage, keep the smallest witnesses for each distinct loss and retain a guard. For example, a signed price increase catches a cheapest-price shortcut. Removing one signature **at the same price** distinguishes authority from price direction. Extra mail permutations can leave both shortcuts untested. Keep external services and professional judgments out until the required conditions exist. Reserve independent, unseen work for any confirmation. See [bank maintenance](bench.md#design-a-screen-and-update-the-bank).
+
+## Compact tasks
+
+This opt-in development edition keeps six pairs of distinct families. Choose a group or individual cases. A preview without either stops. Keep one private home per authorized body of work. Use the approval and pause procedure above.
+
+```sh
+uv run briefbench bench shared catalog --edition core --factor prompt
+uv run briefbench bench shared catalog --edition core --case bikes
+uv run briefbench bench shared study travel --worker codex --edition core --group capacity --primary quality --change -
+```
+
+Study case selection uses `--case bikes=target`. The catalog lists one adjacent case per family. Add those explicitly for a relevant boundary or guard. These checks share a family with their parent. A private seed file (`--sample-file FILE`) draws a related synthetic instance. Seal the file before looking at any outcomes. Keep it outside Git. Repeated or related draws cannot establish independent replication.
+
+The cases use original fictional data, code and rubrics. They adapt mechanisms from [SkillsBench](https://github.com/benchflow-ai/skillsbench/tree/c4fd665ad7221c9071263668fd77adf6ad3703d7/tasks) and [AI All-Round Bench](https://github.com/Wendystar0628/AI-All-Round-Bench/tree/c937efe37f2367308a736b211e991d15dec0e8ce/topics/十项高难). The catalog gives the individual origins. All facts are inline. File extraction, service activation and external performance remain open. Keep actual use and daily recommendations separate.
+
+Current standard plans use shared-deliveries/2. Only the shared billing adapter adds settled-kind contrasts. Keep the original reports recipe, frozen observations and previous checkout intact. Reuse requires both blind readers to independently identify the same task in the sealed inventory. Missing or conflicting choices require review.

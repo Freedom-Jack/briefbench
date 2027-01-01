@@ -27,6 +27,8 @@ def implementation():
     files.extend(("scripts/materials/project_regressions.json","bench/intake-rules.json","src/briefbench/admission.json",
                   "scripts/materials/bank.py","scripts/materials/support_chat.json","scripts/materials/desk_decisions.json",
                   "bench/paired-1.json","scripts/screen.py","src/briefbench/maintenance.py","src/briefbench/research.py"))
+    files.extend("scripts/materials/compact_"+p+".py"
+                 for p in ("bank","repair","review","data","records","plans","writing"))
     return a.digest({f:hashlib.sha256((ROOT/f).read_bytes()).hexdigest() for f in files})
 
 

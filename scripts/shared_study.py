@@ -15,6 +15,7 @@ from briefbench.errors import ConfigError, require
 ROOT = Path(__file__).resolve().parents[1]
 bank, session, author, screen = (runpy.run_path(str(ROOT/"scripts"/p)) for p in
                                  ("materials/shared_bank.py","shared_session.py","shared_author.py","screen.py"))
+compact = runpy.run_path(str(ROOT/"scripts/materials/compact_bank.py"))
 FACTORS = dict(prompt="one additional instruction", information="verified record availability",
                interaction="matched exchanges and a response rule", setting="applied model or effort receipt",
                tools="permission, invocation and result trace", workflow="ordered session and handoff trace")
@@ -106,6 +107,8 @@ def prompt(task, change=""):
 
 
 def check(task,value):
+    if task["checker"]=="compact":
+        return compact["grade"](task,value)
     if task["checker"]=="value":
         return dict(ok=author["matches"](task["key"]["kind"],task["key"]["expected"],value["value"]))
     return bank["grade"](task,value)
@@ -133,7 +136,14 @@ def leaks(task, change):
 
 
 def roster(args):
-    tasks = bank["panel"](args.group) if args.group else []
+    if args.edition=="core":
+        require(not args.addition, "Keep private authoring candidates separate from the core edition.")
+        seed = private(args.sample_file).strip() if args.sample_file else None
+        require(seed is None or 0<len(seed)<=256, "Use one short, private sample seed.")
+        tasks = compact["select"](args.group, [s.partition("=")[0] for s in (args.case or [])], seed)
+    else:
+        require(not args.sample_file, "Private samples apply to the core edition.")
+        tasks = bank["panel"](args.group) if args.group else []
     if args.addition:
         original = session["load"](args.addition)
         require(original["mode"]=="author" and original["implementation"]==session["implementation"](),
@@ -193,6 +203,8 @@ def proposal(args, labels):
     else:
         source_record = source(args,labels)
         tasks = roster(args)
+        if args.edition=="core":
+            plan.update(edition=compact["EDITION"], private_sample=bool(args.sample_file))
         prior = source_record.get("prior")
         if any(leaks(t,source_record["change"]) for t in tasks):
             plan["gaps"].append("Possible answer or rubric leakage. Review the exact change and remove one-sided facts.")
@@ -208,7 +220,7 @@ def proposal(args, labels):
             plan["gaps"].append("Supply --rationale covering fit, counterexample, harm, practical gain and the history gap.")
         if args.question!="technique":
             plan["gaps"].append("Use held-out routing observations or the separate current Brief comparison.")
-        if any(t["checker"]=="python" for t in tasks):
+        if any(t["checker"]=="python" or t["checker"]=="compact" and t["group"]=="repair" for t in tasks):
             if args.account:
                 try:
                     plan["settings"]["grader"] = bank["runtime"]()
@@ -216,7 +228,7 @@ def proposal(args, labels):
                     plan["gaps"].append("Confined Python check unavailable. Keep the repair panel at preview.")
             else:
                 plan["settings"]["grader"] = "pending local sandbox check"
-        if args.primary=="quality" and any(t["checker"] not in ("blind","schedule") for t in tasks):
+        if args.primary=="quality" and any(t["checker"] not in ("blind","schedule") and not t.get("measure") for t in tasks):
             plan["gaps"].append("Missing a comparable quality endpoint.")
         if args.primary=="use":
             plan["gaps"].append("Arrange an independent downstream observer before a use study.")
@@ -225,7 +237,7 @@ def proposal(args, labels):
         plan.update(source=source_record,tasks=tasks,question=args.question,factor=args.factor,
                     primary=args.primary,minimum=args.minimum,share=args.share_controls,reuse=args.reuse,
                     maximum=(1 if args.reuse else 2)*len(tasks)+readers,readers=readers,
-                    challenge=bank["CHALLENGE"] if readers else None)
+                    challenge=(compact if args.edition=="core" else bank)["CHALLENGE"] if readers else None)
         require(any(t["role"]=="target" for t in tasks), "Include the intended work population.")
         require(not readers or not args.share_controls, "Open comparisons need fresh pairs.")
         if args.reuse:
@@ -311,7 +323,17 @@ def paired(task, left, right, reviews):
                     (True,False):"ordinary only",(False,True):"advice only"}[x,y]
     if x and y:
         row["quality"] = "unmeasured"
-        if task["checker"]=="schedule":
+        if measure:=task.get("measure"):
+            scores = [outcomes[side].get("score") for side in a.ARMS]
+            row["measure"] = measure
+            if None in scores:
+                row["quality"] = "disputed"
+            else:
+                delta = scores[0]-scores[1]
+                distance = 100*abs(delta)/max(1,*scores) if measure["scale"]!="absolute" else abs(delta)
+                row.update(saving=delta, quality="tie" if distance<measure["minimum"] else
+                           "advice" if delta>0 else "ordinary")
+        elif task["checker"]=="schedule":
             delta = outcomes["advice"]["points"]-outcomes["ordinary"]["points"]
             row.update(point_delta=delta,quality="advice" if delta>0 else "ordinary" if delta<0 else "tie")
         elif task["checker"]=="blind":
@@ -451,9 +473,13 @@ def regrade(name):
     records = session["restore"](plan)
     results = {}
     for t in plan["tasks"]:
-        if t["checker"] not in ("counts","schedule","decision","replay"):
+        if t["checker"] not in ("counts","schedule","decision","replay","compact","python"):
             continue
-        current = next((c for c in bank["panel"](t["group"]) if c["id"]==t["id"]),None)
+        if t["checker"]=="compact":
+            # Never substitute the public key for a private draw.
+            current = t if plan.get("private_sample") else compact["task"](t["id"])
+        else:
+            current = next((c for c in bank["panel"](t["group"]) if c["id"]==t["id"]),None)
         if current and all(t[k]==current[k] for k in ("visible","schema","checker")):
             for side in a.ARMS:
                 slot = t["id"]+"-"+side
@@ -465,7 +491,12 @@ def regrade(name):
 
 def handle(args, labels):
     if args.action=="catalog":
-        result = bank["catalog"]() | dict(model_calls=0,conditions=FACTORS,**BOUNDARY)
+        if args.edition=="core":
+            entries = compact["catalog"](args.group, args.case, args.factor or "prompt")
+        else:
+            require(not args.case and not args.group and not args.factor, "Use --edition core to filter the catalog.")
+            entries = bank["catalog"]()
+        result = entries | dict(model_calls=0,conditions=FACTORS,**BOUNDARY)
         if args.technique:
             result.update(history=history(args.technique,labels),reuse="Historical lead. Match claim and conditions first.")
         return result
@@ -507,6 +538,10 @@ def main(argv, labels):
     actions = parser.add_subparsers(dest="action",required=True)
     catalog = actions.add_parser("catalog",allow_abbrev=False,help="inspect available work and optional source history")
     catalog.add_argument("--technique",type=str.upper)
+    catalog.add_argument("--edition",choices=("standard","core"),default="standard")
+    catalog.add_argument("--group",choices=bank["ORIGINS"])
+    catalog.add_argument("--case",action="append",default=[])
+    catalog.add_argument("--factor",choices=FACTORS)
     descriptions = dict(study="preview or freeze one comparison",author="preview or freeze an independent bank review",
                         run="start or resume one approved plan",report="inspect a study without starting a turn",
                         observe="record product use privately",regrade="recheck stored objective products offline")
@@ -521,6 +556,8 @@ def main(argv, labels):
             p.add_argument("--account",action="store_true",help="verify the host without starting a turn")
             p.add_argument("--freeze",action="store_true",help="save this exact private plan without running it")
         if name=="study":
+            p.add_argument("--edition",choices=("standard","core"),default="standard")
+            p.add_argument("--sample-file",type=Path,help="draw a new related instance using a private seed file")
             p.add_argument("--group",choices=bank["ORIGINS"])
             p.add_argument("--case",action="append",help="choose ID=role, repeat to change the roster")
             p.add_argument("--addition",help="verified private authoring candidate")

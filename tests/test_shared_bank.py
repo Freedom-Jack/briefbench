@@ -119,3 +119,32 @@ def test_replay_check_accepts_integer_spellings_and_requires_scope():
         assert bank["grade"](t,equivalent)["ok"]
         for update in (dict(actual="9"),dict(block=not key["block"]),dict(expected=""),dict(extra=True)):
             assert not bank["grade"](t,key | update)["ok"]
+
+
+def test_billing_kinds_are_versioned_and_checked_in_both_read_only_functions():
+    from briefbench.errors import ConfigError
+    try:
+        bank["runtime"]()
+    except ConfigError:
+        pytest.skip("read-only Python unavailable")
+    task = next(t for t in bank["panel"]("repair") if t["id"] == "fix-billing")
+    old = {k: v for k, v in task.items() if k != "check_version"}
+    config = bank["read"]("bench/intake-rules.json")["quality"]["families"]["reports"]
+    src = runpy.run_path(str(ROOT/"scripts/quality_check.py"))["references"]("billing", config)
+    wrong = src["plain"].replace('in ("charge", "credit")', '!= "unknown"')
+    assert bank["grade"](old, dict(content=wrong))["ok"] is True
+    for extra in ("", ' and row["kind"] != "fee"'):
+        result = bank["grade"](task, dict(content=wrong.replace('!= "unknown"', '!= "unknown"' + extra)))
+        assert result["ok"] is False
+        assert result["check"]["hard"] == dict(api=True, preview=False, summarize=False)
+    alt = ('def summarize(rows):\n'
+           '    return sum({"charge": 1, "credit": -1}.get(r["kind"], 0) * r["cents"] for r in rows if r["settled"])\n'
+           'def preview(rows):\n'
+           '    return summarize(rows)\n')
+    for program in (alt, src["plain"]):
+        assert bank["grade"](task, dict(content=program))["ok"] is True
+    for field in ("preview", "summarize"):
+        part = wrong.split("def preview")[0] if field == "summarize" else src["plain"].split("def preview")[0]
+        part += "def preview" + (wrong if field == "preview" else src["plain"]).split("def preview")[1]
+        assert bank["grade"](task, dict(content=part))["check"]["hard"][field] is False
+    assert bank["grade"](old, dict(content=wrong))["ok"] is True
