@@ -4,6 +4,18 @@
 
 ## Brief 1.1 candidate · pending native acceptance
 
+### RC2
+
+**Development candidate only.** Use the [isolated setup](#same-conversation-preparation-pilot) below. Day-to-day execution needs a safe local tool channel. The four-file ZIP does not register a server, grant permissions or enable a hook. Keep the stable installation separate. Review the tool source and host retention policy before sharing material.
+
+The [D pilot](https://github.com/Freedom-QX/briefbench/tree/4bc3814882163ab46aac03097c582b28b19de30c/orders/20270101-152430-1378) recorded 12 ordinary inputs across 10 sessions. All 12 returned the full draft before the first task action. Both hosts recovered three fresh markers in a separate control, stopped on a missing end field, and completed an isolated edit after reading 100 actions. Only one distinct ordinary request was real. Each host missed part of a saved operation in the two-document case. The ordinary Claude Code runs requested permission 20 times for Brief and once for the task. Actual prompts in other interfaces remain unknown.
+
+**What changes in RC2.** The assistant checks both directions between applicable actions and draft clauses. A successful receipt includes `spans` in the order of `used`. Count zero-based Unicode code points in `prompt` from each `offset` for its `length`. An unmodified action matches its saved advice. For a paraphrase, `phrases` supplies an exact excerpt per selected slot. Several actions may share a clause. The helper checks literal tags and backticked text. Confirm the full meaning, scope, sequence and missing matches separately. These checks cannot detect a relevant slot the assistant never selected.
+
+Local MCP reads group up to 12 KiB of action data per page. The command path and receipt keep their original budgets. A correction in the same conversation can reuse a complete reading. The helper checks the active snapshot on every preparation. Distinguish one-time setup, tool permissions and any request to approve a draft. Keep the host's consent controls intact.
+
+For targeted verification, check the previously missed combination, a nearby exception, direct all-selection with notes, correction after an earlier turn, and a representative task after a large read. Keep untouched pilot observations as historical evidence. Do not treat a checked candidate as a public release.
+
 ### Same-conversation preparation pilot
 
 The [previous two-client check](https://github.com/Freedom-QX/briefbench/tree/c98878b0830e07b93c2c9410f18dc6cdb95ed82b/orders/20270101-063554-1424) found missing reads and missed actions even after complete reads. It covered choice management. It cannot establish delivery of a rewritten prompt. Keep the pilot out of everyday profiles.

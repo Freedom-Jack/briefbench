@@ -156,8 +156,12 @@ def _names(folder):
 
 PERSONAL = "scripts/personal.py"
 PERSONAL_1 = "41c68bc4ae038b1b164f55e9d99aca640a5a77c4878c9b4785008dbfd442447a"
+EARLIER_PORTABLE_HELPERS = {
+    "ad94fde4c16a8d72bc3b5d2ffc548516d00ba470700d04c007f05b7a30c17182",  # rc.1
+    "c0be853cde74ad487fd147a90c8f2a12a0c8ef038a6d22095fc8c9569660e9da",  # delivery pilot
+}
 BUNDLED = {
-    PERSONAL: "ad94fde4c16a8d72bc3b5d2ffc548516d00ba470700d04c007f05b7a30c17182",
+    PERSONAL: "2e50ab4ba449e4a0966df7d6b01a386481449e7f1e03e2aeb99e8b4cedb7c741",
     "LICENSE": "23271d9f65f668746c10285cf038609ceb0912aad995669dad65f8aea90b325d",
 }
 
@@ -185,8 +189,8 @@ def increment(package, rule, source, tag="study"):
     return package | {"SKILL.md":draft.encode()}
 
 def bundled_hashes(key):
-    # Existing 1.0 installs and their frozen snapshots remain valid after an upgrade.
-    return {BUNDLED[key],PERSONAL_1} if key==PERSONAL else {BUNDLED[key]}
+    # Preserve exact historical installs and their frozen snapshots.
+    return {BUNDLED[key],PERSONAL_1,*EARLIER_PORTABLE_HELPERS} if key==PERSONAL else {BUNDLED[key]}
 
 def _layout(names):
     manual = {"SKILL.md", BRIEF_INTERFACE}
@@ -308,7 +312,8 @@ def _preference_files(path):
             raise ValueError()
         ids = []
         modern = record["format"]==2
-        if modern and (record["start"] not in ("blank","public") or _sha256(files[PERSONAL])!=BUNDLED[PERSONAL]):
+        if modern and (record["start"] not in ("blank","public")
+                       or _sha256(files[PERSONAL]) not in {BUNDLED[PERSONAL],*EARLIER_PORTABLE_HELPERS}):
             raise ValueError()
         for item in record["rules"]:
             name,rule = item["id"],item["rule"]

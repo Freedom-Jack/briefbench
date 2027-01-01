@@ -22,7 +22,13 @@ FILES = ("SKILL.md", "agents/openai.yaml", "scripts/personal.py", "LICENSE")
 RECORD = "brief-kept.json"
 MAX = 1024 * 1024
 PAGE_BYTES = 5200
+# Bound local MCP reads separately from the shell and the complete draft receipt.
+MCP_READ_BYTES = 12 * 1024
 RELEASE_1 = "979150205cfd8d55ffd7f49ad38884012f7b21cf3395225db4f56a22d7110296"
+EARLIER_CHOICES = {
+    "6f52dd5d8f4275a26cb8671ca976cde9b69ed48a76b798e91a81a543c6beec66",  # rc.1
+    "1c3dc66979ad613eff5159294364b25fb00c92c11dbe6f4652043fd8fc24a769",  # delivery pilot
+}
 VERSION = re.compile(r"^  version: [\"']?([^\"'\n]+)", re.M)
 SENSITIVE = re.compile(r"(?i)-----BEGIN .*PRIVATE KEY|\b(?:sk-|github_pat_|gh[pousr]_)[a-z0-9_-]{15,}|"
                        r"\b(?:token|password|api[_-]?key)\s*[:=]\s*\S+")
@@ -305,7 +311,8 @@ def publish(home, base, rules, files, key):
     data = record_bytes(base,rules,key,legacy)
     if not legacy and os.path.lexists(home/RECORD):
         prior = read(home/RECORD)
-        if decode(prior)["format"]==1:
+        previous = decode(prior)
+        if previous["format"]==1 or previous["base"]!={k:v.decode() for k,v in base.items()}:
             write(home/("brief-backup-"+sha(prior)+".json"),prior)
     proof = json.dumps(dict(candidate=key,growth=dict(daily=True),next="user kept",studies=[],
                             kept=[r["id"] for r in rules]),sort_keys=True).encode()
@@ -387,6 +394,7 @@ def menu(request, old):
             seen.add(source_rule)
             numbered[number] = item
             shown.append(dict(pick=number,article=index,label=label,id=item["id"],kept=item["id"] in existing,
+                              daily=item["kind"] in KINDS.values(),
                               same_as=linked.get(item["rule"]),spans=item["provenance"]["spans"],rule=item["rule"]))
             linked.setdefault(item["rule"],item["id"])
     token = digest([scopes,[[n,r["id"]] for n,r in numbered.items()]])
@@ -399,8 +407,9 @@ def changes(home, request):
           "Use the complete public Brief folder for learning.")
     base, old, record = load(home)
     legacy = bool(record and "storage" not in record)
-    upgrade = bool(record and not legacy and record["format"]==1)
-    check(not base or base==installed or (upgrade and fingerprint(base)==RELEASE_1),
+    upgrade = bool(record and not legacy and (record["format"]==1 or base!=installed))
+    allowed = {RELEASE_1} if record and record["format"]==1 else EARLIER_CHOICES
+    check(not base or base==installed or (upgrade and fingerprint(base) in allowed),
           "Brief was updated. Preview a rebase to preserve your choices before editing.")
     if upgrade:
         old = [dict(BLANK) if r.get("kind")=="start" else r for r in old]
@@ -426,11 +435,15 @@ def changes(home, request):
             full = request.copy()
             picks, token = full.pop("picks",None),full.pop("menu",None)
             view, items = menu(full,old)
+            if picks=="all":
+                picks = [x["pick"] for x in view["choices"] if x["daily"]]
+                extra["notes"] = [x["pick"] for x in view["choices"] if not x["daily"]]
+                check(picks,"This list has only optional notes. No daily actions to save.")
             check(token==view["menu"] and isinstance(picks,list) and picks and
                   all(type(n) is int and n in items for n in picks) and len(set(picks))==len(picks),
                   "Review the original numbered list. Select each existing number at most once.")
             prior = [x["pick"] for x in view["choices"] if x["kept"] and x["pick"] in picks]
-            extra = dict(menu=token,picks=[n for n in picks if n not in prior],already=prior)
+            extra.update(menu=token,picks=[n for n in picks if n not in prior],already=prior)
             check(extra["picks"], "These choices are already in Brief.")
             affected = [items[n] for n in extra["picks"]]
             linked = {r["rule"] for r in old}
@@ -481,10 +494,35 @@ def daily_view():
     return dict(start=mode,choices=items,saved=False,snapshot=snapshot)
 
 
+# A saved operation may name exact delimiters, including tags in earlier records.
+MARKER = re.compile(r"`([^`\r\n]+)`|(</?[A-Za-z][A-Za-z0-9_.:-]*>)")
+
+
+def action_spans(choices, used, text, phrases):
+    """Locate each selected operation in the draft. A span alone cannot verify meaning."""
+    check(phrases is None or isinstance(phrases,list) and len(phrases)==len(used),
+          "Supply one exact draft phrase for each used slot in order.")
+    spans = []
+    for i,n in enumerate(used):
+        check(n<=len(choices) and choices[n-1]["kind"] in KINDS.values(),
+              "Only current prompt actions can be included.")
+        action = choices[n-1]
+        original = action.get("advice",action.get("rule"))
+        phrase = original if phrases is None else phrases[i]
+        check(isinstance(phrase,str) and phrase.strip() and phrase in text,
+              f"Slot {n} needs its operation in the draft. For a paraphrase include phrases from the draft.")
+        for literal,tag in MARKER.findall(original):
+            check((literal or tag) in phrase,f"Slot {n} lost a literal marker. Check the saved action.")
+        offset = text.index(phrase)
+        spans.append(dict(slot=n,offset=offset,length=len(phrase),exact=phrase==original))
+    return spans
+
+
 def prepared_request(request):
     """Return one exact draft without writing, executing, or certifying its meaning."""
-    check(isinstance(request,dict) and request.keys()=={"snapshot","used","prompt"},
-          "Supply snapshot, used and prompt only.")
+    check(isinstance(request,dict) and request.keys()-{"phrases"}=={"snapshot","used","prompt"}
+          and ("phrases" not in request or isinstance(request["phrases"],list)),
+          "Supply snapshot, used, prompt and optionally phrases.")
     snap,used,text = request["snapshot"],request["used"],request["prompt"]
     check(isinstance(text,str) and len(text)<=PAGE_BYTES and text.strip() and not SENSITIVE.search(text)
           and all(c in "\r\n\t" or unicodedata.category(c) not in ("Cc","Cs") for c in text),
@@ -493,20 +531,20 @@ def prepared_request(request):
           "Use distinct daily slot numbers.")
     if snap=="off":
         check(not used, "Opting out excludes all saved choices.")
+        choices = []
     else:
         view = daily_view()
         check(snap==view["snapshot"], "Choices changed or the snapshot is missing. Read daily again.")
         choices = view["choices"]
-        check(all(n<=len(choices) and choices[n-1]["kind"] in ("wording","method","available") for n in used),
-              "Only current prompt actions can be included.")
+    spans = action_spans(choices,used,text,request.get("phrases"))
     marker = secrets.token_hex(10)
-    result = dict(begin=marker,snapshot=snap,used=used,prompt=text,sha256=sha(text.encode()),end=marker)
+    result = dict(begin=marker,snapshot=snap,used=used,spans=spans,prompt=text,sha256=sha(text.encode()),end=marker)
     check(len(json.dumps(result,ensure_ascii=False).encode())<=PAGE_BYTES,
           "Draft too long. Refer to the supplied material without dropping constraints.")
     return result
 
 
-def page(action, view, cursor):
+def page(action, view, cursor, budget=PAGE_BYTES):
     """Every page belongs to the same ordered choices. Never truncate a long list silently."""
     if action!="daily" and cursor is None:
         return view
@@ -521,7 +559,7 @@ def page(action, view, cursor):
     size, end = 0, first
     for item in items[first:]:
         cost = len(json.dumps(item,ensure_ascii=False).encode())+2
-        if end>first and size+cost>PAGE_BYTES:
+        if end>first and size+cost>budget:
             break
         size += cost
         end += 1
@@ -537,7 +575,7 @@ def run(args):
     if args.action in ("daily","prepare"):
         check(not args.yes and args.expect is None)
         if args.action=="daily":
-            return local_tool("brief_daily",{} if args.page is None else {"page":args.page})
+            return page("daily",daily_view(),args.page)
         check(args.page is None, "Prepare one complete draft.")
         return prepared_request(decode(sys.stdin.buffer.read(MAX+1)))
     home = private_home()
@@ -567,9 +605,11 @@ def run(args):
 TOOLS = (
     ("brief_daily","For explicit Brief use only. Read one page of local daily choices. Follow next to the final snapshot.",
      {"page":{"type":"string","description":"Omit for the first page, then pass the exact next token."}},[]),
-    ("brief_prepare","For explicit Brief use only. Return the complete working prompt here. No storage or execution.",
+    ("brief_prepare","For explicit Brief use only. Check selected actions and return the full draft. No storage or execution.",
      {"snapshot":{"type":"string","description":"Final brief_daily snapshot, or off for an explicit opt-out."},
       "used":{"type":"array","items":{"type":"integer","minimum":1},"uniqueItems":True},
+      "phrases":{"type":"array","items":{"type":"string","minLength":1},
+                 "description":"For adapted actions, one exact excerpt of the draft per used slot in order. Preserve literal markers."},
       "prompt":{"type":"string","minLength":1}},["snapshot","used","prompt"]),
 )
 
@@ -581,7 +621,7 @@ def local_tool(name, data):
     check(name=="brief_daily" and isinstance(data,dict) and data.keys()<={"page"}
           and isinstance(data.get("page","first"),str) and data.get("page","first"),
           "Use the next daily page token.")
-    return page("daily",daily_view(),data.get("page"))
+    return page("daily",daily_view(),data.get("page"),MCP_READ_BYTES)
 
 
 def serve():

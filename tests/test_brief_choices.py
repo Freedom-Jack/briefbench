@@ -240,7 +240,7 @@ def test_prepare_receipt_binds_the_final_reading_without_changing_storage():
         current = call("daily",None,"--page",current["next"])
     assert slots == list(range(1,76)) and current["offset"] > 0
     assert "changed" in call("prepare",body,reject=True)
-    body.update(snapshot=current["snapshot"],used=[1,38,74])
+    body.update(snapshot=current["snapshot"],used=[1,38,74],prompt="操作 1。操作 38。操作 74。")
     result = call("prepare",body)
     assert {k:result[k] for k in body} == body and not result.get("saved")
     for used in ([75],[76],[0],[True],[1,1],["1"]):
@@ -264,7 +264,7 @@ def test_prepare_opt_out_skips_storage_and_never_returns_rejected_text(monkeypat
 def test_prepare_stdio_only_serves_read_only_tools_and_returns_the_exact_draft():
     confirm(selection(article(1,3)))
     current = call("daily")
-    draft = dict(snapshot=current["snapshot"],used=[3],prompt="Ω\nθ")
+    draft = dict(snapshot=current["snapshot"],used=[3],prompt="Ω\nθ操作 3。")
     def rpc(i,method,**params):
         return dict(jsonrpc="2.0",id=i,method=method,params=params)
     messages = [
@@ -293,3 +293,118 @@ def test_prepare_stdio_only_serves_read_only_tools_and_returns_the_exact_draft()
     assert replies[4]["error"]["code"] == -32602
     assert all(r["result"]["isError"] and "Ω" not in str(r) for r in replies[5:7])
     assert replies[7]["result"] == {}
+
+
+def test_all_keeps_daily_actions_across_sources_but_not_runtime_notes():
+    a,b = article(1,3),article(4,6,"B")
+    a["choices"][1].update(category="runtime",kind="command")
+    b["choices"][0].update(category="runtime",kind="setting")
+    b["choices"][2].update(category="available")
+    data = dict(articles=[a,b])
+    confirm(selection(data,[1]))
+    request = selection(data,"all")
+    plan = call("review",request)
+    assert plan["already"] == [1] and plan["notes"] == [2,4]
+    assert plan["picks"] == [3,5,6] and len(collect()[1]) == 1
+    call("review",dict(request,picks=[2]),"--yes","--expect",plan["expect"],reject=True)
+    confirm(request)
+    assert [r["advice"] for r in collect()[1]] == [f"操作 {n}。" for n in (1,3,5,6)]
+    call("review",request,reject=True)
+    confirm(selection(data,[2]))
+    assert collect()[1][-1]["kind"] == "command"
+    only = article(7,7)
+    only["choices"][0].update(category="runtime",kind="setting")
+    assert "only optional notes" in call("review",selection(only,"all"),reject=True)
+
+
+def test_prepare_binds_each_operation_preserving_markers_and_shared_clauses():
+    data = article(1,2)
+    data["choices"][0]["advice"] = "先用 <q> 摘出依据，再判断。"
+    data["choices"][1]["advice"] = "标注 `ID`。"
+    confirm(selection(data))
+    snap = call("daily")["snapshot"]
+    raw = "".join(row["advice"] for row in data["choices"])
+    body = dict(snapshot=snap,used=[1,2],prompt=raw)
+    assert [b["exact"] for b in call("prepare",body)["spans"]] == [True,True]
+    assert "Slot 2" in call("prepare",dict(body,prompt=data["choices"][0]["advice"]),reject=True)
+    clause = "先摘录 <q> 并标注 ID，随后做出判断。"
+    mixed = dict(body,prompt="Ω\n"+clause,phrases=[clause,clause])
+    result = call("prepare",mixed)
+    assert result["prompt"] == mixed["prompt"] and len(result["spans"]) == 2
+    for n,binding in enumerate(result["spans"],1):
+        assert binding == dict(slot=n,offset=2,length=len(clause),exact=False)
+    for lost in ("<q>","ID"):
+        wrong = clause.replace(lost,"")
+        error = call("prepare",dict(mixed,prompt=wrong,phrases=[wrong,wrong]),reject=True)
+        assert "literal marker" in error and wrong not in error
+    for phrases in ([clause],["","ID"],[clause,"not there"],[clause,1],None,{}):
+        call("prepare",dict(mixed,phrases=phrases),reject=True)
+    assert call("prepare",dict(body,used=[],prompt="原样"))["spans"] == []
+
+
+def test_local_daily_uses_fewer_calls_and_the_same_complete_snapshot():
+    confirm(selection(article(1,100)))
+    def rpc(i,method,**params):
+        return dict(jsonrpc="2.0",id=i,method=method,params=params)
+    def send(proc,request):
+        proc.stdin.write(json.dumps(request).encode()+b"\n")
+        proc.stdin.flush()
+        return json.loads(proc.stdout.readline())["result"]
+    first = call("daily")
+    assert first["next"] and "snapshot" not in first
+    with subprocess.Popen([sys.executable,"-I","-B","-S",str(SCRIPT),"serve"],
+                          stdin=subprocess.PIPE,stdout=subprocess.PIPE) as proc:
+        send(proc,rpc(1,"initialize",protocolVersion="2025-11-25",capabilities={},clientInfo=dict(name="fixture",version="1")))
+        proc.stdin.write(b'{"jsonrpc":"2.0","method":"notifications/initialized"}\n')
+        values,arguments = [],{}
+        for i in range(2,102):
+            answer = send(proc,rpc(i,"tools/call",name="brief_daily",arguments=arguments))
+            assert not answer["isError"]
+            page = json.loads(answer["content"][0]["text"])
+            assert page["offset"] == len(values)
+            values.extend(page["choices"])
+            if i==2:
+                assert len(values)>len(first["choices"])
+            if not page["next"]:
+                break
+            assert "snapshot" not in page
+            arguments = dict(page=page["next"])
+        proc.stdin.close()
+    pages = 1
+    while first["next"]:
+        first = call("daily",None,"--page",first["next"])
+        pages += 1
+    assert i-1 < pages and page["snapshot"] == first["snapshot"]
+    assert values == collect()[1] and len(values)==100
+
+
+@pytest.mark.parametrize("variable,identity",[
+    ("BRIEF_RC1_FOLDER","6f52dd5d8f4275a26cb8671ca976cde9b69ed48a76b798e91a81a543c6beec66"),
+    ("BRIEF_D_FOLDER","1c3dc66979ad613eff5159294364b25fb00c92c11dbe6f4652043fd8fc24a769"),
+])
+def test_verified_candidate_upgrade_is_read_only_until_confirmation(variable,identity):
+    if not os.environ.get(variable):
+        pytest.skip(f"Provide {variable} with the verified four files")
+    folder = Path(os.environ[variable])
+    names = ("LICENSE","SKILL.md","agents/openai.yaml","scripts/personal.py")
+    payload = b"".join(name.encode()+b"\0"+(folder/name).read_bytes()+b"\0" for name in names)
+    assert hashlib.sha256(payload).hexdigest()==identity
+    previous = folder/"scripts/personal.py"
+    confirm(dict(start="blank"),previous)
+    data = article(1,2)
+    confirm(dict(data,menu=call("menu",data,script=previous)["menu"],picks=[1,2]),previous)
+    home = Path(os.environ["BRIEFBENCH_HOME"])
+    record = home/"brief-kept.json"
+    before = record.read_bytes()
+    choices = collect()
+    assert choices[0]=="blank" and len(choices[1])==2
+    plan = call("review",{"upgrade":True})
+    assert plan["upgrade"] and record.read_bytes()==before and not list(home.glob("brief-backup-*"))
+    call("review",{"start":"public"},"--yes","--expect",plan["expect"],reject=True)
+    assert record.read_bytes()==before and not list(home.glob("brief-backup-*"))
+    confirm({"upgrade":True})
+    backup = home/("brief-backup-"+hashlib.sha256(before).hexdigest()+".json")
+    assert backup.read_bytes()==before and collect()==choices
+    confirm(selection(article(3,3)))
+    assert len(collect()[1])==3 and list(home.glob("brief-backup-*"))==[backup]
+    call("review",{"start":"public"},script=previous,reject=True)
