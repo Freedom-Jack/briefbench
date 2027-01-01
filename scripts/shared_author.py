@@ -120,6 +120,12 @@ def run(session, detail=False):
         result.update(audit=audit["response"],solutions=solved)
     result.update(validate(draft,audit["response"],solved,inventory))
     result["review_route"] = audit["response"]["route"]
+    result["reuse_existing"] = draft["nearest"] if result["state"]=="reuse" else None
+    if create:
+        key = lambda v: normalize(v,draft["contract"])
+        original = {key(draft["near"]),key(draft["compliant_miss"])}
+        foil = key(audit["response"]["foil"])
+        result["wrong_values"] = dict(distinct=len((original | {foil})-{None}),audit_overlap=foil in original)
     result["admission"] = "Consolidate and verify independently before any new edition. Exposed to development."
     return result
 

@@ -54,6 +54,7 @@ Open the HTML locally. Its historical evidence is separate from the current chec
 | Look up a public suggestion | [Public evidence](../bench/public-evidence.json) · [Detailed log](../bench/campaign.md) · [Claim cards](../claims/README.md) |
 | Consider an article or named technique | [Read the source](research-agent.md) · [Technique selection](technique-selection.md#read-the-source-before-selecting-tasks) |
 | Test a personal prompt or candidate | [Personal comparisons](paired-screen.md) · [Experiment protocol](experiment-protocol.md) |
+| Compare a single instruction on matched work | [Shared deliveries](shared-bank.md) · `uv run briefbench bench shared catalog --technique R08` |
 | Inspect how cases are selected | [Shared bank](bench.md#article-coverage-before-running-controls) · [When both answers pass](technique-selection.md#quality-workflow) |
 | Understand what can be concluded | [Methods](METHODOLOGY.md) · [Acceptance](skill-acceptance.md) · [Evidence records](evidence-records.md) |
 | Contribute | [Development guide](../CONTRIBUTING.md) · [Design](design.md) · [Queue](../BACKLOG.md#resume-here) |

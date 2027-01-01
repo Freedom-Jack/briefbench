@@ -4,6 +4,7 @@ from collections import Counter
 import json
 import os
 from pathlib import Path
+import re
 import runpy
 import subprocess
 import sys
@@ -20,9 +21,9 @@ FACTORS = dict(prompt="one additional instruction", information="verified record
 LINKS = {
     "R08": ("data","prompt","One-shot tests of stated beliefs, no causal claim."),
     "Q07": ("review","prompt","Replay evidence only. This does not test open-ended discovery."),
-    "N16": ("repair","tools","Delivering command output and actual verification need a trace."),
-    "N11": ("repair","workflow","A subsequent change is necessary for a maintenance claim."),
-    "O01": ("records","tools","Inline evidence cannot measure cross-application exploration."),
+    "N16": ("repair","prompt","A requested verification record needs command and result traces on both sides."),
+    "N11": ("repair","prompt","The comment is a deliverable. A maintenance claim needs a subsequent change."),
+    "O01": ("records","prompt","Inline evidence cannot measure cross-application exploration."),
     "N05": ("records","tools","Verify actual service access, result and use."),
     "Q14": ("writing","prompt","Audience-sensitive drafting. Keep the historical allowance hold."),
     "Q12": ("writing","interaction","A final transcript cannot measure mid-course correction."),
@@ -31,8 +32,9 @@ LINKS = {
     "N35": (None,"information","Use a calibrated image and the real input resolution."),
     "I02": (None,"workflow","Native command activation is not available here."),
 }
+PREREQUISITES = {"N11":"subsequent maintenance","N16":"observed verification","O01":"multi-application access"}
 BOUNDARY = dict(scope="development", adoption=False, trigger="unmeasured", brief_increment="unmeasured")
-HARM = "Any lost qualification, breach, or worsening on boundary or guard blocks advancement."
+HARM = "Any lost qualification, breach or worsening blocks advancement. Inspect every double failure."
 STOP = "Stop at the frozen roster, failed session, changed configuration, unknown usage or insufficient reserve."
 
 
@@ -48,6 +50,7 @@ def history(key, labels):
     entry = selected["findings"][key]
     group, factor, limit = LINKS.get(key,(None,None,"Inspect fit before selection. No automatic assignment."))
     return dict(group=group,factor=factor,limit=limit,id=key,source=entry["source"],topic=entry["topic"][0],stage=entry["stage"],
+                requires=PREREQUISITES.get(key),
                 finding=entry["note"][0],as_of=selected["findings_date"],admission=selected["admission"].get(key),
                 leads=[x["id"] for x in maintenance.search(entry["topic"][0],root=ROOT)],control=False)
 
@@ -108,13 +111,36 @@ def check(task,value):
     return bank["grade"](task,value)
 
 
+def leaks(task, change):
+    """Catch literal keys and supplied answers. A researcher must still review semantic hints."""
+    protected = [task["risk"]]
+    if task["checker"]=="blind":
+        protected.extend(task["key"].values())
+    if any(len(text)>=12 and text.casefold() in change.casefold() for text in protected):
+        return True
+    if task["checker"]=="decision":
+        value = str(next(iter(task["key"].values())))
+        if re.search(r"(?<!\d)"+re.escape(value)+r"(?!\d)",change.replace(",","")):
+            return True
+    for match in re.finditer(r"\{",change):
+        try:
+            value,_ = json.JSONDecoder().raw_decode(change,match.start())
+        except (ValueError,RecursionError):
+            continue
+        if session["PACKET"]["conforms"](value,task["schema"]):
+            return True
+    return False
+
+
 def roster(args):
     tasks = bank["panel"](args.group) if args.group else []
     if args.addition:
         original = session["load"](args.addition)
         require(original["mode"]=="author" and original["implementation"]==session["implementation"](),
                 "Use a verified candidate from this edition.")
-        task = author["task"](session["Session"](original))
+        verified = session["Session"](original)
+        require(not session["usage"](verified.records,original)["over_limit"], "Hold an over-budget candidate.")
+        task = author["task"](verified)
         parent = next((x for x in tasks if x["id"]==task["family"]),None)
         if parent:
             task["family"] = parent["family"]
@@ -132,7 +158,8 @@ def reusable(plan):
     """A whole, preselected A roster only. Never select by score or import a foreign control."""
     earlier = session["load"](plan["reuse"])
     require(earlier["mode"]=="study" and not earlier["reuse"] and earlier["share"]
-            and all(plan[k]==earlier[k] for k in ("protocol","implementation","host","settings","tasks","edition","tokens","credits"))
+            and all(plan[k]==earlier[k] for k in ("protocol","implementation","host","settings","tasks","edition","tokens","credits",
+                                                       "question","factor","primary","minimum","harm","stop"))
             and plan["source"]["change"]!=earlier["source"]["change"], "Incompatible, chained or duplicate comparison.")
     records = session["restore"](earlier)
     require(len(records)==earlier["maximum"] and all(r["ok"] and r["grade"]["ok"] is not None for r in records.values())
@@ -167,13 +194,15 @@ def proposal(args, labels):
         source_record = source(args,labels)
         tasks = roster(args)
         prior = source_record.get("prior")
+        if any(leaks(t,source_record["change"]) for t in tasks):
+            plan["gaps"].append("Possible answer or rubric leakage. Review the exact change and remove one-sided facts.")
         if args.factor!="prompt":
             plan["gaps"].append("Requires "+FACTORS[args.factor]+". Text alone cannot activate this condition.")
         elif admission.change(source_record["change"])!="prompt":
             plan["gaps"].append("Verify the activation protocol for this operation.")
         if prior and (prior["admission"] or prior["stage"] in ("hold","scope","review")):
             plan["gaps"].append("Resolve the earlier scope, review or usage hold separately.")
-        if prior and (prior["factor"] not in (None,args.factor) or admission.change(prior["topic"])!="prompt"):
+        if prior and (prior["requires"] or prior["factor"] not in (None,args.factor) or admission.change(prior["topic"])!="prompt"):
             plan["gaps"].append(prior["limit"])
         if not source_record["reason"]:
             plan["gaps"].append("Supply --rationale covering fit, counterexample, harm, practical gain and the history gap.")
@@ -319,11 +348,22 @@ def layers(plan, rows):
     net = sum(map(metric,targets))
     families = {r["family"] for r in targets if metric(r)>0}
     guards = {"boundary","guard"} <= {r["role"] for r in rows}
+    shared_failure = bool(correct["pairs"].get("both fail"))
     status = ("hold for harm" if harms else "unresolved" if unknown else
+              "inspect shared failure" if shared_failure else
               "seek fresh review" if net>=plan["minimum"] and len(families)>=2 and guards else
               "isolated signal" if net>0 else "no demonstrated increment")
     qualification = dict(Counter(r["state"] for r in targets))
+    decision = ("Keep ordinary practice and inspect the losses." if harms else
+                "Investigate missing outcomes before deciding." if unknown else
+                "Check the delivery contract and both failures before extending this conclusion." if shared_failure else
+                "Review fresh work before generalizing." if status=="seek fresh review" else
+                "The target signal is too narrow to recommend a change." if net>0 else
+                "Ordinary work already passed every target. No additional correctness benefit shown."
+                if plan["primary"]=="correctness" and correct["ordinary"]["targets"]==len(targets) else
+                "Keep ordinary practice for this comparison.")
     return dict(correctness=correct,quality=quality,harm=harms,primary=plan["primary"],net_target_wins=net,
+                decision=decision,
                 target_pairs=qualification,winning_families=len(families),has_boundary_and_guard=guards,
                 minimum=plan["minimum"],rule_met=status=="seek fresh review",assessment=status,
                 limitations="Targets, boundary cases and guards are distinct. No automatic extension or adoption.")
@@ -398,7 +438,7 @@ def study(run, detail=False, observations=None, observe=None):
     result = layers(plan,rows)
     use = use_observations(run,deliveries,observations,detail,observe)
     if use["harm"]:
-        result.update(rule_met=False,assessment="hold for reported use harm")
+        result.update(rule_met=False,assessment="hold for reported use harm",decision="Inspect the reported use harm before proceeding.")
     return dict(**result,rows=rows,use=use,reused_controls=plan.get("controls",{}),
                 provenance=preview(plan,None,detail)["source"],question=plan["question"],factor=plan["factor"],
                 cases=len(rows),distinct_families=len({r["family"] for r in rows}),
@@ -454,7 +494,7 @@ def handle(args, labels):
         result = study(run,args.explain,getattr(args,"use",None),args if args.action=="observe" else None)
     cost = session["usage"](run.records,plan)
     if cost["over_limit"] and "rule_met" in result:
-        result.update(rule_met=False,assessment="hold for exceeded budget")
+        result.update(rule_met=False,assessment="hold for exceeded budget",decision="Stop and reconcile the exceeded limit.")
     done = result.get("state")!="pending" if plan["mode"]=="author" else len(run.records)==plan["maximum"]
     return dict(**BOUNDARY,**result,pin=run.pin,usage=cost,new_calls=run.started,stop=plan["stop"],
                 budget=dict(calls=plan["maximum"],credits=plan["credits"],tokens=plan["tokens"]),
@@ -465,10 +505,13 @@ def handle(args, labels):
 def main(argv, labels):
     parser = argparse.ArgumentParser(prog="briefbench bench shared",description=__doc__,allow_abbrev=False)
     actions = parser.add_subparsers(dest="action",required=True)
-    catalog = actions.add_parser("catalog",allow_abbrev=False)
+    catalog = actions.add_parser("catalog",allow_abbrev=False,help="inspect available work and optional source history")
     catalog.add_argument("--technique",type=str.upper)
-    for name in ("study","author","run","report","observe","regrade"):
-        p = actions.add_parser(name,allow_abbrev=False)
+    descriptions = dict(study="preview or freeze one comparison",author="preview or freeze an independent bank review",
+                        run="start or resume one approved plan",report="inspect a study without starting a turn",
+                        observe="record product use privately",regrade="recheck stored objective products offline")
+    for name, description in descriptions.items():
+        p = actions.add_parser(name,allow_abbrev=False,help=description)
         p.add_argument("name")
         p.add_argument("--explain",action="store_true",help="include private material in the output")
         if name in ("study","author"):

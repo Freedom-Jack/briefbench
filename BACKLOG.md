@@ -20,6 +20,8 @@ Use the [current scope](docs/design.md#current-research-decisions) for ordinary 
 
 Use this checkout's [article workflow](docs/research-agent.md#filtering-starts-with-the-supplied-material). Use the [0.2.1 reference](variants/reference-0.2.1/brief/SKILL.md) for its historical comparisons. Selective reading and named requests are available here. Prior full audits do not establish their accuracy or savings. [Independent acceptance](docs/filtering-review.md) is a separate task.
 
+**Shared deliveries.** The [development comparison](docs/shared-bank.md) maps six kinds of work and adds a separate, opt-in protocol for single changes on equal inputs. The source review found no new entries for this route. R08 has ordinary-only history. An inline assumption check cannot settle the effect of retrieval, routing or the current Brief. Keep the usage holds below. Next, independently inspect the condition match, control receipts, qualification and reader disagreements before considering fresh evidence.
+
 **Development focus.** Determine whether a technique improves Brief on ordinary requests and whether it stays out of unrelated ones. Keep findings traceable to their comparisons, candidate rules and adoption decisions. Use the assigned study record for its inputs, progress, reviews and approvals.
 
 <details>

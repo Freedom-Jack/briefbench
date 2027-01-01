@@ -397,6 +397,10 @@ and retained behavior grades for paired retries. These two records carry no
 model usage. The private ledger stores digests in place of session transcripts
 and feedback text.
 
+## Shared delivery records
+
+[Shared deliveries](shared-bank.md) use `shared-study/1`. The private `shared/NAME/` folder contains the plan and digest, a subdirectory for each reservation with its dispatch and receipt, and any product-bound use observations. Treat the entire directory as private. Existing workflow start and finish records have `phase=shared` and `experiment=shared.NAME`. The slot is in `pair`, the role in `side`. The plan and request digests bind both events to the same input. A finish also names its start and the receipt digest. Interrupted reservations count toward cost and hold execution. Referenced control receipts contribute grades without another start. No trial or adoption record is written.
+
 ## Paired development records
 
 Under the private data root, `bench/interactive/paired-1.POOL/` holds

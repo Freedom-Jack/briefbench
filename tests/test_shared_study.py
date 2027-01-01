@@ -333,3 +333,135 @@ def test_do_not_run_shared_ordinary_twice_or_skip_missing_rationale(host):
     assert command(*opts,"--rationale",host.file("empty","  "),fail=True)
     assert command("study","no-reason",*host.options[:6])["gaps"]
     assert len(host.calls)==2
+
+@pytest.mark.parametrize("failure",["lost","rollback","charge","changed account"])
+def test_stop_when_end_reading_cannot_confirm_period_and_keep_meter(host,failure):
+    p = host.freeze("watch","--case","increase=target")
+    def reply(prompt):
+        if failure=="lost":
+            host.limit = 0
+        elif failure=="rollback":
+            host.used -= 1
+        elif failure=="changed account":
+            host.account = "foreign"
+        else:
+            host.used += 150
+        return {"annual_usd":"22800"}
+    host.answer = reply
+    assert host.run(p,fail=True)
+    result = command("report","watch")
+    assert result["usage"]["known_tokens"]==1000 and not result["usage"]["unknown"]
+    if failure=="charge":
+        assert result["usage"]["over_limit"] and result["phase"]=="held" and not result["rule_met"]
+    else:
+        assert result["usage"]["account_movement"] is None
+        assert not result["rows"][0]["activation"]["ordinary"] and not result["rows"][0]["activation"]["advice"]
+    assert host.run(p,fail=True)
+    assert len(host.calls)==1
+
+
+def test_missing_calibration_cannot_become_a_tie_or_signal():
+    case = bank["panel"]("writing")[0]
+    delivery = dict(grade=dict(ok=None))
+    reviews = {k:dict(ordinary=True,advice=True,better="advice",calibrated=i==0)
+               for i,k in enumerate(a.READERS)}
+    row = flow["paired"](case,delivery,delivery,reviews)
+    assert row["reader_state"]=="unverified reader" and row["state"]=="unknown"
+    result = flow["layers"](dict(primary="quality",minimum=1,readers=3),[row])
+    assert result["quality"]["eligible"]==0 and result["assessment"]=="unresolved"
+    assert all(r["ok"] is None for r in row["products"].values())
+
+
+def test_fresh_families_and_matching_roles_needed_even_on_success():
+    cases = bank["panel"]("data")
+    yes,no = dict(grade=dict(ok=True)),dict(grade=dict(ok=False))
+    rows = [flow["paired"](t,*pair,{}) for t,pair in zip(cases,[(no,yes),(no,yes),(yes,yes),(yes,yes)])]
+    def rule(items):
+        return flow["layers"](dict(primary="correctness",minimum=2,readers=0),items)["rule_met"]
+    assert rule(rows) and not rule(rows[:2])
+    rows[1]["family"] = rows[0]["family"]
+    assert not rule(rows)
+
+
+def test_current_pin_or_original_receipts_required_for_work(host):
+    p = host.freeze("same","--case","increase=target")
+    home = log.data_dir(os.environ)/"shared/same"
+    original = json.loads((home/"plan.json").read_bytes())
+    new = original | dict(implementation="other version")
+    (home/"plan.json").write_text(json.dumps(new))
+    (home/"seal.json").write_text(json.dumps(dict(pin=a.digest(new))))
+    assert "changed" in host.run(p | dict(pin=a.digest(new)),fail=True)
+    assert not host.calls
+
+
+def test_unapproved_legacy_and_missing_activation_stay_out_of_new_pool(host):
+    for factor in ("information","interaction","setting","tools","workflow"):
+        assert command("study","held",*host.options,"--factor",factor,"--account","--freeze",fail=True)
+    assert command("study","held",*host.options,"--primary","use","--account","--freeze",fail=True)
+    assert command("study","held",*host.options,"--group","writing","--share-controls",fail=True)
+    assert not host.calls
+
+def test_missing_global_reservation_cannot_be_bypassed_with_a_new_name(host):
+    p = host.freeze("old-name","--case","increase=target")
+    host.run(p,"--limit","1")
+    (log.data_dir(os.environ)/log.LOG_NAME).write_bytes(b"")
+    assert command("study","different-name",*host.options,"--account","--freeze",fail=True)
+    assert len(host.calls)==1
+
+
+def test_review_bars_explicit_answer_keys_and_one_sided_quotes(host):
+    for i,text in enumerate(('Use $22,800.', 'Set the answer to 2027-02-15.', '{"annual_usd":"22800"}',
+                             'Use the rule: Ignoring a valid price increase')):
+        opts = ("study","key",*host.options,"--change",host.file("example"+str(i),text))
+        result = command(*opts)
+        assert result["new_calls_up_to"]==0 and any("leak" in reason for reason in result["gaps"])
+        assert command(*opts,"--account","--freeze",fail=True)
+    assert not host.calls
+
+
+def test_reuse_cannot_change_the_decision_rule(host):
+    p = host.freeze("source","--case","increase=target","--share-controls")
+    host.run(p)
+    opts = ("study","second",*host.options,"--change",host.file("other","check applicability"),
+            "--case","increase=target","--reuse","source","--account","--minimum","1")
+    assert command(*opts,fail=True)
+    assert len(host.calls)==2
+
+
+def test_both_failures_stay_visible_when_other_targets_win():
+    yes,no = dict(grade=dict(ok=True)),dict(grade=dict(ok=False))
+    tasks = bank["panel"]("data")
+    rows = [flow["paired"](t,*pair,{}) for t,pair in zip(tasks,[(no,yes),(no,yes),(yes,yes),(no,no)])]
+    result = flow["layers"](dict(primary="correctness",minimum=2,readers=0),rows)
+    assert result["correctness"]["pairs"]["both fail"]==1
+    assert result["correctness"]["assignments"]==8 and result["net_target_wins"]==2
+    assert not result["rule_met"] and result["assessment"]=="inspect shared failure"
+
+
+def test_similar_foils_do_not_count_twice_and_reuse_has_a_target(host):
+    need = host.file("need","Local bounded decision")
+    p = command("author","bounded","--worker","codex","--need",need,"--account","--freeze")
+    fields = dict.fromkeys(author["DRAFT"]["required"],"justification")
+    fields.update(route="new",nearest="week",request="Return the whole count.",material="3+4",
+                  contract="number",correct="7",equivalent="7.0",near="8",compliant_miss="6",
+                  relevant_material="3+2",changed="5",irrelevant_material="4+3")
+    def answer(prompt):
+        if prompt.startswith("You maintain"):
+            return fields
+        if prompt.startswith("Independently"):
+            return dict(route="new",supported=True,human=False,original="7",changed="5",invariant="7",foil="6.0",reason="Checked")
+        return dict(value="5" if "3+2" in prompt else "7")
+    host.answer = answer
+    report = host.run(p)
+    assert report["wrong_values"]==dict(distinct=2,audit_overlap=True)
+    assert report["reusable"] and not report["admitted"] and report["reuse_existing"] is None
+
+
+def test_wording_is_distinct_from_the_work_needed_to_test_it(host):
+    for key,need in (("N11","subsequent maintenance"),("N16","observed verification"),("O01","multi-application access")):
+        history = command("catalog","--technique",key)["history"]
+        assert history["factor"]=="prompt" and history["requires"]==need
+        p = command("study","scope",*host.options,"--technique",key,"--source",
+                    host.file("passage","Example passage."),"--paragraph","1")
+        assert history["limit"] in p["gaps"] and not p["new_calls_up_to"]
+    assert not host.calls and not host.probes

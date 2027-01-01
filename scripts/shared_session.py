@@ -99,6 +99,12 @@ def check_pool(plan):
     events = log.read_entries(path,strict=True) if path.exists() else []
     names = {row["experiment"].removeprefix("shared.") for row in events
              if row.get("phase")=="shared" and str(row.get("experiment","")).startswith("shared.")}
+    # A truncated or replaced central log must not make an existing reservation
+    # disappear. An untouched plan has no turn directories and reserves no call.
+    for place in directory().iterdir():
+        require(not log.linked(place), "Linked shared pool entry.")
+        if place.is_dir() and any(p.is_dir() for p in place.iterdir()):
+            names.add(place.name)
     for name in names-{plan["name"]}:
         previous = load(name)
         records = restore(previous)
@@ -110,9 +116,9 @@ def check_pool(plan):
             duplicate = previous["need"]==plan["need"]
         else:
             seen = {a.digest(t["visible"]) for t in previous["tasks"]}
-            if (previous["share"] and not plan.get("reuse") and not plan["readers"] and
-                    all(plan[k]==previous[k] for k in ("tasks","settings","edition","implementation","tokens","credits"))):
-                require(False, "There is a reserved control roster. Review the original and use --reuse after completion.")
+            reserved = previous["share"] and all(plan[k]==previous[k] for k in
+                       ("tasks","settings","edition","implementation","tokens","credits"))
+            require(not reserved or plan.get("reuse"), "There is a reserved control roster. Review the original and use --reuse after completion.")
             duplicate = (plan["source"]["change"]==previous["source"]["change"] and
                          any(a.digest(t["visible"]) in seen for t in plan["tasks"]))
         require(not duplicate, "A matching dispatch exists. Report or resume the original study.")
@@ -156,7 +162,7 @@ def restore(plan):
     finishes = [r for r in rows if r["kind"]=="workflow-turn-finish"]
     require(len({r["id"] for r in rows})==len(rows) and len(starts)+len(finishes)==len(rows) and len(starts)<=plan["maximum"]
             and len({r["pair"] for r in starts})==len(starts)
-            and all(r["pin"]==a.digest(plan) for r in rows), "Duplicate or foreign reservation.")
+            and all(r["phase"]=="shared" and r["pin"]==a.digest(plan) for r in rows), "Duplicate or foreign reservation.")
     records = {}
     for i,row in enumerate(starts):
         slot = row["pair"]
@@ -164,7 +170,8 @@ def restore(plan):
         directory = place/slot
         require(not log.linked(directory), "Linked turn folder.")
         start = read(directory/"start.json")
-        require(start["pin"]==row["pin"] and start["slot"]==slot and a.digest(start)==row["request_sha256"],
+        require(start["pin"]==row["pin"] and start["role"]==row["side"] and start["slot"]==slot
+                and a.digest(start)==row["request_sha256"],
                 "The original dispatch changed.")
         if i>=len(finishes):
             records[slot] = dict(ok=False,reason="unfinished reservation",role=start["role"],tokens=None,usage=None)
@@ -172,7 +179,8 @@ def restore(plan):
         end = finishes[i]
         require(end==rows[2*i+1] and end["request_sha256"]==row["request_sha256"], "Invalid turn ordering.")
         result = read(directory/"receipt.json")
-        require(end["start"]==row["id"] and end["pair"]==slot and end["receipt_sha256"]==a.digest(result)
+        require(end["start"]==row["id"] and end["pair"]==slot and end["side"]==row["side"]
+                and end["receipt_sha256"]==a.digest(result)
                 and result["request"]==a.digest(start) and result["role"]==start["role"]
                 and all(end[k]==result[k] for k in ("tokens","usage","ok","seconds"))
                 and (not result["ok"] or measured(result) and result["verified_period"] and result["model"]==plan["model"]

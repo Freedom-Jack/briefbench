@@ -16,6 +16,8 @@ describes private inputs, controls and receipt handling. Use `bench article`
 for intake, `bench screen ordinary --worker claude-code` for its controls and
 `bench receive` to review a sanitized return without starting a host.
 
+For a single instruction on equal inline evidence, inspect the [shared delivery catalog](shared-bank.md) with `uv run briefbench bench shared catalog`. It has its own opt-in development protocol, account check and control receipts. The article route above keeps its pinned worker and holds.
+
 Start all backend work with **`briefbench`**. Its `bench` subcommand runs the shared
 bank; `maintenance` handles due reviews and overlap lookup; study subcommands cover
 frozen task lists, fidelity review and confirmation planning. Use `--help` on any

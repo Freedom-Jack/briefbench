@@ -93,6 +93,8 @@ Check short command names, claim titles, conditions and related records in `look
 
 ## Decide what to reuse
 
+For a separate development question about **one instruction** on existing inline materials, [shared deliveries](shared-bank.md) can inspect the same passage or accept a researcher hypothesis. Look up the source and its holds first. Confirm that the treatment, population, comparator and cost answer this particular question. Keep the original article review and its execution protocol intact. Use the [authoring procedure](shared-bank.md#maintain-the-bank) for a genuine gap.
+
 Keep the original operation, the user's decision and the outcome a comparison can identify separate. For a requirement, convention or preference, satisfy it and explain the trade-off. An example can illustrate a choice without proving a gain. For tools, instructions, workflows and model choices, compare actual availability, activation, inputs and receipts on each side. A change of goal leaves the earlier question open. Do not relaunch it from a saved revision.
 
 After recording your own reading, repeat the reviewed `bench article` command with `--summary --json` or look up the URL. `source_history.entries` lists public leads by source, including the original anchors. Check each plausible ID with `briefbench test --lookup --json -- ID`. Registration and panel coverage describe different subsets. Neither grants execution. Inspect [linked assignments](acceptance.md#reuse-a-completed-assignment) in `local_history`. Match the revision, passage, operation, host, population and outcome before transferring a finding.
