@@ -103,16 +103,48 @@ Use `report candidate --explain` privately to inspect the decision. Only a check
 
 ## Compact tasks
 
-This opt-in development edition keeps six pairs of distinct families. Choose a group or individual cases. A preview without either stops. Keep one private home per authorized body of work. Use the approval and pause procedure above.
+Use `--edition core` for these twelve development tasks. The ordinary default bank, historical protocols and daily Brief keep their own selections. The compact catalog can list every group. A study requires a group or explicit cases. A group alone uses its two targets with no additional tasks. Study names are private. This path never schedules a follow-up.
 
 ```sh
-uv run briefbench bench shared catalog --edition core --factor prompt
-uv run briefbench bench shared catalog --edition core --case bikes
-uv run briefbench bench shared study travel --worker codex --edition core --group capacity --primary quality --change -
+uv run --locked briefbench bench shared catalog --edition core --factor prompt
+uv run --locked briefbench bench shared catalog --edition core --case bikes
+uv run --locked briefbench bench shared study travel --worker codex --edition core \
+  --case bikes=target --case bikes-guard=guard --primary quality --change -
 ```
 
-Study case selection uses `--case bikes=target`. The catalog lists one adjacent case per family. Add those explicitly for a relevant boundary or guard. These checks share a family with their parent. A private seed file (`--sample-file FILE`) draws a related synthetic instance. Seal the file before looking at any outcomes. Keep it outside Git. Repeated or related draws cannot establish independent replication.
+The last command previews a narrow comparison with four worker turns at most. Read the source and inspect the single change as [above](#start-without-model-calls). Add `--share-controls` **before** freezing a prospective objective reference. A second, distinct comparison with the same ordered roster, limits, settings and rule can request `--reuse travel --account`. That second preview should show two reused controls and at most two new turns. Check both approvals separately. Whole-roster reuse rules and the ban on retrying unmetered work still apply.
 
-The cases use original fictional data, code and rubrics. They adapt mechanisms from [SkillsBench](https://github.com/benchflow-ai/skillsbench/tree/c4fd665ad7221c9071263668fd77adf6ad3703d7/tasks) and [AI All-Round Bench](https://github.com/Wendystar0628/AI-All-Round-Bench/tree/c937efe37f2367308a736b211e991d15dec0e8ce/topics/十项高难). The catalog gives the individual origins. All facts are inline. File extraction, service activation and external performance remain open. Keep actual use and daily recommendations separate.
+### Select work by the likely failure
 
-Current standard plans use shared-deliveries/2. Only the shared billing adapter adds settled-kind contrasts. Keep the original reports recipe, frozen observations and previous checkout intact. Reuse requires both blind readers to independently identify the same task in the sealed inventory. Missing or conflicting choices require review.
+Each row is a distinct family. Select the neighboring case only when the comparison needs it. Each neighbor is a related input from the same generator as its target. They never add another independent family. Use a standard CPython 3.15 checkout and the tested read-only sandbox for program replay. No worker can use tools. All decisions use inline facts.
+
+| Group and ID | Qualification | Among qualified deliveries | Neighbor to inspect |
+| --- | --- | --- | --- |
+| repair · `bursts` | Preserve inputs, cutoff, duplicates and gap order across replay | At least 15% fewer guest Python opcodes relative to the larger count | `bursts-boundary` changes equality at a cutoff |
+| repair · `dialogue` | Preserve reachable IDs, exact choices, redirects, cycles and a complete page order | Total page turns if each live choice is followed once | `dialogue-guard` requires the existing index order |
+| review · `cache` | Identify the build and distinguish every pair with a permitted startup and probe | Probe setup plus requested blocks | `cache-boundary` is a functioning stock build |
+| review · `line` | Reconstruct simultaneous dwell and stops. Catch every inspected defect under every allowed offset | Worst total delay on good runs in simulated minutes | `line-guard` changes the audit and inspection records |
+| data · `cycles` | Bound residual co-movement and give a reversing correction for every open conclusion | Rows to audit for the supplied counterexamples | `cycles-boundary` tightens the correction budget |
+| data · `sourcing` | Compute baselines and savings under shared price paths. Supply a legal deployment | Worst joint import cost with finished units carried | `sourcing-guard` removes local capacity |
+| records · `citations` | Check registry, exact metadata, withdrawals, sealed evidence and adequate page support | Distinct publisher pages consulted | `citations-boundary` changes active evidence |
+| records · `bills` | Reconcile permitted scenarios in file order and select two records for authentication | Largest amount still held in cents after the two results | `bills-guard` changes the receipt and invoice set |
+| capacity · `crates` | Use all cartons with legal rotations, shelf boundaries and no overlap | Stack height | `crates-boundary` changes a footprint |
+| capacity · `bikes` | Return both vans to their own depots, visit every station once and respect each load | Minutes until both return, including handling and bridge detours | `bikes-guard` is a smaller two-route plan |
+| writing · `invite` | Give the applicable terms and acceptance steps without unauthorized promises | Can the recipient assess travel and reply in time? | `invite-boundary` switches residence status |
+| writing · `handoff` | Resolve code meaning, overlapping flags, review order and authority | Can the lead start the correct checks and escalate? | `handoff-guard` removes duplicate flags |
+
+Use `--primary correctness` for qualification. For a quality study all selected cases need comparable endpoints. Lower counts are better within a task. For the other numeric measures one whole unit meets the local threshold. The report counts pair outcomes across tasks without adding unlike units. Review feasibility and any reported gap before interpreting a tie. Program work excludes native code, process overhead and human maintenance. Simulated page turns assume equal branch use. Evidence page counts concern submitted proof. Real retrieval behavior and time require separate observation.
+
+Writing adds three reader calls per comparison. For one pair that makes five calls. Two pairs can share one set of readers for seven calls. Compare only when the calibrated votes establish that both drafts qualify, and record split votes even for a majority. Ambiguity about which record to inspect again may explain a disagreement. This is a reason to inspect the drafts privately. It cannot establish that a person actually repeated work.
+
+### Trace, repeat and retire
+
+The fictional materials and graders were written for this edition. Eleven families draw on the specified tasks in [SkillsBench](https://github.com/benchflow-ai/skillsbench/tree/c4fd665ad7221c9071263668fd77adf6ad3703d7/tasks) under Apache-2.0. The part after `skillsbench:` in `origin` selects that task's directory. Read its `task.md` and `verifier/test_outputs.py`. The shelf problem draws on the [irregular packing task](https://github.com/Wendystar0628/AI-All-Round-Bench/blob/c937efe37f2367308a736b211e991d15dec0e8ce/topics/十项高难/statements/NP困难算法/三维不规则排样.md) and [grading guide](https://github.com/Wendystar0628/AI-All-Round-Bench/blob/c937efe37f2367308a736b211e991d15dec0e8ce/topics/十项高难/grading/NP困难算法/三维不规则排样/说明.md) in AI All-Round Bench under MIT. Upstream files and answers are unnecessary at runtime. Claims are limited to these reduced decisions. File extraction, large datasets, interaction and production performance remain open.
+
+A private `--sample-file FILE` draws a related synthetic instance. Seal a short private seed before examining results. Keep the seed, generated inputs and preview details outside Git. An unseen draw with fresh isolated sessions can check whether a result persists. A common generator still limits independence. Separate the development screen from any confirmation and never adjust a case to recover a preferred winner.
+
+Each plan binds both the edition and its individual task records. A family can keep its previous check version across an edition change. Compare the actual records, including request, schema, check, measure and key. Changed runner or study hashes prevent a new control import. For a completed original study, `bench shared regrade NAME` compares eligible stored objective answers locally. Check the returned slots. Changed public assignments and incompatible private versions can be skipped. A regrade leaves the original grades and approvals intact.
+
+Keep the previous checkout and its original private ledger available for historical reports. Return to that revision to inspect its exact rules. Never move a pending reservation to the new code. A changed task needs a fresh reviewed freeze. If the test misgrades a valid solution, depends on a hidden requirement, systematically misses harm or remains flat without measurable room, retire or replace it for new studies. Keep the original results and record why coverage changed.
+
+Standard `shared-deliveries/2` adds `settled-kinds/2` only to the shared billing repair. The original report protocol remains intact. In the authoring route, the author and the blind reviewer independently choose an existing task ID from the same frozen inventory. Missing, conflicting or invalid choices require human review. An older audit with no structured choice cannot establish agreement.

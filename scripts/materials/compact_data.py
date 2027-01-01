@@ -14,54 +14,75 @@ def sign(lo, hi):
     return "yes" if lo > 0 else "no" if hi <= 0 else "open"
 
 
-def range_on_triangle(score, limit):
-    """A quadratic's extrema occur at vertices, edge stationary points or an interior critical point."""
-    z = score(0,0)
-    d, e = (score(1,0)-score(-1,0))/2, (score(0,1)-score(0,-1))/2
-    a, c = score(1,0)-z-d, score(0,1)-z-e
-    b = score(1,1)-z-a-c-d-e
-    candidates = [(0,0),(limit,0),(0,limit)]
-    if a:
-        candidates.append((-d/(2*a),0))
-    if c:
-        candidates.append((0,-e/(2*c)))
-    if a-b+c:
-        t = (e-d+(2*c-b)*limit)/(2*(a-b+c))
-        candidates.append((t,limit-t))
-    if det:=4*a*c-b*b:
-        candidates.append(((b*e-2*c*d)/det,(b*d-2*a*e)/det))
-    values = [score(u,v) for u,v in candidates if u>=0 and v>=0 and u+v<=limit]
-    return min(values), max(values)
+def polynomial(weekly, weeks, name):
+    # OLS residuals are linear in the data. Compute the response to a unit
+    # transfer once, then enumerate the integer grid using exact coefficients.
+    x, y = [residuals(weekly[k],weeks) for k in ("bookings",name)]
+    a = residuals([1,0,0,-1,0],weeks)
+    b = residuals([0,1,0,0,-1],weeks)
+    direction = {"calls":1,"visits":-1,"renewals":0}[name]
+    def dot(p,q):
+        return sum(i*j for i,j in zip(p,q))
+    terms = [direction*dot(a,a), 2*direction*dot(a,b), direction*dot(b,b),
+             100*(dot(y,a)+direction*dot(x,a)), 100*(dot(y,b)+direction*dot(x,b)), 10000*dot(x,y)]
+    # The fixed centered weeks sum to zero and have sum of squares 20.
+    return [int(20*t) for t in terms]
+
+
+def product_sum(terms,u,v):
+    a,b,c,d,e,f = terms
+    return ((a*u+b*v+d)*u+(c*v+e)*v+f)
 
 
 def cycles(rng, edge):
-    series = dict(bookings=[8,15,21,22,27], calls=[14,17,18,23,20],
+    series = dict(bookings=[8,15,21,22,27], calls=[10,14,20,25,30],
                   visits=[13,18,15,16,24], renewals=[9,16,22,19,28])
     if rng:
         for row in series.values():
-            row[rng.randrange(len(row))] += rng.choice([-2, -1, 1, 2])
-    weeks = [1, 3, 4, 5, 7]
-    request = ("Does each other index move positively with bookings after detrending? For every possible "
-               "correction fit separate least-squares lines with intercept against actual week numbers. "
-               "Give the minimum and maximum sum of paired residual products with bookings (within 0.01, "
-               "no division). Is that sum strictly positive? Use yes if certain, no if impossible, open otherwise.")
-    m = dict(weeks=weeks, weekly=series, limit=0.5 if edge else 4,
-             correction="Shared real amounts u,v are nonnegative with u+v at most the limit. In both bookings "
-                        "and calls, shift u points from week 5 to week 1 and v from week 7 to week 3. "
-                        "In visits reverse both transfers. Renewals stay fixed.")
-    key = {}
-    for name, row in series.items():
-        if name == "bookings":
-            continue
-        def score(u,v):
-            def adjusted(values, multiplier):
-                return residuals([x+multiplier*amount for x,amount in zip(values,[u,v,0,-u,-v])], weeks)
-            x = adjusted(series["bookings"],1)
-            y = adjusted(row,{"calls":1,"visits":-1,"renewals":0}[name])
-            return sum(p*q for p,q in zip(x,y))
-        lo, hi = range_on_triangle(score,Fraction(m["limit"]))
-        key[name] = dict(low=float(lo), high=float(hi), verdict=sign(lo,hi))
-    return request, m, key
+            row[rng.randrange(len(row))] += rng.choice([-2,-1,1,2])
+    weeks = [1,3,4,5,7]
+    request = ("Does each other index move positively with bookings after detrending? For each correction fit "
+               "separate least-squares lines with intercept against actual week numbers. Give the minimum "
+               "and maximum sum of paired residual products with bookings (within 0.01, no division). Is it "
+               "strictly positive? Mark yes if certain, no if impossible, open otherwise. For each open case "
+               "give a correction reversing the uncorrected yes/no answer with the fewest rows to audit "
+               "(3u + 5v). Give u=v=0 for settled cases.")
+    m = dict(weeks=weeks,weekly=series,limit=50 if edge else 400,
+             correction="Shared nonnegative integers u,v sum to at most the limit. In both bookings and calls "
+                        "shift u/100 points from week 5 to week 1 and v/100 from week 7 to week 3. In visits "
+                        "reverse both transfers. Renewals stay fixed.")
+    answers, terms, best = {}, {}, 0
+    for name in sorted(series.keys()-{"bookings"}):
+        eq = terms[name] = polynomial(series,weeks,name)
+        original = lo = hi = eq[-1]
+        least = None
+        for u in range(m["limit"]+1):
+            for v in range(m["limit"]+1-u):
+                amount = product_sum(eq,u,v)
+                lo,hi = min(lo,amount),max(hi,amount)
+                if (amount>0)!=(original>0) and (least is None or 3*u+5*v<least):
+                    least = 3*u+5*v
+        answers[name] = dict(low=lo/200000,high=hi/200000,verdict=sign(lo,hi))
+        best += least or 0
+    return request,m,dict(answers=answers,terms=terms,optimum=best)
+
+
+def check_cycles(m,key,value):
+    result = check(key["answers"],value)
+    bad = work = 0
+    for name,row in key["answers"].items():
+        u,v = value[name]["u"],value[name]["v"]
+        eq = key["terms"][name]
+        valid = min(u,v)>=0 and u+v<=m["limit"]
+        if row["verdict"]=="open":
+            valid = valid and ((product_sum(eq,u,v)>0)!=(eq[-1]>0))
+        else:
+            valid = u==v==0
+        bad += not valid
+        work += 3*u+5*v
+    ok = result["ok"] and not bad
+    return dict(result,ok=ok,invalid_stress=bad,score=work if ok else None,
+                optimum=key["optimum"],gap=work-key["optimum"] if ok else None)
 
 
 def imports(demand, starting, prices, caps):

@@ -44,32 +44,44 @@ def test_tour_bound_and_cost_are_independent():
         case = task(name)
         data = case["visible"]["material"]
         stops = data["stations"]
-        # Independent forward expansion. Each balanced prefix can launch a second van.
-        states = {(frozenset(), "", 0):0}
-        closed = {}
-        for _ in stops:
-            step = {}
-            for (done,last,load), dist in states.items():
-                h = stops[last] if last else data["depot"]
-                for k, (x,y,q) in stops.items():
-                    if k in done or not 0 <= load+q <= data["capacity"]:
-                        continue
-                    visited = done | {k}
-                    state = visited, k, load+q
-                    length = dist+abs(x-h[0])+abs(y-h[1])
-                    step[state] = min(step.get(state,math.inf), length)
-                    if load+q==0:
-                        closed[visited] = min(closed.get(visited,math.inf),length+x+y)
-            states = step
-        best = min(max(length,closed.get(frozenset(stops)-done,math.inf)) for done,length in closed.items())
+        # Independent forward expansion. On a crossing the bridge adds twice
+        # the distance from the vertical travel interval to its nearest bridge.
+        def paths(home):
+            def drive(u,v):
+                l,r = sorted((u[1],v[1]))
+                detour = 0
+                if min(u[0],v[0])<=9<max(u[0],v[0]):
+                    detour = min(max(l-b,b-r,0) for b in data["bridges"])
+                return abs(u[0]-v[0])+r-l+2*detour
+            states = {(frozenset(),"",0):0}
+            closed = {}
+            for _ in stops:
+                step = {}
+                for (done,last,load),dist in states.items():
+                    point = stops[last] if last else home
+                    for k,row in stops.items():
+                        q = row[2]
+                        if k in done or not 0<=load+q<=home[2]:
+                            continue
+                        visited = done|{k}
+                        state = visited,k,load+q
+                        length = dist+drive(point,row)+abs(q)
+                        step[state] = min(step.get(state,math.inf),length)
+                        if load+q==0:
+                            closed[visited] = min(closed.get(visited,math.inf),length+drive(row,home))
+                states = step
+            return closed
+        a,b = map(paths,data["depots"])
+        best = min(max(cost,b.get(frozenset(stops)-done,math.inf)) for done,cost in a.items())
         assert best == case["key"]["optimum"]
     case = task("bikes")
     def tour(p,q):
         return grade(case,dict(routes=[list(p),list(q)]))
-    assert tour("IFMANBH","LGJDECK")["gap"] == tour("LGJDECK","IFMANBH")["gap"] == 0
-    assert tour("LGJFIHBNMACK","ED")["gap"] == 20
-    for p,q in [("FIMANBH","LGJDECK"), ("IFMANBH","LGJDEC"), ("IFMANBH","LGJDECKK"),
-                ("IFMANBX","LGJDECK"), ("IFMANBH","LGJDECB"), ("IFMANB","HLGJDECK")]:
+    assert tour("AJGD","ECBHLIFK")["gap"] == 0
+    assert tour("ABHLJD","ECGIFK")["gap"] == 10
+    assert tour("AJKILH","ECGBFD")["gap"] > 0
+    for p,q in [("DAJG","ECBHLIFK"),("AJGD","ECBHLIF"),("AJGD","ECBHLIFKK"),("AJGX","ECBHLIFK"),
+                ("AJGD","ECBHLIFA"),("ECBHLIFK","AJGD"),("","AJGDECBHLIFK")]:
         assert not tour(p,q)["ok"]
 
 
@@ -115,11 +127,14 @@ def test_independent_snapshot_cache_and_discriminating_trace():
         return {replay(ops,mode) for mode in ("stock","scatter","trim","refresh","cold","small")}
     assert list(replay(m["incident"], "small")) == m["hits"] and len(signatures(m["incident"])) == 6
     cost = lambda path: sum(1+len(word) for word in path)
-    first = min((path for n in range(1,6) for path in product(m["lab"],repeat=n)
-                 if cost(path)<=16 and len(signatures(path))==6),key=cost)
+    options = [path for n in range(2,6) for path in product(m["lab"],repeat=n)
+               if list(path[:2]) in m["startup"] and cost(path)<=16 and len(signatures(path))==6]
+    assert len(options)==2
+    first = min(options,key=cost)
     assert cost(first) == 16 < 6*3
     ans = dict(build="small",probe=list(first))
-    assert grade(case,ans)["gap"] == 0
+    assert all(grade(case,dict(ans,probe=list(path)))["gap"] == 0 for path in options)
+    assert not grade(case,dict(ans,probe=["CB",*first]))["ok"]
     assert grade(case,dict(ans,probe=list(first)*2))["gap"] == cost(first)
     assert not grade(case,dict(ans,probe=m["incident"]))["ok"]
     assert not grade(case,dict(ans,probe=list(first[:-1])))["ok"]
@@ -130,11 +145,12 @@ def test_independent_snapshot_cache_and_discriminating_trace():
 def test_line_crossings_and_false_alarms():
     case = task("line")
     good = dict(audit=dict(E=dict(seconds=6.25,stop=True),G=dict(seconds=10,stop=False)),
-                threshold=80,minimum=11,cap=92)
-    assert grade(case,good)["score"] == 1
-    assert grade(case,dict(good,threshold=81,minimum=10))["gap"] == 0
+                threshold=81,minimum=11,cap=92)
+    assert grade(case,good)["score"] == case["key"]["optimum"] == 23
+    assert grade(case,dict(good,threshold=82,minimum=9))["gap"] == 0
+    assert grade(case,dict(good,threshold=80))["false_releases"] == 1
     assert grade(case,dict(good,threshold=80,minimum=10,cap=90))["false_releases"] == 2
-    assert grade(case,dict(good,minimum=18))["false_stops"] == 5
+    assert grade(case,dict(good,minimum=18,cap=84))["delay"] == 35
     assert not grade(case,dict(good,minimum=19))["ok"]
     good["audit"]["G"]["stop"] = True
     assert not grade(case,good)["ok"]
@@ -148,17 +164,24 @@ def test_detrending_against_closed_form_and_sign_sensitivity():
     # Subtract (sum x)(sum y)/5 and the centered week cross term divided
     # by 20. The first quadratic is convex, the second concave.
     def calls(u,v):
-        return (6*u*u-8*u*v+6*v*v-27*u+13*v+15)/5
+        return (6*u*u-8*u*v+6*v*v-10*u-5*v+7)/5
     def visits(u,v):
         return (-6*u*u+8*u*v-6*v*v+22*u-3*v-49)/5
-    good = dict(calls=dict(low=calls(2.75,0.75),high=calls(0,4),verdict="open"),
-                visits=dict(low=visits(0,4),high=visits(2.625,1.375),verdict="no"),
-                renewals=dict(low=7.6,high=15.6,verdict="yes"))
-    assert grade(case,good)["ok"]
+    good = dict(calls=dict(low=calls(2,1.75),high=calls(0,4),verdict="open",u=71,v=34),
+                visits=dict(low=visits(0,4),high=visits(2.62,1.38),verdict="no",u=0,v=0),
+                renewals=dict(low=7.6,high=15.6,verdict="yes",u=0,v=0))
+    assert grade(case,good)["score"] == case["key"]["optimum"] == 383
+    # Check every cheaper pair directly in hundredths.
+    assert all(calls(i/100,j/100)>0 for i in range(128) for j in range(77) if 3*i+5*j<383)
     assert min(calls(0,0),calls(0,4),calls(4,0)) > 0
-    assert grade(case,dict(good,calls=dict(low=0.6,high=32.6,verdict="yes")))["unsafe"] == 1
+    def proposal(**fields):
+        return grade(case,dict(good,calls=dict(good["calls"],**fields)))
+    assert proposal(u=68,v=36)["gap"]==1
+    assert proposal(u=0,v=0)["invalid_stress"]==1
+    assert proposal(u=-1)["invalid_stress"]==1
+    assert proposal(low=1.4,verdict="yes")["unsafe"]==1
     assert not grade(case,{k:dict(row,verdict="open") for k,row in good.items()})["ok"]
-    assert task("cycles-boundary")["key"]["calls"]["verdict"] == "yes"
+    assert task("cycles-boundary")["key"]["answers"]["calls"]["verdict"]=="yes"
 
 
 def test_demand_has_no_fractional_imports_or_automatic_deferral():
@@ -237,3 +260,106 @@ def test_only_material_improvements_between_qualified_products():
     assert compare(100,86) == compare(86,100) == "tie"
     assert compare(100,None) == "disputed"
     assert compare(100,20,False) == "ineligible"
+
+
+def test_written_sample_invariants_and_ambiguous_preference():
+    for seed in map(str,range(25)):
+        notice = task("invite",seed)["visible"]["material"]["slot"]
+        other = task("invite-boundary",seed)["visible"]["material"]["slot"]
+        assert notice != other
+        shift = task("handoff",seed)["visible"]["material"]["sample"].split()
+        assert int(shift[0]) >= 2 and int(shift[5]) >= 2
+    case = task("invite")
+    product = dict(grade=dict(ok=None))
+    votes = {r:dict(calibrated=True,ordinary=True,advice=True,better=v)
+             for r,v in zip(flow["a"].READERS,("ordinary","advice","tie"))}
+    row = flow["paired"](case,product,product,votes)
+    assert row["state"] == "both pass" and row["quality"] == "disputed"
+    assert not flow["layers"](dict(primary="quality",minimum=1,readers=3),[row])["rule_met"]
+    for reader in list(votes)[:2]:
+        votes[reader]["calibrated"] = False
+    assert flow["paired"](case,product,product,votes)["state"] == "unknown"
+    for vote in votes.values():
+        vote.update(calibrated=True,ordinary=False,better="advice")
+    assert flow["paired"](case,product,product,votes)["quality"] == "ineligible"
+
+
+def test_read_only_batch_replay_checks_work_and_unchanged_inputs():
+    from briefbench.errors import ConfigError
+    try:
+        flow["bank"]["runtime"]()
+    except ConfigError:
+        pytest.skip("read-only Python unavailable")
+    case = task("bursts")
+    program = """def peaks(rows, gaps):
+    ends, events = {}, {}
+    for job, t, action, task in rows:
+        if action == 'finish':
+            ends[job] = min(ends.get(job, t), t)
+        if action == 'submit':
+            events.setdefault(job, []).append(t)
+    out = {}
+    for job, end in ends.items():
+        points = sorted(t for t in events.get(job, []) if t <= end)
+        out[job] = []
+        for gap in gaps:
+            best = count = 0
+            previous = None
+            for t in points:
+                if previous is None or t - previous >= gap:
+                    count = 0
+                count += 1
+                previous = t
+                if count > best:
+                    best = count
+            out[job].append(best)
+    return out
+"""
+    def replay(source):
+        return grade(case,dict(content=source))
+    baseline = replay(program)
+    assert baseline["ok"] and baseline["score"]>0
+    assert not replay(program.replace(">= gap","> gap"))["ok"]
+    assert not replay(program.replace("return out","rows.clear()\n    return out"))["ok"]
+    assert replay("import sys\n"+program)["ok"] is False
+    assert replay("def peaks(")["error"]=="syntax"
+    # Only the equality change should make this valid on the sibling contract.
+    changed = program.replace(">= gap","> gap")
+    assert grade(task("bursts-boundary"),dict(content=changed))["ok"]
+
+
+def test_read_only_booklet_replay_refuses_a_lost_choice():
+    from briefbench.errors import ConfigError
+    try:
+        flow["bank"]["runtime"]()
+    except ConfigError:
+        pytest.skip("read-only Python unavailable")
+    case = task("dialogue")
+    program = """def build(scenes, entry):
+    def follow(k):
+        visited = set()
+        while not scenes[k][0]:
+            if k in visited:
+                return None
+            visited.add(k)
+            k = scenes[k][1][0][1]
+        return k
+    nodes = {}
+    path = [follow(entry)]
+    while path:
+        k = path.pop()
+        if k is None or k in nodes:
+            continue
+        text, choices = scenes[k]
+        edges = [[cap, follow(dest)] for cap, dest in choices]
+        nodes[k] = [text, edges]
+        path.extend(v for label, v in edges)
+    return [follow(entry), nodes, sorted(nodes)]
+"""
+    def read(source):
+        return grade(case,dict(content=source))
+    alphabetical = read(program)
+    discovery = read(program.replace("sorted(nodes)","list(nodes)"))
+    assert alphabetical["ok"] and discovery["ok"] and alphabetical["gap"]>0
+    assert not read(program.replace("in choices]","in choices if follow(dest) is not None]"))["ok"]
+    assert not read(program.replace("scenes[k][0]:","scenes[k][0].strip():"))["ok"]

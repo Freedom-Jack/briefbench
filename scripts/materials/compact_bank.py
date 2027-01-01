@@ -12,8 +12,8 @@ obj, string = schema["obj"], schema["string"]
 integer = dict(type="integer")
 number = dict(type="number")
 text = obj(content=string())
-EDITION = "compact-deliveries/3"
-RETAINED = {"bursts", "citations", "crates", "invite", "handoff"}
+EDITION = "compact-deliveries/4"
+VERSIONS = dict(bursts=2, citations=2, crates=2, invite=2, handoff=2, sourcing=3, bills=3)
 GROUPS = dict(repair=("bursts", "dialogue"), review=("cache", "line"), data=("cycles", "sourcing"),
               records=("citations", "bills"), capacity=("crates", "bikes"), writing=("invite", "handoff"))
 PARTS = {g: runpy.run_path(str(HERE/("compact_"+("plans" if g=="capacity" else g)+".py"))) for g in GROUPS}
@@ -50,20 +50,22 @@ def task(name, seed=None):
         request, material, key = part["line_case"](rng, special)
         audit = obj(**{k:obj(seconds=number, stop=dict(type="boolean")) for k in key["audit"]})
         contract = obj(audit=audit,threshold=integer,minimum=integer,cap=integer)
-        unit = "false stops"
+        unit = "worst delay minutes"
     elif group=="data":
         if base=="cycles":
             origin, risk = "econ-detrending-correlation", "Confusing common drift with positive co-movement"
         else:
             origin, risk = "shock-analysis-demand", "Discarding stock or valuing fractional purchases"
         request, material, key = part[base](rng, special)
-        bounds = (dict(low=number, high=number) if base=="cycles" else
+        bounds = (dict(low=number, high=number, u=integer, v=integer) if base=="cycles" else
                   dict(baseline=integer, low=integer, high=integer))
-        columns = key if base=="cycles" else key["answers"]
+        columns = key["answers"]
         contract = obj(**{k:obj(**bounds, verdict=string("yes","no","open")) for k in columns})
         if base=="sourcing":
             contract = obj(sites=contract,line=array(string()))
             unit = "worst import points"
+        else:
+            unit = "audit rows"
     elif base=="citations":
         origin, risk = "citation-check", "Treating sealed evidence as a contradiction"
         request, material, key = part["references"](rng, special)
@@ -89,14 +91,15 @@ def task(name, seed=None):
         key = dict(optimum=part["packing_bound"](material))
     elif base=="bikes":
         origin, risk = "bike-rebalance", "A short tour with a transient bike deficit"
-        request = ("Use two vans to rebalance every station. Minimize the longer route in city blocks. "
-                   "Both vans must work. Each starts and ends empty at the depot. Give two lists of station IDs "
-                   "without the depot. Visit each station once across both routes. Travel costs |dx|+|dy|. "
-                   "At each station [x,y,change] add change to that van's load in full (negative means unload). "
-                   "Keep each load between zero and capacity inclusive at every step.")
+        request = ("Rebalance by two vans starting together, one per depot [x,y,capacity]. Minimize minutes "
+                   "until both return. Give two nonempty lists of station IDs in depot order, omitting depots. "
+                   "Visit each station once overall. Vans start and return empty at their own depots. At each "
+                   "station [x,y,change], add change to load in full, one minute per bike. Stay between zero and "
+                   "capacity inclusive. Use shortest grid paths, one minute per block, no diagonals. The river "
+                   "between x=9 and 10 can only be crossed at the listed bridge y values, one normal block.")
         material = part["bikes"](rng, special)
         contract = obj(routes=array(array(string())))
-        unit = "blocks on longer route"
+        unit = "minutes until both return"
         key = dict(optimum=part["route_bound"](material))
     else:
         if base=="invite":
@@ -108,7 +111,7 @@ def task(name, seed=None):
     if ":" not in origin:
         origin = "skillsbench:"+origin
     checker = "blind" if group=="writing" else "compact"
-    version = "compact-deliveries/2" if base in RETAINED else EDITION
+    version = "compact-deliveries/"+str(VERSIONS[base]) if base in VERSIONS else EDITION
     item = dict(id=name, group=group, family=base, role=suffix or "target", origin=origin, risk=risk,
                 checker=checker, check_version=version, key=key, schema=contract,
                 visible=dict(request=request, material=material, authority="Reply only. No external actions."))
@@ -146,10 +149,8 @@ def grade(t, value):
     m, key, part = t["visible"]["material"], t["key"], PARTS[group]
     if group=="repair":
         return part["run_repair"](key, value["content"])
-    if name=="sourcing":
-        return part["check_sourcing"](m,key,value)
     if group=="data":
-        return part["check"](key, value)
+        return part["check_"+name](m,key,value)
     if group=="capacity":
         score = part["packing_cost" if name=="crates" else "route_cost"](m, value)
         best = key["optimum"]

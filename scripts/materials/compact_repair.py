@@ -1,5 +1,6 @@
 """Two replayable repairs. Only the isolated child imports a proposed module."""
 import ast
+from functools import lru_cache
 from pathlib import Path
 from random import Random
 import runpy
@@ -22,16 +23,17 @@ BURSTS = """def peaks(rows, gaps):
 """
 DIALOGUE = """def build(scenes, entry):
     nodes = {}
-    for name, (text, edges) in scenes.items():
-        if text:
-            nodes[name] = [text, edges]
-    return [entry, nodes]
+    for k, (text, choices) in scenes.items():
+        if text.strip():
+            nodes[k] = [text, list(dict(choices).items())]
+    return [entry, nodes, sorted(nodes)]
 """
 ONE_HOP = """def build(scenes, entry):
     def go(k):
         return k if scenes[k][0] else scenes[k][1][0][1]
-    return [go(entry), {k: [s, [[label, go(d)] for label,d in opts]]
-                        for k,(s,opts) in scenes.items() if s}]
+    nodes = {k: [s, [[label, go(d)] for label,d in opts]]
+             for k,(s,opts) in scenes.items() if s}
+    return [go(entry), nodes, list(nodes)]
 """
 
 
@@ -96,12 +98,34 @@ def page_work(nodes, order):
 
 def page_bound(nodes):
     """Each step across a page boundary costs one for every choice it separates."""
-    bit = {k: 1<<i for i,k in enumerate(nodes)}
-    edges = [(bit[k], bit[d]) for k,(_,choices) in nodes.items() for _,d in choices if d is not None]
-    dp = [0]
-    for mask in range(1, 1<<len(nodes)):
-        cut = sum(bool(mask & x) != bool(mask & y) for x,y in edges)
-        dp.append(cut+min(dp[mask ^ b] for b in bit.values() if b & mask))
+    bit = {k:i for i,k in enumerate(nodes)}
+    edges = tuple((bit[k],bit[d]) for k,(_,choices) in nodes.items()
+                  for _,d in choices if d is not None and k!=d)
+    return cut_bound(len(bit),edges)
+
+
+@lru_cache(maxsize=64)
+def cut_bound(n, edges):
+    # Adding a page introduces its incident links, except that a link
+    # to an already placed page stops crossing the cut. Count repeats.
+    incident = [[] for _ in range(n)]
+    for i,j in edges:
+        incident[i].append(1<<j)
+        incident[j].append(1<<i)
+    dp = [0]*(1<<n)
+    cuts = [0]*(1<<n)
+    for mask in range(1,1<<n):
+        last = mask & -mask
+        adjacent = incident[last.bit_length()-1]
+        cuts[mask] = cuts[mask-last]+len(adjacent)-2*sum(bool(mask & b) for b in adjacent)
+        best = dp[mask-last]
+        rest = mask-last
+        while rest:
+            b = rest & -rest
+            if dp[mask-b]<best:
+                best = dp[mask-b]
+            rest -= b
+        dp[mask] = cuts[mask]+best
     return dp[-1]
 
 
@@ -121,8 +145,9 @@ def small_graphs(rng):
         yield [graph,"start"]
     yield [{"in":["Pick",[["x","a"],["x","b"]]], "a":["S",[["again","a"]]],
             "b":["S",[["again","c"]]], "c":["S",[["again","b"]]]},"in"]
-    for n in (8, 11, 13):
+    for n in (8, 13, 19, 20):
         keys = [str(i) for i in range(n)]
+        rng.shuffle(keys)
         graph = {k: [k, [["follow",keys[(i+1)%n]]] + [[str(j%2),rng.choice(keys)] for j in range(3)]]
                  for i,k in enumerate(keys)}
         for i in range(n):
@@ -191,12 +216,14 @@ def repair(name, rng, adjacent):
         if rng:
             source = source.replace("set()).add(task)", "[]).append(minute)").replace("len(s)", "[len(s)]*len(gaps)")
     else:
-        text = ("Fix build(scenes,entry) for a printed branching booklet. Scenes maps string IDs to "
+        text = ("Repair build(scenes,entry) for branching booklets with both dense chapters and "
+                "irregular cross-references. Scenes maps string IDs to "
                 "[text, choices]. Each choice is [caption,destination ID]. All IDs exist. Empty text is an "
                 "automatic redirect with one choice. Resolve redirects at entry and on every choice, using "
                 "None for a redirect-only loop. Return [resolved entry, map of reachable non-redirect scenes, "
                 "page order]. Retain their IDs, exact text including spaces, captions, choice order, duplicates "
-                "and cycles. Page order lists each retained ID once, one per page, up to 55 pages. ")
+                "and cycles. A repeated caption may lead to different destinations. Page order lists each "
+                "retained ID once, one per page, up to 55 pages. ")
         text += ("Use ascending string order as required by the existing index. " if adjacent else
                  "Reduce total page turns, summing absolute page distance for every non-null choice once. ")
         fixtures = list(graph_fixtures(seed))

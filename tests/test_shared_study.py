@@ -266,11 +266,12 @@ def test_ordered_readers_see_only_drafts_and_control_tickets(host):
     assert command("report","write")["new_calls"]==0
 
 
-def test_selective_author_path_and_private_addition(host):
+@pytest.mark.parametrize("route", ["new", "variant"])
+def test_selective_author_path_and_private_addition(host, route):
     need = host.file("need","New fictional gap")
     p = command("author","trial","--worker","codex","--need",need,"--account","--freeze")
     fields = dict.fromkeys(author["DRAFT"]["required"],"explained")
-    fields.update(route="new",nearest="draft",request="Report the total.",material="1+2",
+    fields.update(route=route,nearest="draft",request="Report the total.",material="1+2",
                   contract="number",correct="3",equivalent="3.0",near="2",compliant_miss="0",
                   relevant_material="1+1",changed="2",irrelevant_material="2+1")
     def answer(prompt):
@@ -278,7 +279,7 @@ def test_selective_author_path_and_private_addition(host):
             return fields
         if prompt.startswith("Independently"):
             assert "equivalent_method" not in prompt
-            return dict(route="new",nearest="",supported=True,human=False,original="3",changed="2",invariant="3",foil="1",reason="Checked")
+            return dict(route=route,nearest="",supported=True,human=False,original="3",changed="2",invariant="3",foil="1",reason="Checked")
         assert set(json.loads(prompt))=={"request","material","authority"}
         return dict(value="2" if "1+1" in prompt else "3")
     host.answer = answer
@@ -287,6 +288,20 @@ def test_selective_author_path_and_private_addition(host):
     preview = command("study","extra",*host.options,"--addition","trial")
     assert len(preview["tasks"])==5 and len(host.calls)==5
     assert "1+1" not in str(preview)
+
+
+@pytest.mark.parametrize("route,expected", [("specialist","human review"),("repair","repair"),("decline","decline")])
+def test_other_review_routes_do_not_return_an_inventory_choice(host, route, expected):
+    need = host.file("need","Review a fictional specialist request.")
+    p = command("author","outcome","--worker","codex","--need",need,"--account","--freeze")
+    proposal = dict.fromkeys(author["DRAFT"]["required"],"other")
+    proposal.update(route=route,nearest="draft",contract="other")
+    review = dict.fromkeys(author["AUDITOR"]["required"],"")
+    review.update(route=route,supported=True,human=False,reason="independent reading")
+    host.answer = lambda q: proposal if q.startswith("You maintain") else review
+    result = host.run(p)
+    assert result["state"]==expected and result["reuse_existing"] is None
+    assert not result["reusable"] and len(host.calls)==2
 
 
 def test_protected_guard_overrides_net_gain_and_missing_is_not_a_tie():
@@ -508,13 +523,13 @@ def test_compact_selectors_preserve_scope_and_block_unavailable_conditions(host)
     assert command("study","hold",*common,"--factor","tools")["new_calls_up_to"] == 0
     assert command("study","one",*common,"--case","bikes=target")["new_calls_up_to"] == 2
     assert command("study","two",*common)["new_calls_up_to"] == 4
-    assert command("study","no",*common,"--group","data","--primary","quality")["gaps"]
+    assert not command("study","quality",*common,"--group","data","--primary","quality")["gaps"]
     assert not host.probes and not host.calls
 
 
 def test_compact_costed_pair_and_private_control_matching(host):
     opts = ["--edition","core","--group","capacity","--case","bikes=target","--primary","quality"]
-    host.answer = lambda q:dict(routes=[list("IFMANBH"),list("LGJDECK")])
+    host.answer = lambda q:dict(routes=[list("AJGD"),list("ECBHLIFK")])
     frozen = host.freeze("tour",*opts,"--share-controls")
     assert "optimum" not in str(frozen["tasks"]) and "stations" not in str(frozen["tasks"])
     assert host.run(frozen,"--limit","1")["phase"] == "paused"

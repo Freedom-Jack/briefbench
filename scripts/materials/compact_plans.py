@@ -20,15 +20,16 @@ def crates(rng, edge):
 
 
 def bikes(rng, guard):
-    stops = [(14,20,1), (3,20,3), (13,3,-2), (5,8,-4), (18,8,4), (5,15,-2), (16,7,1),
-             (3,16,-4), (4,14,2), (16,13,2), (8,3,-3), (12,6,2), (14,18,3), (1,18,-3)]
+    stops = [(7,2,1), (6,15,3), (15,17,-2), (17,6,-4), (16,18,4), (16,10,-2),
+             (6,18,1), (3,13,-4), (10,13,2), (9,8,2), (19,13,-3), (5,12,2)]
     if guard:
-        stops = [(2, 6, 2), (5, 2, -3), (9, 0, 3), (4, 9, -2)]
+        stops = [(2,6,2), (17,4,-3), (18,17,3), (5,12,-2)]
     if rng:
-        points = rng.sample([(x, y) for x in range(1, 16) for y in range(1, 16)], len(stops))
-        stops = [(x, y, z) for (x, y), (_, _, z) in zip(points, stops)]
+        points = rng.sample([(x,y) for x in range(1,20) for y in range(1,20)],len(stops))
+        stops = [(x,y,z) for (x,y),(_,_,z) in zip(points,stops)]
         rng.shuffle(stops)
-    return dict(depot=[0, 0], capacity=4 if guard else 5, stations={chr(65+i): list(row) for i, row in enumerate(stops)})
+    return dict(depots=[[0,0,4],[20,20,6]],bridges=[3,16],
+                stations={chr(65+i):list(row) for i,row in enumerate(stops)})
 
 
 def packing_cost(m, answer):
@@ -88,8 +89,10 @@ def packing_bound(m):
     return result
 
 
-def distance(p, q):
-    return abs(p[0]-q[0]) + abs(p[1]-q[1])
+def distance(m,p,q):
+    if (p[0]<10)==(q[0]<10):
+        return abs(p[0]-q[0])+abs(p[1]-q[1])
+    return abs(p[0]-q[0])+min(abs(p[1]-y)+abs(y-q[1]) for y in m["bridges"])
 
 
 def route_cost(m, answer):
@@ -98,19 +101,19 @@ def route_cost(m, answer):
     if len(routes)!=2 or not all(routes) or len(path)!=len(stops) or set(path)!=stops.keys():
         return None
     costs = []
-    for route in routes:
+    for route,depot in zip(routes,m["depots"]):
         load = cost = 0
-        here = m["depot"]
+        here = depot
         for key in route:
             stop = stops[key]
             load += stop[2]
-            if not 0 <= load <= m["capacity"]:
+            if not 0 <= load <= depot[2]:
                 return None
-            cost += distance(here, stop)
+            cost += distance(m,here,stop)+abs(stop[2])
             here = stop
         if load:
             return None
-        costs.append(cost+distance(here, m["depot"]))
+        costs.append(cost+distance(m,here,depot))
     return max(costs)
 
 
@@ -118,23 +121,23 @@ def route_bound(m):
     stops = m["stations"]
 
     @lru_cache(None)
-    def finish(last, remaining):
-        here = stops[last] if last else m["depot"]
+    def finish(van,last,remaining):
+        depot = m["depots"][van]
+        here = stops[last] if last else depot
         load = -sum(stops[k][2] for k in remaining)
         if not remaining:
-            return distance(here, m["depot"])
-        return min((distance(here, stops[k]) + finish(k, remaining-{k}) for k in remaining
-                    if 0 <= load+stops[k][2] <= m["capacity"]), default=float("inf"))
+            return distance(m,here,depot)
+        return min((distance(m,here,stops[k])+abs(stops[k][2])+finish(van,k,remaining-{k})
+                    for k in remaining if 0<=load+stops[k][2]<=depot[2]),default=float("inf"))
 
-    # Each van must have a balanced subset. Assign the first station to one
-    # van to break symmetry, then solve both routes with shared suffixes.
-    first, *other = stops
+    # Depots differ. Try both assignments of each balanced partition.
     best = float("inf")
-    for n in range(len(other)):
-        for subset in combinations(other,n):
-            left = frozenset((first,*subset))
-            if sum(stops[k][2] for k in left)==0:
+    for n in range(1,len(stops)):
+        for subset in combinations(stops,n):
+            if sum(stops[k][2] for k in subset)==0:
+                left = frozenset(subset)
                 right = frozenset(stops)-left
-                best = min(best,max(finish("",left),finish("",right)))
-    require(best < float("inf"), "No feasible redistribution.")
+                best = min(best,max(finish(0,"",left),finish(1,"",right)))
+    require(best<float("inf"),"No feasible redistribution.")
+    finish.cache_clear()
     return best

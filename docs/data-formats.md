@@ -401,6 +401,10 @@ and feedback text.
 
 [Shared deliveries](shared-bank.md) use `shared-study/1`. The private `shared/NAME/` folder contains the plan and digest, a subdirectory for each reservation with its dispatch and receipt, and any product-bound use observations. Treat the entire directory as private. Existing workflow start and finish records have `phase=shared` and `experiment=shared.NAME`. The slot is in `pair`, the role in `side`. The plan and request digests bind both events to the same input. A finish also names its start and the receipt digest. Interrupted reservations count toward cost and hold execution. Referenced control receipts contribute grades without another start. No trial or adoption record is written.
 
+In the [compact edition](shared-bank.md#compact-tasks), the plan records `private_sample` and binds each generated task. A task's `check_version` identifies its grading contract. A numeric `measure` specifies unit, direction, minimum and scale. `score` is the measured cost for a valid answer. Where an exact optimum is available, `gap` is the excess over it. An ineligible pair has no quality winner. The report retains all assignments, each role's cost and any unknown judgments. A separate retrospective check never replaces a receipt.
+
+For a proposed reuse, keep the author's `nearest` and independent `review_nearest` with `inventory_edition` and `inventory_sha256`. Only a checked agreement returns `reuse_existing`. Preserve prior response formats in their original studies.
+
 ## Paired development records
 
 Under the private data root, `bench/interactive/paired-1.POOL/` holds
