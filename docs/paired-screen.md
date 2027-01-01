@@ -9,24 +9,24 @@ regression test remains a requirement. The host owns this routing.
 
 ## Browse the public evidence
 
-The [technique library](https://freedom-qx.github.io/briefbench/#results) lists
-122 source IDs. Open a row to copy a source-specific learning request for a manually installed Brief. The host checks the source and asks before saving. Use **Latest batch** for the 17 follow-ups from December. The article
+The [technique library](https://freedom-qx.github.io/briefbench/#library) opens with everyday examples. Filter by source, type or study coverage. Enter a complete technique or comparison ID to open just that record. The [January review](../bench/2027-01-01-techniques.md) explains the group ranks and corrections.
+
+[Earlier findings](https://freedom-qx.github.io/briefbench/#results) lists 122 source IDs. Open a row to copy a source-specific learning request for a manually installed Brief. The host checks the source and asks before saving. Use **Latest batch** for the 17 follow-ups from December. The article
 view and screening log retain the 9 December snapshot. Open
 [a finding](https://freedom-qx.github.io/briefbench/#results-q09)
 to see the method, usage group and links back to earlier evidence.
 
 For a self-contained copy, run
 `uv run briefbench bench campaign --offline ../BriefBench.html` from
-the checkout. Open the new file directly. It bundles the three site files,
-the audited public evidence and a zero-call preview of the checkout's
+the checkout. Open the new file directly. It bundles the page, [reviewed techniques](../site/techniques.json),
+historical evidence and a zero-call preview of the checkout's
 skill against the original prompt. It refuses to overwrite an existing
 file or include private estimates. External documentation links need a
-connection. The JSON download contains only the public evidence.
+connection. The JSON download in the archive contains only historical public evidence.
 
 For a local preview run `uv run python -m http.server 8000 --bind 127.0.0.1`
 at the checkout root and open `http://127.0.0.1:8000/site/`. Stop with Ctrl+C
-when finished. The page opens the [evidence file](../bench/public-evidence.json)
-that supplied the rows. Select a row to inspect the task, grading method,
+when finished. The historical views use the [evidence file](../bench/public-evidence.json). Select a row to inspect the task, grading method,
 observed outcomes, costs and adoption decision. The [Markdown log](../bench/campaign.md)
 also works offline.
 

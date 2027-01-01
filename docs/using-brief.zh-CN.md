@@ -1,6 +1,6 @@
-# 用 Brief 学一招
+# 用 Brief 选技巧，照常提问
 
-[返回首页](../README.zh-CN.md) · [交互演示](https://freedom-qx.github.io/briefbench/?lang=zh) · [技巧库](https://freedom-qx.github.io/briefbench/?lang=zh#results) · [English](using-brief.md)
+[返回首页](../README.zh-CN.md) · [交互演示](https://freedom-qx.github.io/briefbench/?lang=zh) · [技巧库](https://freedom-qx.github.io/briefbench/?lang=zh#library) · [English](using-brief.md)
 
 ## 装一次
 
@@ -64,4 +64,4 @@ $brief --bench 这段话里有哪些提示技巧？先列出来，暂时不保�
 
 宿主会按自己的设置处理输入。请勿把凭证和私密原文写进规则。撤销只改变日后使用的偏好，聊天记录、历史确认凭据和备份仍可能保留。缺少本地权限时，可以请 Brief 给出一段暂不保存的写法。
 
-[技巧库](https://freedom-qx.github.io/briefbench/?lang=zh#results)能复制核对某个来源的请求，网页不会替你保存。个人选择无需跑 Bench。要看一种做法在哪里测过、有什么代价，可以读[历史对照说明](bench-preview.md)。
+[技巧库](https://freedom-qx.github.io/briefbench/?lang=zh#library)能复制核对某个来源的请求，网页不会替你保存。个人选择无需跑 Bench。要看一种做法在哪里测过、有什么代价，可以读[历史对照说明](bench-preview.md)。

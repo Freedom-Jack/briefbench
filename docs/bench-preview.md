@@ -1,8 +1,8 @@
 # Bench 0.1 preview
 
-[Use Brief](using-brief.md) · [Technique library](https://freedom-qx.github.io/briefbench/#results) · [中文技巧库](https://freedom-qx.github.io/briefbench/?lang=zh#results) · [Methods](METHODOLOGY.md)
+[Use Brief](using-brief.md) · [Technique library](https://freedom-qx.github.io/briefbench/#library) · [中文技巧库](https://freedom-qx.github.io/briefbench/?lang=zh#library) · [Methods](METHODOLOGY.md)
 
-Attach an article to `$brief --bench` or `/brief --bench`. Bench lists techniques with their source passages, conditions and exceptions. Pick any numbers directly. Evaluation is optional. If you compare other picks first, the report uses the same numbers and asks which ones to add to Brief. [See the full example](using-brief.md#pick-now-or-compare-first)
+Attach an article to `$brief --bench` or `/brief --bench`. Brief lists techniques with their source passages, conditions and exceptions. Pick any numbers directly. Evaluation is optional. If you compare other picks first, the report uses the same numbers and asks which ones to add to Brief. [See the full example](using-brief.md#pick-now-or-compare-first)
 
 For a comparison, Bench asks a practical question. Would this technique help on a task like yours, compared with what an assistant already does? Check a useful example and a nearby exception. Keep your own preference whenever you choose. A personal yes never counts as public evidence.
 
@@ -14,6 +14,8 @@ The preview has its own product label. The Python CLI keeps its existing package
 2. **Comparison.** Look for a matched task, credible ordinary approach and the same facts and permissions. Check whether the extra instruction actually ran. A perfect ordinary score can leave no room to tell.
 3. **Trade-off.** Consider correct deliveries, quality among usable answers, cost, harm and the limits of the task. Improved formatting alone cannot establish fewer real mistakes.
 4. **Decision.** Try a low-risk move on relevant work, skip it when a boundary is clear, or leave the question open. A claim about the *increment over Brief* needs a separate comparison with the current skill.
+
+The [January source review](../bench/2027-01-01-techniques.md) lists 347 candidates across 60 source groups. Twenty had paired comparisons and two had baseline checks only. The other 325 have no separate test in this round.
 
 The [9 December snapshot](../bench/campaign.md) has 57 source entries and 3 maintainer proposals across 58 comparison records. The [December update](../bench/2026-12-18-findings.md) brings the public index to 122 entries. Sources, comparison records and independent trials are different counts. The library preserves the date and version behind each observation. No entry establishes an improvement for Brief 1.0.
 

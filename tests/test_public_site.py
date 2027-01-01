@@ -216,7 +216,7 @@ def test_comparisons_identify_the_sample_and_actual_grader():
 
 def test_site_is_self_contained_and_private():
     files = site_files()
-    assert {p.name for p in files} == {"index.html", "styles.css", "app.js"}
+    assert {p.name for p in files} == {"index.html", "styles.css", "app.js", "techniques.json"}
     html = (SITE / "index.html").read_text(encoding="utf-8")
     assert "docs/METHODOLOGY.md" in html and "claims/results/questions-first.md#round-1-worse" in html
     assert re.findall(r'<script[^>]*\bsrc="([^"]+)"', html) == ["app.js"]
@@ -280,7 +280,8 @@ def test_offline_campaign_embeds_only_public_data_and_checkout_plan(tmp_path, mo
     assert 'src="app.js"' not in content and 'href="styles.css"' not in content and str(tmp_path) not in content
     assert (SITE/"app.js").read_text(encoding="utf-8") in content
     bundle = json.loads(re.search(r'id="offline-snapshot">(.+?)</script>', content)[1])
-    assert set(bundle) == {"public","brief"} and bundle["public"] == json.loads(EVIDENCE.read_bytes())
+    assert set(bundle) == {"public","brief","techniques"} and bundle["public"] == json.loads(EVIDENCE.read_bytes())
+    assert bundle["techniques"] == json.loads((SITE / "techniques.json").read_bytes())
     assert bundle["brief"]["format"] == "brief-plan/1" and bundle["brief"]["model_calls"] == 0
     assert bundle["brief"]["version"] == "1.0.0"
     assert bundle["public"]["brief_version"] == "0.2.1"
@@ -291,7 +292,40 @@ def test_offline_campaign_embeds_only_public_data_and_checkout_plan(tmp_path, mo
         assert not (tmp_path/"bad.html").exists()
 
 
-def test_pages_workflow_publishes_the_site_with_the_single_evidence_file():
+def test_january_catalog_keeps_source_evidence_and_comparisons_separate():
+    from collections import Counter
+    from urllib.parse import urlsplit
+
+    data = json.loads((SITE / "techniques.json").read_bytes())
+    sources, items, runs = (data[key] for key in ("sources", "items", "runs"))
+    assert data["revision"] == "c9cd95714ed3ab6d685a2d2db297afc206156392"
+    assert len(sources) == 60 and len(items) == 347
+    assert {k for k, s in sources.items() if s.get("archived")} == {"S013", "S025"}
+    assert sources["S019"]["includes"] == "S018"
+    for source in sources.values():
+        url = urlsplit(source["url"])
+        assert url.scheme == "https" and url.hostname and not url.username and not url.password
+    for key, item in items.items():
+        assert re.fullmatch(r"N\d{5}[A-Z]?", key)
+        assert item["source"] and item["source"].keys() <= sources.keys()
+        assert all(len(item[field]) == 2 and all(item[field]) for field in ("title", "advice"))
+    assert sum(bool(row.get("recheck")) for row in items.values()) == 120
+    assert Counter(row.get("run") for row in items.values()) == Counter({**dict.fromkeys(runs, 1), None: 325})
+    assert "run" not in items["N10273"]  # Removing pressure was part of T03, never its own arm.
+    assert {k for k, r in runs.items() if "cases" not in r} == {"P11", "P51"}
+    assert all(runs[k]["ordinary"] == 4 and "rank" not in runs[k] for k in ("P11", "P51"))
+    assert {k for k, r in runs.items() if r["status"] == "try"} == {"T06", "T10"}
+    pairs = [r["cases"] for r in runs.values() if "cases" in r]
+    assert len(pairs) == 20 and all(len(row) == 3 for row in pairs)
+    assert Counter(v for row in pairs for v in row) == {
+        "only-tip": 3, "only-base": 3, "neither": 1, "tip": 20, "base": 8, "tie": 22, "same": 3}
+    assert runs["T01"]["cases"] == ["tip", "base", "tip"]
+    assert runs["T03"]["cases"] == ["same"] * 3 and runs["T03"]["rank"] == "none"
+    assert runs["T14"]["status"] == "limited" and runs["T14"]["rank"] == "none"
+    assert runs["A6"]["rank"] == "tip" and runs["A6"]["status"] == "mixed"
+
+
+def test_pages_workflow_publishes_the_site_with_both_snapshots():
     workflow = WORKFLOW.read_text(encoding="utf-8")
     for action in ("actions/configure-pages@", "actions/upload-pages-artifact@", "actions/deploy-pages@"):
         assert action in workflow

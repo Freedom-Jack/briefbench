@@ -1,4 +1,4 @@
-# Publish Brief and the historical technique library at https://freedom-qx.github.io/briefbench/.
+# Publish Brief, the technique library and historical findings at https://freedom-qx.github.io/briefbench/.
 # The page reads public-evidence.json next to index.html, so the build copies bench/public-evidence.json in;
 # the repository keeps a single copy. Nothing is installed or built: the page has no dependencies.
 # Before the first run, a maintainer sets Settings > Pages > Source to "GitHub Actions".
@@ -39,9 +39,9 @@ jobs:
       - name: Copy the page and the evidence into _site
         run: |
           node --input-type=module --check < site/app.js
-          python3 -c "import json; json.load(open('bench/public-evidence.json'))"
+          python3 -c "import json; json.load(open('bench/public-evidence.json')); json.load(open('site/techniques.json'))"
           mkdir _site
-          cp site/index.html site/styles.css site/app.js _site/
+          cp site/index.html site/styles.css site/app.js site/techniques.json _site/
           cp bench/public-evidence.json _site/public-evidence.json
           ls -l _site
       - uses: actions/upload-pages-artifact@v3

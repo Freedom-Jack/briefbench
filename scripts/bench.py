@@ -1451,7 +1451,8 @@ def main(argv=None) -> int:
             site, plan = ROOT / "site", io.StringIO()
             if cli.run(["init","offline","--b","skill:skills/brief","--preview"], cwd=ROOT, stdout=plan):
                 parser.error("Cannot preview the checkout's Brief.")
-            data = dict(public=read(ROOT/"bench/public-evidence.json"), brief=json.loads(plan.getvalue()))
+            data = dict(public=read(ROOT/"bench/public-evidence.json"), brief=json.loads(plan.getvalue()),
+                        techniques=read(site/"techniques.json"))
             snapshot = json.dumps(data, separators=(",",":")).replace("<", "\\u003c")
             page, css, js = ((site/p).read_text(encoding="utf-8") for p in ("index.html","styles.css","app.js"))
             page = page.replace('<link rel="stylesheet" href="styles.css">', f"<style>{css}</style>")

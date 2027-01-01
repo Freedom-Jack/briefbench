@@ -1,6 +1,6 @@
 # Using Brief
 
-[Home](../README.md) · [中文](using-brief.zh-CN.md) · [Interactive example](https://freedom-qx.github.io/briefbench/) · [Evidence](bench-preview.md)
+[Home](../README.md) · [中文](using-brief.zh-CN.md) · [Interactive example](https://freedom-qx.github.io/briefbench/) · [Technique library](https://freedom-qx.github.io/briefbench/#library) · [Evidence](bench-preview.md)
 
 Brief is one opt-in skill. Keep using ordinary language. You decide which techniques to remember and where to draw the line.
 

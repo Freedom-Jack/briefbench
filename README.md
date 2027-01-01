@@ -1,13 +1,13 @@
-[![Brief · Learn it once. Ask as usual.](docs/assets/brief.svg)](https://freedom-qx.github.io/briefbench/)
+[![Brief · Pick a tip. Ask as usual.](docs/assets/brief.svg)](https://freedom-qx.github.io/briefbench/)
 
 <p align="center">
   <a href="#install"><strong>Install</strong></a> &nbsp;·&nbsp;
   <a href="https://freedom-qx.github.io/briefbench/">Demo</a> &nbsp;·&nbsp;
-  <a href="https://freedom-qx.github.io/briefbench/#results">Library</a> &nbsp;·&nbsp;
+  <a href="https://freedom-qx.github.io/briefbench/#library">Library</a> &nbsp;·&nbsp;
   <a href="README.zh-CN.md">中文</a>
 </p>
 
-**Learn it once. Ask as usual.** Give Bench an article and pick the techniques you want in Brief. Keep asking in your own words. Brief applies your choices when they fit.
+**You don’t have to memorize prompting techniques.** Give Brief an article, pick the tips you want and confirm. Next time, call Brief and ask in your own words. It applies the tips that fit.
 
 ## Install
 
@@ -22,7 +22,7 @@ Install just Brief. Saving choices across sessions needs Python 3.10+ and local 
 
 ## Try it
 
-**1 · Pick with Bench**　Paste a passage, attach an article or share a link.
+**1 · Pick a technique**　Paste a passage, attach an article or [choose from the library](https://freedom-qx.github.io/briefbench/#library).
 
 ```text
 $brief --bench Find the tips in this passage.
@@ -30,7 +30,7 @@ $brief --bench Find the tips in this passage.
 Put requests for help first in weekly updates.”
 ```
 
-Bench finds two tips. ① Lead with the recommendation. ② Put requests for help first. Say **“Keep 1 only”** and confirm the preview. You can skip evaluation.
+Brief lists two tips. ① Lead with the recommendation. ② Put requests for help first. Say **“Keep 1 only”** and confirm the preview. You can skip evaluation.
 
 **2 · Ask Brief as usual**　No need to repeat the tip.
 
@@ -57,7 +57,7 @@ That’s an illustration. Ask for an exact quote and Brief should leave the word
 <details>
 <summary><strong>What’s been tested? · Bench 0.1 preview</strong></summary>
 
-[Bench](docs/bench-preview.md) can also compare selected numbers. After the short report, you choose which ones to keep. The [public log](bench/campaign.md) records earlier versions. It does not establish a general improvement for Brief 1.0. [Read the evidence](docs/paired-screen.md#browse-the-public-evidence) · [Acceptance record](docs/skill-acceptance.md)
+[Bench](docs/bench-preview.md) can also compare selected numbers. After the short report, you choose which ones to keep. Browse the [latest comparisons](bench/2027-01-01-techniques.md) or the [earlier log](bench/campaign.md). Each result covers a specific change on a small set of tasks. [Read the evidence](docs/paired-screen.md#browse-the-public-evidence) · [Acceptance record](docs/skill-acceptance.md)
 
 </details>
 
