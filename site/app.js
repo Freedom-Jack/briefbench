@@ -1262,7 +1262,7 @@ function outcomeText(run) {
   return parts.join(" · ") || run.outcome;
 }
 
-let landing = "compare";
+const landing = "compare";
 let openFinding = () => {};
 const views = { tips: "tips-view", results: "results-view", compare: "leaderboard", brief: "brief-view", log: "source-log" };
 function showView(selected) {
@@ -1277,15 +1277,15 @@ function showView(selected) {
     "准备草稿，交给已安装的 Skill 改写，再回到这里核对原意和要求。") : intro.dataset.original;
   document.querySelector(".archive-meta").hidden = selected === "tips" || writing;
   if (selected === "tips") {
-    intro.textContent = caption("Find a technique. Copy its source to Brief and decide whether to keep it.",
-      "挑一招，复制到 Brief 核对原文，再决定要不要收下。");
+    intro.textContent = caption("These are the techniques we found in our latest review. Each entry shows whether we tested it. Open one to teach it to Brief.",
+      "这里是最新一轮整理的技巧，每条都标明了是否测过。展开后可复制学习指令给 Brief。");
   }
   if (selected === "results") {
     intro.textContent = caption("Search by source or technique. Open a finding to check the task, evidence and limits.",
       "按出处或技巧搜索。展开一条记录，查看适用场景、证据和限制。");
   }
   const top = ["", "#home", "#library"].includes(location.hash);
-  document.title = top ? caption("Brief · Pick a tip. Ask as usual.", "Brief · 技巧你选，提问照旧") :
+  document.title = top ? caption("Brief learns. Prompt as usual.", "Brief 学技巧，你照常说") :
     title.textContent + " · Brief";
   const language = document.getElementById("other-language");
   if (language) language.href = "?lang=" + caption("zh", "en") + (top ? location.hash : "#" + selected);
@@ -1293,7 +1293,16 @@ function showView(selected) {
     document.getElementById(id).hidden = key !== selected;
     document.getElementById(key + "-tab").setAttribute("aria-pressed", String(key === selected));
   }
+  setExtraViews(document.getElementById("extra-views").contains(document.getElementById(selected + "-tab")));
   measureToolbar();
+}
+
+function setExtraViews(open) {
+  const more = document.getElementById("more-views");
+  const extra = document.getElementById("extra-views");
+  extra.hidden = !open;
+  more.setAttribute("aria-expanded", String(open));
+  more.textContent = (!open && extra.querySelector('[aria-pressed="true"]')?.textContent) || caption("More", "更多");
 }
 
 function studyRounds(e) {
@@ -1357,6 +1366,7 @@ function reviewDetail(e, entries, { pinned = false, snapshot } = {}) {
     .map(([key, val]) => key.replaceAll("_", " ") + " " + JSON.stringify(val)).join(" · ") ||
     t("No scored pairs", "没有评分配对");
   return h("div", { class: "record" },
+    !pinned && e.public && h("small", {}, t("Record ", "记录编号 ") + e.id),
     !pinned && studyRounds(e),
     e.public && h("dl", { class: "decision-facts" },
       e.guide && line(t("Basis", "判断依据"), t("Practical judgment for the stated situation. The study below covers only the change tested.",
@@ -1375,9 +1385,11 @@ function reviewDetail(e, entries, { pinned = false, snapshot } = {}) {
     e.guide && h("dl", {},
       line(t("Added value in Brief", "加入 Brief 的增益"), [evidenceLabel(e.increment), " · ",
         t("No isolated comparison against Brief in this record.", "此记录没有与现用 Brief 隔离比较。")]),
-      line(t("Formal adoption", "正式采纳"), ["Brief ", model.data.brief_version, " · ",
-        e.adoption === "Not adopted" ? t("Not adopted", "未采纳") : e.adoption]),
-      line(t("Existing overlap", "已有内容重合"), e.overlap)),
+      line(t("Already in the baseline", "基准版已有做法"), ["Brief ", model.data.brief_version, " · ",
+        e.overlap === "Not added" ? t("Not included", "未包含") :
+          e.overlap === "Already present" ? t("Already present", "已包含") : e.overlap?.replace(/^Partly present/, t("Partly present", "部分包含"))]),
+      line(t("Formally adopted in this round", "本轮正式采纳"), ["Brief ", model.data.brief_version, " · ",
+        e.adoption === "Not adopted" ? t("Not adopted", "未采纳") : e.adoption])),
     h("dl", {}, (e.review || e.guide) && line(t("Original advice", "原建议"), e.advice),
       line(t("Source", "来源"), e.public ? [e.source, e.article.sources.map(url =>
         [" · ", h("a", { href: url, class: "source-link", rel: "noopener noreferrer" }, host(url))])] : e.source),
@@ -1446,8 +1458,8 @@ function buildLeaderboard(initial) {
   const option = (label, value = label) => h("option", { value }, label);
   const button = (text, action) => h("button", { type: "button", class: "text-button", onclick: action }, text);
   const query = h("input", { id: "board-search", type: "search",
-    placeholder: t("Search source, tip or ID", "查来源、建议、指标、点评或 ID"),
-    "aria-label": t("Search the leaderboard", "搜索排行榜"), autocomplete: "off" });
+    placeholder: t("Search articles or techniques", "搜索文章或技巧"),
+    "aria-label": t("Search by article", "按文章搜索"), autocomplete: "off" });
   const filter = h("select", { "aria-label": t("Result", "结果") });
   const kind = h("select", { "aria-label": t("Method", "方法") });
   const choice = h("select", { "aria-label": t("Recommendation", "使用建议") });
@@ -1568,7 +1580,7 @@ function buildLeaderboard(initial) {
             lists.querySelector('[aria-label="' + pick.getAttribute("aria-label") + '"]')?.focus({ preventScroll: true });
           } });
         const row = e.guide ? h("details", { class: "technique" },
-          h("summary", {}, h("span", { class: "board-title" }, h("strong", {}, e.id),
+          h("summary", {}, h("span", { class: "board-title" },
             h("b", {}, t(...e.guide.title))), practicalAdvice(e),
             focused && h("span", { class: "observed" }, h("b", {}, evidenceLabel(e.evidenceStatus)), " · ", e.review.effect),
             h("span", { class: "board-arrow", "aria-hidden": "true" })))
@@ -1593,6 +1605,12 @@ function buildLeaderboard(initial) {
     draw();
   }
   function switchSnapshot() {
+    const adoption = document.getElementById("adoption-summary");
+    const count = model.data.tier2_posted_tricks_adopted;
+    adoption.hidden = active !== published || !Number.isInteger(count);
+    if (!adoption.hidden) {
+      adoption.textContent = t("New techniques adopted in this round · " + count, "本轮新采纳 " + count + " 条");
+    }
     const here = active === local, focused = active === local?.techniques;
     selected.clear();
     snapshot.replaceChildren(option(t("Public evidence", "公开证据"), "public"));
@@ -2757,7 +2775,7 @@ function buildTechniques({sources, items, runs, date}) {
   const select = (label, options) => h("select", {"aria-label":label}, h("option",{value:""},label),
     Object.entries(options).map(([value, name]) => h("option",{value},name)));
   const search = h("input", {id:"tip-search",type:"search",autocomplete:"off",spellcheck:"false",
-    placeholder:t("Search by topic, site or ID  ( / )", "搜技巧、网站或编号  ( / )"),"aria-label":t("Search techniques","搜索技巧")});
+    placeholder:t("Search techniques or sites  ( / )", "搜索技巧或网站  ( / )"),"aria-label":t("Search techniques","搜索技巧")});
   const evidence = select(t("All evidence","全部证据"), {
     paired: t("Paired","已配对") + " · " + counts("paired"), control: labels.control + " · " + counts("control"),
     untested: labels.untested + " · " + counts("untested")
@@ -2803,7 +2821,7 @@ function buildTechniques({sources, items, runs, date}) {
       h("p",{},t(...group.finding)),
       group.cases && h("ul",{},group.cases.map((v,i) => h("li",{},cases[i]," · ",outcomes[v]))));
     return h("div", {class:"tip-more"},
-      h("div", {class:"tip-links"},h("span",{},origins[item.origin]," · ",
+      h("div", {class:"tip-links"},h("span",{},[item.run,id,origins[item.origin]].filter(Boolean).join(" · ")," · ",
         item.recheck ? t("Found on review","补读发现") : t("First read","初读发现")), links,
         h("a",{href:"#tips-"+id.toLowerCase()},t("Link to this tip","本条链接"))),
       check,
@@ -2819,7 +2837,7 @@ function buildTechniques({sources, items, runs, date}) {
     const status = group?.status || "untested";
     const el = h("details",{class:"tip-row",id:"tips-"+id.toLowerCase()},
       h("summary", {}, h("span",{class:"tip-name"}, h("b",{},t(...item.title)),
-        h("small",{},[item.run,id,kinds[item.kind]].filter(Boolean).join(" · "))),
+        h("small",{},kinds[item.kind])),
         h("span",{class:"tip-advice"},t(...item.advice)),
         h("span",{class:"tip-status " + status}, labels[status])));
     el.addEventListener("toggle", () => {
@@ -3006,16 +3024,15 @@ async function boot() {
   buildBriefView(bundle?.brief);
   if (model.data.updates) {
     buildFindings(model.data.updates);
-    if (!local) landing = "results";
   } else document.getElementById("results-tab").hidden = true;
   try {
     buildTechniques(bundle ? bundle.techniques : await readTechniques());
-    if (!local) landing = "tips";
   } catch {
     document.getElementById("tips-view").append(h("p", {role:"alert"},
       caption("The latest review could not load. Earlier findings are still available.",
         "最新清单暂时无法加载，过往结果仍可查看。")));
   }
+  document.getElementById("more-views").onclick = () => setExtraViews(document.getElementById("extra-views").hidden);
   showView(landing);
   for (const key of Object.keys(views)) {
     document.getElementById(key + "-tab").onclick = () => {
