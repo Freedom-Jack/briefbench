@@ -2,13 +2,13 @@
 name: "Experiment proposal"
 about: "Propose a comparison before you spend time or plan usage on it."
 title: "Experiment: "
-labels: experiment
+labels: enhancement
 ---
 
 <!--
 Open this and wait for a reply before you run anything.
-How the bench runs trials: https://github.com/Freedom-Jack/briefbench/blob/main/README.md
-The proposed protocol: https://github.com/Freedom-Jack/briefbench/blob/main/docs/experiment-protocol.md
+How the bench runs trials: https://github.com/Freedom-QX/briefbench/blob/main/docs/bench-preview.md
+The proposed protocol: https://github.com/Freedom-QX/briefbench/blob/main/docs/experiment-protocol.md
 Issues are public: describe private tasks without their prompts, outputs or keys.
 -->
 

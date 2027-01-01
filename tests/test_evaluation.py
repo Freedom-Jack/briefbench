@@ -378,6 +378,46 @@ def test_abandoning_four_requests_is_visible_even_when_answered_accuracy_is_perf
     assert row["planned"] == 12 and not row["complete"]
     assert row["arms"] == {"ordinary":{"pass":10,"fail":2}, "advice":{"pass":8,"abandoned":4}}
     assert row["correctness"] == {"both passed":8,"unknown":4}
+    assert row["tradeoff"]["extra_correct"] is None
+
+
+@pytest.mark.parametrize("ordinary,advice,extra", [
+    ("fail","pass",1), ("pass","fail",-1), ("fail","fail",0), ("pass","pass",0),
+    ("harm","pass",1), ("pass","abandoned",None), ("timeout","pass",None),
+    ("excluded","pass",None), ("pass","missing",None), ("pass","review",None),
+])
+@pytest.mark.parametrize("metered", [False,True])
+def test_paired_correct_counts_do_not_depend_on_price_or_a_positive_denominator(ordinary,advice,extra,metered):
+    case = dict(role="target", ordinary="a", advice="b")
+    claim = dict(cases={"x":case}, required=["correctness"], primary="correctness", direction="more")
+    plan = {"claims":{"1":claim}}
+    obs = complete(dict(lock=paired_session.digest(plan), evaluation=plan))
+    obs["returns"].update(a=ordinary,b=advice)
+    if metered:
+        obs["costs"] = {k:dict(tokens=n,seconds=1,calls=1) for k,n in (("a",500),("b",600))}
+    result = evaluation.reconcile(plan,obs)["claims"]["1"]["tradeoff"]
+    assert result["extra_correct"] == extra
+    assert result["equal_cost_rate_ratio"] == (1.2 if metered and ordinary==advice=="pass" else None)
+    if ordinary=="fail":
+        assert result["tokens_per_correct"]["ordinary"] is None
+
+
+@pytest.mark.parametrize("issue",["missing","repeated","swapped","unresolved"])
+def test_no_net_or_break_even_for_incomplete_or_reused_assignments(issue):
+    cases = {k:dict(role="target",ordinary="o"+k,advice="a"+k) for k in ("1","2")}
+    if issue=="repeated":
+        cases["2"]["ordinary"]="o1"
+    if issue=="swapped":
+        cases["2"].update(ordinary="a1",advice="o1")
+    claim = dict(cases=cases,required=["correctness"],primary="correctness",direction="more")
+    plan = {"claims":{"1":claim}}
+    obs = complete(dict(lock=paired_session.digest(plan),evaluation=plan))
+    if issue=="missing":
+        del obs["returns"]["a2"]
+    obs["costs"] = {k:dict(tokens=3,seconds=1,calls=1) for k in obs["returns"]}
+    result = evaluation.reconcile(plan,obs,unresolved={"o1"} if issue=="unresolved" else ())["claims"]["1"]
+    assert result["tradeoff"]["extra_correct"] is None
+    assert result["tradeoff"]["equal_cost_rate_ratio"] is None
 
 
 def test_rehearse_registered_source_with_existing_examples_and_independent_checks(draft):

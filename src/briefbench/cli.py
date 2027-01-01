@@ -1480,7 +1480,7 @@ def _score_pass(args, con, environ, secrets, *, confirm_only):
         for side in "ab":
             treatments.check_unchanged(exp[side])
         try:
-            draft = treatments.brief_files(Path(exp["b"]["path"]))
+            draft = treatments.frozen_files(exp["b"])
             if not draft or treatments.files_sha256(draft) != route["candidate"]:
                 raise UsageError("Expected the frozen SKILL.md (up to 150 lines) and only the optional shipped interface.")
             target = prepare(environ).parent / ("brief-review-" + route["candidate"])

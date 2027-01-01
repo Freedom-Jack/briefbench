@@ -38,7 +38,9 @@ def test_relationships_and_product_boundary_survive_filtering(invoke,tmp_path):
     assert private["source_intent"]==review["intent"]
     assert private["source_relations"]==review["relations"]
     assert result["lock"]==private["lock"]
-    lines = send(invoke,tmp_path,doc,review,card=True)["lines"]
+    user = send(invoke,tmp_path,doc,review,card=True)
+    assert user["choices"]["picks"]==[1,2,3] and not user["choices"]["saved"]
+    lines = user["lines"]
     assert lines[0]==["Core shortlist","1, 2"] and dict(lines)["Other passages · outside"]=="4, 5"
     assert "Candidate 4" not in dict(lines)
     details = send(invoke,tmp_path,doc,review,"--explain",card=True)["lines"]

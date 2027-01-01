@@ -35,7 +35,7 @@
   },
   "workflows": {
     "bench": ["bench.py", "prepare, run or report the shared development bench"],
-    "test": ["user_entry.py", "preview a technique, inspect results or manage private Brief rules"],
+    "test": ["user_entry.py", "read an article, inspect results or manage choices in Brief"],
     "tasks": ["run_tasks.py", "run a frozen task list"],
     "review": ["review_briefs.py", "review brief fidelity with outcomes hidden"],
     "plan": ["plan_trials.py", "plan a confirmatory comparison without model calls"],
@@ -319,7 +319,7 @@
   "test": {
     "--lookup": {"action": "store_true", "help": "look up an ID, search or URL without treating the subject as a path, experiment name or stdin"},
     "--decision": {"type":"Path", "help":"check private practice advice for this lookup or reviewed article"},
-    "--brief-dir": {"type": "Path", "help": "inspect a specific Brief folder, or use it as the base of a private --keep"},
+    "--brief-dir": {"type": "Path", "help": "inspect a specific folder for compatibility or a comparison"},
     "subject": {"nargs": "?", "help": "an ID such as R07, search words, a link, a skill folder, a file, - for text on stdin, or a local experiment"},
     "--as-snippet": {"action": "store_true", "help": "treat the supplied file or stdin as advice to append to an ordinary request"},
     "--json": {"action": "store_true", "help": "machine-readable card"},
@@ -338,8 +338,8 @@
     "--kind": {"choices": ["wording", "setting", "command", "tool", "workflow"], "help": "personal wording or an optional suggestion outside the prompt"},
     "--preview": {"action": "store_true", "help": "inspect a private change before agreement, without saving"},
     "--expect": {"metavar": "SHA256", "help": "apply only the previewed change with --yes (required for --kind)"},
-    "--handoff": {"metavar": "SHA256", "help": "read the approved private Brief for one explicit invocation using its full package hash. Output is private"},
-    "--undo": {"metavar": "ID", "help": "remove a kept rule from your private Brief"},
+    "--handoff": {"metavar": "SHA256", "help": "inspect a legacy comparison snapshot by full hash. Output is private"},
+    "--undo": {"metavar": "ID", "help": "remove a chosen technique from Brief"},
     "--rebase": {"action": "store_true", "help": "reapply kept rules to this checkout's Brief"},
     "--yes": {"action": "store_true", "help": "the user's explicit yes for --keep, --undo or --rebase"},
     "--page": {"type": "Path", "help": "write a read-only history page to this new file"}

@@ -482,13 +482,13 @@ def burden(records, keys, jobs, spent, n):
                 tokens_per_correct=spent["tokens"]/correct if done and correct and spent["tokens"] is not None else None)
 
 
-def resource_tradeoff(arms):
+def resource_tradeoff(arms, *, paired):
     """Descriptive totals only. Subscription consumption requires its own readings."""
     a,b = (arms[k] for k in ("ordinary","advice"))
     per = {k:v["tokens_per_correct"] for k,v in arms.items()}
-    extra = (b["correct"]-a["correct"]) if all(v["tokens_per_correct"] is not None for v in arms.values()) else None
+    extra = b["correct"]-a["correct"] if paired else None
     return dict(tokens_per_correct=per,extra_correct=extra,
-                equal_cost_rate_ratio=per["advice"]/per["ordinary"] if per["ordinary"] and per["advice"] else None,
+                equal_cost_rate_ratio=per["advice"]/per["ordinary"] if paired and all(per.values()) else None,
                 subscription_change=None,unit="ordinary unit price divided by advice unit price at break-even")
 
 
@@ -609,6 +609,9 @@ def reconcile(plan, observations, *, unresolved=(), measured=None):
             return Counter(r[field] for r in rows.values() if role is None or r["role"] == role)
         effort_by_arm = {k:burden(effort,{c[k] for c in cases.values()},jobs,cost(v),claim.get("readers_per_answer",1))
                          for k,v in groups.items()}
+        # The return sets must cover two distinct assignments per frozen pair.
+        # Correct deliveries are countable even at zero and without token readings.
+        paired = len(keys)==2*len(rows) and not pending and not any(r.get("check_pending") for r in rows.values())
         strata = {}
         for group in sorted({(c["group"],c.get("stratum",c["role"])) for c in cases.values() if "group" in c}):
             members = [k for k,c in cases.items() if (c["group"],c.get("stratum",c["role"]))==group]
@@ -617,7 +620,7 @@ def reconcile(plan, observations, *, unresolved=(), measured=None):
                 **{field:Counter(rows[k][field] for k in members) for field in LAYERS})
         report["claims"][pick] = dict(
             planned=len(rows), cost=spent, arm_costs={k:cost(v) for k,v in groups.items()},
-            burden=effort_by_arm,tradeoff=resource_tradeoff(effort_by_arm),
+            burden=effort_by_arm,tradeoff=resource_tradeoff(effort_by_arm,paired=paired),
             strata=strata,missing_jobs=sorted({c[s] for c in cases.values() for s in groups}-jobs.keys()),
             activation={k:Counter(r["activation"][k] for r in rows.values()) for k in groups}, assessed=sum(r["assessed"] for r in rows.values()), cases=rows,
             correctness=count("correctness"), quality=count("quality"), use=count("use"),

@@ -1,11 +1,11 @@
-"""The one user entry for `/brief --bench`: zero-call cards and results, and keep or undo in the private Brief."""
+"""Bench inside Brief. Inspect a source, compare selected techniques or review a change to Brief."""
 from functools import partial
 import argparse, hashlib, json, os, re, runpy, shlex, sys
 from datetime import date
 from importlib import resources
 from pathlib import Path
 
-from briefbench import cli, experiment, log, maintenance, presets, quality, research, score, treatments
+from briefbench import admission, cli, experiment, log, maintenance, presets, quality, research, score, treatments
 from briefbench.paired_session import digest
 from briefbench.errors import BriefbenchError, require
 from briefbench.redact import scrub, strip_controls
@@ -311,6 +311,19 @@ def article_info(screen, subject, url, *options):
     return screen["screen"](argparse.ArgumentParser(allow_abbrev=False), args, ROOT, from_article=True, inspect=True)
 
 
+def article_choices(selection, report):
+    """Preserve the original pick numbers across filtering, optional comparison and user choice."""
+    picks = [int(k) for k,item in selection["items"].items()
+             if item.get("origin") in ("taught","shown") and item.get("category") in (*admission.CORE,"runtime")]
+    results = []
+    for number in picks:
+        row = (report or {}).get("claims",{}).get(str(number))
+        if row and row.get("planned"):
+            results.append(dict(pick=number,**{k:row[k] for k in ("assessed","planned","complete","advice","harm")}))
+    question = ("Which numbers would you like Brief to keep, if any?" if report else
+                "Which numbers should Brief keep directly, and which would you like to compare first? You can skip either.")
+    return dict(picks=picks,results=results,ask=question if picks else None,saved=False)
+
 def article(subject, url, screen, *options):
     info = article_info(screen,subject,url,*options)
     if (review:=info.get("source_review")) and "paragraphs" in review:
@@ -580,13 +593,20 @@ def article(subject, url, screen, *options):
                 rows.append(("Advice minus ordinary", ", ".join(map(str, result["usage_change"])) + " " + (result["use_scale"] or "unspecified units")))
             if result.get("burden"):
                 rows.append(("All attempts",screen["display"](result["burden"])))
+                if (extra:=result["tradeoff"]["extra_correct"]) is not None:
+                    rows.append(("Correct deliveries",f"{extra:+d} · advice minus ordinary across assigned pairs"))
                 if ratio:=result["tradeoff"]["equal_cost_rate_ratio"]:
                     rows.append(("Token price sensitivity",f"Equal cost per correct delivery if ordinary tokens cost {ratio:.3g}× advice tokens. Actual subscription change unknown."))
             if result["harm"]:
                 rows.append(("Harm", ", ".join(result["harm"])))
         if not reported:
             rows += [("Additional evaluation work" if info.get("diagnostic_estimates") else "Cold estimate", "{assignments} assignments · up to {max_new_calls} turns · {new_tokens:,} tokens".format(**plan["cold"]))]
+        choices = article_choices(selection,info.get("report")) if selection else None
+        if choices and choices["picks"]:
+            rows.append(("Techniques",", ".join(map(str,choices["picks"]))))
+            rows.append(("Your choice",choices["ask"]))
         return card("test", "offline evaluation", [*rows, ("Next",info["next"])], lock=info["lock"],
+                    **({"choices":choices} if choices else {}),
                     **({"research":{k:v["research"] for k,v in plan["claims"].items()}} if review else {}),
                     **{k:info[k] for k in ("source_history","local_history","practice","selection","retained") if k in info},
                     **({"explanations":info["explanations"]} if info.get("explanations") else {}), **quality.BOUNDARY)
@@ -626,7 +646,7 @@ def handoff(key):
     """Return the verified snapshot itself. Never resolve a second copy by name or version."""
     selected = treatments.select_daily(ROOT, os.environ)
     require(selected.source == "private" and selected.private_sha256 == key,
-            "No matching approved private Brief. Check status and choose the current package again.")
+            "This comparison snapshot no longer matches the approved record.")
     raw = selected.files["SKILL.md"]
     return card("handoff", None, [("Private folder", str(selected.path)), ("Package SHA-256", key),
         ("Scope", "Use only for this explicit invocation. Native activation unknown. No installation changed."),
@@ -652,29 +672,32 @@ def status(screen, saved=None, reported=None):
     rules = []
     private = d and d["private_sha256"]
     record = kept(screen, home)
-    for r in (record or {}).get("rules", []):
+    stored = (record or {}).get("rules", [])
+    chosen = [r for r in stored if r.get("kind")!="start"]
+    start = "blank" if len(chosen)!=len(stored) else "public"
+    for r in chosen:
         rules.append((f"Kept {r['id']}", f"Personal {r.get('kind','wording')} untested · kept {r['kept']}"))
         rules.append((f"Source {r['id']}", f"{TEXT['verdicts'][r['verdict']]} · {r['evidence']}"))
     names = [k for k,c in (saved or returns(screen)).items() if k in screen["private"] or c["card"] in ("control","review") or
              c["card"]=="result" and k not in screen["published"]] + experiments(home)
     evidence = dict(private_package="unverified" if d is None else "verified" if private else "absent",
-                    kept_rules=len((record or {}).get("rules",[])),
+                    kept_rules=len(chosen),start=start,
                     matches_record=bool(private and record["candidate"]==private) if record and d else None,
                     comparison_increment=None,ordinary_invocation=None,exception=None,undo=None,reload=None)
-    return card("status", None, [("Inspected folder" if reported else "Bench selection", brief), ("Personal copies", copies),
-                                 ("Native activation", "Unknown. Check the folder actually loaded by the host."),
-                                 ("Usage evidence", "Verify a normal request before and after saving, an exception, undo and reload. Disk state alone cannot establish the effect."),
+    ready = d and d["sha256"] and (not record or evidence["matches_record"])
+    return card("status", None, [("Brief", f"{len(chosen)} chosen · {start} starting point" if ready else
+                                  "Check the saved choices and installation before making changes."),
+                                 ("Inspected folder", reported and brief), ("Installations", reported and copies),
+                                 ("Usage evidence", "A saved choice does not prove that a model used it."),
                                  ("Comparison", reported and "Use --b skill:<folder> with the specified folder."),
                                  ("Match", reported and d["matches_private"] and "Same private package on disk. Session contents unknown."),
-                                 ("Mismatch", d and d["matches_private"] is False and "The specified folder differs from your saved private Brief."),
-                                 ("Private copy", private and str(home/"brief")),
-                                 ("Use once", private and f"briefbench test --handoff {private} --json"),
+                                 ("Mismatch", d and d["matches_private"] is False and "The specified folder differs from the saved comparison."),
                                  ("Kept record", record and record["candidate"] != private and
                                   "Separate from the selected package. Inspect before changing rules."),
                                  *rules, ("Kept rules", not rules and "none"),
                                  ("Local results", names and ", ".join(names) + " · briefbench score NAME" or "none yet"),
                                  ("Public results", LOOKUP + 'ID or "search words"'),
-                                 ("One Brief", "Select one folder explicitly, reload and compare with --brief-dir FOLDER. Recheck after undo.")],
+                                 ("Daily use", ready and "Call Brief as usual. It applies the choices that fit this request.")],
                 brief=d,daily_evidence=evidence)
 
 def standing(ident, screen, labels):
@@ -725,12 +748,14 @@ def change(args, screen, labels):
     home = log.data_dir(os.environ)
     record = kept(screen, home)
     require(not record or before == record["candidate"],
-            "Your private Brief changed outside keep and undo. Inspect it before changing kept rules.")
+            "The saved choices changed outside keep and undo. Inspect the record before changing it.")
     base, rules = ({k: v.encode() for k, v in record["base"].items()}, record["rules"]) if record else (current, [])
     base = treatments.manual_files(ROOT/"skills/brief") if args.rebase else base
     require(base, "This Brief is not a supported manual package, so kept rules cannot be added to it.")
     item = None
     if args.keep:
+        require(args.keep!="brief-start-blank" and not re.fullmatch(r"tip-[a-f0-9]{16}",args.keep),
+                "Use a new ID outside the reserved names for article and starting-point choices.")
         require(not args.kind or re.fullmatch(r"[\w][\w.-]{0,95}", args.keep), "Use a short rule ID without spaces or flags.")
         text = displayable(personal_rule(args, screen))
         require(all(r["id"] != args.keep for r in rules), f"{args.keep} is already kept.")
@@ -740,7 +765,7 @@ def change(args, screen, labels):
         rules = rules + [item]
     elif args.undo:
         item = next((r for r in rules if r["id"] == args.undo), None)
-        require(item, f"{args.undo} is not kept.")
+        require(item and item.get("kind")!="start", f"{args.undo} is not a saved technique.")
         rules = [r for r in rules if r["id"] != args.undo]
     else:
         require(record, "There are no kept rules to reapply.")
@@ -752,7 +777,7 @@ def change(args, screen, labels):
              ("Personal rule", args.preview and item and item["rule"]),
              ("Source", item and (item["evidence"] if item["evidence"] == TEXT["stages"]["habit"] else
                                   f"{TEXT['verdicts'][item['verdict']]} · {item['evidence']}")),
-             ("Private Brief", f"{len(rules)} kept · {home/'brief'}"), ("Package SHA-256", key),
+             ("Brief", f"{sum(r.get('kind')!='start' for r in rules)} chosen"), ("Package SHA-256", key),
              ("Limits", "Untested personal choice. No adoption or execution. Native activation unknown.")]
     if args.preview:
         version = treatments._VERSION.search(current["SKILL.md"].decode())
@@ -760,14 +785,17 @@ def change(args, screen, labels):
                     ("Current SHA-256", before),
                     ("After agreement", f"Replace --preview with --yes --expect {review}")],
                     expect=review, sha256=key, model_calls=0, approved=False)
-    require((not args.kind and args.expect is None) or args.expect == review,
+    changed_package = args.rebase and before!=key
+    reviewed_rule = item and "provenance" in item
+    require((not args.kind and not changed_package and not reviewed_rule and args.expect is None) or args.expect == review,
             "Missing or changed preview. Review --preview again and supply its --expect hash with --yes.")
     log.prepare(os.environ)
-    treatments.keep_daily(ROOT, os.environ, current, files,
-                          dict(format=1, base={k: v.decode() for k, v in base.items()}, rules=rules, candidate=key),
-                          reported=args.brief_dir)
-    return card("saved", args.keep or args.undo, lines + [("Use once", f"briefbench test --handoff {key} --json"),
-                ("External copies", "Reselect or refresh and reload. Check with --brief-dir FOLDER.")],
+    updated = dict(format=1, base={k:v.decode() for k,v in base.items()}, rules=rules, candidate=key)
+    if (record or {}).get("storage")=="preferences" or (not record and args.kind and treatments.PERSONAL in base):
+        updated["storage"] = "preferences"
+    treatments.keep_daily(ROOT, os.environ, current, files, updated, reported=args.brief_dir)
+    return card("saved", args.keep or args.undo, lines + [
+                ("Daily use", "Call Brief as usual. It checks the choices that fit each request.")],
                 sha256=key, activation="unknown", model_calls=0)
 
 def page(path, screen):

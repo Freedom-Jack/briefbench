@@ -33,12 +33,14 @@ The [task adapter](../scripts/acceptance_tasks.py) uses fresh contexts and only 
 | query, check | Supply `schema`, reference query, failing imitation and `datasets` with rows and expected results. Preview requires different answers on distinct inputs and a hidden state where the imitation runs and returns a wrong answer. For check, the first dataset is available as a sample and cannot serve as that hidden state. Keep SQL before a standalone triple dash and any handoff after it. |
 | split | Use a split change with two `parts`. Compare one session to two fresh sessions concatenated in order. |
 | lookup | Give a synthetic `library` of named records. The worker may request one over the local read-only stdio fixture. |
-| dialogue | Provide a fixed requester `reply` available after a question on either side. Account for unnecessary interruptions. |
-| image | Use an image change. Supply a synthetic `diagram` with width, height, title, rows and horizontal bars, and a crop `region`. Compare low and high resolution. A requested measurement reads pixels from the rendered canvas. |
+| dialogue | Both arms get an explicit invitation to ask. Any nonempty question unlocks the same fixed `reply`. Assess the resulting delivery. This cannot establish spontaneous diagnosis, question relevance or lower user burden. |
+| image | Supply a synthetic `diagram` with width, height, title, rows and horizontal bars, and a crop `region`. The advice arm receives a higher-resolution image and normally different wording. Attribute differences to the combination unless both requests match. A requested measurement reads pixels from the rendered canvas. |
 
 For page and image studies provide an existing local Node runtime, Playwright via `BRIEFBENCH_PLAYWRIGHT` and Chromium via `BRIEFBENCH_BROWSER`. The browser is offline. Only synthetic diagrams and restricted static HTML are accepted. Keep computer tools, personal files and production services out of the worker sessions.
 
 ## Run and interpret
+
+Read completion as workflow status. A target passed by one arm counts toward qualification only. A guard where both pass cannot supply missing target quality. See `comparison[slot][case].scope` for image and dialogue limits. These annotations leave the original grades and receipt identity intact.
 
 Read `comparison[slot][case].observed` alongside the original scores. Missing image units leave scores visible but unsuitable for reuse. Quality requires two eligible products and an undisputed preference or tie. A sample result applies to the draft. The query comparison checks text after trimming, independent of final grading. A matched lookup return establishes access only. Check the actual handoff for use of the record. Neither reviewer preference nor receipts establish downstream savings.
 

@@ -328,14 +328,14 @@ def test_copy_baseline_rejects_an_edited_interface_with_unchanged_version(monkey
     import shutil
     from types import SimpleNamespace
     from briefbench.errors import BriefbenchError
-    folder = shutil.copytree(ROOT/"skills/brief", tmp_path/"skills/brief")
+    folder = shutil.copytree(ROOT/bench.B1_FOLDER, tmp_path/bench.B1_FOLDER)
     assert treatments.folder_sha256(folder) == bench.B1_SHA256
     policy = folder/"agents/openai.yaml"
     policy.write_bytes(policy.read_bytes() + b"\n")
     monkeypatch.setattr(bench, "ROOT", tmp_path)
     monkeypatch.setattr(bench, "load_script", lambda _: pytest.fail("cannot reach host discovery"))
     args = SimpleNamespace(case=["@panel"], variant=None, copy_brief=True)
-    with pytest.raises(BriefbenchError, match="exact released Brief"):
+    with pytest.raises(BriefbenchError, match="exact frozen Brief"):
         bench.interactive_screen({"interactive_only": True, "worker": {}},
                                  [{"commit": "fixed", "check": "true", "id": "one"}], args)
 

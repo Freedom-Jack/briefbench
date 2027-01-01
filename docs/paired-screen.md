@@ -9,10 +9,10 @@ regression test remains a requirement. The host owns this routing.
 
 ## Browse the public evidence
 
-The [public findings](https://freedom-jack.github.io/briefbench/) open on
-122 source IDs. Use **Latest batch** for the 17 follow-ups. The article
+The [technique library](https://freedom-qx.github.io/briefbench/#results) lists
+122 source IDs. Open a row to copy a source-specific learning request for a manually installed Brief. The host checks the source and asks before saving. Use **Latest batch** for the 17 follow-ups from December. The article
 view and screening log retain the 9 December snapshot. Open
-[a finding](https://freedom-jack.github.io/briefbench/#results-q09)
+[a finding](https://freedom-qx.github.io/briefbench/#results-q09)
 to see the method, usage group and links back to earlier evidence.
 
 For a self-contained copy, run
@@ -169,7 +169,7 @@ The private view never accepts adoption, scores or added value.
 
 ## Use Brief and check a rewrite
 
-Open **Brief** (or the `#brief` fragment). Choose your installation and
+Open **Prompt check** (or the `#brief` fragment). Choose your installation and
 copy the invocation. Use it in the host with the draft you want rewritten.
 The host supplies the model and uses its usual allowance. The browser
 does no inference. The earlier examples and the historical question study
@@ -520,7 +520,7 @@ This local decision leaves the public registry and release unchanged.
 
 ## Connect a workspace
 
-With the [portable candidate](../variants/portable/brief/SKILL.md) installed,
+With [Brief](using-brief.md) installed,
 invoke Brief explicitly using the host's own controls. Try `--bench F19`.
 The host can look up records without starting a worker.
 For an explicit command use `uv run briefbench bench preview F19 --history`.
@@ -618,7 +618,7 @@ outside the checkout. Keep the full draft out of shell history. Both this
 preview and `test --json -- PATH` return the same target fingerprint,
 `missing` fields and `next_action`. Ask for missing choices together. A whole
 prompt remains a prompt. Use `--as-snippet` only for advice to append.
-Use the [personal experiment](../README.md#the-bench)
+Use the [personal experiment](bench-preview.md#the-bench)
 for a local rewriting skill, with `original` against `skill:FOLDER` and
 the default two-step rule. The shared bank has no authority to execute
 an arbitrary pasted task. A new private comparison needs a judgeable
@@ -682,7 +682,9 @@ lists corrected classifications and limitations. `bench preview --history`
 accepts explicit IDs and returns a separate `findings` map. Multiple IDs
 can point to one usage group. A lookup has no execution authority.
 
-**Keep a preference.** Invoke the [portable candidate](../README.md#try-the-portable-candidate-in-a-separate-profile)
+**Keep a preference.** In Brief 1.0, [learn from a passage](using-brief.md#learn-from-a-source) and choose which suggestions to keep. The installed helper and the checkout share the private record. The host reads verified choices for everyday requests and skips unrelated or conflicting suggestions.
+
+**Older portable candidate.** To reproduce [the earlier protocol](bench-preview.md#try-the-portable-candidate-in-a-separate-profile), invoke that candidate
 with `--bench` and describe the preference in ordinary language. The host
 prepares a private preview. No study or positive finding is needed. Review
 the fit, risks and any unfavorable evidence independently. Check existing
@@ -691,8 +693,8 @@ replace a rule. Undo it separately if that is what the user wants.
 
 The host uses `briefbench test --json` to identify the current package.
 For the first rule, use `--brief-dir FOLDER` on both preview and save to
-choose a specific base when needed. The checkout default is prompt-only
-0.2.1. Choose `variants/portable/brief` for the candidate flow. Subsequent
+choose a specific base when needed. The checkout default is Brief 1.0.
+Use `variants/portable/brief` only for historical comparisons. Subsequent
 changes build on the private copy. Keep the private inputs outside Git.
 Supply three UTF-8 lines via a private file or stdin (`--rule -`).
 
@@ -719,7 +721,7 @@ Uncertainty, conflicting requirements and strict prompt-only formats
 suppress the note. Never infer authority to use a feature. The host judges
 meaning and fit. The CLI checks structure and records the approved text.
 
-**Use or stop using a private copy.** In an ordinary invocation of the
+**Use or stop using a private copy.** For the older portable
 candidate, explicitly ask to load the saved private Brief for this request.
 For a manual handoff to a trusted host, use the following instruction,
 substituting the full `brief.private_sha256` from status and supplying the

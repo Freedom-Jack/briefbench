@@ -2,12 +2,12 @@
 name: "Claim suggestion"
 about: "Suggest one piece of advice that someone posted, in an article, guide, post or paper, about prompts or about which model, effort level or multi-agent mode to run a task with, for the bench to test."
 title: "Claim: "
-labels: claim
+labels: enhancement
 ---
 
 <!--
 One claim per issue. The claim-card format is in claims/README.md:
-https://github.com/Freedom-Jack/briefbench/blob/main/claims/README.md
+https://github.com/Freedom-QX/briefbench/blob/main/claims/README.md
 A link and a short paraphrase in your own words are enough. Don't paste whole articles or long quotes.
 Only advice about prompts (what a prompt says or how it says it) or about settings (which model, effort level or
 multi-agent mode to run a task with). Other advice about the agent's setup, such as tools, project files like

@@ -2,7 +2,7 @@
 name: "Result or reproduction"
 about: "Report a finished experiment or a reproduction, with every outcome."
 title: "Result: "
-labels: result
+labels: documentation
 ---
 
 <!--

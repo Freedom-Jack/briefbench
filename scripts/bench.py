@@ -20,7 +20,8 @@ WORTH = 3        # tasks gained, net, on a trick's own kinds that make it worth 
 HURT = 2         # tasks lost on any kind that count as hurting
 GUESS = {"tokens": 150_000, "seconds": 60}      # one run, until the bench's own plain runs say better
 BRIEFING = {"tokens": 60_000, "seconds": 60}    # a skill version's questions, stand-in and rewrite, for one task
-B1_SHA256 = "b2771211b6b8bb83675adf1c38cb06cdce1262f5e58d4ba248a95716a24b46b8"  # Released 0.2.1 package
+B1_FOLDER = "variants/reference-0.2.1/brief"
+B1_SHA256 = "b2771211b6b8bb83675adf1c38cb06cdce1262f5e58d4ba248a95716a24b46b8"  # Frozen 0.2.1 package
 RETAIL_REVIEWS = {"retail-detail", "retail-methods"}
 # The R10 generator correction keeps archived tasks readable. Only this reviewed pair of
 # generator versions is compatible for reporting. New materials always use the current file.
@@ -1348,13 +1349,13 @@ def interactive_screen(recipe, tasks, args):
         raise BriefbenchError("Choose pinned check-graded tasks without a separate observer contract.")
     BriefbenchError.reject_if(recipe["worker"].get("environment") or recipe.get("native_guide"), "Unsupported interactive worker configuration.")
     arms = {"A1": None}
-    for side, spec, base in (a for a in (("B2", args.variant, Path.cwd()), ("B1", args.copy_brief and "skill:skills/brief", ROOT)) if a[1]):
+    for side, spec, base in (a for a in (("B2", args.variant, Path.cwd()), ("B1", args.copy_brief and "skill:"+B1_FOLDER, ROOT)) if a[1]):
         skill = treatments.parse(spec, os.environ, base)
         BriefbenchError.reject_if(skill["kind"] != "skill", "Use skill:<folder> for a same-session candidate.")
         if side == "B2":
             interactive.skill_text(skill)
         elif skill["sha256"] != B1_SHA256:
-            raise BriefbenchError("B1 requires the exact released Brief 0.2.1 package. Check the skill and interface.")
+            raise BriefbenchError("B1 requires the exact frozen Brief 0.2.1 package. Check the skill and interface.")
         print("Against ordinary A1:", "B1 copied Brief 0.2.1" if side == "B1" else "B2 same-session workflow", skill["sha256"])
         arms[side + "-" + skill["sha256"]] = skill
     limit = args.max_tokens or recipe["max_tokens"]

@@ -1,12 +1,12 @@
 # briefbench design
 
-Current decisions as of 25 December 2026. For the next task, follow the [active scope](../BACKLOG.md#resume-here). Dated plans and results apply to the work they describe.
+Current decisions as of 1 January 2027. For the next task, follow the [active scope](../BACKLOG.md#resume-here). Dated plans and results apply to the work they describe.
 
 **People write an ordinary request and explicitly invoke Brief.** The user can benefit from a technique without knowing its name or changing how they write. Installing Brief leaves ordinary messages alone. It adds no automatic hook.
 
 | Product | What it does |
 | --- | --- |
-| Brief | Apply verified techniques when the request calls for them. Preserve intent, requirements and authority. |
+| Brief | Apply selected techniques only when the request fits. Preserve intent, requirements and authority. |
 | Bench | Test a public technique against ordinary practice, then check whether a proposed Brief rule improves on the current skill. |
 | Results view | Let people find a technique, compare like cases and see the effect, conditions, cost, uncertainty and adoption status. Link to the underlying evidence. |
 
@@ -16,7 +16,7 @@ Current decisions as of 25 December 2026. For the next task, follow the [active 
 
 - **Continue in the same conversation by default.** Apply the rewrite internally and let the host carry out the authorized task with the existing context. If no change helps, pass the original through. The user does not need to copy a prompt back into the chat.
 - **Return a ready-to-use prompt when a handoff is needed.** Examples include a fresh conversation, a change of model or effort, or a host command such as `/goal` or `/plan` that requires a different mode. Explain the required switch briefly outside the prompt and stop. Also return just the prompt when the user asks for it. Brief never switches settings or invokes a command on the user's behalf.
-- **Current reference.** [Brief 0.2.1](../skills/brief/SKILL.md) returns a copyable prompt. The same-conversation path is the target for the candidate skill. Compare both paths against ordinary use before adopting a change.
+- **Version boundary.** [Brief 1.0](../skills/brief/SKILL.md) adds personal learning and same-conversation delivery. [0.2.1](../variants/reference-0.2.1/brief/SKILL.md) remains the frozen prompt-only comparison. [Native checks](skill-acceptance.md) are independent for each version.
 
 **Why this project exists.** It started with one question about Felix Rieseberg's essay ["How to be more ambitious: A tutorial for humans with models"](https://felixrieseberg.com/how-to-be-more-ambitious-a-tutorial-for-humans-with-models/) (13 Oct 2026): is its advice really useful? People post prompting tricks all the time. briefbench makes checking them a habit: write the advice down as a claim, turn it into a prompt treatment, measure it on your own tasks, keep what helps and leave out what doesn't.
 
@@ -57,7 +57,7 @@ Current product decisions guide development. A dated review describes its own sn
 
 ### Current research decisions
 
-**30 December 2026 · Ordinary research concerns one rewrite.** When Brief steps away, the original assistant should be able to finish the same task with the same opportunities. Study expression, a task method or a reminder about available resources. A suggestion to change the runtime is a separate decision, with migration and attention costs. Preserve requested requirements and workflows. Keep new obligations, resources and whole workflows outside this default. The wider public archive and explicitly commissioned studies retain their scopes. This supersedes broader default intake guidance below. The installed skill is unchanged.
+**30 December 2026 · Ordinary research concerns one rewrite.** When Brief steps away, the original assistant should be able to finish the same task with the same opportunities. Study expression, a task method or a reminder about available resources. A suggestion to change the runtime is a separate decision, with migration and attention costs. Preserve requested requirements and workflows. Keep new obligations, resources and whole workflows outside this default. The wider public archive and explicitly commissioned studies retain their scopes. This supersedes broader default intake guidance below.
 
 Identify source actions before filtering for Brief. A concrete benefit worth exploring can survive exclusion from a routine rewrite. Preserve the author's population and compare the extra work with a credible alternative, including its cost. An ordinary scan can record that question without scheduling a study or adding a requirement.
 
@@ -181,7 +181,7 @@ release still require separate authorization.
 | Question | Decision |
 | --- | --- |
 | What briefbench is | Two separate parts: a prompt improver and a bench researching publicly documented prompt content, model settings, command recommendations and prompt-driven workflows |
-| Front end | Manually invoked `brief`. The [0.2.1 reference](skill-acceptance.md#required-input-29-november) returns text. The candidate usually continues through the current host. A switch remains the user's choice. |
+| Front end | One opt-in Brief. [Personal choices](using-brief.md) are local and reversible. The host normally continues authorized tasks and returns a prompt on request. |
 | Which advice | Publicly documented advice in the research forms above, tested under its source conditions. Project inventions are not posted tricks. Research eligibility and skill fit are assessed separately; prior scope exclusions are historical |
 | Back end | `briefbench`, a small CLI that runs blind paired trials on your own repo tasks, or unattended on tasks read from files |
 | Public entry points | Exactly two: the `brief` frontend skill and the `briefbench` backend executable. Shared-bank execution, maintenance and study operations are subcommands; helpers, host manifests and experimental variants add no public products |
@@ -196,7 +196,7 @@ release still require separate authorization.
 | Public results | After the trick's runs on the bench and your yes (2026-11-20), seven steps, adopted 2026-11-09: name what is measured, calibrate the materials on the plain prompt, plan N from the calibration, publish a dated plan before the tasks exist, analyse each kind of task apart, give the cost with intervals, and mark a trick better only after a second test agrees |
 | Evidence | Claim cards in `claims/` (public). Frozen experiments, the trial log and each trial's output under `~/.briefbench/` (private). A finding is the JSON from `briefbench score --json`. Nothing is published automatically |
 | Reuse | Agent Skills for the front end; Claude Code and Codex as runners; Arena-Hard-Auto's judge prompt (Apache-2.0); MT-Bench's both-orders rule; later, evalstats, promptfoo imports, Inspect and GEPA where they remove real work |
-| Size | Skill at most 150 lines (57 in 0.2.1). The standard-library core CLI stays independent of optional study and material scripts. Simplify duplicated work and review unused paths. Python has no line quota. |
+| Size | Skill at most 150 lines including private insertions. The standard-library core CLI stays independent of optional study and material scripts. Simplify duplicated work and review unused paths. Python has no line quota. |
 
 ## Only advice people have posted
 
@@ -251,7 +251,7 @@ Success has separate measures. Product: people use the skill, come back to it, a
 
 | Component | Owns | Excludes |
 | --- | --- | --- |
-| `brief` skill | Preserve intent and prepare the request. The 0.2.1 reference returns text. The candidate can pass it to the host in place or return a copyable prompt. | Changing settings, invoking commands, executing the task itself, orchestrating agents or running experiments |
+| `brief` skill | Preserve intent, select relevant personal preferences and prepare the request. Pass it to the host in place or return a copyable prompt. | Changing settings, activating a suggested command, orchestrating agents or running experiments |
 | `briefbench` bench | Frozen experiments, headless runs of treatments, blind comparison, fidelity review, the log, reports | Changing the released skill, executing contributed code, publishing anything |
 | Claim cards (`claims/`) | One posted prompt, settings, command or prompt-driven workflow claim: source, scope, separate skill fit and evidence | Endorsement, invented authority, project inventions as tricks, or private user evidence |
 | Downstream agent | Choosing methods and tools, investigating and executing within your authority | Redefining your intended outcome |
@@ -282,7 +282,7 @@ Success has separate measures. Product: people use the skill, come back to it, a
 | Codex, and the ChatGPT desktop app | Plugin: `codex plugin marketplace add Freedom-Jack/briefbench`, then `codex plugin add brief@briefbench`. Or link it to `~/.agents/skills/brief/` | Plugin: the Codex CLI updates at each start, from `main`; not documented for the desktop app. Link: live |
 | Other hosts | Not maintained. The folder is a standard Agent Skill, so a host that reads one may run it, untested | — |
 
-`agents/openai.yaml` tells Codex, and `disable-model-invocation: true` tells Claude Code, to run the skill only when called. `metadata.version` names the version for people and for Claude Code: `plugin.json` repeats it, a test keeps the two equal, and the bench tells versions apart by content. A release is the tag `brief--v<version>`. `scripts/package_skill.py` builds a reproducible ZIP and prints the hash the bench records for that folder, so a release can be tied to experiments. For `brief`, the bench verifies the approved private package first. Otherwise it accepts matching personal installs or uses the checkout if none exists. It never infers which plugin a host loaded. [Inspect the selection](paired-screen.md#connect-a-workspace) before making a claim about a particular copy.
+`agents/openai.yaml` tells Codex, and `disable-model-invocation: true` tells Claude Code, to run the skill only when called. `metadata.version` names the version for people and for Claude Code: `plugin.json` repeats it, a test keeps the two equal, and the bench tells versions apart by content. A release is the tag `brief--v<version>`. `scripts/package_skill.py` builds a reproducible ZIP and prints the hash the bench records for that folder, so a release can be tied to experiments. For `brief`, the bench verifies saved choices and reconstructs the comparison in memory. Historical packages keep their own approval checks. Otherwise it accepts matching installs or uses the checkout if none exists. It never infers which plugin a host loaded. [Inspect the selection](paired-screen.md#connect-a-workspace) before making a claim about a particular copy.
 
 ## From claim to release
 
@@ -546,6 +546,10 @@ Everything stays under `~/.briefbench/`, created at mode 0700, which keeps every
 ## Architecture
 
 ### Agent walkthrough
+
+**Daily path.** [SKILL.md](../skills/brief/SKILL.md) owns source reading and contextual fit. Classify a demonstrated example or a direct instruction before proposing a conditional action. The installed [personal helper](../skills/brief/scripts/personal.py) checks spans in `support`, renders a selected rule in `lesson` and binds the exact input and previous package in `changes`. Its `menu` binds the whole reading to stable numbers. [user_entry.article_choices](../scripts/user_entry.py) uses the original article picks, even after an optional comparison of just a subset. Both direct choices and additions after results use the same review and confirmation. Its `publish` and `load` share one `brief-kept.json` and approval records with [treatments.keep_daily](../src/briefbench/treatments.py). New selections create no other skill folder. `_preference_files` reconstructs the exact comparison in memory with `increment`. Earlier comparison folders retain their original checks. The host uses the returned preferences as data and decides applicability. See [cross-path checks](../tests/test_personal.py) and the [native procedure](skill-acceptance.md).
+
+**Evidence and distribution.** [evaluation.reconcile](../src/briefbench/evaluation.py) separates decided delivery counts from token availability. [acceptance_report](../scripts/acceptance_report.py) flags missing target quality and identifies combined comparisons without altering the underlying ledgers. [The library](../site/app.js) builds a learning request from a public topic and source, with no result or automatic approval. The [package builder](../scripts/package_skill.py) includes the opt-in policy, helper and license. Tests cover [release identity](../tests/test_distribution.py), [public data and offline export](../tests/test_public_site.py) and [the pinned B1 baseline](../tests/test_interactive.py).
 
 The [short record](research-agent.md#short-filtering-record) uses [admission.product_scope](../src/briefbench/admission.py) independently of execution kind. [research.revisit and selection](../src/briefbench/research.py) keep question identities and ordered named positions, including unfinished drafts. Distinguish identified actions, the rewrite shortlist, runtime suggestions and separate research. [screen.evaluate](../scripts/screen.py) and [article cards](../scripts/user_entry.py) keep source conditions and sharing reasons private and show exact-plan [retained evidence](../src/briefbench/work_records.py) with its original scope. Preparation rehearses the target test through `challenge_quality` and requires a private source and outcome check for classified comparisons. See [selection cases](../tests/test_selection.py), [measurement cases](../tests/test_research_decisions.py) and [ordinary acceptance](filtering-review.md#ordinary-research-acceptance).
 
@@ -898,7 +902,7 @@ research tools, outside the user path.
   calls. A kept rule enters the private Brief under a `user kept` proof that
   `daily_base` accepts. The routing rule waits as the
   [0.2.3 candidate](../variants/bench-entry/brief/SKILL.md) for its live
-  two-host check; `skills/brief` stays 0.2.1 until the maintainer accepts it.
+  two-host check. That historical decision used the 0.2.1 baseline.
   No installed plugin copy was available to confirm where hosts keep one, so
   the guide asks the user to remove a duplicate instead of detecting it.
   To stay within the budget, three closed one-off scripts were retired:

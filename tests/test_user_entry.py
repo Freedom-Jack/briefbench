@@ -35,7 +35,10 @@ def lines(c):
 
 def test_the_guide_lists_the_agent_steps_and_flags_stay_paired():
     code, out, _ = run("--guide")
-    assert code == 0 and "briefbench test --keep ID --rule FILE --yes" in out and "Never put private text" in out
+    assert code == 0 and "Never put private text" in out and "review --yes --expect HASH" in out
+    assert all(s in out for s in ("one numbered list","which numbers to keep","No automatic adoption","Use Brief as usual"))
+    assert all(s not in out for s in ("--handoff","--brief-dir","private Brief","portable candidate","--rule FILE --yes"))
+    assert card("--guide")["steps"]==out.splitlines()
     assert run("R07", "--yes")[0] == 2 and run("--keep", "R07", "--undo", "R07", "--yes")[0] == 2
 
 
@@ -166,7 +169,7 @@ def test_the_history_page_is_read_only_and_never_replaces_a_file(tmp_path):
 
 
 def test_the_routing_candidate_changes_only_the_three_agreed_places():
-    base, candidate = (treatments.manual_files(ROOT / path) for path in ("skills/brief", "variants/bench-entry/brief"))
+    base, candidate = (treatments.manual_files(ROOT / path) for path in ("variants/reference-0.2.1/brief", "variants/bench-entry/brief"))
     assert candidate["agents/openai.yaml"] == base["agents/openai.yaml"]
     old, new = (files["SKILL.md"].decode().splitlines() for files in (base, candidate))
     added = [line for line in new if line not in old]

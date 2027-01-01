@@ -27,7 +27,10 @@ HOST_HOME = ("CODEX_HOME",)
 SKILL_DIRS = ("~/.claude/skills/brief", "~/.agents/skills/brief")    # aliases to compare, never a priority list
 # Only the shipped, manual-invocation interface may travel with a study draft.
 BRIEF_INTERFACE = "agents/openai.yaml"
-BRIEF_INTERFACE_SHA256 = "2ba262c1589fc43b1a068eb3b0e4a88d45f467c0a4e79f8cdef89ca3fe0891a6"
+BRIEF_INTERFACE_SHA256 = frozenset({
+    "2ba262c1589fc43b1a068eb3b0e4a88d45f467c0a4e79f8cdef89ca3fe0891a6",  # historical packages
+    "7b74ba4ac0f15fe2bdadc3f850c0d2a28118f2de77472f4cb2d2dd07b17e80b4",
+})
 # Block other transcripts and scratch paths. Each task worker has its own temp folder.
 PRIVATE_PLACES = ("~/.claude/projects", "~/.codex/sessions", "~/.briefbench-handoff", "/tmp/claude-{uid}", "/private/tmp/claude-{uid}")
 # Unattended Bash requires OS confinement and deny rules. Fail closed if the sandbox is unavailable.

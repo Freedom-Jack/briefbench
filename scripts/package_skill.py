@@ -157,7 +157,10 @@ def verify(target: Path, name: str, folder: Path, files: list[PurePosixPath], be
 
 def standard_skill(folder: Path) -> bytes:
     """Export only a deliberately portable Brief. Never strip controls from the reference."""
-    source = manual_files(folder).get("SKILL.md", b"")
+    files = manual_files(folder)
+    if "scripts/personal.py" in files:
+        raise Refused("Use the complete Brief package. A Markdown-only export would omit private choices.")
+    source = files.get("SKILL.md", b"")
     header, end, body = source.partition(b"\n---\n")
     extension = b"\ndisable-model-invocation: true\n"
     if (not end or extension not in header or

@@ -4,35 +4,111 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <title>Prompting Techniques · BriefBench</title>
-  <meta name="description" content="Browse prompting techniques by article. See when to use each one, what it costs and how much evidence supports it.">
+  <title>Brief · Learn it once. Ask as usual.</title>
+  <meta name="description" content="Choose prompting techniques from articles. Brief uses your choices on ordinary requests when they fit. Browse the evidence or install the skill.">
+  <meta name="theme-color" content="#12141d">
+  <meta property="og:title" content="Brief · Learn it once. Ask as usual.">
+  <meta property="og:description" content="Bring prompting techniques from articles into your own requests. Try the interactive example and explore the evidence.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2042%2042%22%3E%3Crect%20width%3D%2242%22%20height%3D%2242%22%20rx%3D%229%22%20fill%3D%22%2312141d%22%2F%3E%3Cpath%20fill%3D%22%23c3fa82%22%20d%3D%22M5%205h21c9%200%2013%2011%206%2016l-9%206H9l13-10H5zM5%2023h9L5%2030zm0%2014%2017-12h15c0%207-5%2012-12%2012z%22%2F%3E%3C%2Fsvg%3E">
   <link rel="stylesheet" href="styles.css">
   <script type="module" src="app.js"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to the results</a>
 
-  <header class="masthead">
-    <div class="wrap topbar">
-      <p class="wordmark"><span class="wordmark-mark" aria-hidden="true"></span>BriefBench</p>
-      <a class="cta" href="https://github.com/Freedom-Jack/briefbench">Test your prompt <span aria-hidden="true">→</span></a>
-    </div>
-    <div class="wrap hero">
-      <h1>Prompting Techniques</h1>
-      <p class="lede">
-        Each recommendation is a practical judgment for a specific situation. Open a technique to see the evidence, costs and risks.
-      </p>
-      <p class="meta">
-        <a data-document href="../docs/METHODOLOGY.md">How to read results</a> ·
-        <a data-document href="../claims/results/questions-first.md#round-1-worse">Round 1 report</a>
-      </p>
-      <p class="meta">
-        Historical log · <time id="evidence-date">…</time> ·
-        <code>brief</code> <span data-brief-version>…</span> ·
-        <a id="evidence-link" href="../bench/public-evidence.json">JSON data</a>
-      </p>
+  <header class="front" id="home">
+    <nav class="wrap front-nav" aria-label="Brief">
+      <a class="brand" href="#home" aria-label="Brief">
+        <svg viewBox="0 0 42 42" width="36" height="36" fill="currentColor" aria-hidden="true">
+          <path d="M5 5h21c9 0 13 11 6 16l-9 6H9l13-10H5z"/>
+          <path d="M5 23h9L5 30zm0 14 17-12h15c0 7-5 12-12 12z"/>
+        </svg>
+        Brief
+      </a>
+      <div class="front-links">
+        <a href="#library" data-zh="技巧库">Library</a>
+        <a id="other-language" href="?lang=zh" lang="zh" hreflang="zh">中文</a>
+        <a class="repo-link" href="https://github.com/Freedom-QX/briefbench">GitHub <span aria-hidden="true">↗</span></a>
+      </div>
+    </nav>
+    <div class="wrap opening">
+      <div class="pitch">
+        <p class="eyebrow"><span class="light"></span> BRIEF 1.0 <span aria-hidden="true">/</span> <span data-zh="提示词技能">AGENT SKILL</span></p>
+        <h1><span data-zh="技巧学一次，">Learn it once.</span><br><em data-zh="提问照旧。">Ask as usual.</em></h1>
+        <p data-zh="把文章交给 Bench，选几招加入 Brief。下次照常提问，Brief 会在合适的时候用上它。">Give Bench an article. Pick the techniques you want in Brief. Next time, ask in your own words.</p>
+        <div class="front-actions">
+          <a class="cta" href="https://github.com/Freedom-QX/briefbench#install" data-install><span data-zh="安装 Brief">Get Brief</span><span aria-hidden="true">↗</span></a>
+          <a href="#library"><span data-zh="浏览技巧库">Explore techniques</span> <span aria-hidden="true">↓</span></a>
+        </div>
+        <p class="fineprint" data-zh="在 Codex 和 Claude Code 中主动调用 · 个人选择保存在本机">For Codex and Claude Code · Opt-in · Saved locally</p>
+      </div>
+
+      <section class="demo" aria-labelledby="demo-title">
+        <div class="demo-label">
+          <span id="demo-title" data-zh="交互示例">INTERACTIVE EXAMPLE</span>
+          <span data-zh="不保存 · 不调用模型">No saves or calls</span>
+        </div>
+        <div class="demo-card">
+          <div class="tip">
+            <div>
+              <p class="step" data-zh="01 / 文章里的技巧">01 / FROM AN ARTICLE</p>
+              <p id="demo-quote" class="demo-quote" data-zh="“写决策备忘录时，先写建议。”">“In a decision memo, lead with the recommendation.”</p>
+            </div>
+            <button id="keep" type="button" role="switch" aria-checked="true" aria-label="Use this technique in the example" aria-describedby="demo-quote">
+              <span class="toggle"></span><span id="keep-label" data-zh="已选">Kept</span>
+            </button>
+          </div>
+          <div class="question">
+            <p class="step" data-zh="02 / 你平常的说法">02 / YOUR USUAL REQUEST</p>
+            <p><b>$brief</b> <span id="demo-request" data-zh="用这两条笔记写一份决策备忘录。">Write a decision memo from these notes.</span></p>
+            <p class="notes" data-zh="笔记 · 试点周五结束。建议多试一周。">Notes · The pilot ends Friday. Extend it by a week.</p>
+          </div>
+          <div class="answer">
+            <p class="step" data-zh="03 / 回复节选">03 / RESPONSE EXCERPT</p>
+            <p id="demo-output" aria-live="polite"><mark>Extend the pilot by a week.</mark> It ends Friday.</p>
+          </div>
+        </div>
+        <div class="demo-options">
+          <button type="button" id="match" aria-pressed="true" data-zh="写备忘录">Decision memo</button>
+          <button type="button" id="exception" aria-pressed="false" data-zh="换成逐字引用">Exact quote</button>
+          <span id="demo-state" data-zh="先给建议">Recommendation first</span>
+        </div>
+      </section>
     </div>
   </header>
+
+  <dialog id="install" aria-labelledby="install-heading">
+    <form method="dialog"><button class="dismiss" aria-label="Close" data-zh="关闭">Close</button></form>
+    <p class="step">BRIEF 1.0</p>
+    <h2 id="install-heading" data-zh="安装一个技能就够了">One skill to install</h2>
+    <div class="host-options">
+      <button type="button" id="codex" aria-pressed="true">Codex</button>
+      <button type="button" id="claude" aria-pressed="false">Claude Code</button>
+    </div>
+    <ol>
+      <li><span data-zh="复制完整的 ">Copy the whole </span><a href="https://github.com/Freedom-QX/briefbench/tree/main/skills/brief">skills/brief</a><span data-zh=" 文件夹，或解压"> folder or extract a </span><a href="https://github.com/Freedom-QX/briefbench/releases" data-zh="已发布的 ZIP">published ZIP</a>.</li>
+      <li><span data-zh="把文件夹放在这里，保留已有的本地修改。">Put the folder here. Preserve any local changes.</span>
+        <code id="install-path">~/.agents/skills/brief/</code></li>
+      <li><span data-zh="重新打开宿主，试试这条请求。">Reopen your host and try this request.</span>
+        <code id="start-example"></code>
+        <button type="button" class="copy-action" id="copy-example" data-zh="复制学习请求">Copy learning request</button>
+      </li>
+    </ol>
+    <p class="install-note" data-zh="跨会话保存需要 Python 3.10 或更新版本和本地文件权限。普通请求只需技能本身。">Saving across sessions needs Python 3.10+ and local file access. Ordinary requests only need the skill.</p>
+    <a href="https://github.com/Freedom-QX/briefbench#install" data-zh="从源码安装及常见问题 ↗">Install from source and get help ↗</a>
+  </dialog>
+
+  <section class="wrap hero" id="library" aria-labelledby="library-title">
+    <div>
+      <p class="eyebrow">BENCH 0.1 <span aria-hidden="true">/</span> <span data-zh="实验预览">PREVIEW</span></p>
+      <h2 id="library-title" data-zh="技巧库">Technique library</h2>
+      <p class="lede" data-zh="选择一条记录，查看原文、实测内容和使用边界。">Open a technique to see its source, tests and limits.</p>
+    </div>
+    <div class="archive-meta">
+      <p class="meta"><a data-document href="../docs/METHODOLOGY.md">How to read results</a> · <a data-document href="../claims/results/questions-first.md#round-1-worse">First study</a></p>
+      <p class="meta"><span data-zh="初始快照">Original snapshot</span> · <time id="evidence-date">…</time> · Brief <span data-brief-version>…</span> · <a id="evidence-link" href="../bench/public-evidence.json">JSON</a></p>
+    </div>
+  </section>
 
   <div id="status" class="wrap status" role="status">
     <p>Loading the evidence…</p>
@@ -42,7 +118,7 @@
     <nav class="wrap switcher" aria-label="Evidence views">
       <button type="button" id="results-tab" aria-pressed="false">All findings</button>
       <button type="button" id="compare-tab" aria-pressed="true">By article</button>
-      <button type="button" id="brief-tab" aria-pressed="false">Brief</button>
+      <button type="button" id="brief-tab" aria-pressed="false">Prompt check</button>
       <button type="button" id="log-tab" aria-pressed="false">Public screening log</button>
     </nav>
     <main id="main" tabindex="-1">
@@ -75,13 +151,11 @@
 
   <footer class="wrap footer">
     <p>
-      Repeat a screen on your own tasks through your Claude Code or Codex subscription. Each usage figure counts
-      processed tokens for a named group. Shared work can appear in several rows. Token counts cannot tell
-      you how much of your subscription a new screen will use.
+      Brief uses your host’s model. This page makes no model calls. Some records share work. Token counts cannot predict subscription use.
     </p>
     <p>
-      <a data-document href="../bench/campaign.md">Offline log</a> ·
-      <a href="https://github.com/Freedom-Jack/briefbench">Source on GitHub</a> · MIT license
+      <a data-document href="../bench/campaign.md" data-zh="离线记录">Offline log</a> ·
+      <a href="https://github.com/Freedom-QX/briefbench" data-zh="GitHub 源码">Source on GitHub</a> · MIT license
     </p>
   </footer>
   <script>

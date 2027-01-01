@@ -169,6 +169,10 @@ def lines(results):
         title = f"Historical · {key} · {pin[:12]}"
         host = row["host"]
         out.append((title,f"{row['kind']} · {host['agent']} {host['version']} · {host['model']} → {row['alternative'] or host['model']} · {host['effort']}"))
+        if not row["target_quality_observed"]:
+            out.append(("Target quality","No eligible target comparison. Keep qualification results separate."))
+        for scope in sorted({c["scope"] for c in row["cases"].values() if c.get("scope")}):
+            out.append(("Comparison",scope))
         if "action" in row:
             out += [("Request",row["subject"]),("Source",row["support"]),("Ordinary",row["ordinary"]),("Change",row["action"]),
                     ("Prediction",row["prediction"]),("Measure",row["measure"]),("Limits",row["limit"]),("Risk",row["harm"])]

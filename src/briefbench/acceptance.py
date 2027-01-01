@@ -165,6 +165,17 @@ def prompts(study, case, side):
     return [stem]
 
 
+def comparison_scope(study, case):
+    """Describe what actually varied. Keep prompts, grades and indexed results intact."""
+    if study["kind"]=="image":
+        if prompts(study,case,"ordinary")!=prompts(study,case,"advice"):
+            return "wording and resolution"
+        return "resolution only"
+    if study["kind"]=="dialogue":
+        return "prompted opportunity with a fixed reply to any nonempty question"
+    return None
+
+
 def turns(study):
     extra = study["kind"] in ("dialogue","check","lookup","image")
     return sum(len(prompts(study,c,arm)) + int(extra) for c in study["cases"] for arm in ARMS)

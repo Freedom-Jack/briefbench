@@ -19,10 +19,10 @@ briefbench adopts the [Contributor Covenant, version 2.1](https://www.contributo
 
 ## Reporting
 
-If you see or experience behavior that breaks this code, report it privately to the maintainer.
+To report a problem on GitHub, use **Report content** in the comment’s menu where available. Keep identifying details out of public discussions.
 
-<!-- TODO(maintainer): add a private contact before publishing -->
+To reach the maintainer directly, ask for a private contact channel without sharing incident details. Wait for that channel before sending a report.
 
-You can also report a comment to GitHub: open the comment's menu and choose **Report content**.
+Never publish private messages, prompts or personal information when requesting help.
 
 The maintainer reviews every report and respects the privacy of whoever reports. The response follows the Covenant's enforcement guidelines: a correction, a warning, a temporary ban or a permanent ban.

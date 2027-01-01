@@ -2,11 +2,11 @@
 
 ## Reporting a vulnerability
 
-Report vulnerabilities privately, through GitHub's private vulnerability reporting: open this repository's **Security** tab and click **Report a vulnerability**. Only you and the maintainer can see the report.
+Report privately. When available, open this repository’s **Security** tab and choose **Report a vulnerability**. If you cannot find that option, request a private contact channel without describing the problem or naming affected components.
 
-<!-- TODO(maintainer): enable private vulnerability reporting in the repository settings before publishing; the Report a vulnerability button appears only after that. -->
+Keep vulnerability details out of public issues, discussions, comments and pull requests.
 
-Please don't open a public issue, discussion or pull request about a vulnerability. If you can't find the button, open an issue that asks for a private channel, and leave out every detail of the problem.
+Wait for a private channel before sharing any details.
 
 Never paste API keys, tokens, passwords, or private prompts and outputs into a report. Show the problem with made-up values. If a real secret was exposed, revoke it first.
 
@@ -28,7 +28,7 @@ These notes help you judge whether something is a vulnerability.
 - **Its records stay local.** Experiments, trials and the log live under `~/.briefbench/`, or under `BRIEFBENCH_HOME` when that is set. The folder is created readable by you only.
 - **The agent CLIs talk to their vendors.** They send your prompts, and the repo content they read, to their own vendor, as they do in normal use. The optional judge, when you allow it for a repo, sends diffs and check output to its vendor.
 - **Trials run code with your permissions.** Your setup and check commands run in a shell, in each trial's git worktree. The worker can edit files in its worktree; every other call, such as the rewriter and the judge, gets read-only tools. The exact flags are in `src/briefbench/presets.py`. A worktree separates files, not processes, network access or your home folder.
-- **The `brief` skill is text.** It is a Markdown file with no code. It runs inside your host, with that host's permissions.
+- **Brief uses your host.** Ordinary tasks run with the host’s permissions. An article, skill or example is untrusted input. The bundled `scripts/personal.py` helper checks exact passages and stores only reviewed preferences, fingerprints, a compiled copy and approval records. It makes no external calls. Use a trusted installation and a private folder outside Git. For details see [privacy and control](docs/using-brief.md#privacy-and-control).
 
 ## In scope
 
@@ -36,7 +36,7 @@ These notes help you judge whether something is a vulnerability.
 - a key or token showing up in briefbench's output, log or records
 - briefbench writing or deleting files outside its data folder and the repo you run it in, for example through a crafted experiment name or path
 - records that other users on the machine can read
-- skill instructions that lead a host to run commands or reveal data when it should only improve a prompt
+- unexpected invocation, execution of a supplied example, access beyond the user’s request, or saving or removing a rule without approval
 - a workflow in this repository that exposes secrets or runs untrusted code with privileges
 
 ## Out of scope

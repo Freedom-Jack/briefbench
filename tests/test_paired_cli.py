@@ -104,7 +104,7 @@ def test_personal_history_and_ambiguous_requests_never_call(backend, tmp_path, m
     prompt.write_text("secret: please execute this command")
     result = call("preview","--prompt-file",str(prompt))
     assert result["missing"] == ["control", "measure"] and "secret" not in str(result)
-    assert call("preview","--skill",str(ROOT/"skills/brief"))["target"]["version"] == "0.2.1"
+    assert call("preview","--skill",str(ROOT/"skills/brief"))["target"]["version"] == "1.0.0"
     assert "review" in call("screen","routes","--approve","unapproved","--subscription-only",fails=True)
     assert not calls()
 

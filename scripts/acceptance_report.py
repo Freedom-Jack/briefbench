@@ -17,6 +17,9 @@ def render(report):
     quality = Counter(r["quality"] for r in rows if r["state"] == "both pass")
     targets = [r for r in rows if r["role"]=="target"]
     comparable = sum(r["state"]=="both pass" for r in targets)
+    missing = [key for key,s in studies.items() if not s["target_quality_observed"]]
+    uncertain = [key for key,s in studies.items() if s["decision"]=="uncertain"]
+    one_side = Counter(r["state"] for r in targets)
     state = "完成" if report["complete"] else "未完成"
     lines = [
         "# 本机成品对照验收",
@@ -24,6 +27,10 @@ def render(report):
         f"**流程{state}**　共 {report['total']} 项，完成交付与评审 {report['finished']} 项。"
         f"双侧交付 {pairs}/{len(rows)} 对，两份均合格并比较质量 {sum(quality.values())} 对。",
         f"其中主要场景 {len(targets)} 对，双方均合格 {comparable} 对。保护题和边界题另看，缺失的一侧不计平局。",
+        f"主要场景仅技巧组合格 {one_side['advice only']} 对，仅普通组合格 {one_side['ordinary only']} 对。"
+        "单侧合格只说明能否交付，不能比较两份合格成品的质量。",
+        *(["**主要场景质量无法比较**　"+literal("、".join(missing))+"。"] if missing else []),
+        *(["**结论不确定**　"+literal("、".join(uncertain))+"。"] if uncertain else []),
         "",
         "各项对应一项预先指定的比较。文章的其他内容仍需单独判断。"
         "这份报告未衡量当前日用版的增益，也不批准变更。",
@@ -39,7 +46,7 @@ def render(report):
     if end:
         lines += [f"启动 {end['started']} 次，取得计量 {end['finished']} 次。"
                   f"已核对 {end['tokens']:,} 个处理 token。", ""]
-    lines += ["| 项目 | 状态 | 双侧交付 | 双合格 | 仅普通合格 | 仅对照合格 | 双失败 | 普通更好 | 对照更好 | 持平 | 分歧 |",
+    lines += ["| 项目 | 流程 | 双侧交付 | 双合格 | 仅普通合格 | 仅技巧合格 | 双失败 | 普通更好 | 技巧更好 | 持平 | 分歧 |",
               "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
     for key, s in studies.items():
         counts = Counter(s["correctness"])
@@ -51,12 +58,12 @@ def render(report):
                      f"{marks['ordinary']} | {marks['advice']} | {marks['tie']} | {marks['disputed']} |")
     statuses = {
         "both pass":"两份均合格", "both fail":"两份均失败",
-        "ordinary only":"仅普通组合格", "advice only":"仅对照组合格",
+        "ordinary only":"仅普通组合格", "advice only":"仅技巧组合格",
         "missing side":"缺成品", "missing reader":"缺评审", "unverified reader":"评审校验不足",
         "qualification disputed":"是否合格有分歧", "quality missing":"缺质量记录",
         "insufficient qualified comparisons":"双合格比较不足",
     }
-    marks = {"ordinary":"普通组更好", "advice":"对照组更好", "tie":"持平", "disputed":"分歧",
+    marks = {"ordinary":"普通组更好", "advice":"技巧组更好", "tie":"持平", "disputed":"分歧",
              "ineligible":"未进入双合格比较"}
     decisions = {
         "repair measurement":"证据不足，保留未完成状态",
@@ -69,6 +76,12 @@ def render(report):
         lines += ["", f"## {key}　{literal(s['subject'])}", "",
                   literal(s["action"]), "", literal(s["limit"]), "",
                   literal(s["quality_question"]), "", "**"+decisions[s["decision"]]+"**", ""]
+        scopes = {v.get("scope") for v in report.get("comparison",{}).get(key,{}).values()}
+        if "wording and resolution" in scopes:
+            lines += ["图像题同时改变措辞和分辨率，不能把差异单独归因于清晰度。", ""]
+        if any(scope and "fixed reply" in scope for scope in scopes):
+            lines += ["两组都得到提问提示，任何非空问题都换来同一条固定回复。"
+                      "只能据此观察最终交付，不能证明会主动发现缺口、问得准或减少打扰。", ""]
         if s.get("measurement_flags"):
             lines += ["**暂缓据此推荐**　"+"。".join(flags[f] for f in s["measurement_flags"])+"。", ""]
         if not s["verified_reading"]:
@@ -78,7 +91,7 @@ def render(report):
         elif not s["target_quality_observed"]:
             lines += ["主要场景缺少双合格成品，其他场景的质量结果不能外推。", ""]
         costs = s.get("cost", {})
-        for arm, label in [("ordinary","普通组"),("advice","对照组"),("private","阅读与盲评")]:
+        for arm, label in [("ordinary","普通组"),("advice","技巧组"),("private","阅读与盲评")]:
             if arm in costs:
                 v = costs[arm]
                 lines.append(f"- {label}用量为 {v['tokens']:,} token，"
@@ -94,7 +107,7 @@ def render(report):
                 kind = "请求" if basis=="request" else "查询题型"
                 lines.append(f"- 与 {literal('、'.join(matches))} 共用{kind}，外推前另查不同条件。")
             facts = comparison.get("observed",{})
-            for arm,label in (("ordinary","普通组"),("advice","对照组")):
+            for arm,label in (("ordinary","普通组"),("advice","技巧组")):
                 if arm+"_sample" in facts:
                     check = "通过" if facts[arm+"_sample"]=="passed" else "未通过"
                     change = "相同" if facts[arm+"_query"]=="same text" else "不同"
@@ -106,6 +119,6 @@ def render(report):
                 text = marks.get(vote["better"],"待核")
                 if not vote["ordinary"] or not vote["advice"]:
                     text = "合格判断"
-                first = "普通" if vote.get("display_first")=="ordinary" else "对照"
+                first = "普通" if vote.get("display_first")=="ordinary" else "技巧"
                 lines.append(f"- 评审 {n}{flag}（第一件为{first}组）· {text}　{literal(vote['evidence'])}")
     return "\n".join(lines)

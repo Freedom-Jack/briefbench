@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1140 304" width="1140" height="304" role="img" aria-labelledby="title desc">
+  <title id="title">Brief. Learn it once. Ask as usual.</title>
+  <desc id="desc">Three saved techniques feed a single everyday request to Brief.</desc>
+  <defs>
+    <linearGradient id="ink" x1="0" y1="0" x2="1" y2=".45">
+      <stop stop-color="#11141d"/><stop offset=".5" stop-color="#161823"/><stop offset="1" stop-color="#302b46"/>
+    </linearGradient>
+    <radialGradient id="glow">
+      <stop stop-color="#7b69bf" stop-opacity=".42"/><stop offset="1" stop-color="#7b69bf" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="thread">
+      <stop stop-color="#a592fc" stop-opacity="0"/><stop offset=".56" stop-color="#b4a6f2" stop-opacity=".7"/><stop offset="1" stop-color="#caf98a"/>
+    </linearGradient>
+    <linearGradient id="paper" x1=".2" y1=".1" x2=".9" y2=".9">
+      <stop stop-color="#fdfefc"/><stop offset="1" stop-color="#ebecf6"/>
+    </linearGradient>
+    <pattern id="dots" width="19" height="19" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#e3daff" opacity=".19"/>
+    </pattern>
+    <clipPath id="box"><rect width="1140" height="304" rx="24"/></clipPath>
+  </defs>
+  <g clip-path="url(#box)">
+    <rect width="1140" height="304" fill="url(#ink)"/>
+    <ellipse cx="922" cy="140" rx="356" ry="269" fill="url(#glow)"/>
+    <path d="M515 0h625v304H515z" fill="url(#dots)"/>
+    <g fill="none" stroke="url(#thread)" stroke-width="1.5">
+      <path d="M484 -27C695 -27 591 134 801 134"/>
+      <path d="M495 28C661 29 617 145 796 145"/>
+      <path d="M488 82C677 82 615 154 796 154"/>
+      <path d="M478 229C658 229 635 169 800 169"/>
+      <path d="M493 279C683 279 603 179 799 179"/>
+      <path d="M490 337C707 337 583 192 784 192"/>
+    </g>
+    <g fill="#d6caff">
+      <circle cx="635" cy="63" r="4"/><circle cx="690" cy="125" r="3"/><circle cx="604" cy="215" r="3"/>
+      <circle cx="670" cy="229" r="4"/>
+    </g>
+    <g transform="translate(62 61) scale(2.15)" fill="#c3fa82">
+      <path d="M5 5h21c9 0 13 11 6 16l-9 6H9l13-10H5z"/><path d="M5 23h9L5 30zm0 14 17-12h15c0 7-5 12-12 12z"/>
+    </g>
+    <g font-family="Arial, Helvetica, sans-serif">
+      <text x="160" y="139" fill="#fcfcff" font-size="94" font-weight="700" letter-spacing="-5">Brief</text>
+      <text x="70" y="210" fill="#fcfcff" font-size="38" letter-spacing="-1.4">Learn it once.<tspan fill="#c3fa82" font-style="italic" font-family="Georgia,serif" font-size="42"> Ask as usual.</tspan></text>
+    </g>
+    <g transform="translate(742 58)">
+      <rect width="307" height="161" rx="20" fill="#c3fa82" transform="rotate(-11 146 93) translate(1 -2)"/>
+      <rect width="307" height="161" rx="20" fill="#201d36" opacity=".17" transform="rotate(-5 146 93) translate(6 17)"/>
+      <rect width="307" height="161" rx="20" fill="#c8baff" transform="rotate(-5 146 93) translate(7 12)"/>
+      <g transform="translate(18 25) rotate(3 144 77)">
+        <rect width="307" height="161" rx="20" fill="#171929" opacity=".16" transform="translate(0 9)"/>
+        <rect width="307" height="161" rx="20" fill="url(#paper)"/>
+        <text x="24" y="45" font-family="Consolas,Menlo,monospace" font-size="25" fill="#6044a4" font-weight="700">$brief</text>
+        <rect x="23" y="68" width="201" height="13" rx="6.5" fill="#292a3f"/>
+        <rect x="23" y="94" width="254" height="10" rx="5" fill="#b8b8cd"/>
+        <rect x="23" y="119" width="137" height="10" rx="5" fill="#b8b8cd"/>
+        <g transform="translate(260 35)">
+          <circle r="18" fill="#c3fa82"/><path d="m-7 0 5 5 9-10" stroke="#18372c" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+      </g>
+    </g>
+    <path fill="#c3fa82" d="M1066 37q0 18 18 18-18 0-18 18 0-18-18-18 18 0 18-18"/>
+    <path fill="#ded8ff" d="M716 212q0 14 14 14-14 0-14 14 0-14-14-14 14 0 14-14"/>
+  </g>
+</svg>

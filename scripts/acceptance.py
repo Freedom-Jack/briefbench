@@ -257,6 +257,8 @@ def load_evidence(folder,info,plan,final=False,*,verify_turns=False):
             state["measurement_flags"]=measurement_limits(s["kind"],pair)
             comparison[key][case] = dict(shared=shared.get(key+"/"+case,{}),
                                          observed=a.observations(s["kind"],cases[case],state,pair))
+            if scope:=a.comparison_scope(s,cases[case]):
+                comparison[key][case]["scope"]=scope
             flags.update(state["measurement_flags"])
             for reader,vote in state["reviews"].items():
                 vote["display_first"]="advice" if a.order(info["approval"],key,case,reader) else "ordinary"

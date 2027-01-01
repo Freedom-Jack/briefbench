@@ -113,7 +113,7 @@ def test_daily_preview_never_breaks_a_conflict_by_alias_order(agents):
     result = _daily()
     assert result["source"] == "checkout" and not result["installations"] and result["matches_checkout"]
     assert result["installation_sha256"] == {}
-    assert result["treatment"] == "brief" and result["version"] == "0.2.1"
+    assert result["treatment"] == "brief" and result["version"] == "1.0.0"
     assert "Use brief in the bench" in _daily(text=True)
     first, second = [Path(name).expanduser() for name in treatments.SKILL_DIRS]
     for folder, files in [(second, shipped), (first, {"SKILL.md": shipped["SKILL.md"]+b"\nLocal line.\n"})]:
@@ -235,7 +235,7 @@ def test_first_response_route_uses_only_the_frozen_draft_and_starter(monkeypatch
     cases = ("clear","constraint","eligibility","limits","cutoff","premise","translate","shorten")
     edits = {"translate":("clear","Translate the draft into Simplified Chinese.\n\n"),
              "shorten":("premise","Shorten the draft without changing its requirements.\n\n")}
-    packages = [("skills/brief","b2771211b6b8bb83675adf1c38cb06cdce1262f5e58d4ba248a95716a24b46b8"),
+    packages = [("variants/reference-0.2.1/brief","b2771211b6b8bb83675adf1c38cb06cdce1262f5e58d4ba248a95716a24b46b8"),
                 ("variants/minimal-edit/brief","3968262bc9fff940880f17ea870faadbfbd8c38a745f903ff46d9a8a51464f3d")]
     monkeypatch.setenv("FAKE_PANEL","1")
     monkeypatch.setenv("FAKE_VERSION","2.1.332")

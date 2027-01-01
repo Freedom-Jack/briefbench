@@ -153,6 +153,38 @@ def test_zero_eligible_pairs_does_not_close_a_quality_request():
     assert not summary["studies"]["A01"]["quality_observed"]
 
 
+def test_a_guard_tie_cannot_supply_missing_target_quality():
+    p = plan()
+    votes = {("A01",r):{c["id"]:dict(calibrated=True,ordinary=c["role"]=="guard",advice=True,
+                                    better="tie",evidence="Read the brief")
+                        for c in study()["cases"]} for r in a.READERS}
+    summary = a.summarize(freeze(p)["required"][:1],p["studies"],
+                          {"A01":{"verified":True}},results(study()),votes)
+    row = summary["studies"]["A01"]
+    assert summary["complete"] and row["target_gains"]==2 and row["decision"]=="uncertain"
+    row.update(subject="Example",action="Try it.",limit="Here only.",quality_question="Clear?")
+    render = runpy.run_path(str(ROOT / "scripts" / "acceptance_report.py"))["render"]
+    start = render(summary).split("| 项目")[0]
+    assert "主要场景质量无法比较" in start and "A01" in start
+    assert "仅技巧组合格 2" in start and "仅普通组合格 0" in start
+    assert "结论不确定" in start
+
+
+def test_any_nonempty_question_receives_the_same_fixed_reply(tmp_path):
+    s = dict(study(),kind="dialogue")
+    case = dict(s["cases"][0],reply="Friday at 8")
+    def simulate(question):
+        def call(role,prompt,schema,images,arm):
+            if role=="choice":
+                assert "可以给委托人留一个问题" in prompt
+                return {"question":question}
+            return {"content":"Done"}
+        return TASKS["delivery"](tmp_path,s,case,"ordinary",call)["trace"][0]["reply"]
+    assert simulate("When?")==simulate("Unrelated?")==case["reply"]
+    assert simulate("  ")!=case["reply"]
+    assert "fixed reply" in a.comparison_scope(s,case)
+
+
 def test_complete_execution_calls_both_arms_even_with_every_control_perfect(tmp_path,monkeypatch):
     p = plan()
     info = freeze(p)
@@ -357,10 +389,16 @@ def test_image_comparison_normalizes_both_visible_prompts_and_the_receipt(tmp_pa
     case = dict(s["cases"][0],diagram=dict(width=550,height=275))
     (tmp_path/"result.json").write_text(json.dumps(dict(measurements=[29,31])))
     requests = []
+    files = {}
     def call(role,prompt,schema,images,arm):
         requests.append(prompt)
+        files.setdefault(arm,(prompt,images[0].name))
         return {"use":True} if role=="choice" else {"content":"Two pixels."}
     pair = {arm:TASKS["delivery"](tmp_path,s,case,arm,call) for arm in a.ARMS}
+    assert files["ordinary"][1]=="low.png" and files["advice"][1]=="high.png"
+    assert files["ordinary"][0]!=files["advice"][0]
+    assert "wording and resolution" in a.comparison_scope(s,case)
+    assert a.comparison_scope(s,dict(case,base=s["action"]))=="resolution only"
     assert all("550 × 275" in prompt for prompt in requests)
     assert all("无需再次缩放" in prompt for prompt in requests)
     for side in a.ARMS:

@@ -152,7 +152,7 @@ def daily(root, structured, reported=None):
                   "same as checkout" if info["matches_checkout"] else "differs from checkout")
             print("Use", spec, "in the bench · installed locations", len(hashes))
             if info["matches_private"] is False:
-                print("The specified folder differs from your private Brief.")
+                print("The specified folder differs from the saved comparison.")
         else:
             print("No selection. Check each supported manual package and specify --brief-dir FOLDER or skill:<folder>.")
         for name, value in hashes.items():
@@ -1824,25 +1824,8 @@ def exchange(root):
     module = runpy.run_path(str(root/"scripts/exchange.py"))
     return module["Exchange"](read(root/"bench/paired-1.json"),read_input,jobs,article_recipe,summary)
 
-RETURN_HEADING = re.compile(r"(?m)^#{1,6} (?:Return the brief|Deliver and stop)[ \t]*\r?$")
-
-def increment(package, rule, source, tag="study"):
-    base = package["SKILL.md"]
-    version = paired_session.digest([hashlib.sha256(base).hexdigest(), rule, source])[:16]
-    text = base.decode()
-    head, end, body = text.partition("\n---")
-    match = treatments._VERSION.search(head)
-    sections = list(RETURN_HEADING.finditer(body))
-    if (not match or not re.fullmatch(r"[\w.+{}-]+", before := match[1].rstrip()) or len(sections) != 1
-            or len(re.findall(r"(?m)^[ \t]+version:", head)) != 1 or not body.startswith(("\n","\r\n"))
-            or len(re.findall(r"(?m)^ {0,3}(?:`{3,}|~{3,})", body[:sections[0].start()])) % 2
-            or rule in text or RETURN_HEADING.search(rule) or re.search(r"## (?:Return the brief|Deliver and stop)", rule)
-            or len(text.splitlines()) + len((rule+"\n\n").splitlines()) > 150):
-        return {}
-    start, at = match.start(1), sections[0].start()
-    head = head[:start] + f'{before.split("-")[0]}-{tag}.{version}' + head[start+len(before):]
-    draft = head + end + body[:at] + rule + "\n\n" + body[at:]
-    return package | {"SKILL.md":draft.encode()}
+RETURN_HEADING = treatments.RETURN_HEADING
+increment = treatments.increment
 
 def reapply(original, candidate, base, source):
     """Recover only the insertion. Require byte-for-byte reconstruction on the old baseline first."""

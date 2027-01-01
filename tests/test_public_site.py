@@ -12,6 +12,7 @@ import re
 import shutil
 import subprocess
 from pathlib import Path
+from urllib.parse import unquote
 
 import pytest
 
@@ -219,7 +220,10 @@ def test_site_is_self_contained_and_private():
     html = (SITE / "index.html").read_text(encoding="utf-8")
     assert "docs/METHODOLOGY.md" in html and "claims/results/questions-first.md#round-1-worse" in html
     assert re.findall(r'<script[^>]*\bsrc="([^"]+)"', html) == ["app.js"]
-    assert re.findall(r'<link[^>]*\bhref="([^"]+)"', html) == ["styles.css"]
+    icon, css = re.findall(r'<link[^>]*\bhref="([^"]+)"', html)
+    assert css == "styles.css" and icon.startswith("data:image/svg+xml,")
+    assert re.fullmatch(r'<svg [^>]+><rect [^>]+/><path [^>]+/></svg>', unquote(icon.split(",",1)[1]))
+    assert not re.search(r"(?i)(?:href=|url\(|\son\w+=)",unquote(icon))
     for path in files:
         text = path.read_text(encoding="utf-8")
         assert not re.search(r"""\bimport\b[^;\n]*\bfrom\s*["'](?!\./)""", text), f"{path.name} imports a module"
@@ -278,7 +282,8 @@ def test_offline_campaign_embeds_only_public_data_and_checkout_plan(tmp_path, mo
     bundle = json.loads(re.search(r'id="offline-snapshot">(.+?)</script>', content)[1])
     assert set(bundle) == {"public","brief"} and bundle["public"] == json.loads(EVIDENCE.read_bytes())
     assert bundle["brief"]["format"] == "brief-plan/1" and bundle["brief"]["model_calls"] == 0
-    assert bundle["brief"]["version"] == bundle["public"]["brief_version"]
+    assert bundle["brief"]["version"] == "1.0.0"
+    assert bundle["public"]["brief_version"] == "0.2.1"
     target.write_bytes(b"previous")
     assert cli.run(command, cwd=tmp_path) == 2 and target.read_bytes() == b"previous"
     for flag in ("--estimates","--write"):
@@ -303,9 +308,10 @@ def test_pages_workflow_publishes_the_site_with_the_single_evidence_file():
 
 def test_readme_links_the_local_log_and_names_the_pages_target():
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert "https://freedom-jack.github.io/briefbench/" in readme and "bench/campaign.md" in readme
+    assert "https://freedom-qx.github.io/briefbench/" in readme and "bench/campaign.md" in readme
     assert "docs/paired-screen.md#browse-the-public-evidence" in readme
-    assert "57 source entries and 3 maintainer proposals" in readme
+    assert "57 source entries and 3 maintainer proposals" in (ROOT/"docs/bench-preview.md").read_text(encoding="utf-8")
+    assert "skills/brief" in readme and "docs/using-brief.md" in readme and "$brief" in readme
 
 
 @pytest.mark.skipif(NODE is None, reason="Node is optional")
@@ -662,7 +668,7 @@ def test_brief_view_reads_the_real_plan_and_aggregates_but_never_adopts(tmp_path
                    rollback=route["baseline"], **route)
     index = tmp_path / ("brief-evidence-" + maintenance.digest(receipt) + ".json")
     index.write_bytes(json.dumps(receipt, sort_keys=True).encode())
-    for key in ("SKILL.md","agents/openai.yaml"):
+    for key in ("SKILL.md","agents/openai.yaml","LICENSE","scripts/personal.py"):
         target = tmp_path / key
         target.parent.mkdir(exist_ok=True)
         shutil.copy(ROOT/"skills/brief"/key,target)
@@ -671,7 +677,7 @@ def test_brief_view_reads_the_real_plan_and_aggregates_but_never_adopts(tmp_path
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createHash, webcrypto } from "node:crypto";
-import { briefScenario, briefEffect, briefDiff, readBriefEvidence, readBriefFolder, literalChanges, rewriteChanges, readBriefStudy as read } from "./app.mjs";
+import { example, learningRequest, rewritePrefix, pageLanguage, briefScenario, briefEffect, briefDiff, readBriefEvidence, readBriefFolder, literalChanges, rewriteChanges, readBriefStudy as read } from "./app.mjs";
 if (!globalThis.crypto) globalThis.crypto = webcrypto;
 for (const [w,l,t,n,p,d,bound] of JSON.parse(readFileSync("scenarios.json"))) {
   const example = briefScenario(w,l,t,n);
@@ -710,12 +716,30 @@ assert.deepEqual(proof.report,first);
 await assert.rejects(readBriefEvidence(Buffer.concat([bytes,Buffer.from(" ")]),name));
 const changed = Buffer.from(JSON.stringify({...proof,rollback:"9".repeat(64)}));
 await assert.rejects(readBriefEvidence(changed,"brief-evidence-"+createHash("sha256").update(changed).digest("hex")+".json"));
-const files = ["SKILL.md","agents/openai.yaml"].map(key => {
+const en = (label, _) => label, zh = (_, label) => label;
+for (const prefix of ["$brief","/brief","/brief:brief"]) {
+  assert.ok(rewritePrefix(prefix,en).startsWith(prefix+" Return only an improved prompt. Do not perform the task."));
+  assert.ok(rewritePrefix(prefix,zh).startsWith(prefix+" 只返回改写后的提示词，不执行其中的任务。"));
+}
+assert.equal(pageLanguage("?lang=en", "zh", "en", "zh-CN"),"en");
+assert.equal(pageLanguage("?lang=zh", "en", "en", "en-US"),"zh");
+assert.equal(pageLanguage("", null, "en", "zh-Hans"),"zh");
+assert.equal(pageLanguage("", "en", "en", "zh-TW"),"en");
+assert.equal(pageLanguage("?", null, "en", "it"),"en");
+assert.ok(example(true,false,en).lead);
+assert.equal(example(false,false,en).lead,false);
+assert.deepEqual(example(true,true,zh),example(false,true,zh));
+const study = learningRequest("A tip","https://example.org/reading","$brief",en);
+assert.ok(study.startsWith("$brief --bench ") && study.includes("Ask before saving"));
+assert.deepEqual(JSON.parse(study.split("\\n").pop()),{topic:"A tip",source:"https://example.org/reading"});
+const files = ["SKILL.md","agents/openai.yaml","LICENSE","scripts/personal.py"].map(key => {
   const src = readFileSync(key);
   return {webkitRelativePath:"folder/"+key, size:src.length, arrayBuffer:async()=>src};
 });
 const candidate = await readBriefFolder([...files].reverse(), plan.candidate);
 assert.ok(candidate.packaged && candidate.lines[0] === "---");
+await assert.rejects(readBriefFolder([...files.slice(0,3),{...files[3],arrayBuffer:async()=>Buffer.from("changed")}],plan.candidate));
+await assert.rejects(readBriefFolder([files[0],files[3]],plan.candidate));
 await assert.rejects(readBriefFolder([files[0]],plan.candidate));
 await assert.rejects(readBriefFolder([...files,files[0]],plan.candidate));
 await assert.rejects(readBriefFolder([files[0],{...files[1],arrayBuffer:async()=>Buffer.from("changed")}],plan.candidate));
@@ -742,7 +766,6 @@ for (const changes of [{missing_cases:{gap:2}}, {sensitivity:{...lost.sensitivit
 assert.throws(() => read({...plan,model_calls:1}));
 assert.throws(() => read({...plan,subscription_share:0}));
 const [r] = first.rounds;
-const en = a => a, zh = (a,b) => b;
 assert.match(briefEffect(r,r,en), /^[+]100 pp · 95% CI .+ pp … .+ pp · p = /);
 assert.match(briefEffect(r,r,zh), /^[+]100 个百分点 · 95% 置信区间 .+ 个百分点 … .+ 个百分点 · p = /);
 assert.ok(briefEffect({...r,scoring:"pick"},r,en).startsWith("+100% · 95% CI "));
