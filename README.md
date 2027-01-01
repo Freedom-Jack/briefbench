@@ -1,4 +1,4 @@
-[![Brief learns. Prompt as usual.](docs/assets/brief.svg)](https://freedom-qx.github.io/briefbench/)
+[![Brief learns. Prompt as usual.](docs/assets/brief-learns.svg)](https://freedom-qx.github.io/briefbench/)
 
 <p align="center">
   <a href="#install"><strong>Install</strong></a> &nbsp;·&nbsp;

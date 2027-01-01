@@ -1,4 +1,4 @@
-[![Brief 学技巧，你照常说](docs/assets/brief.svg)](https://freedom-qx.github.io/briefbench/?lang=zh)
+[![Brief 学技巧，你照常说](docs/assets/brief-learns.svg)](https://freedom-qx.github.io/briefbench/?lang=zh)
 
 <p align="center">
   <a href="#安装"><strong>安装</strong></a> &nbsp;·&nbsp;
