@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <title>Brief · Pick a tip. Ask as usual.</title>
+  <title>Brief learns. Prompt as usual.</title>
   <meta name="description" content="Choose prompting techniques from articles. Brief uses your choices on ordinary requests when they fit. Browse the evidence or install the skill.">
   <meta name="theme-color" content="#12141d">
-  <meta property="og:title" content="Brief · Pick a tip. Ask as usual.">
+  <meta property="og:title" content="Brief learns. Prompt as usual.">
   <meta property="og:description" content="Bring prompting techniques from articles into your own requests. Try the interactive example and explore the evidence.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2042%2042%22%3E%3Crect%20width%3D%2242%22%20height%3D%2242%22%20rx%3D%229%22%20fill%3D%22%2312141d%22%2F%3E%3Cpath%20fill%3D%22%23c3fa82%22%20d%3D%22M5%205h21c9%200%2013%2011%206%2016l-9%206H9l13-10H5zM5%2023h9L5%2030zm0%2014%2017-12h15c0%207-5%2012-12%2012z%22%2F%3E%3C%2Fsvg%3E">
   <link rel="stylesheet" href="styles.css">
@@ -34,8 +34,8 @@
     <div class="wrap opening">
       <div class="pitch">
         <p class="eyebrow"><span class="light"></span> BRIEF 1.0 <span aria-hidden="true">/</span> <span data-zh="提示词技能">AGENT SKILL</span></p>
-        <h1><span data-zh="技巧你选，">Pick a tip.</span><br><em data-zh="提问照旧。">Ask as usual.</em></h1>
-        <p data-zh="不用背提示词。把文章给 Brief，选出想用的技巧。以后调用 Brief，照常说你的需求，合适的技巧它会帮你用上。">Skip the memorization. Give Brief an article and pick the techniques you like. Next time, ask Brief in your own words. It uses the tips that fit.</p>
+        <h1><span data-zh="Brief 学技巧，">Brief learns.</span><br><em data-zh="你照常说。">Prompt as usual.</em></h1>
+        <p data-zh="每天都有人分享新的提示词技巧，你不用一个个学。把文章交给 Brief，选出想用的技巧，确认保存。下次调用 Brief，照常说你想做什么，它会用上适合这次任务的技巧。">Everyone’s sharing prompting techniques. You don’t have to learn them all. Give Brief an article and choose which techniques to save. Next time, call Brief and describe your task in your own words. It applies the techniques that fit.</p>
         <div class="front-actions">
           <a class="cta" href="https://github.com/Freedom-QX/briefbench#install" data-install><span data-zh="安装 Brief">Get Brief</span><span aria-hidden="true">↗</span></a>
           <a href="#library"><span data-zh="浏览技巧库">Explore techniques</span> <span aria-hidden="true">↓</span></a>
@@ -94,7 +94,7 @@
         <button type="button" class="copy-action" id="copy-example" data-zh="复制示例">Copy example</button>
       </li>
     </ol>
-    <p class="install-note" data-zh="跨会话保存需要 Python 3.10 或更新版本和本地文件权限。普通请求只需技能本身。">Saving across sessions needs Python 3.10+ and local file access. Ordinary requests only need the skill.</p>
+    <p class="install-note" data-zh="基准版 Brief 装好就能用，无需先添加技巧。跨会话保存技巧需要 Python 3.10 或更新版本和本地文件权限。">The baseline version of Brief works right away, even before you save a technique. Saving across sessions needs Python 3.10+ and local file access.</p>
     <a href="https://github.com/Freedom-QX/briefbench#install" data-zh="从源码安装及常见问题 ↗">Install from source and get help ↗</a>
   </dialog>
 
@@ -102,11 +102,12 @@
     <div>
       <p class="eyebrow"><span data-zh="探索">EXPLORE</span> <span aria-hidden="true">/</span> BRIEF</p>
       <h2 id="library-title" data-zh="技巧库">Technique library</h2>
-      <p class="lede" data-zh="选择一条记录，查看原文、实测内容和使用边界。">Open a technique to see its source, tests and limits.</p>
+      <p class="lede" data-zh="这里按文章列出 Bench 的测试结果和我们的使用建议。展开一条技巧，看看测了什么、基准版 Brief 是否已有类似做法、本轮是否正式采纳。">Browse Bench results and recommendations by article. Open a technique to see what we tested, what Brief already did by default and whether we adopted the technique.</p>
     </div>
     <div class="archive-meta" hidden>
       <p class="meta"><a data-document href="../docs/METHODOLOGY.md">How to read results</a> · <a data-document href="../claims/results/questions-first.md#round-1-worse">First study</a></p>
-      <p class="meta"><span data-zh="初始快照">Original snapshot</span> · <time id="evidence-date">…</time> · Brief <span data-brief-version>…</span> · <a id="evidence-link" href="../bench/public-evidence.json">JSON</a></p>
+      <p class="meta"><span data-zh="当时的基准版">Baseline</span> · Brief <span data-brief-version>…</span> · <time id="evidence-date">…</time> · <a id="evidence-link" href="../bench/public-evidence.json">JSON</a></p>
+      <p class="meta" id="adoption-summary" hidden></p>
     </div>
   </section>
 
@@ -116,11 +117,14 @@
 
   <div id="app" hidden>
     <nav class="wrap switcher" aria-label="Evidence views">
-      <button type="button" id="tips-tab" aria-pressed="false" data-zh="技巧清单">Techniques</button>
-      <button type="button" id="results-tab" aria-pressed="false">Earlier findings</button>
       <button type="button" id="compare-tab" aria-pressed="true">By article</button>
-      <button type="button" id="brief-tab" aria-pressed="false">Prompt check</button>
-      <button type="button" id="log-tab" aria-pressed="false">Public screening log</button>
+      <button type="button" id="tips-tab" aria-pressed="false" data-zh="最新技巧">Latest techniques</button>
+      <button type="button" id="more-views" aria-expanded="false" aria-controls="extra-views" data-zh="更多">More</button>
+      <div id="extra-views" hidden>
+        <button type="button" id="results-tab" aria-pressed="false">Earlier findings</button>
+        <button type="button" id="brief-tab" aria-pressed="false">Prompt check</button>
+        <button type="button" id="log-tab" aria-pressed="false">Public screening log</button>
+      </div>
     </nav>
     <main id="main" tabindex="-1">
     <section id="tips-view" class="wrap" hidden aria-labelledby="tips-tab"></section>

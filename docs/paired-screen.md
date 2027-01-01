@@ -9,9 +9,9 @@ regression test remains a requirement. The host owns this routing.
 
 ## Browse the public evidence
 
-The [technique library](https://freedom-qx.github.io/briefbench/#library) opens with everyday examples. Filter by source, type or study coverage. Enter a complete technique or comparison ID to open just that record. The [January review](../bench/2027-01-01-techniques.md) explains the group ranks and corrections.
+The [technique library](https://freedom-qx.github.io/briefbench/#library) opens by article on the December snapshot. In [Latest techniques](https://freedom-qx.github.io/briefbench/#tips), filter by source, type or study coverage. Enter a complete technique or comparison ID to open just that record. The [January review](../bench/2027-01-01-techniques.md) explains the group ranks and corrections.
 
-[Earlier findings](https://freedom-qx.github.io/briefbench/#results) lists 122 source IDs. Open a row to copy a source-specific learning request for a manually installed Brief. The host checks the source and asks before saving. Use **Latest batch** for the 17 follow-ups from December. The article
+Under **More**, [Earlier findings](https://freedom-qx.github.io/briefbench/#results) lists 122 source IDs. Open a row to copy a source-specific learning request for a manually installed Brief. The host checks the source and asks before saving. Use **Latest batch** for the 17 follow-ups from December. The article
 view and screening log retain the 9 December snapshot. Open
 [a finding](https://freedom-qx.github.io/briefbench/#results-q09)
 to see the method, usage group and links back to earlier evidence.
