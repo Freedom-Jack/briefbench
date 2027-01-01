@@ -337,6 +337,8 @@ def test_unavailable_python_environment_is_not_executable(host,monkeypatch):
     opts = ("study","patch",*host.options,"--group","repair","--account")
     assert command(*opts)["new_calls_up_to"]==0
     assert command(*opts,"--freeze",fail=True)
+    assert command(*opts,"--edition","core")["new_calls_up_to"]==0
+    assert command(*opts,"--edition","core","--freeze",fail=True)
     assert not host.calls
 
 
@@ -559,3 +561,29 @@ def test_compact_draw_stays_private_and_never_changes_the_daily_selection(host):
     assert report["assessment"] == "inspect shared failure" and not report["adoption"]
     assert command("regrade","evidence")["readings"]["citations-ordinary"]["regraded"]["ok"] is False
     assert all(marker not in q for q in host.calls)
+
+
+@pytest.mark.parametrize("role", ["author","audit"])
+@pytest.mark.parametrize("omit", [True,False])
+def test_malformed_reuse_choice_stays_held_for_human_review(host,role,omit):
+    need = host.file("request","Reconcile damage")
+    p = command("author","choice","--worker","codex","--need",need,"--account","--freeze")
+    draft = dict.fromkeys(author["DRAFT"]["required"],"reason")
+    draft.update(route="reuse",contract="other",nearest="damage")
+    audit = dict(route="reuse",nearest="damage",reason="eligible",supported=True,human=False,
+                 original="",changed="",invariant="",foil="")
+    record = draft if role=="author" else audit
+    if omit:
+        del record["nearest"]
+    else:
+        record["nearest"] = ["damage"]
+    host.answer = lambda prompt: draft if prompt.startswith("You maintain") else audit
+    if role=="audit":
+        assert host.run(p,"--limit","1")["state"]=="pending"
+    assert "outside schema" in host.run(p,fail=True)
+    report = command("report","choice")
+    assert report["phase"]=="held" and report["state"]=="human review"
+    assert report["usage"]["failures"]=={role:"response outside schema"} and report["new_calls"]==0
+    assert not report["reuse_existing"] and not report["reusable"]
+    assert "Failed or unmetered" in host.run(p,fail=True)
+    assert len(host.calls)==(1 if role=="author" else 2)

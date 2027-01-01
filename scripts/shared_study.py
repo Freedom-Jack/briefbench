@@ -223,7 +223,8 @@ def proposal(args, labels):
         if any(t["checker"]=="python" or t["checker"]=="compact" and t["group"]=="repair" for t in tasks):
             if args.account:
                 try:
-                    plan["settings"]["grader"] = bank["runtime"]()
+                    grader = compact["PARTS"]["repair"] if args.edition=="core" else bank
+                    plan["settings"]["grader"] = grader["runtime"]()
                 except (ConfigError, OSError, subprocess.SubprocessError):
                     plan["gaps"].append("Confined Python check unavailable. Keep the repair panel at preview.")
             else:
@@ -525,6 +526,10 @@ def handle(args, labels):
     if plan["mode"]=="author":
         require(not getattr(args,"use",None) and args.action!="observe", "Use observations belong to comparison products.")
         result = author["run"](run,args.explain)
+        # An invalid choice stops dispatch before the authoring validator runs.
+        if any(r.get("reason")=="response outside schema" and r["role"] in ("author","audit")
+               for r in run.records.values()):
+            result.update(state="human review", reuse_existing=None, reusable=False)
     else:
         result = study(run,args.explain,getattr(args,"use",None),args if args.action=="observe" else None)
     cost = session["usage"](run.records,plan)

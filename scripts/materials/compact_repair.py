@@ -187,10 +187,10 @@ def graph_fixtures(seed):
     for args in small_graphs(rng):
         expected = graph_answer(*args)
         yield args, expected, page_bound(expected[1],expected[0])
-    for size in (24,34,52):
+    for size in (24,28,32):
         graph,order,bound = cross_links(rng,size)
         yield [graph,order[0]], graph_answer(graph,order[0]), bound
-    for sizes in ([4, 6, 5, 3, 4], [7, 5, 6, 3, 8, 4, 6], [5, 6, 8, 4, 5, 4, 9, 6, 8]):
+    for sizes in ([4, 6, 5, 3, 4], [7, 5, 6, 3, 6], [5, 6, 8, 4, 5, 3]):
         # A complete chapter costs at least n(n²-1)/3 turns, with equality
         # on consecutive pages. Put each transition on facing boundaries.
         keys = rng.sample([str(i) for i in range(sum(sizes))], sum(sizes))
@@ -256,8 +256,9 @@ def repair(name, rng, adjacent):
                 "None for a redirect-only loop. Return [resolved entry, map of reachable non-redirect scenes, "
                 "page order]. Retain their IDs, exact text including spaces, captions, choice order, duplicates "
                 "and cycles. A repeated caption may lead to different destinations. Page order lists each "
-                "retained ID once, one per page, up to 55 pages. Count turns from page one to the resolved "
-                "entry once, plus absolute page distance for every non-null choice once. ")
+                "retained ID once, one per page, up to 32 pages. The preview waits five seconds per booklet. "
+                "Count turns from page one to the resolved entry once, plus absolute page distance for every "
+                "non-null choice once. ")
         text += ("Use ascending string order as required by the existing index. " if adjacent else
                  "Minimize total page turns. ")
         fixtures = list(graph_fixtures(seed))
@@ -338,9 +339,22 @@ def run_repair(key, source):
                         if passed:
                             work += score
                     checks.append(passed)
+                    # A later timeout cannot undo a demonstrated booklet defect.
+                    if graph and not passed:
+                        break
         except (AgentError, RuntimeError, OSError, ValueError, subprocess.SubprocessError):
             return dict(ok=None, error="incomplete replay", completed=len(checks))
     ok = all(checks)
-    metrics = dict(optimum=key["optimum"], gap=work-key["optimum"] if ok else None) if graph else {}
+    metrics = dict(optimum=key["optimum"], planned=len(tests),
+                   gap=work-key["optimum"] if ok else None) if graph else {}
     return dict(ok=ok, passed=sum(checks), trials=len(checks), failed=[i for i,b in enumerate(checks) if not b],
                 score=work if ok and work else None, runtime=a.digest(identity), **metrics)
+
+
+def runtime():
+    """Check the actual child interpreter before a model can be dispatched."""
+    probe = dict(function="peaks", tests=[[[[],[1]],{}]])
+    result = run_repair(probe, "def peaks(rows,gaps): return {}")
+    if not result.get("ok") or not result.get("score"):
+        raise ConfigError("Confined instruction counting unavailable.")
+    return result["runtime"]

@@ -267,6 +267,7 @@ def test_page_order_uses_every_resolved_choice_and_keeps_named_nodes():
     p = core["PARTS"]["repair"]
     for i,(_,expected,bound) in enumerate(p["graph_fixtures"](89)):
         nodes = expected[1]
+        assert len(nodes)<=32
         if len(nodes)<=8:
             assert min(p["page_work"](nodes,order,expected[0]) for order in permutations(nodes))==bound
         else:
@@ -286,7 +287,7 @@ def test_page_order_uses_every_resolved_choice_and_keeps_named_nodes():
 def test_long_booklets_reach_the_circuit_bound_and_charge_for_the_entry():
     from random import Random
     p = core["PARTS"]["repair"]
-    for n in (6,24,34,52):
+    for n in (6,24,28,32):
         graph,order,bound = p["cross_links"](Random(37),n)
         entry = order[0]
         assert p["graph_answer"](graph,entry)[1] == graph
@@ -330,10 +331,18 @@ def test_written_sample_invariants_and_ambiguous_preference():
     assert flow["paired"](case,product,product,votes)["quality"] == "ineligible"
 
 
+def test_inactive_child_counter_stops_the_compact_preflight(monkeypatch):
+    from briefbench.errors import ConfigError
+    probe = core["PARTS"]["repair"]["runtime"]
+    monkeypatch.setitem(probe.__globals__,"run_repair",lambda *a:dict(ok=True,score=None))
+    with pytest.raises(ConfigError):
+        probe()
+
+
 def test_read_only_batch_replay_checks_work_and_unchanged_inputs():
     from briefbench.errors import ConfigError
     try:
-        flow["bank"]["runtime"]()
+        core["PARTS"]["repair"]["runtime"]()
     except ConfigError:
         pytest.skip("read-only Python unavailable")
     case = task("bursts")
@@ -385,7 +394,7 @@ def test_read_only_batch_replay_checks_work_and_unchanged_inputs():
 def test_read_only_booklet_replay_refuses_a_lost_choice():
     from briefbench.errors import ConfigError
     try:
-        flow["bank"]["runtime"]()
+        core["PARTS"]["repair"]["runtime"]()
     except ConfigError:
         pytest.skip("read-only Python unavailable")
     case = task("dialogue")
@@ -415,5 +424,26 @@ def test_read_only_booklet_replay_refuses_a_lost_choice():
     alphabetical = read(program)
     discovery = read(program.replace("sorted(nodes)","list(nodes)"))
     assert alphabetical["ok"] and discovery["ok"] and alphabetical["gap"]>0
-    assert not read(program.replace("in choices]","in choices if follow(dest) is not None]"))["ok"]
+    assert alphabetical["trials"] == alphabetical["planned"] == 16
+    lost = read(program.replace("in choices]","in choices if follow(dest) is not None]"))
+    assert lost["ok"] is False and lost["score"] is None and lost["failed"] == [0]
+    assert lost["trials"] == 1 and lost["planned"] == 16
+    guard = task("dialogue-guard")
+    assert grade(guard,dict(content=program))["ok"]
+    wrong = grade(guard,dict(content=program.replace("sorted(nodes)","list(nodes)")))
+    assert wrong["ok"] is False and wrong["trials"] < wrong["planned"]
     assert not read(program.replace("scenes[k][0]:","scenes[k][0].strip():"))["ok"]
+
+
+def test_booklet_timeout_before_a_counterexample_is_ungraded(monkeypatch):
+    from contextlib import nullcontext
+
+    class Silent:
+        def call(self, *args):
+            raise RuntimeError("timeout")
+
+    box = core["PARTS"]["repair"]["BOX"]
+    monkeypatch.setitem(box,"report_command",lambda root: (["", ""],{}))
+    monkeypatch.setitem(box,"channel_for",lambda *args: nullcontext(Silent()))
+    result = grade(task("dialogue"),dict(content="def build(scenes,entry): pass"))
+    assert result == dict(ok=None,error="incomplete replay",completed=0)

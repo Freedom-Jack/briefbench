@@ -403,6 +403,8 @@ and feedback text.
 
 In the [compact edition](shared-bank.md#compact-tasks), the plan records `private_sample` and binds each generated task. A task's `check_version` identifies its grading contract. A numeric `measure` specifies unit, direction, minimum and scale. `score` is the measured cost for a valid answer. Where an exact optimum is available, `gap` is the excess over it. An ineligible pair has no quality winner. The report retains all assignments, each role's cost and any unknown judgments. A separate retrospective check never replaces a receipt.
 
+For booklet checks in compact-deliveries/6, `planned` is the total number of replay cases. `trials` counts cases actually checked, including the first demonstrated failure. A missing result before any proven defect leaves `ok` unknown and records the number `completed`. Keep these counts separate from worker calls.
+
 For a proposed reuse, keep the author's `nearest` and independent `review_nearest` with `inventory_edition` and `inventory_sha256`. Only a checked agreement returns `reuse_existing`. Preserve prior response formats in their original studies.
 
 ## Paired development records
