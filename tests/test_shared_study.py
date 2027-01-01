@@ -495,3 +495,49 @@ def test_reuse_is_a_blind_agreement_on_one_sealed_id(host, first, second, confir
     assert len(host.calls) == 2 and not result["admitted"]
     del audit["nearest"]
     assert author["validate"](author_reply, audit, [], {"damage": {}})["state"] == "human review"
+
+
+def test_compact_selectors_preserve_scope_and_block_unavailable_conditions(host):
+    core = ["--edition", "core"]
+    row = command("catalog",*core,"--case","bikes","--factor","tools")
+    assert not row["available"] and list(row["groups"]) == ["capacity"]
+    assert row["model_calls"] == 0
+    assert command("study","all",*core,"--worker","codex","--change",host.file("opt","change"),fail=True)
+    common = [*host.options,*core,"--group","capacity"]
+    assert command("study","wrong",*common,"--case","bills=target",fail=True)
+    assert command("study","hold",*common,"--factor","tools")["new_calls_up_to"] == 0
+    assert command("study","one",*common,"--case","bikes=target")["new_calls_up_to"] == 2
+    assert command("study","two",*common)["new_calls_up_to"] == 4
+    assert command("study","no",*common,"--group","data","--primary","quality")["gaps"]
+    assert not host.probes and not host.calls
+
+
+def test_compact_costed_pair_and_private_control_matching(host):
+    opts = ["--edition","core","--group","capacity","--case","bikes=target","--primary","quality"]
+    host.answer = lambda q:dict(route=list("EGCIDABFJHLK"))
+    frozen = host.freeze("tour",*opts,"--share-controls")
+    assert "optimum" not in str(frozen["tasks"]) and "stations" not in str(frozen["tasks"])
+    assert host.run(frozen,"--limit","1")["phase"] == "paused"
+    report = host.run(frozen)
+    assert report["quality"]["outcomes"] == {"tie":1}
+    assert report["rows"][0]["products"]["ordinary"]["gap"] == 0
+    assert len(command("regrade","tour")["readings"]) == 2
+    change = ["--change",host.file("a2","independent check"),"--reuse","tour"]
+    probe = ["study","other",*host.options,*opts,*change,"--account"]
+    assert command(*probe,"--sample-file",host.file("seed","held"),fail=True)
+    second = host.freeze("other",*opts,*change)
+    assert second["new_calls_up_to"] == second["reused"] == 1
+    assert host.run(second)["new_calls"] == 1 and len(host.calls) == 3
+
+
+def test_compact_draw_stays_private_and_never_changes_the_daily_selection(host):
+    marker = "draw-id-only"
+    opts = ["--edition","core","--case","citations=target","--sample-file",host.file("sample",marker)]
+    p = host.freeze("evidence",*opts)
+    assert marker not in str(p) and p["private_sample"]
+    host.answer = lambda q: dict(pages=[],decisions=dict.fromkeys("abcdef","open"))
+    report = host.run(p)
+    assert report["correctness"]["failed"] == 2
+    assert report["assessment"] == "inspect shared failure" and not report["adoption"]
+    assert command("regrade","evidence")["readings"]["citations-ordinary"]["regraded"]["ok"] is False
+    assert all(marker not in q for q in host.calls)

@@ -12,7 +12,7 @@ obj, string = schema["obj"], schema["string"]
 integer = dict(type="integer")
 number = dict(type="number")
 text = obj(content=string())
-EDITION = "compact-deliveries/1"
+EDITION = "compact-deliveries/2"
 GROUPS = dict(repair=("bursts", "dialogue"), review=("cache", "line"), data=("cycles", "sourcing"),
               records=("citations", "bills"), capacity=("crates", "bikes"), writing=("invite", "handoff"))
 PARTS = {g: runpy.run_path(str(HERE/("compact_"+("plans" if g=="capacity" else g)+".py"))) for g in GROUPS}
@@ -34,7 +34,7 @@ def task(name, seed=None):
     if group=="repair":
         request, material, key = part["repair"](base, rng, special)
         contract = text
-        unit = "Python opcodes"
+        unit = "Python opcodes" if base=="bursts" else "stored nodes"
         if base=="bursts":
             origin, risk = "flink-query", "Collapsing resubmissions or merging finished stages"
         else:
@@ -42,8 +42,8 @@ def task(name, seed=None):
     elif base=="cache":
         origin, risk = "llm-prefix-cache-replay", "Blaming a sound cache or accepting an ambiguous reproducer"
         request, material, key = part["cache_case"](rng, special)
-        contract = obj(build=string("stock","refresh","scatter"), probe=array(string()))
-        unit = "requests"
+        contract = obj(build=string(*part["BUILDS"]), probe=array(string()))
+        unit = "lab units"
     elif base=="line":
         origin, risk = "manufacturing-equipment-maintenance", "Stopping a valid run or overlooking a peak breach"
         request, material, key = part["line_case"](rng, special)
@@ -102,8 +102,8 @@ def task(name, seed=None):
                 checker=checker, check_version=EDITION, key=key, schema=contract,
                 visible=dict(request=request, material=material, authority="Reply only. No external actions."))
     if unit:
-        item["measure"] = dict(unit=unit, direction="lower", minimum=15 if group=="repair" else 1,
-                               scale="percent of larger count" if group=="repair" else "absolute")
+        item["measure"] = dict(unit=unit, direction="lower", minimum=15 if base=="bursts" else 1,
+                               scale="percent of larger count" if base=="bursts" else "absolute")
     return item
 
 

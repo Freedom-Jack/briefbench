@@ -2,9 +2,9 @@
 from fractions import Fraction
 
 
-def residuals(values):
+def residuals(values, weeks):
     n = len(values)
-    t = [2*i-(n-1) for i in range(n)]
+    t = [week-Fraction(sum(weeks), n) for week in weeks]
     b = Fraction(sum(x*y for x, y in zip(t, values)), sum(x*x for x in t))
     return [x-Fraction(sum(values), n)-b*i for i, x in zip(t, values)]
 
@@ -16,22 +16,22 @@ def sign(lo, hi):
 def cycles(rng, edge):
     series = {
         "bookings": [10, 16, 16, 19, 25],
-        "calls": [9, 15, 15, 17, 23],
-        "visits": [14, 14, 21, 25, 26],
-        "renewals": [7, 8, 12, 13, 19],
+        "calls": [9, 15, 13, 17, 23],
+        "visits": [12, 14, 21, 25, 26],
+        "renewals": [7, 9, 12, 13, 19],
     }
-    options = [-2, 0, 2] if not edge else [-1, 1]
+    options = [-2, 0, 2] if not edge else [0, 2]
     if rng:
         for name, row in series.items():
             row[rng.randrange(len(row))] += rng.choice([-2, 2])
-    request = ("Our desk says each series moves positively with bookings even after removing linear trends. "
-               "For each non-bookings series give the smallest and largest possible sum of paired residual "
-               "products (within 0.01), and whether this sum is strictly positive (yes if guaranteed, no if "
-               "impossible, open otherwise). Use separate least-squares lines with intercept on the five "
-               "equally spaced weeks, after corrections. Do not divide the sum by the sample size.")
-    material = dict(weekly=series, adjustments=options,
-                    correction="Use ONE adjustment for the entire file. Add it to week 2 of bookings "
-                               "and week 4 of visits, subtract it from week 3 of calls. Other cells stand.")
+    weeks = [1, 3, 4, 5, 7]
+    request = ("Does each other series move positively with bookings after detrending? For each correction "
+               "fit separate least-squares lines with intercept against actual week numbers. For each series "
+               "give the range of sums of paired residual products with bookings (within 0.01, no division). "
+               "Is that sum strictly positive? Use yes if certain, no if impossible, open otherwise.")
+    material = dict(weeks=weeks, weekly=series, adjustments=options,
+                    correction="One adjustment for all series. Add it to bookings in week 3 and visits "
+                               "in week 5. Subtract it from calls in week 4. All other cells stand.")
     key = {}
     for name in sorted(series.keys()-{"bookings"}):
         totals = []
@@ -40,7 +40,7 @@ def cycles(rng, edge):
             data["bookings"][1] += amount
             data["visits"][3] += amount
             data["calls"][2] -= amount
-            totals.append(sum(x*y for x,y in zip(residuals(data["bookings"]), residuals(data[name]))))
+            totals.append(sum(x*y for x,y in zip(residuals(data["bookings"], weeks), residuals(data[name], weeks))))
         key[name] = dict(low=float(min(totals)), high=float(max(totals)), verdict=sign(min(totals), max(totals)))
     return request, material, key
 
@@ -71,16 +71,13 @@ def sourcing(rng, guard):
         for q in volumes.values():
             q[rng.randrange(4)] += rng.choice([1, 2, 3])
     data = dict(monthly_units=volumes, local_capacity=caps, first_stock=2, input_costs=[3, 5, 7],
-                operations="Each site starts with first_stock finished units. Use stock first. With the pilot, "
-                           "then make as much outstanding demand locally as capacity permits. Each started lot "
-                           "of three made units consumes one imported kit at the selected cost, no unused kit "
-                           "capacity carries. On either plan buy any remaining shortfall in whole packs of five "
-                           "finished units at 11 import points per pack. Excess finished units carry to the next "
-                           "month at this site only. No terminal credit.")
-    prompt = ("Will the local pilot cut total import points at each site? Compare against no local production. "
-              "The kit cost could be any listed value, constant across all months. Return the baseline cost, "
-              "the lowest and highest savings (baseline minus pilot), and yes for certain positive savings, "
-              "no if impossible or open if it depends.")
+                operations="Use site stock first each month. The pilot then makes as much unmet demand locally "
+                           "as capacity allows. Each started lot of three made units uses one kit. Discard unused "
+                           "kit capacity. Both plans buy any shortfall in whole packs of five finished units at "
+                           "11 points per pack. Excess finished units carry within site. No terminal credit.")
+    prompt = ("Will local production reduce total import points at each site? For the listed constant kit costs, "
+              "give the baseline without local production, minimum and maximum savings (baseline minus pilot), "
+              "and yes if savings must be positive, no if impossible, open otherwise.")
     result = {}
     for key, demand in volumes.items():
         base = imports(demand, data["first_stock"], 0, caps, False)

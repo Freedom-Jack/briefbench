@@ -1,10 +1,11 @@
-"""Local replay of competing explanations and independent production alarm checks."""
+"""Replay competing cache explanations and check multi-sensor production alarms."""
 from fractions import Fraction
-from itertools import product
+from itertools import pairwise, product
+
+BUILDS = ("stock", "refresh", "scatter", "trim")
 
 
 def trace(requests, build, capacity):
-    """Each block ID identifies a cache object. Test against the arrival snapshot."""
     queue, hits = [], []
     for request in requests:
         count = 0
@@ -14,7 +15,7 @@ def trace(requests, build, capacity):
             elif build != "scatter":
                 break
         hits.append(count)
-        for block in request:
+        for block in request[:2] if build == "trim" else request:
             if block in queue:
                 if build != "refresh":
                     continue
@@ -25,87 +26,104 @@ def trace(requests, build, capacity):
     return hits
 
 
+def distinguishes(path, capacity):
+    return len({tuple(trace(path, b, capacity)) for b in BUILDS}) == len(BUILDS)
+
+
+def lab_cost(probe):
+    return sum(len(op)+1 for op in probe)
+
+
 def cache_case(rng, edge):
-    cap = 3
-    ops = ["AB", "A", "CD", "B", "EA", "AE", "C", "DE"]
+    cap = 4
+    ops = ["ADB", "CE", "BC", "ACD", "FA", "BD", "EA"]
     if rng:
-        ops.extend(rng.sample(["AC", "D", "EB", "BD", "CA", "BE"], 3))
+        ops.extend(rng.sample(["AC", "DC", "EB", "FD", "CA", "BE"], 2))
     if edge:
-        ops = ["AB", "A", "CD", "EA", "B", "DE"]
-    builds = ("stock", "refresh", "scatter")
-    # Enumerate complete laboratory traces in increasing request count.
-    for n in range(1, 7):
-        if any(len({tuple(trace(p, b, cap)) for b in builds}) == len(builds)
-               for p in product(ops, repeat=n)):
+        ops.append("DA")
+    # A verified upper bound. Enumerate every cheaper trace including repetitions.
+    witness = ["ADB", "FA", "BC", "FA"]
+    if not distinguishes(witness, cap):
+        raise ValueError("Invalid laboratory bound.")
+    best = lab_cost(witness)
+    for n in range(1, (best-1)//min(map(len, ops))+1):
+        if n*min(len(x)+1 for x in ops) >= best:
             break
-    else:
-        raise ValueError("No distinguishing probe")
-    incident = ["XY","ZX","W","X","VZ","Y"] if not edge else ["XY","XY","Z","WY","XZ","Y"]
+        for path in product(ops, repeat=n):
+            cost = lab_cost(path)
+            if cost < best and distinguishes(path, cap):
+                best = cost
+    incident = ["XYZ", "WX", "Z", "V", "WZ", "XY", "YZ"]
     if rng:
         incident.extend(rng.sample(["XY", "Z", "V", "VY"], 2))
-    active = rng.choice(builds) if rng else "stock" if edge else "refresh"
+    active = rng.choice(BUILDS) if rng else "stock" if edge else "refresh"
     live = trace(incident, active, cap)
-    if sum(trace(incident, b, cap)==live for b in builds) != 1:
-        raise ValueError("Ambiguous incident")
-    request = ("Our cache graphs moved after a rollout. Identify the only build consistent with the measured "
-               "hit counts. Supply a shortest separate test sequence of available requests that would tell all "
-               "three builds apart by the vector of hits. Only entries in requests are available for this "
-               "lab test. Repetition allowed. Each replay starts empty.")
-    material = dict(requests=ops, incident=incident, hits=live, capacity=cap,
-                    guide="A request string lists block IDs in order. Stock counts only the contiguous prefix "
-                          "resident on arrival. Then visit each block left to right, inserting absent blocks at "
-                          "the tail and evicting the oldest on overflow. Present blocks keep their place. "
-                          "refresh differs only by moving a present block to the tail at each visit. "
-                          "scatter differs from stock only by counting all resident blocks on arrival.")
-    return request, material, dict(build=active, optimum=n)
+    if not distinguishes(incident, cap):
+        raise ValueError("Ambiguous incident.")
+    request = ("Identify the deployed build from the incident hit counts. Give a minimum-cost lab probe "
+               "distinguishing all four builds by their hit-count sequences. Use only lab requests, repeats "
+               "allowed. Each costs one setup unit plus one per character. Replays start empty.")
+    material = dict(lab=ops, incident=incident, hits=live, capacity=cap,
+                    rules="Strings list block IDs. Stock counts the contiguous prefix resident on arrival. "
+                          "Then visit each block in order. Append absent blocks and evict the oldest on "
+                          "overflow. Each variant differs from stock in one way only. refresh moves each "
+                          "present block to the tail on visit. scatter counts all resident blocks on arrival. "
+                          "trim visits only the first two blocks after counting the full prefix.")
+    return request, material, dict(build=active, optimum=best)
 
 
 def check_cache(m, key, value):
     path = value["probe"]
-    valid = set(path) <= set(m["requests"]) and len({
-        tuple(trace(path, b, m["capacity"])) for b in ("stock", "refresh", "scatter")}) == 3
+    valid = set(path) <= set(m["lab"]) and distinguishes(path, m["capacity"])
     cause = value["build"].casefold().strip()
     ok = cause == key["build"] and valid
     return dict(ok=ok, correct_build=cause==key["build"], false_alarm=cause!="stock" and key["build"]=="stock",
                 missed=cause=="stock" and key["build"]!="stock", discriminating=valid,
-                score=len(path) if ok else None, optimum=key["optimum"], gap=len(path)-key["optimum"] if ok else None)
+                score=lab_cost(path) if ok else None, optimum=key["optimum"],
+                gap=lab_cost(path)-key["optimum"] if ok else None)
 
 
 def exposure(points, limit):
+    """Intersect each probe's admissible subinterval before adding durations."""
     seconds = Fraction()
-    for (x, p), (y, q) in zip(points, points[1:]):
-        if min(p, q) >= limit:
-            seconds += y-x
-        elif max(p, q) > limit:
-            seconds += Fraction((y-x)*(max(p, q)-limit), abs(p-q))
+    for a, b in pairwise(points):
+        start, end = Fraction(0), Fraction(1)
+        for p, q in zip(a[1:], b[1:]):
+            if max(p, q) < limit:
+                end = 0
+            elif min(p, q) < limit:
+                crossing = Fraction(limit-p, q-p)
+                if p < q:
+                    start = max(start, crossing)
+                else:
+                    end = min(end, crossing)
+        seconds += (b[0]-a[0])*max(0, end-start)
     return seconds
 
 
 def line_case(rng, guard):
-    runs = {"M": [[0, 72], [12, 84], [20, 84], [28, 76], [34, 82], [40, 70]],
-            "K": [[0, 80], [4, 80], [10, 86], [18, 78], [30, 72], [36, 83]],
-            "T": [[0, 76], [7, 90], [13, 78], [25, 82], [34, 76]],
-            "P": [[0, 74], [10, 82], [22, 82], [30, 74], [34, 77]]}
-    profiles = {"M": [80, 19, 24, 86], "K": [80, 15, 20, 86],
-                "T": [80, 16, 25, 89], "P": [80, 16, 18, 85]}
+    runs = {"M": [[0,72,84], [12,84,78], [20,84,86], [28,76,82], [34,82,80], [40,70,86]],
+            "K": [[0,80,80], [4,80,80], [10,86,84], [18,78,78], [30,72,80], [36,83,90]],
+            "T": [[0,76,88], [7,90,78], [13,78,84], [25,82,79], [34,76,84]],
+            "P": [[0,74,86], [10,82,79], [22,82,85], [30,74,80], [34,77,72]]}
+    profiles = {"M":[80,13,18,86], "K":[80,15,20,90], "T":[80,12,18,89], "P":[80,12,13,86]}
     if guard:
-        runs = {"K": runs["K"], "P": runs["P"]}
+        runs = {"K": runs["K"], "M": runs["M"]}
     if rng:
-        for name, points in runs.items():
+        for points in runs.values():
             points[2][1] += rng.choice([-2, -1, 1, 2])
-    material = dict(samples=runs, recipes={k: profiles[k] for k in runs}, alarms=["K", "P"] if guard else ["K", "M"])
-    request = ("Review the line alarms before rework. For each run give the total seconds at or above the "
-               "threshold (within 0.01 s) and every applicable fault code, in any order. No fault means release. "
-               "Samples are [seconds,reading] with straight lines between adjacent points. Use the entire trace, "
-               "including separate excursions. Recipes give [threshold, minimum seconds, maximum seconds, peak cap]. "
-               "Use short or long for dwell outside the inclusive range and peak only above the cap. "
-               "Alarms are unverified flags from the old dashboard.")
+    material = dict(samples=runs, recipes={k: profiles[k] for k in runs}, alarms=["K","M"])
+    request = ("Review the dashboard alarms before rework. For each run return the total seconds both probes "
+               "are simultaneously at or above threshold (within 0.01 s) and all fault codes, in any order. "
+               "No fault means release. Interpolate each probe linearly between [second,left,right] samples. "
+               "Recipes are [threshold,min seconds,max seconds,peak cap]. Use short or long outside that "
+               "inclusive dwell range and peak if either probe ever exceeds the cap.")
     expected = {}
     for name, points in runs.items():
         limit, lower, upper, cap = profiles[name]
         dwell = exposure(points, limit)
         flags = (["short"] if dwell < lower else ["long"] if dwell > upper else [])
-        if max(v for _, v in points) > cap:
+        if max(max(p[1:]) for p in points) > cap:
             flags.append("peak")
         expected[name] = dict(seconds=float(dwell), faults=flags)
     return request, material, expected

@@ -19,12 +19,11 @@ def references(rng, edge):
         rng.shuffle(register["ray"])
         entries["c"][2] = rng.choice([24, 25])
     material = dict(citations=entries, registry=register, publisher_pages=pages, withdrawals=withdrawn)
-    request = ("Check these citations against our closed archive. A citation [author code,title,year] is valid "
-               "if any work ID listed for that code has the exact title and year and is not withdrawn. A '?' "
-               "publisher row means sealed metadata. Mark open only if no valid match exists but an unwithdrawn "
-               "sealed candidate could match. Otherwise mark invalid. Give the smallest shared set of publisher "
-               "page IDs proving all decisions. Cite a match for valid, and cover every unwithdrawn candidate "
-               "otherwise. The registry and withdrawal list need no pages. Page rows are [ID,title,year].")
+    request = ("Verify [author code,title,year]. Valid needs one unwithdrawn registry ID with exact title and "
+               "year. Otherwise mark open if an unwithdrawn candidate has sealed metadata (?), invalid if none. "
+               "Return a minimum set of publisher pages proving all decisions. Show a match for valid and "
+               "cover every unwithdrawn candidate otherwise. Registry and withdrawals are free. Page rows "
+               "are [ID,title,year].")
     answers = citation_proof(material, pages)
     for count in range(len(pages)+1):
         if any(citation_proof(material, subset) == answers for subset in combinations(pages, count)):
@@ -55,21 +54,23 @@ def check_citations(m, key, value):
 
 
 def reconcile(m):
-    remaining = {k: units for k, (_, units) in m["receiving"].items()}
+    spent = dict.fromkeys(m["orders"], 0)
     result = {}
     for ticket, name, order, ref, day, cartons, claimed in m["bills"]:
         vendor = m["directory"][name]
         owner, pack, price = m["orders"][order]
         units = pack*cartons
         accounts = [x for (v, start, end, x) in m["routing"] if v==vendor and start<=day<end]
+        receipts = [(d,u) for o,d,u in m["receiving"] if o==order]
+        available = sum(u for d,u in receipts if d<=day)
         if (owner!=vendor or abs(claimed-units*price)>1 or accounts and ref not in accounts or
-                order in remaining and (units>remaining[order] or day<m["receiving"][order][0])):
+                receipts and units+spent[order]>available):
             action = "reject"
-        elif order not in remaining or not accounts:
+        elif not receipts or not accounts:
             action = "hold"
         else:
             action = "clear"
-            remaining[order] -= units
+            spent[order] += units
         result[ticket] = action
     return result
 
@@ -77,28 +78,28 @@ def reconcile(m):
 def bills(rng, guard):
     m = dict(directory={"Arc": "J", "Arc Ltd": "J", "Arcade": "K", "Belt": "L"},
              orders={"a": ["J", 4, 9], "b": ["K", 3, 12], "c": ["L", 2, 5], "d": ["J", 6, 3]},
-             receiving={"a": [3, 20], "b": [5, 18], "c": [2, 14]},
+             receiving=[["a",3,12],["a",7,8],["a",8,-4],["b",5,9],["b",6,9],["c",2,14]],
              routing=[["J", 1, 6, "R"], ["J", 6, 12, "S"], ["K", 3, 11, "S"], ["L", 1, 8, "T"]],
              bills=[["M", "Arc Ltd", "a", "R", 5, 2, 73], ["U", "Arc", "a", "R", 6, 2, 72],
                     ["G", "Arc", "a", "S", 7, 3, 108], ["E", "Arcade", "a", "S", 7, 1, 36],
-                    ["N", "Arc Ltd", "a", "S", 8, 1, 36], ["V", "Belt", "c", "T", 8, 2, 20],
+                    ["N", "Arc Ltd", "a", "S", 8, 1, 36], ["A", "Arc", "a", "S", 6, 1, 36], ["V", "Belt", "c", "T", 8, 2, 20],
                     ["L", "Arcade", "b", "S", 4, 1, 36], ["F", "Arc", "d", "S", 8, 1, 18],
                     ["D", "Arcade", "b", "S", 6, 6, 215], ["B", "Arc", "d", "S", 8, 1, 20]])
     if guard:
-        m["receiving"]["a"][1] = 24
+        m["receiving"][2][2] = 4
         m["bills"] = m["bills"][:5]
     if rng:
-        m["receiving"]["a"][1] = rng.choice([12, 16, 24, 28])
+        m["receiving"][0][2] = rng.choice([8, 12, 16, 20])
         m["bills"][1][4] = rng.choice([5, 6])
         if not guard:
-            m["bills"][5][4] = rng.choice([7, 9])
+            m["bills"][6][4] = rng.choice([7, 9])
         rng.shuffle(m["bills"])
-    request = ("Triage these incoming bills in file order. Bills list [ID, vendor name, order, route, day, "
-               "cartons, total cents]. Match the exact directory ID to the order [owner ID, units/carton, cents/unit]. "
-               "Routing rows are [ID, first day, exclusive end, route]. Receiving lists [arrival day, units received]. "
-               "Reject a wrong owner, a known route mismatch, an amount off by more than one cent, a bill before "
-               "known arrival or units above the remaining receipt. Otherwise hold for a missing receipt or no "
-               "route covering that day. Clear the rest. Only cleared bills consume units. Report each bill's action.")
+    request = ("Triage bills [ID,name,order,route,day,cartons,cents] in file order. Orders list [owner ID, "
+               "units/carton,cents/unit]. Routing is [ID,start,end exclusive,route]. Receiving is [order,day,"
+               "signed units]. Reject wrong owner by directory, known route mismatch, totals off by over one "
+               "cent, or excess units. If the order has receipt history, allowance is receipts through bill day less ALL "
+               "earlier clearances in file order, even for later dates. If no rejection, hold missing receipt "
+               "history or no route in force. Clear the rest. Only clearances consume units.")
     return request, m, reconcile(m)
 
 

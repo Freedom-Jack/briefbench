@@ -8,27 +8,27 @@ from briefbench.errors import require
 def crates(rng, edge):
     # Each shelf has one flat separator on top. Preserve lateral constraints and
     # height choices while avoiding a geometric kernel or floating point contact.
-    sizes = [(3, 3, 2), (2, 2, 2), (2, 3, 6), (3, 1, 5), (1, 2, 7),
-             (4, 2, 5), (4, 2, 3), (1, 4, 4), (2, 3, 5)]
+    sizes = [(1, 4, 2), (2, 4, 5), (2, 3, 9), (3, 3, 9), (4, 2, 8),
+             (3, 2, 4), (2, 2, 5), (2, 3, 7), (4, 2, 2), (3, 1, 4), (3, 3, 3)]
     if edge:
-        sizes[5] = (5, 2, 5)
+        sizes[4] = (5, 2, 8)
     if rng:
         sizes = [(x, y, rng.randrange(2, 8)) for x, y, _ in sizes]
         rng.shuffle(sizes)
-    return dict(base=[6, 5], cartons={chr(65+i): [x, y, h, i not in (1, 5, 7)]
+    return dict(base=[6, 5], cartons={chr(65+i): [x, y, h, i not in (1, 2, 5, 8, 9)]
                                      for i, (x, y, h) in enumerate(sizes)})
 
 
 def bikes(rng, guard):
-    stops = [(7, 7, 1), (8, 1, 2), (1, 9, 3), (2, 7, -1), (7, 4, -3),
-             (2, 9, 2), (6, 4, 1), (9, 1, -3), (4, 6, -2)]
+    stops = [(10, 12, 1), (9, 14, 3), (14, 5, -2), (13, 13, -4), (8, 4, 4), (9, 11, -2),
+             (13, 1, 1), (2, 13, -4), (14, 9, 2), (8, 7, 2), (3, 4, -3), (2, 3, 2)]
     if guard:
         stops = [(2, 6, 2), (5, 2, -3), (9, 0, 3), (4, 9, -2)]
     if rng:
-        points = rng.sample([(x, y) for x in range(1, 10) for y in range(1, 10)], len(stops))
+        points = rng.sample([(x, y) for x in range(1, 16) for y in range(1, 16)], len(stops))
         stops = [(x, y, z) for (x, y), (_, _, z) in zip(points, stops)]
         rng.shuffle(stops)
-    return dict(depot=[0, 0], capacity=4, stations={chr(65+i): list(row) for i, row in enumerate(stops)})
+    return dict(depot=[0, 0], capacity=4 if guard else 5, stations={chr(65+i): list(row) for i, row in enumerate(stops)})
 
 
 def packing_cost(m, answer):
