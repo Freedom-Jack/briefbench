@@ -4,6 +4,14 @@ Versions of the `brief` skill, newest first. The bench has its own version, in `
 
 A skill version is the `metadata.version` in [SKILL.md](skills/brief/SKILL.md). [plugin.json](plugin.json) carries the same number, because Claude Code compares it to offer an update. Each entry also gives the bench's hash of the skill folder (`scripts/package_skill.py` prints it), the identity experiments record. A test checks that the newest entry matches the folder as it is, so a change to `skills/brief/` needs a new version and entry. A release is the git tag `brief--v<version>` and a GitHub release with the reproducible ZIP.
 
+## brief 1.1.0-rc.1.d1 (2027-01-01)
+
+Bench hash: `1c3dc66979ad613eff5159294364b25fb00c92c11dbe6f4652043fd8fc24a769`
+
+- [Isolated preparation pilot](docs/skill-acceptance.md#same-conversation-preparation-pilot). Brief sends a complete draft back to the same assistant before ordinary work. The user's original instructions and permissions still govern the task.
+- Bind the draft to the final reading and the selected actions. Return the full draft or an error. The local helper offers two read-only tools over stdio and keeps no draft file. Host transcripts can retain the text.
+- Native acceptance is pending. Keep 1.0.0 as the stable release.
+
 ## brief 1.1.0-rc.1 (2027-01-01)
 
 Bench hash: `6f52dd5d8f4275a26cb8671ca976cde9b69ed48a76b798e91a81a543c6beec66`

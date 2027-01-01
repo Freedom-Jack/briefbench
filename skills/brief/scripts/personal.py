@@ -1,4 +1,4 @@
-"""Private preferences for Brief. Standard library only. No network, installation or evaluation.
+"""Private preferences and same-conversation preparation for Brief. Standard library only.
 
 The portable ZIP and a BriefBench checkout share one record, package and approval.
 The host, not this program, reads the source and decides whether a rule fits.
@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path
 import re
+import secrets
 import stat
 import sys
 import tempfile
@@ -23,6 +24,8 @@ MAX = 1024 * 1024
 PAGE_BYTES = 5200
 RELEASE_1 = "979150205cfd8d55ffd7f49ad38884012f7b21cf3395225db4f56a22d7110296"
 VERSION = re.compile(r"^  version: [\"']?([^\"'\n]+)", re.M)
+SENSITIVE = re.compile(r"(?i)-----BEGIN .*PRIVATE KEY|\b(?:sk-|github_pat_|gh[pousr]_)[a-z0-9_-]{15,}|"
+                       r"\b(?:token|password|api[_-]?key)\s*[:=]\s*\S+")
 RETURN = re.compile(r"(?m)^#{1,6} (?:Return the brief|Deliver and stop)[ \t]*\r?$")
 KINDS = {"expression":"wording", "method":"method", "available":"available"}
 MESSAGE = "Brief's saved choices changed or are incomplete. Preserve the record and review it before editing."
@@ -67,8 +70,8 @@ def decode(raw):
 def line(value, limit=360):
     check(isinstance(value,str) and 0<len(value.strip())<=limit and len(value.splitlines())==1
           and not any(unicodedata.category(c) in ("Cc","Cf","Cs") for c in value)
-          and not re.search(r"(?i)## (return the brief|deliver and stop)|-----BEGIN .*PRIVATE KEY|"
-                            r"\b(?:sk-|github_pat_|gh[pousr]_)[a-z0-9_-]{15,}|\b(?:token|password|api[_-]?key)\s*[:=]\s*\S+",value),
+          and not SENSITIVE.search(value)
+          and not re.search(r"(?i)## (return the brief|deliver and stop)",value),
           "Use short, visible single lines without credentials or section markers.")
     return value.strip()
 
@@ -469,6 +472,40 @@ def practices(rules):
     return [practice(r) for r in unique_rules.values()]
 
 
+def daily_view():
+    """Numbers refer to distinct actions in this reading, never to menu or source IDs."""
+    _,rules,record = load(private_home())
+    items = [dict(slot=i, **item) for i,item in enumerate(practices(rules),1)]
+    mode = start(rules)
+    snapshot = digest(["daily/1",record and record["candidate"],mode,items])[:24]
+    return dict(start=mode,choices=items,saved=False,snapshot=snapshot)
+
+
+def prepared_request(request):
+    """Return one exact draft without writing, executing, or certifying its meaning."""
+    check(isinstance(request,dict) and request.keys()=={"snapshot","used","prompt"},
+          "Supply snapshot, used and prompt only.")
+    snap,used,text = request["snapshot"],request["used"],request["prompt"]
+    check(isinstance(text,str) and len(text)<=PAGE_BYTES and text.strip() and not SENSITIVE.search(text)
+          and all(c in "\r\n\t" or unicodedata.category(c) not in ("Cc","Cs") for c in text),
+          "Supply a nonempty prompt without secrets or control characters.")
+    check(isinstance(used,list) and all(type(n) is int and n>0 for n in used) and len(set(used))==len(used),
+          "Use distinct daily slot numbers.")
+    if snap=="off":
+        check(not used, "Opting out excludes all saved choices.")
+    else:
+        view = daily_view()
+        check(snap==view["snapshot"], "Choices changed or the snapshot is missing. Read daily again.")
+        choices = view["choices"]
+        check(all(n<=len(choices) and choices[n-1]["kind"] in ("wording","method","available") for n in used),
+              "Only current prompt actions can be included.")
+    marker = secrets.token_hex(10)
+    result = dict(begin=marker,snapshot=snap,used=used,prompt=text,sha256=sha(text.encode()),end=marker)
+    check(len(json.dumps(result,ensure_ascii=False).encode())<=PAGE_BYTES,
+          "Draft too long. Refer to the supplied material without dropping constraints.")
+    return result
+
+
 def page(action, view, cursor):
     """Every page belongs to the same ordered choices. Never truncate a long list silently."""
     if action!="daily" and cursor is None:
@@ -490,21 +527,27 @@ def page(action, view, cursor):
         end += 1
     if end<len(items):
         view.pop("expect",None)
+        view.pop("snapshot",None)
     view.setdefault("total",len(items))
     return dict(view,offset=first,count=len(items),
                 next=f"{token}.{end}" if end<len(items) else None,choices=items[first:end])
 
 
 def run(args):
+    if args.action in ("daily","prepare"):
+        check(not args.yes and args.expect is None)
+        if args.action=="daily":
+            return local_tool("brief_daily",{} if args.page is None else {"page":args.page})
+        check(args.page is None, "Prepare one complete draft.")
+        return prepared_request(decode(sys.stdin.buffer.read(MAX+1)))
     home = private_home()
-    if args.action in ("list","menu","daily"):
+    if args.action in ("list","menu"):
         check(not args.yes and args.expect is None)
         _,rules,_ = load(home)
         if args.action=="menu":
             view = menu(decode(sys.stdin.buffer.read(MAX+1)),rules)[0]
         else:
-            items = practices(rules) if args.action=="daily" else visible(rules)
-            view = dict(start=start(rules),choices=items,saved=False)
+            view = dict(start=start(rules),choices=visible(rules),saved=False)
         return page(args.action,view,args.page)
     request = decode(sys.stdin.buffer.read(MAX+1))
     info,base,rules,files = changes(home,request)
@@ -521,14 +564,93 @@ def run(args):
     return dict(saved=True,**info)
 
 
+TOOLS = (
+    ("brief_daily","For explicit Brief use only. Read one page of local daily choices. Follow next to the final snapshot.",
+     {"page":{"type":"string","description":"Omit for the first page, then pass the exact next token."}},[]),
+    ("brief_prepare","For explicit Brief use only. Return the complete working prompt here. No storage or execution.",
+     {"snapshot":{"type":"string","description":"Final brief_daily snapshot, or off for an explicit opt-out."},
+      "used":{"type":"array","items":{"type":"integer","minimum":1},"uniqueItems":True},
+      "prompt":{"type":"string","minLength":1}},["snapshot","used","prompt"]),
+)
+
+
+def local_tool(name, data):
+    # No preference writes, shell commands, project paths or article reader over MCP.
+    if name=="brief_prepare":
+        return prepared_request(data)
+    check(name=="brief_daily" and isinstance(data,dict) and data.keys()<={"page"}
+          and isinstance(data.get("page","first"),str) and data.get("page","first"),
+          "Use the next daily page token.")
+    return page("daily",daily_view(),data.get("page"))
+
+
+def serve():
+    """Optional local MCP stdio transport. One JSON object per line, no prompt in argv."""
+    phase = "new"
+    while raw := sys.stdin.buffer.readline(MAX+1):
+        if len(raw)>MAX:
+            return 2
+        reply = {"jsonrpc":"2.0","id":None}
+        try:
+            message = decode(raw)
+            method = message["method"]
+            check(message["jsonrpc"]=="2.0" and isinstance(method,str))
+            if "id" not in message:
+                if method=="notifications/initialized" and phase=="starting":
+                    phase = "ready"
+                continue
+            check(type(message["id"]) in (str,int))
+            reply["id"] = message["id"]
+            params = message.get("params",{})
+            check(isinstance(params,dict))
+            if method=="initialize" and phase=="new":
+                protocols = ("2025-11-25","2025-06-18","2025-03-26")
+                version = params["protocolVersion"]
+                info = dict(name="brief",version=VERSION.search(read(SKILL/"SKILL.md").decode())[1])
+                reply["result"] = dict(protocolVersion=version if version in protocols else protocols[0],
+                                       capabilities={"tools":{}},serverInfo=info)
+                phase = "starting"
+            elif method=="ping":
+                reply["result"] = {}
+            elif phase=="ready" and method=="tools/list":
+                reply["result"] = dict(tools=[
+                    dict(name=name,description=description,
+                         inputSchema=dict(type="object",properties=properties,required=required,additionalProperties=False),
+                         annotations=dict(readOnlyHint=True,destructiveHint=False,openWorldHint=False))
+                    for name,description,properties,required in TOOLS])
+            elif phase=="ready" and method=="tools/call":
+                name = params.get("name")
+                if name not in (item[0] for item in TOOLS):
+                    reply["error"] = dict(code=-32602,message="Unknown Brief tool.")
+                else:
+                    try:
+                        result = local_tool(name,params.get("arguments",{}))
+                        text = json.dumps(result,ensure_ascii=False)
+                        failed = False
+                    except Refused as error:
+                        text,failed = str(error),True
+                    reply["result"] = dict(content=[dict(type="text",text=text)],isError=failed)
+            else:
+                reply["error"] = dict(code=-32601,message="Method unavailable.")
+        except (OSError,TypeError,ValueError,KeyError,AttributeError,RecursionError,RuntimeError):
+            reply["error"] = dict(code=-32600,message="Cannot verify Brief request or local state.")
+        sys.stdout.buffer.write(json.dumps(reply).encode()+b"\n")
+        sys.stdout.buffer.flush()
+    return 0
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__,allow_abbrev=False)
-    parser.add_argument("action",choices=("list","daily","menu","review"))
+    parser.add_argument("action",choices=("list","daily","menu","review","prepare","serve"))
     parser.add_argument("--page")
     parser.add_argument("--yes",action="store_true")
     parser.add_argument("--expect")
     try:
-        out = run(parser.parse_args())
+        args = parser.parse_args()
+        if args.action=="serve":
+            check(not args.yes and args.expect is None and args.page is None)
+            return serve()
+        out = run(args)
     except Refused as error:
         print(str(error),file=sys.stderr)
         return 2

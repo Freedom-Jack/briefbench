@@ -214,3 +214,82 @@ def test_changed_choice_data_cannot_be_applied_or_overwritten(field):
     call("daily",reject=True)
     call("review",{"start":"blank"},reject=True)
     assert path.read_bytes() == before
+
+
+def test_prepare_receipt_binds_the_final_reading_without_changing_storage():
+    home = Path(os.environ["BRIEFBENCH_HOME"])
+    empty = call("daily")
+    text = "Δ\n汉字 🗂\r\n\"$()\"  "
+    body = dict(snapshot=empty["snapshot"],used=[],prompt=text)
+    result = call("prepare",body)
+    assert result["prompt"] == text and result["sha256"] == hashlib.sha256(text.encode()).hexdigest()
+    assert result["begin"] == result["end"] and call("prepare",body)["begin"] != result["begin"]
+    assert not home.exists()
+
+    reading = article(1,75)
+    reading["choices"][-1].update(category="runtime",kind="command")
+    confirm(selection(reading))
+    before = {p:p.read_bytes() for p in home.rglob("*") if p.is_file()}
+    current = call("daily")
+    slots = []
+    while True:
+        slots.extend(row["slot"] for row in current["choices"])
+        if not current["next"]:
+            break
+        assert "snapshot" not in current
+        current = call("daily",None,"--page",current["next"])
+    assert slots == list(range(1,76)) and current["offset"] > 0
+    assert "changed" in call("prepare",body,reject=True)
+    body.update(snapshot=current["snapshot"],used=[1,38,74])
+    result = call("prepare",body)
+    assert {k:result[k] for k in body} == body and not result.get("saved")
+    for used in ([75],[76],[0],[True],[1,1],["1"]):
+        call("prepare",dict(body,used=used),reject=True)
+    assert before == {p:p.read_bytes() for p in home.rglob("*") if p.is_file()}
+    confirm({"start":"blank"})
+    assert "changed" in call("prepare",body,reject=True)
+
+
+def test_prepare_opt_out_skips_storage_and_never_returns_rejected_text(monkeypatch):
+    monkeypatch.setenv("BRIEFBENCH_HOME","invalid-relative-path")
+    body = dict(snapshot="off",used=[],prompt="Ω")
+    assert call("prepare",body)["prompt"] == "Ω"
+    for change in (dict(used=[1]),dict(prompt=" "),dict(prompt="Ω"*5200),dict(prompt="Ω\x00"),
+                   dict(prompt="password=Ω"),dict(extra="Ω"),dict(snapshot="unknown")):
+        assert "Ω" not in call("prepare",dict(body,**change),reject=True)
+    for flag in (("--yes",),("--expect","unknown"),("--page","first")):
+        assert "Ω" not in call("prepare",body,*flag,reject=True)
+
+
+def test_prepare_stdio_only_serves_read_only_tools_and_returns_the_exact_draft():
+    confirm(selection(article(1,3)))
+    current = call("daily")
+    draft = dict(snapshot=current["snapshot"],used=[3],prompt="Ω\nθ")
+    def rpc(i,method,**params):
+        return dict(jsonrpc="2.0",id=i,method=method,params=params)
+    messages = [
+        rpc(1,"initialize",protocolVersion="2025-11-25",capabilities={},clientInfo=dict(name="fixture",version="1")),
+        dict(jsonrpc="2.0",method="notifications/initialized"),
+        rpc(2,"tools/list"),
+        rpc(3,"tools/call",name="brief_daily"),
+        rpc(4,"tools/call",name="brief_prepare",arguments=draft),
+        rpc(5,"tools/call",name="review",arguments=dict(yes=True)),
+        rpc(6,"tools/call",name="brief_prepare",arguments=dict(draft,used=[4])),
+        rpc(7,"tools/call",name="brief_daily",arguments=dict(path="Ω")),
+        rpc(8,"ping"),
+    ]
+    proc = subprocess.run([sys.executable,"-I","-B","-S",str(SCRIPT),"serve"],capture_output=True,timeout=20,
+                          input=b"".join(json.dumps(m,ensure_ascii=False).encode()+b"\n" for m in messages))
+    assert proc.returncode == 0 and not proc.stderr
+    replies = [json.loads(line) for line in proc.stdout.splitlines()]
+    assert [r["id"] for r in replies] == list(range(1,9))
+    assert replies[0]["result"]["protocolVersion"] == "2025-11-25"
+    tools = replies[1]["result"]["tools"]
+    assert [t["name"] for t in tools] == ["brief_daily","brief_prepare"]
+    assert all(t["annotations"]["readOnlyHint"] for t in tools)
+    assert json.loads(replies[2]["result"]["content"][0]["text"]) == current
+    returned = json.loads(replies[3]["result"]["content"][0]["text"])
+    assert returned["begin"] == returned["end"] and {k:returned[k] for k in draft} == draft
+    assert replies[4]["error"]["code"] == -32602
+    assert all(r["result"]["isError"] and "Ω" not in str(r) for r in replies[5:7])
+    assert replies[7]["result"] == {}

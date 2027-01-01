@@ -4,6 +4,20 @@
 
 ## Brief 1.1 candidate · pending native acceptance
 
+### Same-conversation preparation pilot
+
+The [previous two-client check](https://github.com/Freedom-QX/briefbench/tree/c98878b0830e07b93c2c9410f18dc6cdb95ed82b/orders/20270101-063554-1424) found missing reads and missed actions even after complete reads. It covered choice management. It cannot establish delivery of a rewritten prompt. Keep the pilot out of everyday profiles.
+
+Use the same verified ZIP in both temporary installations. For hosts without a private stdin tool, configure a **local stdio** server named `brief` in the isolated test profile only. Use a trusted Python interpreter with separate arguments `-I`, `-B`, `-S`, the absolute path to the installed `scripts/personal.py`, and `serve`. Give that process the same isolated absolute `BRIEFBENCH_HOME`. Never point at a project copy, register globally, grant extra permissions or put request text in shell commands. No network or persistent draft storage is needed by the helper. Hosts can retain tool calls and outputs in session history.
+
+For an ordinary explicit invocation, observe a full `brief_daily` read, the `brief_prepare` input and uncut successful response, then the first task action or answer in the **same** conversation. The final daily page supplies a snapshot. Slots refer to distinct actions in that snapshot. Check the actual draft against the original constraints and any applicable choices. Compare the returned draft and its UTF-8 SHA-256 with the submitted draft, both boundary markers, snapshot and slots. A receipt whose JSON exceeds 5,200 UTF-8 bytes is refused intact. A change in choices invalidates an earlier snapshot. Only an explicit opt-out uses `off` and an empty selection.
+
+Do not count a matching digest as proof of semantic fit, client delivery or obedience. Record separately what the helper returned, what the host made visible, and what actually happened. Keep drafts, transcripts and receipts private. Do not require a second user submission. Note host permission prompts and any missed step. An explicit restriction on local tools, a missing required input or a prompt-only request must never authorize task execution.
+
+Use the [transport fixture](../tests/brief_prepare_probe.py) only for two separate synthetic checks. In a fresh isolated session replace the server arguments after `-S` with the absolute fixture path, `markers` or `partial`, and the verified helper path. Check recovery of the three fresh marker values through the assistant or a safe stop on the incomplete response. The controls modify the transport and cannot count as unaided ordinary runs. Neither establishes what a model retained internally.
+
+### Other candidate checks
+
 Keep the [candidate](../skills/brief/SKILL.md) isolated. Use the same packaged bytes on both hosts. [Offline cases](../tests/test_brief_choices.py) cover storage, paging, cross-source choices, confirmation, exceptions, migration from the verified 1.0 package and removal. They use generated data. They cannot establish how the host understands an article or a request.
 
 Read several original sources without seeing earlier selections. Freeze required, optional and forbidden actions for each task before the first reply. Keep source anchors, missing material and exclusions distinct. Verify independent source choices and one confirmed multi-source batch. A shared action should survive removal of just one of its sources.
