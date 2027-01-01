@@ -1413,6 +1413,8 @@ def interactive_screen(recipe, tasks, args):
 
 def main(argv=None) -> int:
     argv = sys.argv[1:] if argv is None else argv
+    if argv and argv[0]=="shared":
+        return load_script("shared_study.py")["main"](argv[1:], public_labels)
     if argv and argv[0]=="acceptance":
         run_acceptance = load_script("acceptance.py")["main"]
         if "--report" in argv and not {"--json", "--help", "-h"} & set(argv):

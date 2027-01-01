@@ -136,6 +136,7 @@
     "development-study": ["study-mode"]
   },
   "bench": {
+    "shared": "choose reusable tasks, validate a bank change or run a separate development study",
     "acceptance": "freeze a complete assignment and compare both deliveries including quality",
     "preview": "look up a claim or plan a private comparison without any model calls",
     "screen": "plan or resume a frozen paired development screen",

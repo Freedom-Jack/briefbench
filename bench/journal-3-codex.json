@@ -1,0 +1,44 @@
+{
+  "format": 1,
+  "name": "journal-3-codex",
+  "about": "Opt-in accounting regression. Rebuild controls under the new checker. No historical pool.",
+  "worker": {
+    "agent": "codex",
+    "model": "gpt-6.3-astra",
+    "effort": "medium"
+  },
+  "timeout_minutes": 5,
+  "sets": [
+    {
+      "set": "integration-state/3",
+      "generator": "scripts/materials/integration_snapshots.py",
+      "seed": 1124001,
+      "work": "coding",
+      "evaluation": "check",
+      "kinds": [
+        {
+          "name": "accounting",
+          "flag": "--accounting",
+          "tasks": 1,
+          "needs_answers": false,
+          "label": "Integration, execution accounting",
+          "about": "Check snapshot replacement across generations, including unknown usage, through the same public service and CLI."
+        },
+        {
+          "name": "resume",
+          "flag": "--resume",
+          "tasks": 0,
+          "needs_answers": false,
+          "label": "State, persistent recovery",
+          "about": "Repair workflow preview and persistent transitions. Preserve edited payloads and legacy state, require approval and hold uncertain submissions across restart; no live service actions."
+        }
+      ]
+    }
+  ],
+  "screen": {
+    "selection": "declared-kinds",
+    "sentinels": 0
+  },
+  "max_tokens": 6000000,
+  "board": "board-journal-3-codex.md"
+}

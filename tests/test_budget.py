@@ -384,3 +384,32 @@ def test_workspace_review_is_explicit_and_does_not_relax_personal_guards(monkeyp
         with pytest.raises(ValueError):
             get(*args, credits=True)
         target[field] = old
+
+def test_delivery_checks_exact_tool_free_profile_and_credit_pool(monkeypatch):
+    data = fake_service("business")
+    rates = data["account/rateLimits/read"]
+    base = rates["rateLimitsByLimitId"]["codex"]
+    base.update(primary=None, secondary=None, spendControlReached=False,
+                credits=dict(hasCredits=True, unlimited=False),
+                individualLimit=dict(unit="credit", limit="500", used="4", remainingPercent=99, resetsAt=4_000_000_000))
+    rates["rateLimits"] = base
+    cfg = data["config/read"]["config"]
+    cfg.update(model="fixture",model_reasoning_effort="medium",project_doc_max_bytes=0)
+    optional = ("shell_tool","unified_exec","code_mode_host","multi_agent","multi_agent_v2","fast_mode")
+    cfg["features"].update(dict.fromkeys(optional,False))
+    seen = []
+    monkeypatch.setattr(presets,"_codex_info",lambda *args: seen.append(args[-1]) or data)
+    def inspect():
+        return presets.AGENTS["codex"].allowance("stub",{},"fixture","medium","salt",credits=True,delivery=True)
+    assert inspect()["limit"]==500 and seen==["task-requester"]
+    for row,key,value in [(cfg,"model","different"), (base,"primary",{}),(base,"secondary",{}),
+                          (cfg,"model_reasoning_effort","high"),(cfg,"project_doc_max_bytes",1024),
+                          *((cfg["features"],k,True) for k in optional)]:
+        original = row[key]
+        row[key] = value
+        with pytest.raises(ValueError):
+            inspect()
+        row[key] = original
+    base["credits"]["autoReloadEnabled"] = True
+    with pytest.raises(ValueError):
+        inspect()

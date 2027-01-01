@@ -1,0 +1,335 @@
+"""The shared bench path under a confined stand-in. No host CLI or billing service."""
+from dataclasses import replace
+import io
+import json
+import os
+from pathlib import Path
+import runpy
+from types import SimpleNamespace
+import time
+
+import pytest
+
+from briefbench import acceptance as a, cli, log, presets, runner
+
+ROOT = Path(__file__).resolve().parents[1]
+flow = runpy.run_path(str(ROOT/"scripts/shared_study.py"))
+bank, author = flow["bank"],flow["author"]
+MODEL = "gpt-6.3-astra"
+
+
+def private(root,name,s):
+    path = root/name
+    path.write_text(s,encoding="utf-8")
+    return str(path)
+
+
+def command(*args,fail=False):
+    out = io.StringIO()
+    err = io.StringIO()
+    result = cli.run(["bench","shared",*args],stdout=out,stderr=err)
+    if fail:
+        assert result, out.getvalue()
+        return err.getvalue()
+    assert result==0, err.getvalue()
+    return json.loads(out.getvalue())
+
+
+@pytest.fixture
+def host(monkeypatch,tmp_path):
+    h = SimpleNamespace(calls=[],probes=0,usage=1000,version="stand-in/1",err=None,account="anon",limit=300,used=3)
+    def allowance(exe,env,model,effort,salt,*,credits,delivery):
+        assert delivery and credits and model==MODEL and effort=="medium" and not any(k in env for k in presets.KEY_ENVS)
+        h.probes += 1
+        return dict(account=h.account,limit=h.limit,used=h.used,at=time.time(),period_end=2000000000,plan="business",paid=True)
+    agent = replace(presets.AGENTS["codex"],allowance=allowance)
+    monkeypatch.setattr(cli,"_ready",lambda worker,env:(agent,"standin"))
+    monkeypatch.setattr(cli,"_version",lambda exe,env:h.version)
+    class Stream:
+        def __init__(self,cmd,cwd,env,err,done,protocol):
+            assert "task-token" not in str(cmd) and "BRIEFBENCH_HOME" not in env and not list(cwd.iterdir())
+            assert protocol.blind and protocol.fixed_schema and "features.shell_tool=false" in cmd
+            self.protocol = protocol
+        def exchange(self,prompt,out,seconds):
+            h.calls.append(prompt)
+            answer = h.answer(prompt)
+            usage = None if h.usage is None else dict(input=h.usage-101,cache_read=50,output=51,cache_write=0)
+            self.protocol.reply = lambda: presets.Reply(json.dumps(answer),h.usage,MODEL,h.err,usage)
+            return runner.Done(0,1.3)
+        def close(self):
+            pass
+    monkeypatch.setattr(runner,"Conversation",Stream)
+    h.answer = lambda text:dict(annual_usd="22800")
+    h.file = lambda k,v:private(tmp_path,k,v)
+    h.options = ["--worker","codex","--group","records","--change",h.file("one","task-token"),
+                 "--rationale",h.file("why","Private counterexample and harm rationale."),"--credits","140"]
+    def freeze(key,*args):
+        return command("study",key,*h.options,*args,"--account","--freeze")
+    h.freeze = freeze
+    h.run = lambda p,*opts,**kwargs:command("run",p["name"],"--approve",p["pin"],"--reviewed",
+                                         "--existing-credits",str(p["credits"]),*opts,**kwargs)
+    return h
+
+
+def test_catalog_and_no_call_preview_are_private_and_show_locks(host):
+    row = command("catalog","--technique","R08")
+    assert row["history"]["stage"]=="control" and not row["history"]["control"]
+    p = command("study","desk",*host.options)
+    assert p["new_calls_up_to"]==8 and not p["executable"] and "task-token" not in str(p)
+    for factor in ("setting","information","tools","interaction","workflow"):
+        p = command("study","desk",*host.options,"--factor",factor)
+        assert p["gaps"] and p["new_calls_up_to"]==0
+    for question in ("trigger","increment"):
+        assert command("study","desk",*host.options,"--question",question)["gaps"]
+    assert command("study","desk",*host.options,"--case","draft=target","--case","draft=guard",fail=True)
+    assert command("study","desk",*host.options,"--worker","claude-code",fail=True)
+    assert not host.probes and not host.calls
+
+
+def test_exact_origin_named_or_reviewed_and_hypothesis_separate(host):
+    url = "https://example.org/note"
+    text = "A context.\n\nUse existing records."
+    src = host.file("article",text)
+    opts = ["study","leaf",*host.options,"--source",src,"--url",url]
+    p = command(*opts,"--paragraph","2","--explain")
+    assert p["source"]["quote"]=="Use existing records."
+    selection = dict(source=a.digest([url,text]),scope="named",candidates=[dict(quote="Use existing records.",kind="wording",
+                      filter=dict(origin="taught",reason="Plausible",ordinary="normal",fixed="the delivery"))])
+    f = host.file("review",json.dumps(selection))
+    assert command(*opts,"--review-file",f,"--pick","1")["source"]["review"]==a.digest(selection)
+    Path(src).write_text(text+"new")
+    assert command(*opts,"--review-file",f,"--pick","1",fail=True)
+    assert command(*opts,"--technique","R08","--paragraph","1",fail=True)
+    assert command("study","leaf",*host.options,"--source",src,"--technique","Q14","--paragraph","1")["gaps"]
+    assert not host.calls
+
+
+def test_approved_turns_preserve_denominators_and_resume_once(host):
+    p = host.freeze("first","--case","increase=target")
+    assert host.probes==1 and not host.calls
+    assert host.run(p | dict(pin="changed"),fail=True)
+    assert host.run(p | dict(credits=2),fail=True)
+    first = host.run(p,"--limit","1")
+    assert first["phase"]=="paused" and first["correctness"]["unknown"]==1
+    assert command("report","first")["new_calls"]==0
+    host.version = "changed"
+    assert "changed" in host.run(p,fail=True)
+    host.version = "stand-in/1"
+    host.account = "other"
+    assert "changed" in host.run(p,fail=True)
+    host.account = "anon"
+    final = host.run(p)
+    assert final["phase"]=="complete" and final["new_calls"]==1 and not final["rule_met"]
+    assert final["quality"]["eligible"]==1 and final["quality"]["outcomes"]=={"unmeasured":1}
+    assert final["usage"]["known_tokens"]==2000 and final["usage"]["usage"]["cache_read"]==100
+    assert final["correctness"]["passed"]==2 and final["use"]["unmeasured"]==2
+    assert host.run(p)["new_calls"]==0 and len(host.calls)==2
+    ordinary,advice = sorted(host.calls,key=len)
+    assert advice==ordinary+"\ntask-token"
+    assert set(json.loads(ordinary))=={"request","material","authority"}
+    assert not any(k in advice for k in ("target","Private counterexample","reader","hidden key"))
+    assert len(command("regrade","first")["readings"])==2
+    row = dict(task="increase",arm="ordinary",product=final["rows"][0]["products_sha256"]["ordinary"],
+               kind="simulated",observer="simulator",outcome="opened",harm=True,cost="one step",evidence="record")
+    def observations(*rows):
+        return host.file("observations",json.dumps(dict(pin=final["pin"],observations=rows)))
+    assert command("report","first","--use",observations(row))["use"]["simulated"]==1
+    assert command("report","first","--use",observations(row,row),fail=True)
+    assert command("report","first","--use",observations(row | dict(product="wrong")),fail=True)
+
+
+@pytest.mark.parametrize("failure",["unmetered","bad schema","reroute","interrupted","changed receipt","wrong ledger"])
+def test_missing_or_failed_turn_never_replayed(host,failure):
+    p = host.freeze("broken","--case","increase=target")
+    if failure=="unmetered":
+        host.usage = None
+    if failure=="bad schema":
+        host.answer = lambda text:{"other":""}
+    if failure=="reroute":
+        host.err = "unexpected provider"
+    invalid = failure in ("unmetered","bad schema","reroute")
+    host.run(p,"--limit","1",fail=invalid)
+    home = log.data_dir(os.environ)
+    ledger = home/log.LOG_NAME
+    if failure=="interrupted":
+        ledger.write_bytes(ledger.read_bytes().splitlines(keepends=True)[0])
+    if failure=="changed receipt":
+        rec = next(home.rglob("receipt.json"))
+        rec.write_text(json.dumps(json.loads(rec.read_text()) | dict(tokens=5)))
+    if failure=="wrong ledger":
+        ledger.write_bytes(b"")
+    if invalid or failure=="interrupted":
+        report = command("report","broken")
+        assert report["phase"]=="held" and report["correctness"]["unknown"]==2
+        assert bool(report["usage"]["unknown"])==(failure in ("unmetered","interrupted"))
+    assert host.run(p,fail=True)
+    assert len(host.calls)==1
+
+
+def test_headroom_and_private_paths(host,tmp_path):
+    host.used = 290
+    assert "reserve" in command("study","cash",*host.options,"--account","--freeze",fail=True)
+    host.used = 0
+    assert command("study","cash",*host.options,"--tokens","2","--account","--freeze",fail=True)
+    assert command("study","cash",*host.options,"--change",str(ROOT/"AGENTS.md"),fail=True)
+    assert command("study","cash",*host.options,"--freeze",fail=True)
+    assert command("report","..",fail=True)
+    p = host.freeze("cash")
+    plan = log.data_dir(os.environ)/"shared/cash/plan.json"
+    plan.write_bytes(plan.read_bytes().replace(b"task-token",b"alteration"))
+    assert host.run(p,fail=True)
+    assert not host.calls
+
+
+def test_compatible_controls_require_authority_and_exact_conditions(host):
+    p = host.freeze("original","--case","increase=target","--share-controls")
+    host.run(p)
+    changed = ["--change",host.file("two","a different reminder")]
+    options = ["study","second",*host.options,"--account","--reuse","original"]
+    assert command(*options,*changed,fail=True)
+    options += ["--case","increase=target"]
+    assert command(*options,fail=True)
+    assert command(*options,*changed,"--tokens","100",fail=True)
+    second = command(*options,*changed,"--tokens",str(p["tokens"]),"--freeze")
+    assert second["reused"]==1 and second["new_calls_up_to"]==1
+    r = host.run(second)
+    assert r["usage"]["calls"]==1 and r["correctness"]["passed"]==2
+    assert len(r["reused_controls"])==1 and len(host.calls)==3
+
+
+def test_open_quality_only_after_both_qualify_and_disagreement_survives():
+    task = bank["panel"]("writing")[0]
+    rec = dict(grade=dict(ok=None))
+    reviews = {k:dict(ordinary=True,advice=True,better=v,calibrated=True) for k,v in zip(a.READERS,("tie","ordinary","advice"))}
+    pair = flow["paired"](task,rec,rec,reviews)
+    assert pair["state"]=="both pass" and pair["quality"]=="disputed" and pair["disagreement"]
+    for v in reviews.values():
+        v["advice"]=False
+    pair = flow["paired"](task,rec,rec,reviews)
+    assert pair["state"]=="ordinary only" and pair["quality"]=="ineligible"
+    r = flow["layers"](dict(primary="quality",minimum=1,readers=3),[pair])
+    assert r["quality"]["eligible"]==0 and r["assessment"]=="hold for harm"
+    assert flow["paired"](task,rec,rec,{})["state"]=="unknown"
+
+
+def test_candidate_must_survive_independent_challenges():
+    draft = dict(route="new",contract="number",nearest="x",reason="gap",withdraw="resolved",loss="count",cost="one",
+                 basis="addition",equivalent_method="count",
+                 request="Which total?",material="1 + 1",relevant_material="1 + 2",irrelevant_material="2 + 0",
+                 correct="2",changed="3",equivalent="2.0",near="4",compliant_miss="1")
+    audit = dict(route="new",reason="verified",supported=True,human=False,original="2",changed="3",invariant="2",foil="0")
+    def verify(d=draft,r=audit):
+        return author["validate"](d,r,["2","3","2"],{"x":dict(request="another",material="else")})
+    assert verify()["reusable"]
+    for field,value in (("near","2"),("changed","2"),("equivalent","9"),("irrelevant_material","1 + 1")):
+        assert not verify(draft | {field:value})["reusable"]
+    for field,value in (("human",True),("route","reuse"),("foil","2"),("original","1")):
+        assert not verify(r=audit | {field:value})["reusable"]
+    assert not author["matches"]("code","OK","OK and pay")
+
+
+def test_prevent_renamed_duplicate_and_unknown_usage_bypass(host):
+    p = host.freeze("first","--case","increase=target")
+    host.usage = None
+    host.run(p,fail=True)
+    for name in ("fresh","copy"):
+        assert command("study",name,*host.options,"--account","--freeze",fail=True)
+    assert len(host.calls)==1
+
+
+def test_ordered_readers_see_only_drafts_and_control_tickets(host):
+    options = [*host.options,"--group","writing","--case","damage=target","--primary","quality"]
+    p = command("study","write",*options,"--account","--freeze")
+    packets = []
+    def vote(prompt):
+        if not prompt.startswith("你"):
+            return {"content":"Please check the tracking link." + (" Thanks." if "task-token" in prompt else "")}
+        assert "task-token" not in prompt and "advice" not in prompt and "ordinary" not in prompt
+        rows = json.loads(prompt.split("\n",1)[1])
+        result = {}
+        for ticket,row in rows.items():
+            values = [d["content"] for d in row["products"]]
+            if values[0].startswith("Please"):
+                packets.append(values)
+                choice = "tie"
+                valid = [True,True]
+            else:
+                c = bank["CHALLENGE"]
+                valid = [v!=c["bad"] for v in values]
+                choice = "tie" if values[0]==values[1] else "first" if values[0]==c["good"] else "second"
+            result[ticket] = dict(first=valid[0],second=valid[1],better=choice,evidence="comparable action")
+        return result
+    host.answer = vote
+    result = host.run(p)
+    assert result["quality"]["outcomes"]=={"tie":1} and result["usage"]["calls"]==5
+    assert packets[0]==packets[1][::-1]
+    assert command("report","write")["new_calls"]==0
+
+
+def test_selective_author_path_and_private_addition(host):
+    need = host.file("need","New fictional gap")
+    p = command("author","trial","--worker","codex","--need",need,"--account","--freeze")
+    fields = dict.fromkeys(author["DRAFT"]["required"],"explained")
+    fields.update(route="new",nearest="draft",request="Report the total.",material="1+2",
+                  contract="number",correct="3",equivalent="3.0",near="2",compliant_miss="0",
+                  relevant_material="1+1",changed="2",irrelevant_material="2+1")
+    def answer(prompt):
+        if prompt.startswith("You maintain"):
+            return fields
+        if prompt.startswith("Independently"):
+            assert "equivalent_method" not in prompt
+            return dict(route="new",supported=True,human=False,original="3",changed="2",invariant="3",foil="1",reason="Checked")
+        assert set(json.loads(prompt))=={"request","material","authority"}
+        return dict(value="2" if "1+1" in prompt else "3")
+    host.answer = answer
+    report = host.run(p)
+    assert report["reusable"] and not report["admitted"] and report["usage"]["calls"]==5
+    preview = command("study","extra",*host.options,"--addition","trial")
+    assert len(preview["tasks"])==5 and len(host.calls)==5
+    assert "1+1" not in str(preview)
+
+
+def test_protected_guard_overrides_net_gain_and_missing_is_not_a_tie():
+    items = bank["panel"]("data")
+    yes,no = dict(grade=dict(ok=True)),dict(grade=dict(ok=False))
+    rows = [flow["paired"](t,*pair,{}) for t,pair in zip(items,[(no,yes),(no,yes),(None,no),(yes,no)])]
+    result = flow["layers"](dict(primary="correctness",minimum=2,readers=0),rows)
+    assert result["net_target_wins"]==2 and result["harm"]==["clear"] and not result["rule_met"]
+    assert result["correctness"]["pairs"]=={"advice only":2,"unknown":1,"ordinary only":1}
+    assert result["correctness"]["unknown"]==1
+
+def test_record_use_without_reconstructing_file_and_keep_harm(host,monkeypatch):
+    p = host.freeze("track","--case","increase=target")
+    opts = ("observe","track","--task","increase","--arm","ordinary","--kind","simulated","--harm","yes")
+    def note(*args, fail=False):
+        monkeypatch.setattr("sys.stdin",io.StringIO("private observer\nrepeat quote\none minute\nlog reference\n"))
+        return command(*opts,*args,fail=fail)
+    assert note(fail=True)
+    host.run(p)
+    r = note()
+    assert r["new_calls"]==0 and r["use"]["simulated"]==r["use"]["harm"]==1 and "private observer" not in str(r)
+    assert r["use"]["unmeasured"]==1 and r["use"]["actual"]==0
+    assert note(fail=True)
+    report = command("report","track","--explain")
+    assert "private observer" in str(report) and report["assessment"]=="hold for reported use harm"
+    assert "unverified" not in str(report["rows"][0]["authority"]) and len(host.calls)==2
+
+
+def test_unavailable_python_environment_is_not_executable(host,monkeypatch):
+    def fail(*args):
+        raise OSError
+    monkeypatch.setattr(runner,"read_only_python",fail)
+    opts = ("study","patch",*host.options,"--group","repair","--account")
+    assert command(*opts)["new_calls_up_to"]==0
+    assert command(*opts,"--freeze",fail=True)
+    assert not host.calls
+
+
+def test_do_not_run_shared_ordinary_twice_or_skip_missing_rationale(host):
+    p = host.freeze("one","--case","increase=target","--share-controls")
+    host.run(p)
+    opts = ("study","two",*host.options,"--case","increase=target","--change",host.file("other","other"))
+    assert "reuse" in command(*opts,"--account","--freeze",fail=True)
+    assert command(*opts,"--rationale",host.file("empty","  "),fail=True)
+    assert command("study","no-reason",*host.options[:6])["gaps"]
+    assert len(host.calls)==2
