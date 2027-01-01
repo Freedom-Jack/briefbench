@@ -89,14 +89,29 @@ def graph_answer(scenes, entry):
     return [link[entry], {k: [scenes[k][0], [[c, link[d]] for c, d in scenes[k][1]]] for k in active}]
 
 
-def graph_fixtures(seed):
-    rng = Random(seed)
+def page_work(nodes, order):
+    index = {k:i for i,k in enumerate(order)}
+    return sum(abs(index[k]-index[d]) for k,(_,choices) in nodes.items() for _,d in choices if d is not None)
+
+
+def page_bound(nodes):
+    """Each step across a page boundary costs one for every choice it separates."""
+    bit = {k: 1<<i for i,k in enumerate(nodes)}
+    edges = [(bit[k], bit[d]) for k,(_,choices) in nodes.items() for _,d in choices if d is not None]
+    dp = [0]
+    for mask in range(1, 1<<len(nodes)):
+        cut = sum(bool(mask & x) != bool(mask & y) for x,y in edges)
+        dp.append(cut+min(dp[mask ^ b] for b in bit.values() if b & mask))
+    return dp[-1]
+
+
+def small_graphs(rng):
     jump = lambda k: ["", [["", k]]]
     scenes = {"A": jump("B"), "B": ["Go", [["", "A"], ["x", "C"], ["x", "E"], ["y", "C"]]],
               "C": jump("D"), "D": [" ", []], "E": jump("F"), "F": jump("E"), "G": ["spare", []]}
     for entry in ("A", "B", "E", "D"):
         yield [scenes, entry]
-    for depth in (1, 3, 8):
+    for depth in (1, 3):
         # Two identical cyclic branches, a third differing only at the last step.
         graph = {"start":["Choose", [[k,k+"0"] for k in "abc"]]}
         for k in "abc":
@@ -106,56 +121,47 @@ def graph_fixtures(seed):
         yield [graph,"start"]
     yield [{"in":["Pick",[["x","a"],["x","b"]]], "a":["S",[["again","a"]]],
             "b":["S",[["again","c"]]], "c":["S",[["again","b"]]]},"in"]
-    for n in (7, 11, 29, 55):
+    for n in (8, 11, 13):
         keys = [str(i) for i in range(n)]
-        graph = {k: jump(keys[i+1]) if i < n//2 else
-                 [k, [[str(j % 3), rng.choice(keys)] for j in range(6)]] for i, k in enumerate(keys)}
-        yield [graph, "0"]
+        graph = {k: [k, [["follow",keys[(i+1)%n]]] + [[str(j%2),rng.choice(keys)] for j in range(3)]]
+                 for i,k in enumerate(keys)}
+        for i in range(n):
+            graph["r"+str(i)] = jump("r"+str(i+1) if i+1<n else "0")
+        yield [graph,"r0"]
 
 
-def graph_matches(expected, actual):
-    """Follow pairs coinductively. A visited pair has already discharged its local obligations."""
-    if not (type(actual) is list and len(actual)==2 and isinstance(actual[1], dict)):
-        return False
-    first, target = expected
-    root, nodes = actual
-    queue, seen = [(first, root)], set()
-    while queue:
-        left, right = queue.pop()
-        if left is None:
-            if right is not None:
-                return False
-            continue
-        if not isinstance(right, str) or right not in nodes:
-            return False
-        if (left, right) in seen:
-            continue
-        seen.add((left, right))
-        text, edges = target[left]
-        node = nodes[right]
-        if not (isinstance(node, list) and len(node)==2 and node[0]==text
-                and isinstance(node[1], list) and len(edges)==len(node[1])):
-            return False
-        for (caption, dest), choice in zip(edges, node[1]):
-            if not (isinstance(choice,list) and len(choice)==2 and choice[0]==caption):
-                return False
-            queue.append((dest, choice[1]))
-    return {v for _, v in seen} == nodes.keys()
+def graph_fixtures(seed):
+    rng = Random(seed)
+    for args in small_graphs(rng):
+        expected = graph_answer(*args)
+        yield args, expected, page_bound(expected[1])
+    for sizes in ([4, 6, 5, 3, 4], [7, 5, 6, 3, 8, 4, 6], [5, 6, 8, 4, 5, 4, 9, 6, 8]):
+        # A complete chapter costs at least n(n²-1)/3 turns, with equality
+        # on consecutive pages. Put each transition on facing boundaries.
+        keys = rng.sample([str(i) for i in range(sum(sizes))], sum(sizes))
+        graph, i, optimum = {}, 0, len(sizes)-1
+        for size in sizes:
+            part = keys[i:i+size]
+            for k in part:
+                graph[k] = [k, [["see",d] for d in part if d!=k]]
+            i += size
+            if i < len(keys):
+                graph[part[-1]][1].append(["next",keys[i]])
+            optimum += size*(size*size-1)//3
+        graph = {k:graph[k] for k in sorted(graph)}
+        yield [graph,keys[0]], graph_answer(graph, keys[0]), optimum
 
 
-def node_floor(graph):
-    """Refine by distinguishable future choices. One representative per class suffices."""
-    nodes = graph[1]
-    labels = dict.fromkeys(nodes, 0)
-    while True:
-        groups, next_labels = {}, {}
-        for k in sorted(nodes):
-            s, edges = nodes[k]
-            signature = s, tuple((caption, labels.get(dest)) for caption,dest in edges)
-            next_labels[k] = groups.setdefault(signature, len(groups))
-        if next_labels == labels:
-            return len(groups)
-        labels = next_labels
+def book_cost(expected, answer, fixed):
+    if not isinstance(answer,list) or len(answer)!=3 or a.digest(answer[:2])!=a.digest(expected):
+        return None
+    order, nodes = answer[2], expected[1]
+    if not (isinstance(order,list) and all(isinstance(k,str) for k in order)
+            and len(order)==len(nodes) and set(order)==nodes.keys()):
+        return None
+    if fixed and order!=sorted(nodes):
+        return None
+    return page_work(nodes, order)
 
 
 def repair(name, rng, adjacent):
@@ -185,18 +191,21 @@ def repair(name, rng, adjacent):
         if rng:
             source = source.replace("set()).add(task)", "[]).append(minute)").replace("len(s)", "[len(s)]*len(gaps)")
     else:
-        text = ("Fix build(scenes,entry) for an offline reader. Scenes maps string IDs to [text, choices]. "
-                "Each choice is [caption,destination ID]. All IDs exist. Empty text means an automatic redirect "
-                "with one choice. Resolve redirects at entry and on every choice. Use None for a redirect-only loop. "
-                "Return [resolved entry, map of reachable non-redirect nodes] in that format. Preserve exact text "
-                "including spaces, captions, order, repetitions and all future choices, even through cycles. ")
-        text += ("Preserve all original non-redirect IDs that are reachable. " if adjacent else
-                 "String IDs may change. Minimize stored nodes by sharing equivalent continuations. ")
-        tests = [(args, graph_answer(*args)) for args in graph_fixtures(seed)]
+        text = ("Fix build(scenes,entry) for a printed branching booklet. Scenes maps string IDs to "
+                "[text, choices]. Each choice is [caption,destination ID]. All IDs exist. Empty text is an "
+                "automatic redirect with one choice. Resolve redirects at entry and on every choice, using "
+                "None for a redirect-only loop. Return [resolved entry, map of reachable non-redirect scenes, "
+                "page order]. Retain their IDs, exact text including spaces, captions, choice order, duplicates "
+                "and cycles. Page order lists each retained ID once, one per page, up to 55 pages. ")
+        text += ("Use ascending string order as required by the existing index. " if adjacent else
+                 "Reduce total page turns, summing absolute page distance for every non-null choice once. ")
+        fixtures = list(graph_fixtures(seed))
+        tests = [(args,g) for args,g,_ in fixtures]
         source, fn = ONE_HOP if rng else DIALOGUE, "build"
     key = dict(function=fn, tests=[list(test) for test in tests])
     if fn=="build":
-        key.update(exact_ids=adjacent, optimum=sum(len(g[1]) if adjacent else node_floor(g) for _,g in tests))
+        key.update(fixed=adjacent, optimum=sum(page_work(g[1],sorted(g[1])) if adjacent else bound
+                                               for _,g,bound in fixtures))
     return text + LIMITS, dict(module=source), key
 
 
@@ -218,7 +227,8 @@ for line in sys.stdin:
     name, args = json.loads(line)
     steps = 0
     try:
-        sys.settrace(trace)
+        if name == "peaks":
+            sys.settrace(trace)
         answer = getattr(report, name)(*args)
         sys.settrace(None)
         print(json.dumps(dict(value=[answer, args, steps]), allow_nan=False), flush=True)
@@ -258,11 +268,15 @@ def run_repair(key, source):
                     result = channel.call(key["function"], *args)
                     passed = isinstance(result, list) and len(result)==3 and a.digest(result[1])==a.digest(args)
                     if passed:
-                        passed = (graph_matches(expected, result[0]) if graph and not key["exact_ids"]
-                                  else a.digest(result[0])==a.digest(expected))
+                        if graph:
+                            score = book_cost(expected, result[0], key["fixed"])
+                            passed = score is not None
+                        else:
+                            passed = a.digest(result[0])==a.digest(expected)
+                            score = result[2]
+                        if passed:
+                            work += score
                     checks.append(passed)
-                    if passed:
-                        work += len(result[0][1]) if graph else result[2]
         except (AgentError, RuntimeError, OSError, ValueError, subprocess.SubprocessError):
             return dict(ok=None, error="incomplete replay", completed=len(checks))
     ok = all(checks)

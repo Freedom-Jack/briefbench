@@ -477,7 +477,11 @@ def regrade(name):
             continue
         if t["checker"]=="compact":
             # Never substitute the public key for a private draw.
-            current = t if plan.get("private_sample") else compact["task"](t["id"])
+            current = compact["task"](t["id"])
+            if plan.get("private_sample"):
+                if t["check_version"] != current["check_version"]:
+                    continue
+                current = t
         else:
             current = next((c for c in bank["panel"](t["group"]) if c["id"]==t["id"]),None)
         if current and all(t[k]==current[k] for k in ("visible","schema","checker")):

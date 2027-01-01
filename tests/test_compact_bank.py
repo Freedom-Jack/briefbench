@@ -1,6 +1,6 @@
 """Challenge the compact graders using public synthetic work, independently of study outcomes."""
 from fractions import Fraction
-from itertools import product
+from itertools import permutations, product
 import math
 from pathlib import Path
 import runpy
@@ -44,8 +44,9 @@ def test_tour_bound_and_cost_are_independent():
         case = task(name)
         data = case["visible"]["material"]
         stops = data["stations"]
-        # Forward relaxation uses the explicit load and no optimal suffixes.
+        # Independent forward expansion. Each balanced prefix can launch a second van.
         states = {(frozenset(), "", 0):0}
+        closed = {}
         for _ in stops:
             step = {}
             for (done,last,load), dist in states.items():
@@ -53,16 +54,23 @@ def test_tour_bound_and_cost_are_independent():
                 for k, (x,y,q) in stops.items():
                     if k in done or not 0 <= load+q <= data["capacity"]:
                         continue
-                    state = done | {k}, k, load+q
-                    step[state] = min(step.get(state,math.inf), dist+abs(x-h[0])+abs(y-h[1]))
+                    visited = done | {k}
+                    state = visited, k, load+q
+                    length = dist+abs(x-h[0])+abs(y-h[1])
+                    step[state] = min(step.get(state,math.inf), length)
+                    if load+q==0:
+                        closed[visited] = min(closed.get(visited,math.inf),length+x+y)
             states = step
-        best = min(cost+sum(stops[k][:2]) for (_,k,load),cost in states.items() if load == 0)
+        best = min(max(length,closed.get(frozenset(stops)-done,math.inf)) for done,length in closed.items())
         assert best == case["key"]["optimum"]
     case = task("bikes")
-    for path in ("EGCIDABFJHLK", "EGCIDAFJBHLK"):
-        assert grade(case, dict(route=list(path)))["gap"] == 0
-    for bad in ("CEGIDABFJHLK","EGCIDABFJHL","EGCIDABFJHLKK","EGCIDABFJHLX","GGCIDABFJHLK"):
-        assert grade(case, dict(route=list(bad)))["ok"] is False
+    def tour(p,q):
+        return grade(case,dict(routes=[list(p),list(q)]))
+    assert tour("IFMANBH","LGJDECK")["gap"] == tour("LGJDECK","IFMANBH")["gap"] == 0
+    assert tour("LGJFIHBNMACK","ED")["gap"] == 20
+    for p,q in [("FIMANBH","LGJDECK"), ("IFMANBH","LGJDEC"), ("IFMANBH","LGJDECKK"),
+                ("IFMANBX","LGJDECK"), ("IFMANBH","LGJDECB"), ("IFMANB","HLGJDECK")]:
+        assert not tour(p,q)["ok"]
 
 
 def placement(rows):
@@ -87,28 +95,30 @@ def test_height_witness_and_invalid_placements():
 def test_independent_snapshot_cache_and_discriminating_trace():
     case = task("cache")
     m = case["visible"]["material"]
-    def replay(ops, touch=False, scatter=False, trim=False):
-        time = 0
+    def replay(ops, mode):
         recent = {}
         out = []
+        time = 0
         for request in ops:
-            prefix = [k in recent for k in request]
-            out.append(sum(prefix) if scatter or False not in prefix else prefix.index(False))
-            for k in request[:2] if trim else request:
+            found = [k in recent for k in request]
+            prefix = found.index(False) if False in found else len(request)
+            out.append(sum(found) if mode=="scatter" else prefix)
+            n = {"trim":2,"cold":prefix+1}.get(mode,len(request))
+            for k in request[:n]:
                 time += 1
-                if touch or k not in recent:
+                if mode=="refresh" or k not in recent:
                     recent[k] = time
-                if len(recent)>m["capacity"]:
+                if len(recent)>m["capacity"]-(mode=="small"):
                     del recent[min(recent,key=recent.get)]
         return tuple(out)
     def signatures(ops):
-        return {replay(ops),replay(ops,True),replay(ops,scatter=True),replay(ops,trim=True)}
-    assert list(replay(m["incident"], True)) == m["hits"] and len(signatures(m["incident"])) == 4
+        return {replay(ops,mode) for mode in ("stock","scatter","trim","refresh","cold","small")}
+    assert list(replay(m["incident"], "small")) == m["hits"] and len(signatures(m["incident"])) == 6
     cost = lambda path: sum(1+len(word) for word in path)
-    first = min((path for n in range(1,5) for path in product(m["lab"],repeat=n)
-                 if len(signatures(path))==4),key=cost)
-    assert cost(first)<5*3
-    ans = dict(build="refresh", probe=list(first))
+    first = min((path for n in range(1,6) for path in product(m["lab"],repeat=n)
+                 if cost(path)<=16 and len(signatures(path))==6),key=cost)
+    assert cost(first) == 16 < 6*3
+    ans = dict(build="small",probe=list(first))
     assert grade(case,ans)["gap"] == 0
     assert grade(case,dict(ans,probe=list(first)*2))["gap"] == cost(first)
     assert not grade(case,dict(ans,probe=m["incident"]))["ok"]
@@ -119,53 +129,53 @@ def test_independent_snapshot_cache_and_discriminating_trace():
 
 def test_line_crossings_and_false_alarms():
     case = task("line")
-    good = dict(M=dict(seconds=13, faults=[]), K=dict(seconds=16.97, faults=[]),
-                T=dict(seconds=11.4, faults=["peak","short"]), P=dict(seconds=13.07, faults=["long"]))
-    assert grade(case,good)["ok"]
-    assert grade(case,good | {"M":dict(seconds=13, faults=["short"])})["false_stops"] == 1
-    assert grade(case,good | {"T":dict(seconds=11.4, faults=[])})["false_releases"] == 1
-    assert not grade(case,good | {"K":dict(seconds=18, faults=[])})["ok"]
+    good = dict(audit=dict(E=dict(seconds=6.25,stop=True),G=dict(seconds=10,stop=False)),
+                threshold=80,minimum=11,cap=92)
+    assert grade(case,good)["score"] == 1
+    assert grade(case,dict(good,threshold=81,minimum=10))["gap"] == 0
+    assert grade(case,dict(good,threshold=80,minimum=10,cap=90))["false_releases"] == 2
+    assert grade(case,dict(good,minimum=18))["false_stops"] == 5
+    assert not grade(case,dict(good,minimum=19))["ok"]
+    good["audit"]["G"]["stop"] = True
+    assert not grade(case,good)["ok"]
     seconds = core["PARTS"]["review"]["exposure"]
     assert seconds([[0,4],[5,7],[12,7],[18,5]],7) == 7
     assert seconds([[0,0],[2,3],[4,0]],2) == Fraction(4,3)
 
 
 def test_detrending_against_closed_form_and_sign_sensitivity():
-    for name in ("cycles", "cycles-boundary"):
-        case = task(name)
-        data = case["visible"]["material"]
-        series = data["weekly"]
-        expected = {}
-        for field in set(series)-{"bookings"}:
-            sums = []
-            for amount in data["adjustments"]:
-                x, y = series["bookings"][:], series[field][:]
-                x[1] += amount
-                if field=="calls":
-                    y[2] -= amount
-                if field=="visits":
-                    y[3] += amount
-                trend = math.prod(sum(t*v for t,v in zip((-3,-1,0,1,3),row)) for row in (x,y))
-                sums.append(sum(a*b for a,b in zip(x,y))-sum(x)*sum(y)/5-trend/20)
-            expected[field] = dict(low=min(sums), high=max(sums),
-                                   verdict="yes" if min(sums)>0 else "no" if max(sums)<=0 else "open")
-        assert grade(case,expected)["ok"]
-        assert not grade(case,{k:dict(row,verdict="open") for k,row in expected.items()})["ok"]
-    assert task("cycles")["key"]["renewals"]["verdict"] == "open"
-    assert task("cycles-boundary")["key"]["renewals"]["verdict"] == "no"
+    case = task("cycles")
+    # Subtract (sum x)(sum y)/5 and the centered week cross term divided
+    # by 20. The first quadratic is convex, the second concave.
+    def calls(u,v):
+        return (6*u*u-8*u*v+6*v*v-27*u+13*v+15)/5
+    def visits(u,v):
+        return (-6*u*u+8*u*v-6*v*v+22*u-3*v-49)/5
+    good = dict(calls=dict(low=calls(2.75,0.75),high=calls(0,4),verdict="open"),
+                visits=dict(low=visits(0,4),high=visits(2.625,1.375),verdict="no"),
+                renewals=dict(low=7.6,high=15.6,verdict="yes"))
+    assert grade(case,good)["ok"]
+    assert min(calls(0,0),calls(0,4),calls(4,0)) > 0
+    assert grade(case,dict(good,calls=dict(low=0.6,high=32.6,verdict="yes")))["unsafe"] == 1
+    assert not grade(case,{k:dict(row,verdict="open") for k,row in good.items()})["ok"]
+    assert task("cycles-boundary")["key"]["calls"]["verdict"] == "yes"
 
 
 def test_demand_has_no_fractional_imports_or_automatic_deferral():
     case = task("sourcing")
-    # Baseline packs, pilot packs and partial-or-full kits used, from the monthly stock cards.
-    answer = {}
-    for site,b,p,k in [("N",5,2,7),("E",3,2,4),("S",5,2,4)]:
-        answer[site] = dict(baseline=11*b,low=11*(b-p)-7*k,high=11*(b-p)-3*k,
-                            verdict={"N":"open","E":"no","S":"yes"}[site])
-    assert grade(case,answer)["ok"]
-    assert grade(case,{k:dict(v,verdict="yes") for k,v in answer.items()})["unsafe"] == 2
-    assert not grade(case,answer | {"S":dict(answer["S"],baseline=50)})["ok"]
-    assert grade(task("sourcing-guard"),dict(W=dict(baseline=33,low=0,high=0,verdict="no")))["ok"]
+    sites = dict(N=dict(baseline=33,low=-2,high=-2,verdict="no"),
+                 E=dict(baseline=55,low=4,high=12,verdict="yes"),
+                 S=dict(baseline=66,low=-6,high=2,verdict="open"))
+    answer = dict(sites=sites,line=list("EESNN"))
+    assert grade(case,answer)["score"] == case["key"]["optimum"] == 142
+    assert grade(case,dict(answer,line=list("EEESE")))["gap"] == 3
+    assert grade(case,dict(answer,line=list("ESSNS")))["gap"] == 30
+    for path in ("", "EESN", "EESNNN", "EESNx"):
+        assert not grade(case,dict(answer,line=list(path)))["ok"]
+    assert grade(case,dict(answer,sites={k:dict(v,verdict="yes") for k,v in sites.items()}))["unsafe"] == 2
+    assert not grade(case,dict(answer,sites=dict(sites,S=dict(sites["S"],baseline=60))))["ok"]
+    guard = dict(sites=dict(W=dict(baseline=44,low=0,high=0,verdict="no")),line=list("WWWWW"))
+    assert grade(task("sourcing-guard"),guard)["ok"]
 
 
 def test_cover_and_accounting_are_jointly_required():
@@ -181,13 +191,40 @@ def test_cover_and_accounting_are_jointly_required():
 
 def test_checks_multiple_ways_to_lose_bill_eligibility():
     case = task("bills")
-    correct = dict(M="clear",U="reject",G="clear",E="reject",N="reject",A="reject",V="hold",L="reject",
-                   F="hold",D="clear",B="reject")
-    assert grade(case,correct)["ok"]
-    for k in "UENAVLFB":
-        assert grade(case,dict(correct,**{k:"clear"}))["false_release"] == 1
-    assert grade(case,dict.fromkeys(correct,"hold"))["unnecessary_stop"] == 3
-    assert grade(task("bills-guard"),dict(M="clear",U="reject",G="clear",E="reject",N="clear"))["ok"]
+    correct = dict(M="hold",U="reject",G="clear",E="reject",N="hold",A="reject",V="hold",L="reject",
+                   F="hold",D="hold",B="reject",Z="clear",Y="hold")
+    def score(pair, decisions=correct):
+        return grade(case,dict(decisions=decisions,authenticate=pair))
+    assert score(["q","s"])["score"] == score(["s","q"])["score"] == case["key"]["optimum"] == 289
+    assert score(["p","t"])["gap"] == 217
+    for bad in ([],["s","s"],["q","x"],["qs",""],["qs"]):
+        assert not score(bad)["ok"]
+    for k in "MUNAVLFB":
+        assert score(["q","s"],dict(correct,**{k:"clear"}))["false_release"] == 1
+    assert score(["s","q"],dict.fromkeys(correct,"hold"))["unnecessary_stop"] == 2
+    for pair in ("pq","qr"):
+        partial = dict(decisions={k:correct[k] for k in "MUGEN"},authenticate=list(pair))
+        assert grade(task("bills-guard"),partial)["gap"] == 0
+
+
+def test_page_order_uses_every_resolved_choice_and_keeps_named_nodes():
+    p = core["PARTS"]["repair"]
+    for i,(_,expected,bound) in enumerate(p["graph_fixtures"](89)):
+        nodes = expected[1]
+        if len(nodes)<=8:
+            assert min(p["page_work"](nodes,order) for order in permutations(nodes))==bound
+        else:
+            assert p["page_work"](nodes,sorted(nodes))>=bound
+        order = sorted(nodes)
+        assert p["book_cost"](expected,[*expected,order],True) is not None
+        if len(order)>=2:
+            assert p["book_cost"](expected,[*expected,order[::-1]],True) is None
+            assert p["book_cost"](expected,[*expected,order[::-1]],False) is not None
+            assert p["book_cost"](expected,[*expected,order[1:]],False) is None
+            assert p["book_cost"](expected,[*expected,order+order],False) is None
+            assert p["book_cost"](expected,[None,{},[]],False) is None
+        if i==0:
+            assert expected[0]=="B" and order==["B","D"] and bound==2
 
 
 def test_only_material_improvements_between_qualified_products():

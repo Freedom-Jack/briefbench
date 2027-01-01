@@ -514,7 +514,7 @@ def test_compact_selectors_preserve_scope_and_block_unavailable_conditions(host)
 
 def test_compact_costed_pair_and_private_control_matching(host):
     opts = ["--edition","core","--group","capacity","--case","bikes=target","--primary","quality"]
-    host.answer = lambda q:dict(route=list("EGCIDABFJHLK"))
+    host.answer = lambda q:dict(routes=[list("IFMANBH"),list("LGJDECK")])
     frozen = host.freeze("tour",*opts,"--share-controls")
     assert "optimum" not in str(frozen["tasks"]) and "stations" not in str(frozen["tasks"])
     assert host.run(frozen,"--limit","1")["phase"] == "paused"

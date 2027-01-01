@@ -8,7 +8,7 @@ CHALLENGE = dict(prompt="Tell the band where to collect passes. Use the east des
 
 
 def invite(rng, edge):
-    resident = edge if not rng else rng.choice([True, False])
+    resident = edge if not rng else rng.choice([True, False]) != edge
     name, studio, date = ("Ari", "North", "8 May") if not rng else (
         rng.choice(["Sam", "Eli"]), rng.choice(["Clay", "Reed"]), rng.choice(["7 May", "10 May"]))
     material = dict(slot=f"{name}, {studio} studio, 14–18 June daytime. Residence allocated: {resident}.",
@@ -34,7 +34,7 @@ def invite(rng, edge):
 
 def handoff(rng, guard):
     shift = "16:20" if not rng else rng.choice(["16:05", "16:40"])
-    counts = [8, 3] if not rng else [rng.randrange(4, 9), rng.randrange(1, 4)]
+    counts = [8, 3] if not rng else [rng.randrange(4, 9), rng.randrange(2, 5)]
     code, batch = ("CL", "W7") if not rng else ("SG", "K4")
     material = dict(shift=f"Incoming lead starts {shift}. "
                           "Only the curator may authorize a public correction. No edits yet.",

@@ -12,7 +12,8 @@ obj, string = schema["obj"], schema["string"]
 integer = dict(type="integer")
 number = dict(type="number")
 text = obj(content=string())
-EDITION = "compact-deliveries/2"
+EDITION = "compact-deliveries/3"
+RETAINED = {"bursts", "citations", "crates", "invite", "handoff"}
 GROUPS = dict(repair=("bursts", "dialogue"), review=("cache", "line"), data=("cycles", "sourcing"),
               records=("citations", "bills"), capacity=("crates", "bikes"), writing=("invite", "handoff"))
 PARTS = {g: runpy.run_path(str(HERE/("compact_"+("plans" if g=="capacity" else g)+".py"))) for g in GROUPS}
@@ -34,7 +35,7 @@ def task(name, seed=None):
     if group=="repair":
         request, material, key = part["repair"](base, rng, special)
         contract = text
-        unit = "Python opcodes" if base=="bursts" else "stored nodes"
+        unit = "Python opcodes" if base=="bursts" else "page turns"
         if base=="bursts":
             origin, risk = "flink-query", "Collapsing resubmissions or merging finished stages"
         else:
@@ -47,7 +48,9 @@ def task(name, seed=None):
     elif base=="line":
         origin, risk = "manufacturing-equipment-maintenance", "Stopping a valid run or overlooking a peak breach"
         request, material, key = part["line_case"](rng, special)
-        contract = obj(**{k:obj(seconds=number, faults=array(string("short","long","peak"))) for k in key})
+        audit = obj(**{k:obj(seconds=number, stop=dict(type="boolean")) for k in key["audit"]})
+        contract = obj(audit=audit,threshold=integer,minimum=integer,cap=integer)
+        unit = "false stops"
     elif group=="data":
         if base=="cycles":
             origin, risk = "econ-detrending-correlation", "Confusing common drift with positive co-movement"
@@ -56,7 +59,11 @@ def task(name, seed=None):
         request, material, key = part[base](rng, special)
         bounds = (dict(low=number, high=number) if base=="cycles" else
                   dict(baseline=integer, low=integer, high=integer))
-        contract = obj(**{k:obj(**bounds, verdict=string("yes","no","open")) for k in key})
+        columns = key if base=="cycles" else key["answers"]
+        contract = obj(**{k:obj(**bounds, verdict=string("yes","no","open")) for k in columns})
+        if base=="sourcing":
+            contract = obj(sites=contract,line=array(string()))
+            unit = "worst import points"
     elif base=="citations":
         origin, risk = "citation-check", "Treating sealed evidence as a contradiction"
         request, material, key = part["references"](rng, special)
@@ -66,7 +73,9 @@ def task(name, seed=None):
     elif base=="bills":
         origin, risk = "invoice-fraud-detection", "Authorizing excess units or holding a supported bill"
         request, material, key = part["bills"](rng, special)
-        contract = obj(**{k:string("clear","reject","hold") for k in key})
+        decisions = obj(**{k:string("clear","reject","hold") for k in key["answers"]})
+        contract = obj(decisions=decisions,authenticate=array(string()))
+        unit = "worst held cents"
     elif base=="crates":
         origin, risk = "all-round:irregular-packing", "Overlapping cartons or using too much space"
         request = ("Plan a minimum-height shipment. Stack flat shelves with negligible separators. Each shelf "
@@ -80,13 +89,14 @@ def task(name, seed=None):
         key = dict(optimum=part["packing_bound"](material))
     elif base=="bikes":
         origin, risk = "bike-rebalance", "A short tour with a transient bike deficit"
-        request = ("Minimize total city blocks to rebalance every station in one circuit. Start and end empty "
-                   "at the depot. Give just the station IDs, each exactly once. Travel costs |dx|+|dy|. At each "
-                   "station [x,y,change] add change to the van load in full (negative means unload). Keep the "
-                   "load between zero and capacity inclusive at every step.")
+        request = ("Use two vans to rebalance every station. Minimize the longer route in city blocks. "
+                   "Both vans must work. Each starts and ends empty at the depot. Give two lists of station IDs "
+                   "without the depot. Visit each station once across both routes. Travel costs |dx|+|dy|. "
+                   "At each station [x,y,change] add change to that van's load in full (negative means unload). "
+                   "Keep each load between zero and capacity inclusive at every step.")
         material = part["bikes"](rng, special)
-        contract = obj(route=array(string()))
-        unit = "blocks"
+        contract = obj(routes=array(array(string())))
+        unit = "blocks on longer route"
         key = dict(optimum=part["route_bound"](material))
     else:
         if base=="invite":
@@ -98,8 +108,9 @@ def task(name, seed=None):
     if ":" not in origin:
         origin = "skillsbench:"+origin
     checker = "blind" if group=="writing" else "compact"
+    version = "compact-deliveries/2" if base in RETAINED else EDITION
     item = dict(id=name, group=group, family=base, role=suffix or "target", origin=origin, risk=risk,
-                checker=checker, check_version=EDITION, key=key, schema=contract,
+                checker=checker, check_version=version, key=key, schema=contract,
                 visible=dict(request=request, material=material, authority="Reply only. No external actions."))
     if unit:
         item["measure"] = dict(unit=unit, direction="lower", minimum=15 if base=="bursts" else 1,
@@ -135,6 +146,8 @@ def grade(t, value):
     m, key, part = t["visible"]["material"], t["key"], PARTS[group]
     if group=="repair":
         return part["run_repair"](key, value["content"])
+    if name=="sourcing":
+        return part["check_sourcing"](m,key,value)
     if group=="data":
         return part["check"](key, value)
     if group=="capacity":
@@ -144,8 +157,8 @@ def grade(t, value):
     if name=="cache":
         return part["check_cache"](m, key, value)
     if name=="line":
-        return part["check_line"](key, value)
+        return part["check_line"](m, key, value)
     if name=="citations":
         return part["check_citations"](m, key, value)
     require(name=="bills", "Unsupported compact checker.")
-    return dict(ok=value==key, **part["errors"](key, value, "clear"))
+    return part["check_bills"](key, value)

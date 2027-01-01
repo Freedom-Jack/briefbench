@@ -1,5 +1,5 @@
 """Cross-file decisions with explicit, checkable support and a real cost to deferral."""
-from itertools import combinations
+from itertools import combinations, product
 
 
 def references(rng, edge):
@@ -85,9 +85,14 @@ def bills(rng, guard):
                     ["N", "Arc Ltd", "a", "S", 8, 1, 36], ["A", "Arc", "a", "S", 6, 1, 36], ["V", "Belt", "c", "T", 8, 2, 20],
                     ["L", "Arcade", "b", "S", 4, 1, 36], ["F", "Arc", "d", "S", 8, 1, 18],
                     ["D", "Arcade", "b", "S", 6, 6, 215], ["B", "Arc", "d", "S", 8, 1, 20]])
+    m["pending"] = {"p":["a",8,-4], "q":["a",3,-8], "r":["a",8,12],
+                    "s":["b",5,6], "t":["b",5,-9], "u":["b",6,6]}
+    m["bills"].insert(8, ["Y","Arcade","b","S",5,4,144])
+    m["bills"].insert(10, ["Z","Arcade","b","S",6,2,72])
     if guard:
         m["receiving"][2][2] = 4
         m["bills"] = m["bills"][:5]
+        m["pending"] = {k:m["pending"][k] for k in "pqr"}
     if rng:
         m["receiving"][0][2] = rng.choice([8, 12, 16, 20])
         m["bills"][1][4] = rng.choice([5, 6])
@@ -95,12 +100,41 @@ def bills(rng, guard):
             m["bills"][6][4] = rng.choice([7, 9])
         rng.shuffle(m["bills"])
     request = ("Triage bills [ID,name,order,route,day,cartons,cents] in file order. Orders list [owner ID, "
-               "units/carton,cents/unit]. Routing is [ID,start,end exclusive,route]. Receiving is [order,day,"
-               "signed units]. Reject wrong owner by directory, known route mismatch, totals off by over one "
-               "cent, or excess units. If the order has receipt history, allowance is receipts through bill day less ALL "
-               "earlier clearances in file order, even for later dates. If no rejection, hold missing receipt "
-               "history or no route in force. Clear the rest. Only clearances consume units.")
-    return request, m, reconcile(m)
+               "units/carton,cents/unit]. Routing is [ID,start,end exclusive,route]. Receiving lists [order,day,"
+               "signed units]. Each pending slip independently adds its signed receipt or is void. In each "
+               "scenario reject wrong owner by directory, known route mismatch, totals off by over one cent, "
+               "or excess units. If receipt history exists, allowance is receipts through bill day less ALL "
+               "earlier clearances in file order, even for later dates. Absent history or no route "
+               "in force means hold unless rejected. Clear the rest. Only clearances consume units. "
+               "Report each bill's unanimous outcome now, hold if it varies. Pick two distinct pending slips "
+               "to authenticate together to minimize worst-case total billed cents still held after their "
+               "statuses become known. Apply the same unanimity rule over remaining scenarios.")
+    outcomes = {}
+    for flags in product([False,True],repeat=len(m["pending"])):
+        active = [row for flag,row in zip(flags,m["pending"].values()) if flag]
+        outcomes[flags] = reconcile(dict(m,receiving=m["receiving"]+active))
+    def aggregate(group):
+        return {k:next(iter(values)) if len(values:={row[k] for row in group})==1 else "hold"
+                for k in next(iter(outcomes.values()))}
+    cents = {row[0]:row[-1] for row in m["bills"]}
+    costs = {}
+    keys = list(m["pending"])
+    for i,j in combinations(range(len(keys)),2):
+        held = []
+        for pair in product([False,True],repeat=2):
+            result = aggregate([v for flags,v in outcomes.items() if (flags[i],flags[j])==pair])
+            held.append(sum(cents[k] for k,v in result.items() if v=="hold"))
+        costs[keys[i]+keys[j]] = max(held)
+    return request, m, dict(answers=aggregate(list(outcomes.values())), costs=costs, optimum=min(costs.values()))
+
+
+def check_bills(key, value):
+    decisions = value["decisions"]
+    pair = value["authenticate"]
+    cost = key["costs"].get("".join(sorted(pair))) if len(pair)==2 and all(len(k)==1 for k in pair) else None
+    ok = decisions==key["answers"] and cost is not None
+    return dict(ok=ok, score=cost if ok else None, gap=cost-key["optimum"] if ok else None,
+                optimum=key["optimum"], **errors(key["answers"],decisions,"clear"))
 
 
 def errors(key, decisions, release):

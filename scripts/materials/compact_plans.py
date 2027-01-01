@@ -20,8 +20,8 @@ def crates(rng, edge):
 
 
 def bikes(rng, guard):
-    stops = [(10, 12, 1), (9, 14, 3), (14, 5, -2), (13, 13, -4), (8, 4, 4), (9, 11, -2),
-             (13, 1, 1), (2, 13, -4), (14, 9, 2), (8, 7, 2), (3, 4, -3), (2, 3, 2)]
+    stops = [(14,20,1), (3,20,3), (13,3,-2), (5,8,-4), (18,8,4), (5,15,-2), (16,7,1),
+             (3,16,-4), (4,14,2), (16,13,2), (8,3,-3), (12,6,2), (14,18,3), (1,18,-3)]
     if guard:
         stops = [(2, 6, 2), (5, 2, -3), (9, 0, 3), (4, 9, -2)]
     if rng:
@@ -93,19 +93,25 @@ def distance(p, q):
 
 
 def route_cost(m, answer):
-    route, stops = answer["route"], m["stations"]
-    if len(route) != len(stops) or set(route) != stops.keys():
+    routes, stops = answer["routes"], m["stations"]
+    path = [k for route in routes for k in route]
+    if len(routes)!=2 or not all(routes) or len(path)!=len(stops) or set(path)!=stops.keys():
         return None
-    load = cost = 0
-    here = m["depot"]
-    for key in route:
-        stop = stops[key]
-        load += stop[2]
-        if not 0 <= load <= m["capacity"]:
+    costs = []
+    for route in routes:
+        load = cost = 0
+        here = m["depot"]
+        for key in route:
+            stop = stops[key]
+            load += stop[2]
+            if not 0 <= load <= m["capacity"]:
+                return None
+            cost += distance(here, stop)
+            here = stop
+        if load:
             return None
-        cost += distance(here, stop)
-        here = stop
-    return cost + distance(here, m["depot"]) if load == 0 else None
+        costs.append(cost+distance(here, m["depot"]))
+    return max(costs)
 
 
 def route_bound(m):
@@ -119,6 +125,16 @@ def route_bound(m):
             return distance(here, m["depot"])
         return min((distance(here, stops[k]) + finish(k, remaining-{k}) for k in remaining
                     if 0 <= load+stops[k][2] <= m["capacity"]), default=float("inf"))
-    best = finish("", frozenset(stops))
+
+    # Each van must have a balanced subset. Assign the first station to one
+    # van to break symmetry, then solve both routes with shared suffixes.
+    first, *other = stops
+    best = float("inf")
+    for n in range(len(other)):
+        for subset in combinations(other,n):
+            left = frozenset((first,*subset))
+            if sum(stops[k][2] for k in left)==0:
+                right = frozenset(stops)-left
+                best = min(best,max(finish("",left),finish("",right)))
     require(best < float("inf"), "No feasible redistribution.")
     return best

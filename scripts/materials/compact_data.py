@@ -1,5 +1,6 @@
 """Small counterfactual panels. Keep the unknown joint input coupled across series."""
 from fractions import Fraction
+from itertools import product
 
 
 def residuals(values, weeks):
@@ -13,47 +14,63 @@ def sign(lo, hi):
     return "yes" if lo > 0 else "no" if hi <= 0 else "open"
 
 
+def range_on_triangle(score, limit):
+    """A quadratic's extrema occur at vertices, edge stationary points or an interior critical point."""
+    z = score(0,0)
+    d, e = (score(1,0)-score(-1,0))/2, (score(0,1)-score(0,-1))/2
+    a, c = score(1,0)-z-d, score(0,1)-z-e
+    b = score(1,1)-z-a-c-d-e
+    candidates = [(0,0),(limit,0),(0,limit)]
+    if a:
+        candidates.append((-d/(2*a),0))
+    if c:
+        candidates.append((0,-e/(2*c)))
+    if a-b+c:
+        t = (e-d+(2*c-b)*limit)/(2*(a-b+c))
+        candidates.append((t,limit-t))
+    if det:=4*a*c-b*b:
+        candidates.append(((b*e-2*c*d)/det,(b*d-2*a*e)/det))
+    values = [score(u,v) for u,v in candidates if u>=0 and v>=0 and u+v<=limit]
+    return min(values), max(values)
+
+
 def cycles(rng, edge):
-    series = {
-        "bookings": [10, 16, 16, 19, 25],
-        "calls": [9, 15, 13, 17, 23],
-        "visits": [12, 14, 21, 25, 26],
-        "renewals": [7, 9, 12, 13, 19],
-    }
-    options = [-2, 0, 2] if not edge else [0, 2]
+    series = dict(bookings=[8,15,21,22,27], calls=[14,17,18,23,20],
+                  visits=[13,18,15,16,24], renewals=[9,16,22,19,28])
     if rng:
-        for name, row in series.items():
-            row[rng.randrange(len(row))] += rng.choice([-2, 2])
+        for row in series.values():
+            row[rng.randrange(len(row))] += rng.choice([-2, -1, 1, 2])
     weeks = [1, 3, 4, 5, 7]
-    request = ("Does each other series move positively with bookings after detrending? For each correction "
-               "fit separate least-squares lines with intercept against actual week numbers. For each series "
-               "give the range of sums of paired residual products with bookings (within 0.01, no division). "
-               "Is that sum strictly positive? Use yes if certain, no if impossible, open otherwise.")
-    material = dict(weeks=weeks, weekly=series, adjustments=options,
-                    correction="One adjustment for all series. Add it to bookings in week 3 and visits "
-                               "in week 5. Subtract it from calls in week 4. All other cells stand.")
+    request = ("Does each other index move positively with bookings after detrending? For every possible "
+               "correction fit separate least-squares lines with intercept against actual week numbers. "
+               "Give the minimum and maximum sum of paired residual products with bookings (within 0.01, "
+               "no division). Is that sum strictly positive? Use yes if certain, no if impossible, open otherwise.")
+    m = dict(weeks=weeks, weekly=series, limit=0.5 if edge else 4,
+             correction="Shared real amounts u,v are nonnegative with u+v at most the limit. In both bookings "
+                        "and calls, shift u points from week 5 to week 1 and v from week 7 to week 3. "
+                        "In visits reverse both transfers. Renewals stay fixed.")
     key = {}
-    for name in sorted(series.keys()-{"bookings"}):
-        totals = []
-        for amount in options:
-            data = {s: row.copy() for s, row in series.items()}
-            data["bookings"][1] += amount
-            data["visits"][3] += amount
-            data["calls"][2] -= amount
-            totals.append(sum(x*y for x,y in zip(residuals(data["bookings"], weeks), residuals(data[name], weeks))))
-        key[name] = dict(low=float(min(totals)), high=float(max(totals)), verdict=sign(min(totals), max(totals)))
-    return request, material, key
+    for name, row in series.items():
+        if name == "bookings":
+            continue
+        def score(u,v):
+            def adjusted(values, multiplier):
+                return residuals([x+multiplier*amount for x,amount in zip(values,[u,v,0,-u,-v])], weeks)
+            x = adjusted(series["bookings"],1)
+            y = adjusted(row,{"calls":1,"visits":-1,"renewals":0}[name])
+            return sum(p*q for p,q in zip(x,y))
+        lo, hi = range_on_triangle(score,Fraction(m["limit"]))
+        key[name] = dict(low=float(lo), high=float(hi), verdict=sign(lo,hi))
+    return request, m, key
 
 
-def imports(demand, starting, yields, cap, local):
-    # Recurrence on stock. Domestic supply arrives first. A partially used pallet
-    # is carried, never charged a second time. The allowance renews each month.
+def imports(demand, starting, prices, caps):
+    # Reopen the stock card each month. Charge each kit once, carry finished units only.
     stock, cost = starting, 0
-    for q, allowance in zip(demand, cap):
-        need = max(0, q-stock)
-        made = min(need, allowance) if local else 0
+    for q, allowance, price in zip(demand,caps,prices):
+        made = min(max(0,q-stock),allowance)
         stock += made
-        cost += ((made+2)//3)*yields if made else 0
+        cost += ((made+2)//3)*price
         while stock < q:
             stock += 5
             cost += 11
@@ -61,29 +78,51 @@ def imports(demand, starting, yields, cap, local):
     return cost
 
 
+def exposure(m, plan):
+    def spend(prices):
+        return sum(imports(row,m["first_stock"],prices,
+                           [c if assigned==k else 0 for assigned,c in zip(plan,m["local_capacity"])])
+                   for k,row in m["monthly_units"].items())
+    return max(spend(path) for path in m["kit_prices"])
+
+
 def sourcing(rng, guard):
-    volumes = dict(N=[7, 9, 3, 8], E=[8, 4, 3, 2], S=[2, 6, 8, 7])
-    caps = [4, 6, 2, 5]
+    volumes = dict(N=[3,4,2,4,3], E=[5,6,9,2,4], S=[8,2,7,6,6])
+    caps = [4,6,2,5,4]
     if guard:
-        volumes = {"W": [4, 4, 4, 4]}
-        caps = [0, 0, 0, 0]
+        volumes = {"W": [4,4,4,4,4]}
+        caps = [0]*5
     if rng:
-        for q in volumes.values():
-            q[rng.randrange(4)] += rng.choice([1, 2, 3])
-    data = dict(monthly_units=volumes, local_capacity=caps, first_stock=2, input_costs=[3, 5, 7],
-                operations="Use site stock first each month. The pilot then makes as much unmet demand locally "
-                           "as capacity allows. Each started lot of three made units uses one kit. Discard unused "
-                           "kit capacity. Both plans buy any shortfall in whole packs of five finished units at "
-                           "11 points per pack. Excess finished units carry within site. No terminal credit.")
-    prompt = ("Will local production reduce total import points at each site? For the listed constant kit costs, "
-              "give the baseline without local production, minimum and maximum savings (baseline minus pilot), "
-              "and yes if savings must be positive, no if impossible, open otherwise.")
+        for row in volumes.values():
+            row[rng.randrange(5)] += rng.choice([1,2,3])
+    m = dict(monthly_units=volumes, local_capacity=caps, first_stock=2,
+             kit_prices=[[5,5,5,5,5],[7,7,5,3,3],[3,3,5,7,7]],
+             operations="Each site uses its stock first. The assigned site then makes as much unmet demand "
+                        "as capacity allows. Each started lot of three made units consumes one imported kit "
+                        "at that month's price. Discard unused kit capacity. All sites buy shortfalls in "
+                        "whole packs of five finished units at 11 points each. Excess finished units carry "
+                        "within site. No terminal credit.")
+    prompt = ("Will one local production line reduce import points? For each site studied alone with the line "
+              "assigned there every month, give its baseline cost without the line and min/max savings "
+              "(baseline minus pilot) across the given price paths. Mark positive savings yes if certain, "
+              "no if impossible, open otherwise. For joint rollout, name one site per month for the line, "
+              "in order, fixed in advance. Minimize worst-case total import points across all sites. "
+              "One common price path applies to all.")
     result = {}
-    for key, demand in volumes.items():
-        base = imports(demand, data["first_stock"], 0, caps, False)
-        savings = [base-imports(demand, data["first_stock"], price, caps, True) for price in data["input_costs"]]
-        result[key] = dict(baseline=base, low=min(savings), high=max(savings), verdict=sign(min(savings), max(savings)))
-    return prompt, data, result
+    for k,row in volumes.items():
+        base = imports(row,m["first_stock"],m["kit_prices"][0],[0]*len(caps))
+        gains = [base-imports(row,m["first_stock"],p,caps) for p in m["kit_prices"]]
+        result[k] = dict(baseline=base,low=min(gains),high=max(gains),verdict=sign(min(gains),max(gains)))
+    best = min(exposure(m,p) for p in product(volumes,repeat=len(caps)))
+    return prompt, m, dict(answers=result,optimum=best)
+
+
+def check_sourcing(m, key, value):
+    result = check(key["answers"],value["sites"])
+    plan = value["line"]
+    ok = result["ok"] and len(plan)==len(m["local_capacity"]) and set(plan)<=m["monthly_units"].keys()
+    cost = exposure(m,plan) if ok else None
+    return dict(result,ok=ok,score=cost,optimum=key["optimum"],gap=cost-key["optimum"] if ok else None)
 
 
 def check(key, value):
