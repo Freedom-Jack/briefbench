@@ -113,7 +113,7 @@ def test_daily_preview_never_breaks_a_conflict_by_alias_order(agents):
     result = _daily()
     assert result["source"] == "checkout" and not result["installations"] and result["matches_checkout"]
     assert result["installation_sha256"] == {}
-    assert result["treatment"] == "brief" and result["version"] == "1.0.0"
+    assert result["treatment"] == "brief" and result["version"] == "1.1.0-rc.1"
     assert "Use brief in the bench" in _daily(text=True)
     first, second = [Path(name).expanduser() for name in treatments.SKILL_DIRS]
     for folder, files in [(second, shipped), (first, {"SKILL.md": shipped["SKILL.md"]+b"\nLocal line.\n"})]:

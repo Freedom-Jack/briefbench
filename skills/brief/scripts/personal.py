@@ -20,6 +20,8 @@ SKILL = Path(__file__).resolve().parents[1]
 FILES = ("SKILL.md", "agents/openai.yaml", "scripts/personal.py", "LICENSE")
 RECORD = "brief-kept.json"
 MAX = 1024 * 1024
+PAGE_BYTES = 5200
+RELEASE_1 = "979150205cfd8d55ffd7f49ad38884012f7b21cf3395225db4f56a22d7110296"
 VERSION = re.compile(r"^  version: [\"']?([^\"'\n]+)", re.M)
 RETURN = re.compile(r"(?m)^#{1,6} (?:Return the brief|Deliver and stop)[ \t]*\r?$")
 KINDS = {"expression":"wording", "method":"method", "available":"available"}
@@ -119,7 +121,7 @@ def lesson(source, item):
 
 
 def compose(base, rules):
-    """Match screen.increment for a kept rule, including old release headings."""
+    """Reproduce format 1 exactly, including its historical line limit."""
     text = base["SKILL.md"].decode()
     for item in rules:
         rule, ident = line(item["rule"],2048), line(item["id"],96)
@@ -134,6 +136,26 @@ def compose(base, rules):
         text = head+end+body[:at]+rule+"\n\n"+body[at:]
     check(len(text.splitlines())<=150, "Brief is full. Remove an old rule or combine overlapping choices.")
     return {**base, "SKILL.md":text.encode()}
+
+
+def choice_snapshot(base, rules):
+    """Virtual data member for approval identity only. Never change the installed skill."""
+    if not rules:
+        return base
+    data = dict(start="blank" if any(r.get("kind")=="start" for r in rules) else "public",
+                choices=[[r["id"],r.get("kind","wording"),r["rule"]] for r in rules if r.get("kind")!="start"])
+    data["labels"] = {r["id"]:r["label"] for r in rules if "label" in r}
+    return {**base,"brief-choices.json":json.dumps(data,ensure_ascii=False,separators=(",",":")).encode()}
+
+
+def record_bytes(base, rules, key, legacy):
+    record = dict(format=1,base={k:v.decode() for k,v in base.items()},rules=rules,candidate=key)
+    if not legacy:
+        record.update(format=2,storage="preferences",start=start(rules),
+                      rules=[r for r in rules if r.get("kind")!="start"])
+    data = json.dumps(record,ensure_ascii=False).encode()
+    check(len(data)<=MAX, "Brief's preference record would exceed 1 MiB. No choices changed.")
+    return data
 
 
 def regular(path, directory=False):
@@ -185,13 +207,20 @@ def load(home):
     record, active = home/RECORD, home/"brief"
     if not os.path.lexists(record):
         check(not os.path.lexists(active))
-        return None, []
+        return None, [], None
     if os.name!="nt":
         check(home.stat().st_uid==os.getuid() and not home.stat().st_mode & 0o022)
     saved = decode(read(record))
-    check(saved["format"]==1 and isinstance(saved["rules"],list))
+    check(type(saved["format"]) is int and saved["format"] in (1,2) and isinstance(saved["rules"],list))
     base = {k:v.encode() for k,v in saved["base"].items()}
-    files = compose(base,saved["rules"])
+    rules = saved["rules"]
+    if saved["format"]==2:
+        check(saved.get("storage")=="preferences" and saved["start"] in ("blank","public"))
+        check(all(r.get("kind")!="start" and r["id"]!=BLANK["id"] for r in rules))
+        rules = ([dict(BLANK)] if saved["start"]=="blank" else []) + rules
+        files = choice_snapshot(base,rules)
+    else:
+        files = compose(base,rules)
     key = fingerprint(files)
     check(key==saved["candidate"])
     if saved.get("storage")=="preferences":
@@ -203,14 +232,16 @@ def load(home):
     raw = read(home/filename)
     proof = decode(raw)
     check(filename=="brief-evidence-"+sha(raw)+".json" and proof["candidate"]==key and proof["growth"]["daily"] is True
-          and proof["next"]=="user kept" and proof["studies"]==[] and proof["kept"]==[r["id"] for r in saved["rules"]])
-    for item in saved["rules"]:
+          and proof["next"]=="user kept" and proof["studies"]==[] and proof["kept"]==[r["id"] for r in rules])
+    for item in rules:
+        line(item["rule"],2048)
+        line(item["id"],96)
         if item.get("kind")=="start" or item["id"]==BLANK["id"]:
             check(all(item.get(k)==v for k,v in BLANK.items()))
         if "provenance" in item or re.fullmatch(r"tip-[a-f0-9]{16}",item["id"]):
             check(item["id"]=="tip-"+digest([item["provenance"],item["rule"]])[:16])
-    check(len({item["id"] for item in saved["rules"]})==len(saved["rules"]))
-    return base, saved["rules"]
+    check(len({item["id"] for item in rules})==len(rules))
+    return base, rules, saved
 
 
 def prepare(home):
@@ -266,19 +297,20 @@ def write(path, data):
 
 def publish(home, base, rules, files, key):
     """Replace one data file. Only legacy records have a previous comparison folder to update."""
-    record = dict(format=1,base={k:v.decode() for k,v in base.items()},rules=rules,candidate=key)
     dest = home/"brief"
-    if not os.path.lexists(dest):
-        record["storage"] = "preferences"
-    data = json.dumps(record).encode()
-    check(len(data)<=MAX)
+    legacy = os.path.lexists(dest)
+    data = record_bytes(base,rules,key,legacy)
+    if not legacy and os.path.lexists(home/RECORD):
+        prior = read(home/RECORD)
+        if decode(prior)["format"]==1:
+            write(home/("brief-backup-"+sha(prior)+".json"),prior)
     proof = json.dumps(dict(candidate=key,growth=dict(daily=True),next="user kept",studies=[],
                             kept=[r["id"] for r in rules]),sort_keys=True).encode()
     name = "brief-evidence-"+sha(proof)+".json"
     with tempfile.TemporaryDirectory(dir=home) as tmp:
         backup, staged = Path(tmp)/"previous", Path(tmp)/RECORD
         write(staged,data)
-        if "storage" not in record:
+        if legacy:
             write(backup,read(dest/"SKILL.md"))
             write(Path(tmp)/"next",files["SKILL.md"])
         write(home/name,proof)
@@ -297,24 +329,64 @@ def start(rules):
     return "blank" if any(item.get("kind")=="start" for item in rules) else "public"
 
 
+def practice(item):
+    """Drop repeated boilerplate only for our own structured article lessons."""
+    kind = item.get("kind","wording")
+    rule = item["rule"]
+    if "provenance" not in item:
+        return dict(kind=kind,rule=rule)
+    fields = json.loads(rule[rule.index('{"when":'):],object_pairs_hook=unique)
+    check(fields.keys()=={"when","skip","advice"})
+    return dict(kind=kind,**fields)
+
+
+def equivalent(item, target):
+    """Bind a second source to an existing action only after an explicit preview."""
+    check(target and "provenance" in target, "Check the existing choice before linking sources.")
+    new,prior = practice(item),practice(target)
+    check(all(new[k]==prior[k] for k in ("kind","when","skip")),
+          "Different conditions, exceptions or kinds must remain separate.")
+    if item["rule"]!=target["rule"]:
+        item["provenance"]["adaptation"] = sha(item["rule"].encode())
+        item["rule"] = target["rule"]
+        item["id"] = "tip-"+digest([item["provenance"],item["rule"]])[:16]
+
+
 def menu(request, old):
-    """Pin the full reading, independent of results or decisions. Never retain unselected text."""
-    check(request.keys()=={"source","scope","choices"} and request["scope"] in ("scan","named")
-          and isinstance(request["source"],str) and isinstance(request["choices"],list) and request["choices"],
-          "Supply the source, scope and the complete numbered list.")
-    numbered, shown = {}, []
-    for i,choice in enumerate(request["choices"],1):
-        check(isinstance(choice,dict))
-        row = choice.copy()
-        number = row.pop("pick",i)
-        check(type(number) is int and number>0 and number not in numbered, "Use unique positive technique numbers.")
-        item = lesson(request["source"],row)
-        numbered[number] = item
-        already = any(r["id"]==item["id"] or r["rule"]==item["rule"] for r in old)
-        shown.append(dict(pick=number,id=item["id"],kept=already,spans=item["provenance"]["spans"],
-                          rule=item["rule"]))
-    check(len({r["rule"] for r in numbered.values()})==len(numbered), "Merge duplicate techniques before numbering.")
-    token = digest([request["scope"],[[n,r["id"]] for n,r in numbered.items()]])
+    """Bind one ordered selection across sources, without persisting unselected text."""
+    articles = request["articles"] if request.keys()=={"articles"} else [request]
+    check(isinstance(articles,list) and articles, "Supply at least one article.")
+    numbered, shown, scopes = {}, [], []
+    existing = {r["id"]:r for r in old if r.get("kind")!="start"}
+    linked = {r["rule"]:r["id"] for r in existing.values()}
+    seen = set()
+    for index,article in enumerate(articles,1):
+        check(isinstance(article,dict) and article.keys()-{"label"}=={"source","scope","choices"}
+              and article["scope"] in ("scan","named") and isinstance(article["source"],str)
+              and isinstance(article["choices"],list) and article["choices"],
+              "Supply the source, scope and the complete numbered list.")
+        label = line(article["label"],64) if "label" in article else None
+        scopes.append([article["scope"],label])
+        for choice in article["choices"]:
+            check(isinstance(choice,dict))
+            row = choice.copy()
+            number = row.pop("pick",len(numbered)+1)
+            check(type(number) is int and number>0 and number not in numbered,
+                  "Use unique positive technique numbers across all articles.")
+            same = row.pop("same_as",None)
+            item = lesson(article["source"],row)
+            if label:
+                item["label"] = label
+            if same is not None:
+                equivalent(item,existing.get(same))
+            source_rule = (item["provenance"]["source"],item["rule"])
+            check(source_rule not in seen, "Merge repetitions within one source before numbering.")
+            seen.add(source_rule)
+            numbered[number] = item
+            shown.append(dict(pick=number,article=index,label=label,id=item["id"],kept=item["id"] in existing,
+                              same_as=linked.get(item["rule"]),spans=item["provenance"]["spans"],rule=item["rule"]))
+            linked.setdefault(item["rule"],item["id"])
+    token = digest([scopes,[[n,r["id"]] for n,r in numbered.items()]])
     return dict(menu=token,choices=shown,saved=False),numbered
 
 
@@ -322,20 +394,29 @@ def changes(home, request):
     installed = package(SKILL)
     check(set(installed)==set(FILES) and b"-kept." not in installed["SKILL.md"].split(b"\n---")[0],
           "Use the complete public Brief folder for learning.")
-    base, old = load(home)
-    check(not base or base==installed, "Brief was updated. Preview a rebase to preserve your choices before editing.")
+    base, old, record = load(home)
+    legacy = bool(record and "storage" not in record)
+    upgrade = bool(record and not legacy and record["format"]==1)
+    check(not base or base==installed or (upgrade and fingerprint(base)==RELEASE_1),
+          "Brief was updated. Preview a rebase to preserve your choices before editing.")
+    if upgrade:
+        old = [dict(BLANK) if r.get("kind")=="start" else r for r in old]
     extra = {}
-    if request.keys()=={"undo"}:
+    if request.keys()=={"upgrade"}:
+        check(upgrade and request["upgrade"] is True, "No verified portable upgrade is pending.")
+        affected, rules, action = [], old, "upgrade"
+    elif request.keys()=={"undo"}:
         affected = [item for item in old if item["id"]==request["undo"] and item.get("kind")!="start"]
         check(len(affected)==1, "Choose one saved ID to remove.")
         rules = [item for item in old if item not in affected]
+        extra["remaining_sources"] = sum(r["rule"]==affected[0]["rule"] for r in rules)
         action = "undo"
     elif request.keys()=={"start"}:
         check(request["start"] in ("blank","public") and request["start"]!=start(old),
               "Choose a different starting point. Existing choices are preserved.")
         rules = [r for r in old if r.get("kind")!="start"]
         if request["start"]=="blank":
-            rules.insert(0,dict(BLANK,kept=date.today().isoformat(),verdict="open",evidence="user preference"))
+            rules.insert(0,dict(BLANK))
         affected,action = [],"start"
     else:
         if "picks" in request or "menu" in request:
@@ -349,51 +430,101 @@ def changes(home, request):
             extra = dict(menu=token,picks=[n for n in picks if n not in prior],already=prior)
             check(extra["picks"], "These choices are already in Brief.")
             affected = [items[n] for n in extra["picks"]]
+            linked = {r["rule"] for r in old}
+            extra["linked"] = []
+            for n in extra["picks"]:
+                rule = items[n]["rule"]
+                if rule in linked:
+                    extra["linked"].append(n)
+                linked.add(rule)
         else:
             # Compatibility with an exact subset preview from earlier clients.
-            check(all(isinstance(x,dict) and "pick" not in x for x in request.get("choices",[])),
+            check("choices" in request and all(isinstance(x,dict) and "pick" not in x
+                                                for x in request["choices"]),
                   "Use the original menu and selected numbers.")
             affected = list(menu(request,old)[1].values())
+            check(not {r["id"] for r in affected}.intersection(r["id"] for r in old),
+                  "These choices are already in Brief.")
         rules = old+affected
         action = "keep"
-    files = compose(installed,rules)
+    files = compose(installed,rules) if legacy else choice_snapshot(installed,rules)
     key = fingerprint(files)
-    before = fingerprint(compose(installed,old))
+    record_bytes(installed,rules,key,legacy)
+    before = digest(record) if record else fingerprint(installed)
     approval = digest([str(home),before,key,request])
     info = dict(action=action,start=start(rules),choices=visible(affected),total=len(visible(rules)),
-                sha256=key,expect=approval,**extra)
+                distinct=len(practices(rules)),upgrade=upgrade,sha256=key,expect=approval,**extra)
     return info,installed,rules,files
 
 
 def visible(rules):
-    return [dict(id=item["id"],rule=item["rule"]) for item in rules if item.get("kind")!="start"]
+    return [dict(id=item["id"],rule=item["rule"],
+                 **({"label":item["label"]} if "label" in item else {}),
+                 **({"source":item["provenance"]["source"]} if "provenance" in item else {}))
+            for item in rules if item.get("kind")!="start"]
+
+
+def practices(rules):
+    unique_rules = {(r.get("kind","wording"),r["rule"]):r for r in rules if r.get("kind")!="start"}
+    return [practice(r) for r in unique_rules.values()]
+
+
+def page(action, view, cursor):
+    """Every page belongs to the same ordered choices. Never truncate a long list silently."""
+    if action!="daily" and cursor is None:
+        return view
+    token = digest([action,view])
+    items = view.pop("choices")
+    first = 0
+    if cursor and cursor!="first":
+        prefix,_,offset = cursor.partition(".")
+        check(prefix==token and offset.isdecimal() and 0<int(offset)<len(items),
+              "The choices or page changed. Start again at the first page.")
+        first = int(offset)
+    size, end = 0, first
+    for item in items[first:]:
+        cost = len(json.dumps(item,ensure_ascii=False).encode())+2
+        if end>first and size+cost>PAGE_BYTES:
+            break
+        size += cost
+        end += 1
+    if end<len(items):
+        view.pop("expect",None)
+    view.setdefault("total",len(items))
+    return dict(view,offset=first,count=len(items),
+                next=f"{token}.{end}" if end<len(items) else None,choices=items[first:end])
 
 
 def run(args):
     home = private_home()
-    if args.action in ("list","menu"):
+    if args.action in ("list","menu","daily"):
         check(not args.yes and args.expect is None)
-        _,rules = load(home)
+        _,rules,_ = load(home)
         if args.action=="menu":
-            return menu(decode(sys.stdin.buffer.read(MAX+1)),rules)[0]
-        return dict(choices=visible(rules),start=start(rules),saved=False)
+            view = menu(decode(sys.stdin.buffer.read(MAX+1)),rules)[0]
+        else:
+            items = practices(rules) if args.action=="daily" else visible(rules)
+            view = dict(start=start(rules),choices=items,saved=False)
+        return page(args.action,view,args.page)
     request = decode(sys.stdin.buffer.read(MAX+1))
     info,base,rules,files = changes(home,request)
     if not args.yes and args.expect is None:
-        return dict(info,saved=False)
-    check(args.yes and args.expect==info["expect"], "Missing or changed preview. Review the choices again.")
+        return page(args.action,dict(info,saved=False),args.page)
+    check(args.page is None and args.yes and args.expect==info["expect"],
+          "Missing or changed preview. Review the choices again.")
     prepare(home)
     with locked(home):
         current,base,rules,files = changes(home,request)
         check(current==info, "Preferences changed. Review the choices again.")
         publish(home,base,rules,files,info["sha256"])
-        check(load(home)==(base,rules))
-    return dict(info,saved=True)
+        check(load(home)[:2]==(base,rules))
+    return dict(saved=True,**info)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__,allow_abbrev=False)
-    parser.add_argument("action",choices=("list","menu","review"))
+    parser.add_argument("action",choices=("list","daily","menu","review"))
+    parser.add_argument("--page")
     parser.add_argument("--yes",action="store_true")
     parser.add_argument("--expect")
     try:

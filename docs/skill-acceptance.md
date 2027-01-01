@@ -1,6 +1,14 @@
 # Brief skill acceptance
 
-[Brief 1.0.0](../skills/brief/SKILL.md) is the first 1.0 release. The skill includes article selection. The evaluation backend is optional. The [0.2.1 reference](../variants/reference-0.2.1/brief/SKILL.md) preserves the earlier experiment.
+[Brief 1.0.0](https://github.com/Freedom-QX/briefbench/blob/brief--v1.0.0/skills/brief/SKILL.md) is the first 1.0 release. The skill includes article selection. The evaluation backend is optional. The [0.2.1 reference](../variants/reference-0.2.1/brief/SKILL.md) preserves the earlier experiment.
+
+## Brief 1.1 candidate · pending native acceptance
+
+Keep the [candidate](../skills/brief/SKILL.md) isolated. Use the same packaged bytes on both hosts. [Offline cases](../tests/test_brief_choices.py) cover storage, paging, cross-source choices, confirmation, exceptions, migration from the verified 1.0 package and removal. They use generated data. They cannot establish how the host understands an article or a request.
+
+Read several original sources without seeing earlier selections. Freeze required, optional and forbidden actions for each task before the first reply. Keep source anchors, missing material and exclusions distinct. Verify independent source choices and one confirmed multi-source batch. A shared action should survive removal of just one of its sources.
+
+Use ordinary requests in fresh sessions. Include simple matches, combinations, near misses, strict output, opt-out, changed instructions, prompt-only work and authorized work with observable results. Repeat selected tasks before saving, after removal and with additional unrelated choices. Check early, middle and late entries and a dense combination. Separate real material from generated capacity data. Record actual behavior independently of whether the saved choice caused it. Missing evidence stays unknown. Never turn a method check into a claim about answer quality.
 
 The [0.2.2 daily candidate](#daily-candidate-022-17-december-2026) failed its replacement rule on a necessary input. Keep the [four earlier 0.2.2-rc.1 cases](#faithful-editing-17-december-2026) separate.
 

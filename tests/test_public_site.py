@@ -283,7 +283,7 @@ def test_offline_campaign_embeds_only_public_data_and_checkout_plan(tmp_path, mo
     assert set(bundle) == {"public","brief","techniques"} and bundle["public"] == json.loads(EVIDENCE.read_bytes())
     assert bundle["techniques"] == json.loads((SITE / "techniques.json").read_bytes())
     assert bundle["brief"]["format"] == "brief-plan/1" and bundle["brief"]["model_calls"] == 0
-    assert bundle["brief"]["version"] == "1.0.0"
+    assert bundle["brief"]["version"] == "1.1.0-rc.1"
     assert bundle["public"]["brief_version"] == "0.2.1"
     target.write_bytes(b"previous")
     assert cli.run(command, cwd=tmp_path) == 2 and target.read_bytes() == b"previous"

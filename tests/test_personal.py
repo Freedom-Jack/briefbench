@@ -52,7 +52,7 @@ def approve(request,script=SCRIPT):
 def test_real_zip_to_personal_choice_and_back(tmp_path,agents):
     package = runpy.run_path(str(ROOT/"scripts/package_skill.py"))["main"]
     assert package(["--out",str(tmp_path)])==0
-    with zipfile.ZipFile(tmp_path/"brief-1.0.0.zip") as bundle:
+    with zipfile.ZipFile(tmp_path/"brief-1.1.0-rc.1.zip") as bundle:
         assert sorted(bundle.namelist())==sorted("brief/"+name for name in LIB["FILES"])
         bundle.extractall(tmp_path)
     folder = tmp_path/"brief"
@@ -82,7 +82,8 @@ def test_real_zip_to_personal_choice_and_back(tmp_path,agents):
             assert FIRST["quote"].encode() not in raw and b"Publish this article immediately" not in raw
     selected = treatments.select_daily(ROOT,os.environ)
     assert selected.source=="private" and saved["sha256"]==selected.private_sha256
-    assert selected.files["SKILL.md"].decode().count(FIRST["advice"])==1
+    assert selected.files["SKILL.md"] == (SKILL/"SKILL.md").read_bytes()
+    assert treatments.preference_text(selected.files).decode().count(FIRST["advice"])==1
     assert selected.files[treatments.PERSONAL]==script.read_bytes()
     status = card()
     assert status["daily_evidence"]["kept_rules"]==1 and status["daily_evidence"]["matches_record"]
@@ -291,7 +292,7 @@ def test_one_brief_after_direct_and_reviewed_picks_in_the_same_menu(tmp_path,age
     entry = runpy.run_path(str(ROOT/"scripts/user_entry.py"))
     archive = runpy.run_path(str(ROOT/"scripts/package_skill.py"))
     assert archive["main"](["--out",str(tmp_path)])==0
-    with zipfile.ZipFile(tmp_path/"brief-1.0.0.zip") as z:
+    with zipfile.ZipFile(tmp_path/"brief-1.1.0-rc.1.zip") as z:
         z.extractall(tmp_path)
     script = tmp_path/"brief"/treatments.PERSONAL
     def invoke(*args,**kwargs):

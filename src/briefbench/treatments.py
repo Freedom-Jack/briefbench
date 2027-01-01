@@ -155,8 +155,9 @@ def _names(folder):
             if p.name != ".DS_Store" or log.linked(p) or not p.is_file() or p.stat().st_nlink != 1}
 
 PERSONAL = "scripts/personal.py"
+PERSONAL_1 = "41c68bc4ae038b1b164f55e9d99aca640a5a77c4878c9b4785008dbfd442447a"
 BUNDLED = {
-    PERSONAL: "41c68bc4ae038b1b164f55e9d99aca640a5a77c4878c9b4785008dbfd442447a",
+    PERSONAL: "ad94fde4c16a8d72bc3b5d2ffc548516d00ba470700d04c007f05b7a30c17182",
     "LICENSE": "23271d9f65f668746c10285cf038609ceb0912aad995669dad65f8aea90b325d",
 }
 
@@ -182,6 +183,10 @@ def increment(package, rule, source, tag="study"):
     head = head[:start] + f'{before.split("-")[0]}-{tag}.{version}' + head[start+len(before):]
     draft = head + end + body[:at] + rule + "\n\n" + body[at:]
     return package | {"SKILL.md":draft.encode()}
+
+def bundled_hashes(key):
+    # Existing 1.0 installs and their frozen snapshots remain valid after an upgrade.
+    return {BUNDLED[key],PERSONAL_1} if key==PERSONAL else {BUNDLED[key]}
 
 def _layout(names):
     manual = {"SKILL.md", BRIEF_INTERFACE}
@@ -211,7 +216,7 @@ def brief_files(folder: Path) -> dict[str, bytes]:
         if log.linked(path) or not path.is_file() or path.stat().st_nlink!=1:
             return {}
         files[key] = path.read_bytes()
-        allowed = BRIEF_INTERFACE_SHA256 if key==BRIEF_INTERFACE else {BUNDLED[key]}
+        allowed = BRIEF_INTERFACE_SHA256 if key==BRIEF_INTERFACE else bundled_hashes(key)
         if _sha256(files[key]) not in allowed:
             return {}
     return files if len(files[skill.name].splitlines())<=150 else {}
@@ -219,7 +224,7 @@ def brief_files(folder: Path) -> dict[str, bytes]:
 def keep_skill(folder, files, create):
     """Never complete or overwrite a partial review copy."""
     if (not files or not _layout(files.keys()) or any(os.path.lexists(p/".git") for p in folder.resolve().parents)
-            or any(_sha256(files[k])!=v for k,v in BUNDLED.items() if k in files)):
+            or any(_sha256(files[k]) not in bundled_hashes(k) for k in BUNDLED if k in files)):
         return False
     if create and not os.path.lexists(folder):
         folder.mkdir(mode=0o700)
@@ -264,6 +269,25 @@ class DailyBrief:
         return self.files
 
 PREFERENCES = "brief-kept.json"
+CHOICES = "brief-choices.json"
+
+def choice_snapshot(base, rules):
+    """Virtual data member for approval identity only. Never change the installed skill."""
+    if not rules:
+        return base
+    data = dict(start="blank" if any(r.get("kind")=="start" for r in rules) else "public",
+                choices=[[r["id"],r.get("kind","wording"),r["rule"]] for r in rules if r.get("kind")!="start"])
+    data["labels"] = {r["id"]:r["label"] for r in rules if "label" in r}
+    return {**base,"brief-choices.json":json.dumps(data,ensure_ascii=False,separators=(",",":")).encode()}
+
+def preference_text(files):
+    """Expose only verified, deduplicated rules to a frozen reader. Keep format 1 verbatim."""
+    raw = files["SKILL.md"]
+    if CHOICES not in files:
+        return raw
+    data = log.json_object(files[CHOICES])
+    rules = dict.fromkeys(r for _,_,r in data["choices"])
+    return raw + ("\n\nFrozen local choices. Start: "+data["start"]+"\n"+"\n".join(rules)).encode()
 
 def _preference_files(path):
     """Rebuild a comparison in memory from the one approved record. No second installed skill."""
@@ -273,15 +297,19 @@ def _preference_files(path):
         with log.file_in(path,"rb") as stream:
             raw = stream.read(1048577)
         record = log.json_object(raw)
-        if (len(raw)>1048576 or record.get("storage")!="preferences" or record["format"]!=1
+        if (len(raw)>1048576 or record.get("storage")!="preferences" or type(record["format"]) is not int
+                or record["format"] not in (1,2)
                 or not isinstance(record["rules"],list) or os.path.lexists(path.parent/"brief")):
             raise ValueError()
         files = {name:value.encode() for name,value in record["base"].items()}
         if (files.keys()!={"SKILL.md", BRIEF_INTERFACE, *BUNDLED}
                 or _sha256(files[BRIEF_INTERFACE]) not in BRIEF_INTERFACE_SHA256
-                or any(_sha256(files[k])!=v for k,v in BUNDLED.items())):
+                or any(_sha256(files[k]) not in bundled_hashes(k) for k in BUNDLED)):
             raise ValueError()
         ids = []
+        modern = record["format"]==2
+        if modern and (record["start"] not in ("blank","public") or _sha256(files[PERSONAL])!=BUNDLED[PERSONAL]):
+            raise ValueError()
         for item in record["rules"]:
             name,rule = item["id"],item["rule"]
             if name in ids or not isinstance(rule,str) or not isinstance(name,str):
@@ -289,12 +317,20 @@ def _preference_files(path):
             if "provenance" in item or re.fullmatch(r"tip-[a-f0-9]{16}",name):
                 if name!="tip-"+_rule_digest([item["provenance"],rule])[:16]:
                     raise ValueError()
-            if (item.get("kind")=="start") != (name=="brief-start-blank"):
+            if (item.get("kind")=="start") != (name=="brief-start-blank") or modern and (
+                    name=="brief-start-blank" or len(rule.splitlines())!=1 or not 0<len(rule)<=2048):
                 raise ValueError()
-            files = increment(files,rule,name,"kept")
-            if not files:
-                raise ValueError()
+            if not modern:
+                files = increment(files,rule,name,"kept")
+                if not files:
+                    raise ValueError()
             ids.append(name)
+        if modern:
+            choices = record["rules"]
+            if record["start"]=="blank":
+                ids.insert(0,"brief-start-blank")
+                choices = [{"kind":"start"}]+choices
+            files = choice_snapshot(files,choices)
         if record["candidate"]!=files_sha256(files):
             raise ValueError()
         return _approved(path.parent,files,ids)
@@ -374,8 +410,11 @@ def adopt_daily(root, environ, files, receipt, evidence):
 def keep_daily(root, environ, previous, files, record, *, reported=None):
     """Personal rules never carry an experiment's evidence forward."""
     key = files_sha256(files)
+    ids = [r["id"] for r in record["rules"]]
+    if record.get("start")=="blank":
+        ids.insert(0,"brief-start-blank")
     raw = json.dumps(dict(candidate=key, growth=dict(daily=True), next="user kept", studies=[],
-                          kept=[r["id"] for r in record["rules"]]), sort_keys=True).encode()
+                          kept=ids), sort_keys=True).encode()
     name = f"brief-evidence-{_sha256(raw)}.json"
     ConfigError.reject_if(not log.keep(log.data_dir(environ)/name,raw,True), "Private Brief evidence conflict.")
     _publish_daily(root, environ, files, (files_sha256(previous),), key, name, record, reported=reported)
@@ -385,16 +424,23 @@ def _publish_daily(root, environ, files, allowed, key, evidence, record=None, *,
     home = log.data_dir(environ)
     with log.exclusive(home/"brief.lock"), tempfile.TemporaryDirectory(dir=home) as tmp:
         base = require_daily(root, environ, *allowed, reported=reported)
-        assets = lambda bundle: {k:v for k,v in bundle.items() if k!="SKILL.md"}
+        assets = lambda bundle: {k:v for k,v in bundle.items() if k not in ("SKILL.md",CHOICES)}
         upgrade = assets(files)!=assets(base)
         if files_sha256(files)!=key or upgrade and (not record or assets(files)!=assets(manual_files(root/"skills/brief"))):
             raise ConfigError("The candidate or its manual interface changed.")
         pending, target, staged = Path(tmp)/"brief", home/"brief", Path(tmp)/"brief-kept.json"
         if record and record.get("storage")=="preferences":
-            raw = json.dumps(record).encode()
+            raw = json.dumps(record,ensure_ascii=False).encode()
             if (os.path.lexists(target) or len(raw)>1048576 or not log.keep(staged,raw,True)
                     or not log.keep(home/f"brief-approved-{key}", evidence.encode(), True)):
                 raise ConfigError("Brief choices changed or cannot be verified. Review the selection again.")
+            prior = home/PREFERENCES
+            if record["format"]==2 and prior.exists():
+                with log.file_in(prior,"rb") as stream:
+                    old = stream.read(1048577)
+                if log.json_object(old)["format"]==1:
+                    ConfigError.reject_if(not log.keep(home/("brief-backup-"+_sha256(old)+".json"),old,True),
+                                          "Cannot preserve original choices before migration.")
             os.replace(staged,home/staged.name)
             return
         if not os.path.lexists(target) and os.path.lexists(home/PREFERENCES):
@@ -491,7 +537,7 @@ def answers_sha256() -> str:
 
 def _skill_text(t: dict) -> str:
     if preference_snapshot(t):
-        return frozen_files(t)["SKILL.md"].decode().strip()
+        return preference_text(frozen_files(t)).decode().strip()
     return Path(t["path"], "SKILL.md").read_text(encoding="utf-8").strip()
 
 def questions(t: dict, prompt: str, ask: Callable[[str], str], asked: list[dict] = ()) -> list[str]:

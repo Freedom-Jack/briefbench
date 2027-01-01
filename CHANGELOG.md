@@ -4,6 +4,15 @@ Versions of the `brief` skill, newest first. The bench has its own version, in `
 
 A skill version is the `metadata.version` in [SKILL.md](skills/brief/SKILL.md). [plugin.json](plugin.json) carries the same number, because Claude Code compares it to offer an update. Each entry also gives the bench's hash of the skill folder (`scripts/package_skill.py` prints it), the identity experiments record. A test checks that the newest entry matches the folder as it is, so a change to `skills/brief/` needs a new version and entry. A release is the git tag `brief--v<version>` and a GitHub release with the reproducible ZIP.
 
+## brief 1.1.0-rc.1 (2027-01-01)
+
+Bench hash: `6f52dd5d8f4275a26cb8671ca976cde9b69ed48a76b798e91a81a543c6beec66`
+
+- Candidate for [native acceptance](docs/skill-acceptance.md#brief-11-candidate--pending-native-acceptance). The stable release remains 1.0.0.
+- Read multiple articles as one numbered selection. Review the sources and exceptions together, then confirm once. An equivalent action can have more than one source and still apply once.
+- Keep portable choices separately from the instructions. Read the full list in compact pages and combine only compatible actions. Confirm the upgrade from a 1.0 preference record to preserve a backup. Use matching clients when sharing the new record.
+- This change begins a new skill experiment. Older observations continue to describe their original packages.
+
 ## brief 1.0.0 (2027-01-01)
 
 Bench hash: `979150205cfd8d55ffd7f49ad38884012f7b21cf3395225db4f56a22d7110296`

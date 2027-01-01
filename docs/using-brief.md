@@ -113,6 +113,12 @@ These examples describe intent. Actual wording and fit depend on the host model.
 - The helper checks literal support and exact approvals. The host interprets meaning. You should reject any drift between a passage and the proposed rule. A matching file hash does not authenticate a source or prove a good interpretation.
 - Forgetting a rule stops future use through the shared record. Old approval receipts, backups, chat history and separate experiments can still exist. Removing the installed folder alone leaves the private records intact.
 
+## Several sources in the 1.1 candidate
+
+Give Brief several articles together and choose by number or ask to keep all eligible choices. Check the source labels, conditions and exceptions before confirming the batch. Two sources can support the same action. Brief applies it once. Removing one source keeps the other. Different conditions stay separate.
+
+This candidate stores choices separately from the core instructions. Back up your preferences and use the same version on both hosts sharing them. Reading a 1.0 record leaves it untouched. The first confirmed migration or edit keeps a copy of that record. Earlier clients cannot edit the new format. The 100-choice scenario is a test target pending verification.
+
 ## Check the result
 
 After saving a rule, try an ordinary request in a fresh session. Look for the change in the actual deliverable. A saved rule appearing in the list confirms storage only. When exact wording or a fixed ending matters, check the final text. Claude Code sometimes added a verification request or a closing explanation in the [two-host check](skill-acceptance.md#native-observations-on-1-january-2027).
