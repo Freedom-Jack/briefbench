@@ -15,7 +15,12 @@ def references(rng, edge):
                  U=[[5, "Basin", 26], [7, "Docks", 24], [8, "Reed", 23]])
     withdrawn = [2, 7] if not edge else [7]
     if rng:
-        withdrawn = rng.sample([1, 2, 3, 5, 7, 8], rng.choice([2, 3]))
+        # Keep both draws distinct from the public cases. Only the active
+        # status of the exact match for citation e changes across the pair.
+        first = rng.choice([1, 5, 8])
+        withdrawn = [first,rng.choice([k for k in (1,3,5,7,8) if k!=first])]
+        if rng.choice([True,False]) != edge:
+            withdrawn.append(2)
         rng.shuffle(register["ray"])
         entries["c"][2] = rng.choice([24, 25])
     material = dict(citations=entries, registry=register, publisher_pages=pages, withdrawals=withdrawn)

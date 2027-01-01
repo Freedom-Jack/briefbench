@@ -529,7 +529,7 @@ def test_compact_selectors_preserve_scope_and_block_unavailable_conditions(host)
 
 def test_compact_costed_pair_and_private_control_matching(host):
     opts = ["--edition","core","--group","capacity","--case","bikes=target","--primary","quality"]
-    host.answer = lambda q:dict(routes=[list("AJGD"),list("ECBHLIFK")])
+    host.answer = lambda q:dict(routes=[list("AIGH"),list("ECBFK")])
     frozen = host.freeze("tour",*opts,"--share-controls")
     assert "optimum" not in str(frozen["tasks"]) and "stations" not in str(frozen["tasks"])
     assert host.run(frozen,"--limit","1")["phase"] == "paused"
@@ -548,6 +548,9 @@ def test_compact_costed_pair_and_private_control_matching(host):
 def test_compact_draw_stays_private_and_never_changes_the_daily_selection(host):
     marker = "draw-id-only"
     opts = ["--edition","core","--case","citations=target","--sample-file",host.file("sample",marker)]
+    siblings = command("study","contrast",*host.options,*opts,"--case","citations-boundary=boundary")
+    assert siblings["new_calls_up_to"] == 4 and marker not in str(siblings)
+    assert not host.calls and not host.probes
     p = host.freeze("evidence",*opts)
     assert marker not in str(p) and p["private_sample"]
     host.answer = lambda q: dict(pages=[],decisions=dict.fromkeys("abcdef","open"))

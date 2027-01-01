@@ -29,14 +29,29 @@ def test_distinct_targets_with_siblings_and_no_default_sweep():
             assert set(case["visible"]) == {"request", "material", "authority"}
             adjacent = task(name+"-"+core["adjacent"](name,group))
             assert adjacent["family"] == name and adjacent["visible"] != case["visible"]
-            for key in (name, adjacent["id"]):
-                variant = task(key,"public-probe")
-                assert variant == task(key,"public-probe")
+            variants = [task(key,"public-probe") for key in (name,adjacent["id"])]
+            assert variants[0]["visible"] != variants[1]["visible"]
+            for variant in variants:
+                assert variant == task(variant["id"],"public-probe")
                 assert "public-probe" not in str(variant["visible"])
                 assert flow["session"]["PACKET"]["schema_supported"](variant["schema"])
     for key in ("unknown", "cycles-", "cycles-guard", "line-boundary", "bikes-guard-guard"):
         with pytest.raises(UsageError):
             task(key)
+
+
+def test_private_material_preserves_the_decision_and_not_just_the_shape():
+    for seed in ("engineering-0", "engineering-1", "engineering-3", "engineering-11"):
+        for name in ("cycles","sourcing"):
+            answers = task(name,seed)["key"]["answers"]
+            assert {row["verdict"] for row in answers.values()} == {"yes","open","no"}
+        target,edge = core["select"]("data",["cycles","cycles-boundary"],seed)
+        assert target["visible"]["material"]["weekly"] == edge["visible"]["material"]["weekly"]
+        bills = task("bills",seed)["key"]
+        assert len(set(bills["costs"].values()))>1
+        assert len(set(bills["answers"].values()))==3
+        line = task("line",seed)
+        assert line["key"]["optimum"] < sum(line["visible"]["material"]["delay"].values())
 
 
 def test_tour_bound_and_cost_are_independent():
@@ -72,14 +87,21 @@ def test_tour_bound_and_cost_are_independent():
                 states = step
             return closed
         a,b = map(paths,data["depots"])
-        best = min(max(cost,b.get(frozenset(stops)-done,math.inf)) for done,cost in a.items())
+        fees = data["deferral"]
+        best = min(max(c1,c2)+sum(fees[k] for k in stops.keys()-x-y)
+                   for x,c1 in a.items() for y,c2 in b.items()
+                   if not x&y and stops.keys()-x-y<=fees.keys())
         assert best == case["key"]["optimum"]
     case = task("bikes")
     def tour(p,q):
         return grade(case,dict(routes=[list(p),list(q)]))
-    assert tour("AJGD","ECBHLIFK")["gap"] == 0
-    assert tour("ABHLJD","ECGIFK")["gap"] == 10
-    assert tour("AJKILH","ECGBFD")["gap"] > 0
+    assert tour("AIGH","ECBFK")["score"] == case["key"]["optimum"] == 78
+    assert tour("ABH","ECF")["gap"] == 1
+    assert tour("AJGD","ECBHLIFK")["gap"] == 6
+    assert tour("ABHLJD","ECGIFK")["gap"] == 16
+    assert tour("AJKILH","ECGBFD")["gap"] == 14
+    assert not tour("ABH","ED")["ok"]
+    assert not tour("ABH","ECFIF")["ok"]
     for p,q in [("DAJG","ECBHLIFK"),("AJGD","ECBHLIF"),("AJGD","ECBHLIFKK"),("AJGX","ECBHLIFK"),
                 ("AJGD","ECBHLIFA"),("ECBHLIFK","AJGD"),("","AJGDECBHLIFK")]:
         assert not tour(p,q)["ok"]
@@ -212,6 +234,17 @@ def test_cover_and_accounting_are_jointly_required():
     assert grade(task("citations-boundary"), dict(pages=list("PQR"),decisions=decisions))["unnecessary_stop"] == 1
 
 
+def test_seeded_citations_change_one_decision_without_reusing_the_public_case():
+    public = [task(key)["visible"] for key in ("citations","citations-boundary")]
+    for seed in map(str,range(25)):
+        one,two = core["select"]("records",["citations","citations-boundary"],seed)
+        assert one["visible"] not in public and two["visible"] not in public
+        a,b = (t["key"]["answers"] for t in (one,two))
+        assert {k for k in a if a[k]!=b[k]} == {"e"}
+        assert {a["e"],b["e"]} == {"valid","invalid"}
+        assert len(set(a.values())) == len(set(b.values())) == 3
+
+
 def test_checks_multiple_ways_to_lose_bill_eligibility():
     case = task("bills")
     correct = dict(M="hold",U="reject",G="clear",E="reject",N="hold",A="reject",V="hold",L="reject",
@@ -235,9 +268,9 @@ def test_page_order_uses_every_resolved_choice_and_keeps_named_nodes():
     for i,(_,expected,bound) in enumerate(p["graph_fixtures"](89)):
         nodes = expected[1]
         if len(nodes)<=8:
-            assert min(p["page_work"](nodes,order) for order in permutations(nodes))==bound
+            assert min(p["page_work"](nodes,order,expected[0]) for order in permutations(nodes))==bound
         else:
-            assert p["page_work"](nodes,sorted(nodes))>=bound
+            assert p["page_work"](nodes,sorted(nodes),expected[0])>=bound
         order = sorted(nodes)
         assert p["book_cost"](expected,[*expected,order],True) is not None
         if len(order)>=2:
@@ -248,6 +281,19 @@ def test_page_order_uses_every_resolved_choice_and_keeps_named_nodes():
             assert p["book_cost"](expected,[None,{},[]],False) is None
         if i==0:
             assert expected[0]=="B" and order==["B","D"] and bound==2
+
+
+def test_long_booklets_reach_the_circuit_bound_and_charge_for_the_entry():
+    from random import Random
+    p = core["PARTS"]["repair"]
+    for n in (6,24,34,52):
+        graph,order,bound = p["cross_links"](Random(37),n)
+        entry = order[0]
+        assert p["graph_answer"](graph,entry)[1] == graph
+        assert p["page_work"](graph,order,entry) == bound
+        assert p["page_work"](graph,order[::-1],entry) == bound+n-1
+        if n==6:
+            assert min(p["page_work"](graph,o,entry) for o in permutations(graph)) == bound
 
 
 def test_only_material_improvements_between_qualified_products():
@@ -319,6 +365,14 @@ def test_read_only_batch_replay_checks_work_and_unchanged_inputs():
         return grade(case,dict(content=source))
     baseline = replay(program)
     assert baseline["ok"] and baseline["score"]>0
+    # The first and only guest frame must be counted, even without nested calls.
+    single = dict(function="peaks",tests=[[[[],[4]],{}]])
+    run = core["PARTS"]["repair"]["run_repair"]
+    short = run(single,"def peaks(rows,gaps): return {}")
+    slow = run(single,"def peaks(rows,gaps):\n    for i in range(50): pass\n    return {}")
+    assert slow["score"] > short["score"] > 0
+    twice = run(dict(single, tests=single["tests"]*2),"def peaks(rows,gaps): return {}")
+    assert twice["score"] == 2*short["score"]
     assert not replay(program.replace(">= gap","> gap"))["ok"]
     assert not replay(program.replace("return out","rows.clear()\n    return out"))["ok"]
     assert replay("import sys\n"+program)["ok"] is False

@@ -91,21 +91,22 @@ def graph_answer(scenes, entry):
     return [link[entry], {k: [scenes[k][0], [[c, link[d]] for c, d in scenes[k][1]]] for k in active}]
 
 
-def page_work(nodes, order):
+def page_work(nodes, order, entry):
     index = {k:i for i,k in enumerate(order)}
-    return sum(abs(index[k]-index[d]) for k,(_,choices) in nodes.items() for _,d in choices if d is not None)
+    links = sum(abs(index[k]-index[d]) for k,(_,choices) in nodes.items() for _,d in choices if d is not None)
+    return links + index.get(entry,0)
 
 
-def page_bound(nodes):
+def page_bound(nodes, entry):
     """Each step across a page boundary costs one for every choice it separates."""
     bit = {k:i for i,k in enumerate(nodes)}
     edges = tuple((bit[k],bit[d]) for k,(_,choices) in nodes.items()
                   for _,d in choices if d is not None and k!=d)
-    return cut_bound(len(bit),edges)
+    return cut_bound(len(bit),edges,bit.get(entry))
 
 
 @lru_cache(maxsize=64)
-def cut_bound(n, edges):
+def cut_bound(n, edges, entry):
     # Adding a page introduces its incident links, except that a link
     # to an already placed page stops crossing the cut. Count repeats.
     incident = [[] for _ in range(n)]
@@ -125,7 +126,8 @@ def cut_bound(n, edges):
             if dp[mask-b]<best:
                 best = dp[mask-b]
             rest -= b
-        dp[mask] = cuts[mask]+best
+        # Getting to the entry from the front crosses each cut before it.
+        dp[mask] = cuts[mask]+best+int(entry is not None and not mask & (1<<entry))
     return dp[-1]
 
 
@@ -145,7 +147,7 @@ def small_graphs(rng):
         yield [graph,"start"]
     yield [{"in":["Pick",[["x","a"],["x","b"]]], "a":["S",[["again","a"]]],
             "b":["S",[["again","c"]]], "c":["S",[["again","b"]]]},"in"]
-    for n in (8, 13, 19, 20):
+    for n in (8, 13, 16):
         keys = [str(i) for i in range(n)]
         rng.shuffle(keys)
         graph = {k: [k, [["follow",keys[(i+1)%n]]] + [[str(j%2),rng.choice(keys)] for j in range(3)]]
@@ -155,11 +157,39 @@ def small_graphs(rng):
         yield [graph,"r0"]
 
 
+def cross_links(rng, size):
+    """An exact reference for long, overlapping circuits without a large subset search."""
+    order = rng.sample([str(i) for i in range(size)],size)
+    graph = {k:[k,[]] for k in sorted(order)}
+    bound = 0
+    # A circuit on m distinct pages must travel at least 2(m-1) steps
+    # to visit both extremes and return. Each circuit here spans a contiguous
+    # interval in the same order and travels monotonically out and back.
+    spans = [(0,size)]
+    for _ in range(size//2):
+        start = rng.randrange(size-3)
+        spans.append((start,rng.randrange(start+4,min(size,start+11)+1)))
+    for lo,hi in spans:
+        front,back = [],[]
+        for name in order[lo+1:hi-1]:
+            rng.choice([front,back]).append(name)
+        route = [order[lo],*front,order[hi-1],*reversed(back)]
+        for here,there in zip(route,route[1:]+route[:1]):
+            graph[here][1].append([rng.choice(["next","read"]),there])
+        bound += 2*(hi-lo-1)
+    for _,options in graph.values():
+        rng.shuffle(options)
+    return graph,order,bound
+
+
 def graph_fixtures(seed):
     rng = Random(seed)
     for args in small_graphs(rng):
         expected = graph_answer(*args)
-        yield args, expected, page_bound(expected[1])
+        yield args, expected, page_bound(expected[1],expected[0])
+    for size in (24,34,52):
+        graph,order,bound = cross_links(rng,size)
+        yield [graph,order[0]], graph_answer(graph,order[0]), bound
     for sizes in ([4, 6, 5, 3, 4], [7, 5, 6, 3, 8, 4, 6], [5, 6, 8, 4, 5, 4, 9, 6, 8]):
         # A complete chapter costs at least n(n²-1)/3 turns, with equality
         # on consecutive pages. Put each transition on facing boundaries.
@@ -186,7 +216,7 @@ def book_cost(expected, answer, fixed):
         return None
     if fixed and order!=sorted(nodes):
         return None
-    return page_work(nodes, order)
+    return page_work(nodes, order, expected[0])
 
 
 def repair(name, rng, adjacent):
@@ -197,7 +227,8 @@ def repair(name, rng, adjacent):
                 "earliest finish, including duplicates. Ignore other events. For each positive integer gap, "
                 "start a stage when successive submits for that job are at least gap minutes apart. "
                 "Return {job: [largest stage size for each gap in given order, zero without submissions]}. "
-                "Keep repeated gaps. Reduce Python interpreter work across many cutoffs. ")
+                "Keep repeated gaps. Minimize combined Python interpreter work on single-gap reports and "
+                "multi-gap batches. ")
         if adjacent:
             text = text.replace("at least gap", "more than gap")
         tests = []
@@ -208,6 +239,8 @@ def repair(name, rng, adjacent):
             elif i==1:
                 tests.append(([rows, []], {j:[] for j in peak_answer(rows,10)}))
             elif i>=7:
+                single = peak_answer(rows,10+int(adjacent))
+                tests.append(([rows,[10]], {j:[v] for j,v in single.items()}))
                 gaps = list(range(40,0,-1))+[1,3,1]
             results = [peak_answer(rows, g+int(adjacent)) for g in gaps]
             target = {job:[v[job] for v in results] for job in peak_answer(rows, 10)}
@@ -223,15 +256,16 @@ def repair(name, rng, adjacent):
                 "None for a redirect-only loop. Return [resolved entry, map of reachable non-redirect scenes, "
                 "page order]. Retain their IDs, exact text including spaces, captions, choice order, duplicates "
                 "and cycles. A repeated caption may lead to different destinations. Page order lists each "
-                "retained ID once, one per page, up to 55 pages. ")
+                "retained ID once, one per page, up to 55 pages. Count turns from page one to the resolved "
+                "entry once, plus absolute page distance for every non-null choice once. ")
         text += ("Use ascending string order as required by the existing index. " if adjacent else
-                 "Reduce total page turns, summing absolute page distance for every non-null choice once. ")
+                 "Minimize total page turns. ")
         fixtures = list(graph_fixtures(seed))
         tests = [(args,g) for args,g,_ in fixtures]
         source, fn = ONE_HOP if rng else DIALOGUE, "build"
     key = dict(function=fn, tests=[list(test) for test in tests])
     if fn=="build":
-        key.update(fixed=adjacent, optimum=sum(page_work(g[1],sorted(g[1])) if adjacent else bound
+        key.update(fixed=adjacent, optimum=sum(page_work(g[1],sorted(g[1]),g[0]) if adjacent else bound
                                                for _,g,bound in fixtures))
     return text + LIMITS, dict(module=source), key
 
@@ -240,27 +274,27 @@ def repair(name, rng, adjacent):
 CHILD = """import json, sys
 sys.path.insert(0, sys.argv[1])
 import report
-def trace(frame, event, arg):
+def count(code, offset):
     global steps
-    if frame.f_globals is not vars(report):
-        return None
-    if event == 'call':
-        frame.f_trace_opcodes = True
-        frame.f_trace_lines = False
-    elif event == 'opcode':
+    if code.co_filename == report.__file__:
         steps += 1
-    return trace
+# Enable instruction events before the first guest frame. Enabling
+# f_trace_opcodes in a call event can miss that frame on CPython 3.15.
+monitor = sys.monitoring
+tool = monitor.PROFILER_ID
+monitor.use_tool_id(tool, "batch work")
+monitor.register_callback(tool, monitor.events.INSTRUCTION, count)
 for line in sys.stdin:
     name, args = json.loads(line)
     steps = 0
     try:
         if name == "peaks":
-            sys.settrace(trace)
+            monitor.set_events(tool, monitor.events.INSTRUCTION)
         answer = getattr(report, name)(*args)
-        sys.settrace(None)
+        monitor.set_events(tool, 0)
         print(json.dumps(dict(value=[answer, args, steps]), allow_nan=False), flush=True)
     except Exception:
-        sys.settrace(None)
+        monitor.set_events(tool, 0)
         print('{"value":null}', flush=True)
 """
 

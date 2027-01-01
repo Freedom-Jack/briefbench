@@ -12,8 +12,9 @@ obj, string = schema["obj"], schema["string"]
 integer = dict(type="integer")
 number = dict(type="number")
 text = obj(content=string())
-EDITION = "compact-deliveries/4"
-VERSIONS = dict(bursts=2, citations=2, crates=2, invite=2, handoff=2, sourcing=3, bills=3)
+EDITION = "compact-deliveries/5"
+VERSIONS = dict(citations=2, crates=2, invite=2, handoff=2, sourcing=3, bills=3,
+                cache=4, line=4, cycles=4)
 GROUPS = dict(repair=("bursts", "dialogue"), review=("cache", "line"), data=("cycles", "sourcing"),
               records=("citations", "bills"), capacity=("crates", "bikes"), writing=("invite", "handoff"))
 PARTS = {g: runpy.run_path(str(HERE/("compact_"+("plans" if g=="capacity" else g)+".py"))) for g in GROUPS}
@@ -22,6 +23,21 @@ CHALLENGE = PARTS["writing"]["CHALLENGE"]
 
 def array(item):
     return dict(type="array", items=item)
+
+
+def draw(make, rng, adjacent, eligible):
+    """Condition private inputs on coverage alone, before any assignment or model work."""
+    if not rng:
+        return make(None,adjacent)
+    for _ in range(256):
+        state = rng.getstate()
+        item = make(rng,False)
+        if eligible(*item[1:]):
+            if adjacent:
+                rng.setstate(state)
+                return make(rng,True)
+            return item
+    raise ValueError("Cannot construct a sample with the required coverage.")
 
 
 def task(name, seed=None):
@@ -47,7 +63,8 @@ def task(name, seed=None):
         unit = "lab units"
     elif base=="line":
         origin, risk = "manufacturing-equipment-maintenance", "Stopping a valid run or overlooking a peak breach"
-        request, material, key = part["line_case"](rng, special)
+        request, material, key = draw(part["line_case"], rng, special,
+                                      lambda m,k: k["optimum"] < sum(m["delay"].values()))
         audit = obj(**{k:obj(seconds=number, stop=dict(type="boolean")) for k in key["audit"]})
         contract = obj(audit=audit,threshold=integer,minimum=integer,cap=integer)
         unit = "worst delay minutes"
@@ -56,7 +73,8 @@ def task(name, seed=None):
             origin, risk = "econ-detrending-correlation", "Confusing common drift with positive co-movement"
         else:
             origin, risk = "shock-analysis-demand", "Discarding stock or valuing fractional purchases"
-        request, material, key = part[base](rng, special)
+        request, material, key = draw(part[base], rng, special,
+                                      lambda m,k: len({r["verdict"] for r in k["answers"].values()})==3)
         bounds = (dict(low=number, high=number, u=integer, v=integer) if base=="cycles" else
                   dict(baseline=integer, low=integer, high=integer))
         columns = key["answers"]
@@ -74,7 +92,8 @@ def task(name, seed=None):
         unit = "pages"
     elif base=="bills":
         origin, risk = "invoice-fraud-detection", "Authorizing excess units or holding a supported bill"
-        request, material, key = part["bills"](rng, special)
+        request, material, key = draw(part["bills"], rng, special,
+                                      lambda m,k: len(set(k["answers"].values()))==3 and len(set(k["costs"].values()))>1)
         decisions = obj(**{k:string("clear","reject","hold") for k in key["answers"]})
         contract = obj(decisions=decisions,authenticate=array(string()))
         unit = "worst held cents"
@@ -92,14 +111,15 @@ def task(name, seed=None):
     elif base=="bikes":
         origin, risk = "bike-rebalance", "A short tour with a transient bike deficit"
         request = ("Rebalance by two vans starting together, one per depot [x,y,capacity]. Minimize minutes "
-                   "until both return. Give two nonempty lists of station IDs in depot order, omitting depots. "
-                   "Visit each station once overall. Vans start and return empty at their own depots. At each "
+                   "until both return plus deferral charges. Only stations in deferral may be skipped, each "
+                   "at its listed penalty in minutes. Visit all others once and repeat none. Give two nonempty "
+                   "station lists in depot order, omitting depots. Vans leave and return empty. At each "
                    "station [x,y,change], add change to load in full, one minute per bike. Stay between zero and "
                    "capacity inclusive. Use shortest grid paths, one minute per block, no diagonals. The river "
                    "between x=9 and 10 can only be crossed at the listed bridge y values, one normal block.")
         material = part["bikes"](rng, special)
         contract = obj(routes=array(array(string())))
-        unit = "minutes until both return"
+        unit = "minutes including deferral"
         key = dict(optimum=part["route_bound"](material))
     else:
         if base=="invite":

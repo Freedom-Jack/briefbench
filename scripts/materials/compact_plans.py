@@ -28,7 +28,8 @@ def bikes(rng, guard):
         points = rng.sample([(x,y) for x in range(1,20) for y in range(1,20)],len(stops))
         stops = [(x,y,z) for (x,y),(_,_,z) in zip(points,stops)]
         rng.shuffle(stops)
-    return dict(depots=[[0,0,4],[20,20,6]],bridges=[3,16],
+    fees = {} if guard else dict(D=6,E=4,F=5,G=3,H=2,I=6,J=5,K=4,L=3)
+    return dict(depots=[[0,0,4],[20,20,6]],bridges=[3,16],deferral=fees,
                 stations={chr(65+i):list(row) for i,row in enumerate(stops)})
 
 
@@ -98,7 +99,10 @@ def distance(m,p,q):
 def route_cost(m, answer):
     routes, stops = answer["routes"], m["stations"]
     path = [k for route in routes for k in route]
-    if len(routes)!=2 or not all(routes) or len(path)!=len(stops) or set(path)!=stops.keys():
+    fees = m["deferral"]
+    skipped = stops.keys()-set(path)
+    if (len(routes)!=2 or not all(routes) or len(set(path))!=len(path)
+            or not set(path)<=stops.keys() or not skipped<=fees.keys()):
         return None
     costs = []
     for route,depot in zip(routes,m["depots"]):
@@ -114,7 +118,7 @@ def route_cost(m, answer):
         if load:
             return None
         costs.append(cost+distance(m,here,depot))
-    return max(costs)
+    return max(costs)+sum(fees[k] for k in skipped)
 
 
 def route_bound(m):
@@ -130,14 +134,21 @@ def route_bound(m):
         return min((distance(m,here,stops[k])+abs(stops[k][2])+finish(van,k,remaining-{k})
                     for k in remaining if 0<=load+stops[k][2]<=depot[2]),default=float("inf"))
 
-    # Depots differ. Try both assignments of each balanced partition.
+    # Only balanced subsets can be deferred or assigned to an empty van.
+    def balanced(keys):
+        for n in range(len(keys)+1):
+            for subset in combinations(keys,n):
+                if not sum(stops[k][2] for k in subset):
+                    yield frozenset(subset)
+    fees = m["deferral"]
+    ways = [s for s in balanced(stops) if s]
     best = float("inf")
-    for n in range(1,len(stops)):
-        for subset in combinations(stops,n):
-            if sum(stops[k][2] for k in subset)==0:
-                left = frozenset(subset)
-                right = frozenset(stops)-left
-                best = min(best,max(finish(0,"",left),finish(1,"",right)))
+    for unused in balanced(fees):
+        extra = sum(fees[k] for k in unused)
+        todo = frozenset(stops)-unused
+        for left in ways:
+            if left < todo:
+                best = min(best,extra+max(finish(0,"",left),finish(1,"",todo-left)))
     require(best<float("inf"),"No feasible redistribution.")
     finish.cache_clear()
     return best
