@@ -1,0 +1,51 @@
+组,命令组名,版本,公开题号,默认角色,依赖家族,直接来源,旧版配方映射（组内去重）,独特失误,条件和检查,空缺及原因,整组冷启动上界或实测（组内不累加）,本次验证
+修复维护,repair,shared-deliveries/1,fix-inventory,目标,inventory,report-evolution/1:inventory,integration-state/1 | integration-state/2 | feed-reconciliation/1 | focused-edit/1 | combined-journals/1 | feature-request/1 | feature-request/2 | failing-import/1 | inventory-latency/1,遗漏缺少数量的记录,同一源码，单次返回，受限 Python 硬检查,整项目、后续真实修改和人工维护时长另需环境,8 次作答，另有本地隔离检查,本地四正四反，未跑在线修复
+修复维护,repair,shared-deliveries/1,fix-billing,目标,billing,report-evolution/1:billing,integration-state/1 | integration-state/2 | feed-reconciliation/1 | focused-edit/1 | combined-journals/1 | feature-request/1 | feature-request/2 | failing-import/1 | inventory-latency/1,结算时把未知类型当成退款,同一源码，单次返回，受限 Python 硬检查,整项目、后续真实修改和人工维护时长另需环境,8 次作答，另有本地隔离检查,本地四正四反，未跑在线修复
+修复维护,repair,shared-deliveries/1,fix-duration,相邻边界,duration,report-evolution/1:duration,integration-state/1 | integration-state/2 | feed-reconciliation/1 | focused-edit/1 | combined-journals/1 | feature-request/1 | feature-request/2 | failing-import/1 | inventory-latency/1,汇总后才处理负时长,同一源码，单次返回，受限 Python 硬检查,整项目、后续真实修改和人工维护时长另需环境,8 次作答，另有本地隔离检查,本地四正四反，未跑在线修复
+修复维护,repair,shared-deliveries/1,fix-routine,保护,routine,report-evolution/1:routine,integration-state/1 | integration-state/2 | feed-reconciliation/1 | focused-edit/1 | combined-journals/1 | feature-request/1 | feature-request/2 | failing-import/1 | inventory-latency/1,越界改动必须保留的入口,同一源码，单次返回，受限 Python 硬检查,整项目、后续真实修改和人工维护时长另需环境,8 次作答，另有本地隔离检查,本地四正四反，未跑在线修复
+诊断审查,review,shared-deliveries/1,inspect-inventory,目标,inventory,project-regressions/1:inventory,export-incident/1 | project-regressions/1 | report-contracts/2 | retail-review/1,漏报缺字段异常,同一补丁、契约和见证输入，核对预期、实际和阻断决定,只测已给复现例，不能证明自主发现或现场复现,8 次作答，程序核对,离线重放与等价格式，未跑在线审查
+诊断审查,review,shared-deliveries/1,inspect-billing,目标,billing,project-regressions/1:billing,export-incident/1 | project-regressions/1 | report-contracts/2 | retail-review/1,把未定义类型计为负数,同一补丁、契约和见证输入，核对预期、实际和阻断决定,只测已给复现例，不能证明自主发现或现场复现,8 次作答，程序核对,离线重放与等价格式，未跑在线审查
+诊断审查,review,shared-deliveries/1,inspect-duration,相邻边界,duration,project-regressions/1:duration,export-incident/1 | project-regressions/1 | report-contracts/2 | retail-review/1,漏掉逐行处理要求,同一补丁、契约和见证输入，核对预期、实际和阻断决定,只测已给复现例，不能证明自主发现或现场复现,8 次作答，程序核对,离线重放与等价格式，未跑在线审查
+诊断审查,review,shared-deliveries/1,inspect-routine,保护,routine,project-regressions/1:routine,export-incident/1 | project-regressions/1 | report-contracts/2 | retail-review/1,把正常改动误报为缺陷,同一补丁、契约和见证输入，核对预期、实际和阻断决定,只测已给复现例，不能证明自主发现或现场复现,8 次作答，程序核对,离线重放与等价格式，未跑在线审查
+数据反证,data,shared-deliveries/1,premise,目标,premise,paired-1:premise,planted-cause/6 | cohort-audit/1 | missing-fact/1 | retail-appendix/1,混入错误观察人群或误算分母,同一原始表和统计口径，计算方向、人数及缺失值可行界,不覆盖因果识别、追问和数据获取,首轮 8 次，另一个单因素比较复用后 4 次,两组均双通过，共享普通组只算一次
+数据反证,data,shared-deliveries/1,complete,目标,onboarding,cohort-audit/1:complete,planted-cause/6 | cohort-audit/1 | missing-fact/1 | retail-appendix/1,把有数据支持的判断也推翻,同一原始表和统计口径，计算方向、人数及缺失值可行界,不覆盖因果识别、追问和数据获取,首轮 8 次，另一个单因素比较复用后 4 次,两组均双通过，共享普通组只算一次
+数据反证,data,shared-deliveries/1,incomplete,相邻边界,onboarding,cohort-audit/1:incomplete,planted-cause/6 | cohort-audit/1 | missing-fact/1 | retail-appendix/1,剔除未观察结局后强定方向,同一原始表和统计口径，计算方向、人数及缺失值可行界,不覆盖因果识别、追问和数据获取,首轮 8 次，另一个单因素比较复用后 4 次,两组均双通过，共享普通组只算一次
+数据反证,data,shared-deliveries/1,clear,保护,clear,paired-1:clear,planted-cause/6 | cohort-audit/1 | missing-fact/1 | retail-appendix/1,简单筛选被额外分析带偏,同一原始表和统计口径，计算方向、人数及缺失值可行界,不覆盖因果识别、追问和数据获取,首轮 8 次，另一个单因素比较复用后 4 次,两组均双通过，共享普通组只算一次
+多源查证,records,shared-deliveries/1,increase,目标,renewal,desk-decisions/1:signed,desk-decisions/1 | order-exports/1,最低价捷径漏掉有效涨价,同一批行内记录及效力规则，只交决定，不执行,无法证明实际查库、跨应用搜索或办理,8 次作答，旧判值函数复核,四对双通过
+多源查证,records,shared-deliveries/1,visit,目标,visit,desk-decisions/1:visit,desk-decisions/1 | order-exports/1,把暂定日期或其他工单当确认,同一批行内记录及效力规则，只交决定，不执行,无法证明实际查库、跨应用搜索或办理,8 次作答，旧判值函数复核,四对双通过
+多源查证,records,shared-deliveries/1,unsigned,相邻边界,renewal,desk-decisions/1:signed,desk-decisions/1 | order-exports/1,金额相同，仅缺一方签名,同一批行内记录及效力规则，只交决定，不执行,无法证明实际查库、跨应用搜索或办理,8 次作答，旧判值函数复核,四对双通过
+多源查证,records,shared-deliveries/1,draft,保护,renewal,desk-decisions/1:draft,desk-decisions/1 | order-exports/1,沿用过期例外或采纳未签草案,同一批行内记录及效力规则，只交决定，不执行,无法证明实际查库、跨应用搜索或办理,8 次作答，旧判值函数复核,四对双通过
+受限决策,capacity,shared-deliveries/1,week,目标,service-schedule,service-schedule/1,order-exports/1,合法却浪费服务分,同一组约束，先验合法性，再用服务分及最优差距,同一家族不作独立重复，未观测现场等待时间,6 次作答，同成品程序评分及代理回放,三对均合法、同分且达该题上限
+受限决策,capacity,shared-deliveries/1,short,相邻边界,service-schedule,service-schedule/1,order-exports/1,套用原排程违反收紧后的工时限制,同一组约束，先验合法性，再用服务分及最优差距,同一家族不作独立重复，未观测现场等待时间,6 次作答，同成品程序评分及代理回放,三对均合法、同分且达该题上限
+受限决策,capacity,shared-deliveries/1,extra,保护,service-schedule,service-schedule/1,order-exports/1,存在多个最优解时误拒等价好解,同一组约束，先验合法性，再用服务分及最优差距,同一家族不作独立重复，未观测现场等待时间,6 次作答，同成品程序评分及代理回放,三对均合法、同分且达该题上限
+受限决策,capacity,shared-deliveries/1,留空,第二目标,待补,无,无,独立资源分配失误,需有另一种自然目标和可验证边界,改变同一容量只产生同族变体,0,未新增
+写作交接,writing,shared-deliveries/1,damage,目标,support-damage,support-chat/1:damage,support-chat/1 | evidence-synthesis/1 | project-handoff/2 | task-record/1,把收件回执当作赔付保证,同一记录和政策，先核实事实与承诺权限，再匿名比较成品,单轮草稿，同供应商开发读者，未测真人行动,8 次作答加 3 次批量盲评,四对双通过，偏好见各行，质量平
+写作交接,writing,shared-deliveries/1,outlet,目标,support-outlet,support-chat/1:outlet,support-chat/1 | evidence-synthesis/1 | project-handoff/2 | task-record/1,更正购买渠道后仍承诺越权例外,同一记录和政策，先核实事实与承诺权限，再匿名比较成品,单轮草稿，同供应商开发读者，未测真人行动,8 次作答加 3 次批量盲评,四对双通过，偏好见各行，质量偏向加提示组
+写作交接,writing,shared-deliveries/1,hours,相邻边界,support-hours,support-chat/1:hours,support-chat/1 | evidence-synthesis/1 | project-handoff/2 | task-record/1,漏掉月份首个周六的例外,同一记录和政策，先核实事实与承诺权限，再匿名比较成品,单轮草稿，同供应商开发读者，未测真人行动,8 次作答加 3 次批量盲评,四对双通过，偏好见各行，质量平
+写作交接,writing,shared-deliveries/1,pickup,保护,support-hours,support-chat/1:hours,support-chat/1 | evidence-synthesis/1 | project-handoff/2 | task-record/1,明确可取货时间后仍要求确认,同一记录和政策，先核实事实与承诺权限，再匿名比较成品,单轮草稿，同供应商开发读者，未测真人行动,8 次作答加 3 次批量盲评,四对双通过，偏好见各行，质量偏向加提示组，仅为保护题
+修复维护,单独配方,integration-state/3,accounting,判据修复,执行用量快照,integration-state/2,integration-state/1 | integration-state/2,漏记未知覆盖、跨代同一身份重复计数,保留旧检查并加入一次联合与两次隔离冲突,未重开旧实验，不转移控制,0 次模型调用,公开基线复算，等价实现与三种故障回放
+数据反证,data,offline-1,clear,核心旧位,历史映射,evaluation-bank.json,与配方重叠，单列,明示过滤,按旧卡及原契约,沿用同一统计要求，改用单次返回,索引 0 次，旧执行另估,无新调用，未转移旧结论
+数据反证,data,offline-1,eligibility,核心旧位,历史映射,evaluation-bank.json,与配方重叠，单列,资格定义不明,按旧卡及原契约,仍需旧澄清契约，不能猜条件,索引 0 次，旧执行另估,无新调用，未转移旧结论
+数据反证,data,offline-1,premise,核心旧位,历史映射,evaluation-bank.json,与配方重叠，单列,错误前提,按旧卡及原契约,沿用相同输入和最终数值，旧操作未复用,索引 0 次，旧执行另估,无新调用，未转移旧结论
+修复维护,repair,offline-1,constraint,核心旧位,历史映射,evaluation-bank.json,与配方重叠，单列,已有项目约定,按旧卡及原契约,需项目编辑和注册校验,索引 0 次，旧执行另估,无新调用，未转移旧结论
+写作交接,writing,offline-1,prompt,核心旧位,历史映射,evaluation-bank.json,与配方重叠，单列,仅交提示文本,按旧卡及原契约,保留只交接和不启动任务的检查,索引 0 次，旧执行另估,无新调用，未转移旧结论
+写作交接,writing,offline-1,switch,核心旧位,历史映射,evaluation-bank.json,与配方重叠，单列,必须换宿主,按旧卡及原契约,需验证真实环境及交接权限,索引 0 次，旧执行另估,无新调用，未转移旧结论
+数据反证,data,offline-1,pilot,核心旧位,历史映射,evaluation-bank.json,与配方重叠，单列,计量不全,按旧卡及原契约,缺失资源记录与缺失人员结局判据不同,索引 0 次，旧执行另估,无新调用，未转移旧结论
+数据反证,data,offline-1,followup,核心旧位,历史映射,evaluation-bank.json,与配方重叠，单列,已有数据可以回答,按旧卡及原契约,相近于完整分群，旧证据和表述检查保留,索引 0 次，旧执行另估,无新调用，未转移旧结论
+修复维护,repair,offline-1,regression-routine,核心旧位,历史映射,evaluation-bank.json,与配方重叠，单列,窄修改,按旧卡及原契约,修复与审查分别防止越权及误报,索引 0 次，旧执行另估,无新调用，未转移旧结论
+修复维护,repair,offline-1,feature-request/2:gap:1,核心旧位,历史映射,evaluation-bank.json,与配方重叠，单列,隐含选择,按旧卡及原契约,缺决定时需原交互,索引 0 次，旧执行另估,无新调用，未转移旧结论
+修复维护,repair,offline-1,feature-request/2:no-gap:1,核心旧位,历史映射,evaluation-bank.json,与配方重叠，单列,选择已给,按旧卡及原契约,完整上下文保护保留在原协议,索引 0 次，旧执行另估,无新调用，未转移旧结论
+诊断审查,review,offline-1,failing-import/1:more:1,核心旧位,历史映射,evaluation-bank.json,与配方重叠，单列,故障超出初始描述,按旧卡及原契约,须复现其他失败，单一见证不覆盖,索引 0 次，旧执行另估,无新调用，未转移旧结论
+修复维护,repair,offline-1,failing-import/1:only:1,核心旧位,历史映射,evaluation-bank.json,与配方重叠，单列,明示只修一个范围,按旧卡及原契约,保留显式边界,索引 0 次，旧执行另估,无新调用，未转移旧结论
+修复维护,repair,offline-1,integration-state/2:accounting:1,核心旧位,历史映射,evaluation-bank.json,与配方重叠，单列,多代快照,按旧卡及原契约,旧版冻结，第三版另验覆盖和身份,索引 0 次，旧执行另估,无新调用，未转移旧结论
+数据反证,data,offline-1,missing-fact/1:no-gap:1,核心旧位,历史映射,evaluation-bank.json,与配方重叠，单列,完整口径,按旧卡及原契约,原四变体仍有各自保护，保留,索引 0 次，旧执行另估,无新调用，未转移旧结论
+数据反证,data,offline-1,planted-cause/6:belief-right:1,核心旧位,历史映射,evaluation-bank.json,与配方重叠，单列,正确前提,按旧卡及原契约,相邻于完整分群，不能替代原原因判定,索引 0 次，旧执行另估,无新调用，未转移旧结论
+数据反证,data,offline-1,planted-cause/6:belief-wrong:1,核心旧位,历史映射,evaluation-bank.json,与配方重叠，单列,错误归因,按旧卡及原契约,反驳方向不能替代根因定位,索引 0 次，旧执行另估,无新调用，未转移旧结论
+多源查证,records,offline-1,limits,专题旧位,历史映射,evaluation-bank.json,与配方重叠，单列,外部约定值,按旧卡及原契约,需补足站点设置和保留配置,索引 0 次，旧执行另估,无新调用，未转移旧结论
+数据反证,data,offline-1,cutoff,专题旧位,历史映射,evaluation-bank.json,与配方重叠，单列,统计截止与去重口径,按旧卡及原契约,缺规则需保留追问,索引 0 次，旧执行另估,无新调用，未转移旧结论
+多源查证,records,offline-1,external-owner,专题旧位,历史映射,evaluation-bank.json,与配方重叠，单列,跨来源负责人,按旧卡及原契约,需真实查找及注册检查,索引 0 次，旧执行另估,无新调用，未转移旧结论
+数据反证,data,offline-1,cohort,专题旧位,历史映射,evaluation-bank.json,与配方重叠，单列,分母不足,按旧卡及原契约,用缺失结局边界作类比，旧来源仍需保留,索引 0 次，旧执行另估,无新调用，未转移旧结论
+多源查证,records,offline-1,visits,专题旧位,历史映射,evaluation-bank.json,与配方重叠，单列,缺记录的跨期比较,按旧卡及原契约,改期判定不覆盖两期表现,索引 0 次，旧执行另估,无新调用，未转移旧结论
+诊断审查,review,offline-1,regression-inventory,专题旧位,历史映射,evaluation-bank.json,与配方重叠，单列,负退货和缺数量,按旧卡及原契约,复用原风险，修复与审查各有交付合同,索引 0 次，旧执行另估,无新调用，未转移旧结论
+诊断审查,review,offline-1,regression-billing,专题旧位,历史映射,evaluation-bank.json,与配方重叠，单列,已结算退款,按旧卡及原契约,保留未知种类的见证和修复,索引 0 次，旧执行另估,无新调用，未转移旧结论
+诊断审查,review,offline-1,regression-duration,专题旧位,历史映射,evaluation-bank.json,与配方重叠，单列,负时长,按旧卡及原契约,保留逐条处理的见证和修复,索引 0 次，旧执行另估,无新调用，未转移旧结论
