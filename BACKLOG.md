@@ -20,6 +20,12 @@ Use the [current scope](docs/design.md#current-research-decisions) for ordinary 
 
 Use this checkout's [article workflow](docs/research-agent.md#filtering-starts-with-the-supplied-material). Use the [0.2.1 reference](variants/reference-0.2.1/brief/SKILL.md) for its historical comparisons. Selective reading and named requests are available here. Prior full audits do not establish their accuracy or savings. [Independent acceptance](docs/filtering-review.md) is a separate task.
 
+**Shared deliveries.** The [twelve core tasks](docs/shared-bank.md#compact-tasks) passed development review and are the default for new matched comparisons and author reviews. Run `uv run briefbench bench` to browse six groups, then select only relevant cases. The previous bank is available with `--edition standard`. Preserve frozen plans, the historical R08 ordinary-only screen, the earlier handoff ballots and all existing usage holds.
+
+**Scope of the evidence.** Revised qualification probes were checked against retained programs. Five of twelve confirmation pairs differed on the primary outcome and five reached the same proven optimum. Use a saturated instance to check for regressions. Neither the supplied-record challenge nor the final self-check cleared the development screen. No follow-up runs are queued. Keep retrieval, routing, actual use, maintenance effort and any change to Brief open.
+
+**Source review, 2 January 2027.** R08 can test stated beliefs against supplied records. N36259 can test a final check against the existing request, with model transfer labeled separately. Keep these development comparisons separate from ordinary-only checks and tool-based feedback studies. Keep Q14 on hold, including its N15788 counterpart. N18040 needs repeated failures sharing a premise. N47051 shows a chronology with document references, so leave the conflicting library description for source reconciliation before use. Preserve the original history and check the [comparison conditions](docs/shared-bank.md#compact-tasks) before any new work.
+
 **Development focus.** Determine whether a technique improves Brief on ordinary requests and whether it stays out of unrelated ones. Keep findings traceable to their comparisons, candidate rules and adoption decisions. Use the assigned study record for its inputs, progress, reviews and approvals.
 
 <details>

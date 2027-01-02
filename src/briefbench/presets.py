@@ -1086,11 +1086,11 @@ class _ClaudeTaskSession(_ClaudeChatStream):
         self.thread = session
         return reply
 
-def _codex_info(executable, environ, model, effort):
+def _codex_info(executable, environ, model, effort, role="task-interviewer"):
     """Read supported account metadata in memory. No threads, turns or raw stdout on disk."""
     from . import runner
     with tempfile.TemporaryDirectory(prefix="bb-account-") as cwd:
-        argv = AGENTS["codex"].argv(executable, "task-interviewer", model=model, effort=effort, deny="[]")
+        argv = AGENTS["codex"].argv(executable, role, model=model, effort=effort, deny="[]", blind=role=="task-requester")
         p = runner.spawn(argv, cwd, agent_env(environ), subprocess.PIPE, subprocess.DEVNULL, stream=True)
         events = queue.SimpleQueue()
         def receive():
@@ -1130,8 +1130,8 @@ def _codex_info(executable, environ, model, effort):
             p.stdin.close()
             p.stdout.close()
 
-def _codex_allowance(executable, environ, model, effort, salt, *, credits=False):
-    data = _codex_info(executable, environ, model, effort)
+def _codex_allowance(executable, environ, model, effort, salt, *, credits=False, delivery=False):
+    data = _codex_info(executable, environ, model, effort, "task-requester" if delivery else "task-interviewer")
     config, servers = data["config/read"]["config"], data["mcpServerStatus/list"]
     invalid_if((config.get("forced_login_method") != "chatgpt" or config.get("model_provider") != "openai"
             or config.get("openai_base_url") or config.get("model_providers")
@@ -1171,6 +1171,18 @@ def _codex_allowance(executable, environ, model, effort, salt, *, credits=False)
                    or fallback.get("individualLimit") != limit or limit["unit"] != "credit" or boundary <= time()
                    or not 0 <= used < total or not 0 < limit["remainingPercent"] <= 100,
                    "workspace credit allowance unverified")
+        if delivery:
+            # This adapter runs only tool-free turns on a single credit pool. A new
+            # window or an additional applicable limit needs its own budget guard.
+            invalid_if(config.get("model")!=model or config.get("model_reasoning_effort")!=effort
+                       or config.get("project_doc_max_bytes")!=0
+                       or any(config["features"].get(k) is not False for k in
+                              ("shell_tool","unified_exec","code_mode_host","multi_agent","multi_agent_v2","fast_mode"))
+                       or any(p.get(k) is not None for p in (base,fallback) for k in ("primary","secondary"))
+                       or any(k!="codex" and p and p.get("normalModelSlug") in (None,model) for k,p in pools.items())
+                       or base.get("limitId") not in ("codex",None) or base.get("normalModelSlug") not in (model,None)
+                       or any(v.get("autoReloadEnabled") for v in (rates,base,base["credits"])),
+                       "unsupported delivery profile or additional limit")
         return dict(account=hashlib.sha256((salt+rates["accountId"]).encode()).hexdigest(),plan=plan,paid=True,
                     used=used,limit=total,reset=reset,period_end=boundary,at=time())
     windows = {}

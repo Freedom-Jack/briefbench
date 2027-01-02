@@ -1413,6 +1413,8 @@ def interactive_screen(recipe, tasks, args):
 
 def main(argv=None) -> int:
     argv = sys.argv[1:] if argv is None else argv
+    if not argv or argv[0]=="shared":
+        return load_script("shared_study.py")["main"](argv[1:] or ["catalog"], public_labels)
     if argv and argv[0]=="acceptance":
         run_acceptance = load_script("acceptance.py")["main"]
         if "--report" in argv and not {"--json", "--help", "-h"} & set(argv):
@@ -1429,7 +1431,7 @@ def main(argv=None) -> int:
     if argv and argv[0] in ("preview", "screen", "article", "receive"):
         return load_script("screen.py")["main"](argv, ROOT, public_labels)
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--bench", type=Path, default=RECIPE, help="the bench's recipe (default bench/bench-2-codex.json)")
+    parser.add_argument("--bench", type=Path, default=RECIPE, help="historical recipe commands only (default bench/bench-2-codex.json)")
     commands = parser.add_subparsers(dest="command", required=True)
     subs = {name: commands.add_parser(name, allow_abbrev=name != "interactive", help=label)
             for name, label in cli.ARGUMENTS["bench"].items()}

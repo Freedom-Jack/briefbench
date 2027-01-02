@@ -34,7 +34,7 @@
     "--alpha": {"type": "float", "default": 0.05, "help": "two-sided sign test level (default 0.05)"}
   },
   "workflows": {
-    "bench": ["bench.py", "prepare, run or report the shared development bench"],
+    "bench": ["bench.py", "list twelve core tasks or prepare, run or report a development comparison"],
     "test": ["user_entry.py", "read an article, inspect results or manage choices in Brief"],
     "tasks": ["run_tasks.py", "run a frozen task list"],
     "review": ["review_briefs.py", "review brief fidelity with outcomes hidden"],
@@ -136,6 +136,7 @@
     "development-study": ["study-mode"]
   },
   "bench": {
+    "shared": "browse the default twelve tasks, compare matched deliveries or review a bank change",
     "acceptance": "freeze a complete assignment and compare both deliveries including quality",
     "preview": "look up a claim or plan a private comparison without any model calls",
     "screen": "plan or resume a frozen paired development screen",
