@@ -3015,6 +3015,8 @@ function chooseLanguage(preferred) {
   if (pageLanguage(location.search, preferred, document.documentElement.lang, navigator.language)==="zh") {
     document.documentElement.lang = "zh-CN";
     for (const el of document.querySelectorAll("[data-zh]")) el.textContent = el.dataset.zh;
+    const guide = document.getElementById("helper-guide");
+    guide.href = guide.href.replace("using-brief.md#connect-the-helper", "using-brief.zh-CN.md#连接本地助手");
     document.querySelector(".skip-link").textContent = "跳到结果";
     document.querySelector(".dismiss").setAttribute("aria-label","关闭");
     document.getElementById("keep").setAttribute("aria-label","在示例中使用这项技巧");

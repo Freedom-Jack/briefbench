@@ -6,7 +6,7 @@ Brief is one opt-in skill. Keep using ordinary language. You decide which techni
 
 ## Install one copy
 
-Extract [Brief 1.0.0](https://github.com/Freedom-QX/briefbench/releases/download/brief--v1.0.0/brief-1.0.0.zip) or copy the whole [brief folder](../skills/brief). Check the files before installation, especially the bundled Python helper. The [release notes](https://github.com/Freedom-QX/briefbench/releases/tag/brief--v1.0.0) include the ZIP checksum.
+Extract [Brief 1.1.0](https://github.com/Freedom-QX/briefbench/releases/download/brief--v1.1.0/brief-1.1.0.zip) or copy the whole [brief folder](../skills/brief). Check the files before installation, especially the bundled Python helper. The [release notes](https://github.com/Freedom-QX/briefbench/releases/tag/brief--v1.1.0) include the ZIP checksum.
 
 | Host | Where `SKILL.md` belongs | How to start |
 | --- | --- | --- |
@@ -63,6 +63,21 @@ Use `/brief:brief` after installing the plugin. [Plugin documentation](https://c
 
 </details>
 
+## Connect the helper
+
+Brief 1.1 returns the prepared request to the same conversation before doing the task. Use the bundled local helper with Python 3.10+ for this step and for article selection. The ZIP does not change your settings. If your host already passes private standard input directly, you can use that channel instead.
+
+For the manual folders above, run **only the line for your host** in PowerShell or a macOS/Linux shell. Use a trusted Python executable, replacing `python` with `python3` or its absolute path if necessary. For a plugin install, substitute the verified installed helper path. If a server named `brief` already exists, check its path and update its arguments in the host instead of adding a second copy.
+
+```sh
+codex mcp add brief -- python -I -B -S "$HOME/.agents/skills/brief/scripts/personal.py" serve --allow-save
+claude mcp add --scope user --transport stdio brief -- python -I -B -S "$HOME/.claude/skills/brief/scripts/personal.py" serve --allow-save
+```
+
+Reopen the host and ask Brief to show your choices. The helper is local to this account. [Codex](https://developers.openai.com/codex/mcp/) and [Claude Code](https://code.claude.com/docs/en/mcp) may ask permission for tools. Keep confirmation prompts enabled for `brief_confirm`. Omit `--allow-save` for read-only use, including previews. The helper checks the preview and current record. The host is responsible for asking you before it calls the write tool.
+
+Article text goes directly to the helper once per list. Later calls use a menu reference, then a preview reference. The helper retains only the verified choices and source fingerprints between calls. The host may retain tool inputs and outputs. If the connection is lost, review the list again. Avoid putting an article in a shell command or relaxing permissions to get past a refusal.
+
 ## One skill, two uses
 
 Use `$brief` for daily work and `$brief --bench` for articles, selection and optional comparisons. Reading and choosing work with the installed skill alone.
@@ -112,6 +127,12 @@ These examples describe intent. Actual wording and fit depend on the host model.
 - The helper stores your choices, source and passage fingerprints, the original baseline data and approval records in `~/.briefbench/`. A trusted, absolute `BRIEFBENCH_HOME` can override that location. Keep it private and outside Git. On a shared machine use your own account. Never put secrets or an article in the rule itself.
 - The helper checks literal support and exact approvals. The host interprets meaning. You should reject any drift between a passage and the proposed rule. A matching file hash does not authenticate a source or prove a good interpretation.
 - Forgetting a rule stops future use through the shared record. Old approval receipts, backups, chat history and separate experiments can still exist. Removing the installed folder alone leaves the private records intact.
+
+## Several sources and upgrades
+
+Give Brief several articles together and choose by number or ask to keep all eligible choices. Check the source labels, conditions and exceptions before confirming the batch. Two sources can support the same action. Brief applies it once. Removing one source keeps the other. Different conditions stay separate.
+
+Brief 1.1 stores choices separately from the core instructions. Back up your preferences and use the same version on both hosts sharing them. Reading a 1.0 record leaves it untouched. The first confirmed migration or edit keeps a copy of that record. Earlier clients cannot edit the new format. See the [100-action example and limits](skill-acceptance.md#rc3).
 
 ## Check the result
 

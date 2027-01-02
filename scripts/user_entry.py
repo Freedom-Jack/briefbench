@@ -628,6 +628,10 @@ def kept(screen, home):
         return None
     try:
         r = screen["read_input"](path)
+        if r.get("format")==2:
+            verified = treatments._preference_files(path)
+            require(treatments.files_sha256(verified)==r["candidate"], "Saved choices changed. Review again.")
+            return r
         files = compose(screen, {k:v.encode() for k,v in r["base"].items()}, r["rules"])
         require(r["format"]==1 and treatments.files_sha256(files)==r["candidate"], "Kept rules changed. Inspect your private record.")
         return r
@@ -647,7 +651,7 @@ def handoff(key):
     selected = treatments.select_daily(ROOT, os.environ)
     require(selected.source == "private" and selected.private_sha256 == key,
             "This comparison snapshot no longer matches the approved record.")
-    raw = selected.files["SKILL.md"]
+    raw = treatments.preference_text(selected.files)
     return card("handoff", None, [("Private folder", str(selected.path)), ("Package SHA-256", key),
         ("Scope", "Use only for this explicit invocation. Native activation unknown. No installation changed."),
         ("SKILL.md", displayable(raw.decode()))], sha256=key, skill_sha256=hashlib.sha256(raw).hexdigest(),
@@ -674,7 +678,7 @@ def status(screen, saved=None, reported=None):
     record = kept(screen, home)
     stored = (record or {}).get("rules", [])
     chosen = [r for r in stored if r.get("kind")!="start"]
-    start = "blank" if len(chosen)!=len(stored) else "public"
+    start = (record or {}).get("start","blank" if len(chosen)!=len(stored) else "public")
     for r in chosen:
         rules.append((f"Kept {r['id']}", f"Personal {r.get('kind','wording')} untested · kept {r['kept']}"))
         rules.append((f"Source {r['id']}", f"{TEXT['verdicts'][r['verdict']]} · {r['evidence']}"))
@@ -769,7 +773,15 @@ def change(args, screen, labels):
         rules = [r for r in rules if r["id"] != args.undo]
     else:
         require(record, "There are no kept rules to reapply.")
-    files = compose(screen, base, rules)
+    portable = ((record or {}).get("storage")=="preferences" or
+                (not record and args.kind and treatments.PERSONAL in base))
+    modern = portable and hashlib.sha256(base[treatments.PERSONAL]).hexdigest()==treatments.BUNDLED[treatments.PERSONAL]
+    if modern:
+        blank = (record or {}).get("start")=="blank" or any(r.get("kind")=="start" for r in rules)
+        rules = [r for r in rules if r.get("kind")!="start"]
+        files = treatments.choice_snapshot(base,([{"kind":"start"}] if blank else [])+rules)
+    else:
+        files = compose(screen, base, rules)
     key = treatments.files_sha256(files)
     action = "keep" if args.keep else "undo" if args.undo else "rebase"
     review = digest([action, args.keep or args.undo, before, key])
@@ -791,8 +803,10 @@ def change(args, screen, labels):
             "Missing or changed preview. Review --preview again and supply its --expect hash with --yes.")
     log.prepare(os.environ)
     updated = dict(format=1, base={k:v.decode() for k,v in base.items()}, rules=rules, candidate=key)
-    if (record or {}).get("storage")=="preferences" or (not record and args.kind and treatments.PERSONAL in base):
+    if portable:
         updated["storage"] = "preferences"
+    if modern:
+        updated.update(format=2,start="blank" if blank else "public")
     treatments.keep_daily(ROOT, os.environ, current, files, updated, reported=args.brief_dir)
     return card("saved", args.keep or args.undo, lines + [
                 ("Daily use", "Call Brief as usual. It checks the choices that fit each request.")],

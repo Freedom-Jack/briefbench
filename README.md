@@ -13,16 +13,16 @@ Give Brief an article and choose which techniques to save. Next time, call Brief
 
 ## Install
 
-*The [baseline version of Brief](skills/brief/SKILL.md) works right away. You can use it before saving any techniques.*
+*You can start with the built-in defaults or a blank Brief. Save techniques whenever you like.*
 
-[**Download Brief 1.0.0**](https://github.com/Freedom-QX/briefbench/releases/download/brief--v1.0.0/brief-1.0.0.zip) and extract the `brief` folder, or copy [`skills/brief`](skills/brief). Put it in the location below and reopen your host.
+[**Download Brief 1.1.0**](https://github.com/Freedom-QX/briefbench/releases/download/brief--v1.1.0/brief-1.1.0.zip) and extract the `brief` folder, or copy [`skills/brief`](skills/brief). Put it in the location below.
 
 | Host | Folder after installation | Invoke |
 | --- | --- | --- |
 | Codex | `~/.agents/skills/brief/` | `$brief` |
 | Claude Code | `~/.claude/skills/brief/` | `/brief` |
 
-Install just Brief. Saving choices across sessions needs Python 3.10+ and local file access. [Install options & help →](docs/using-brief.md)
+**[Connect the local helper once →](docs/using-brief.md#connect-the-helper)** Use Python 3.10+ and reopen your host. Brief can then prepare your request in the same conversation and save the techniques you confirm.
 
 ## Try it
 

@@ -613,8 +613,17 @@ the approval, raw events and private source on the execution machine.
   `brief.adopted` flag stays false. The marker is local evidence of a
   decision, with no signature or authority to publish. None of these
   files travel with a portable receipt.
-- Personal choices use the same private package check with `next` set to
-  `user kept` and no studies. The local `brief-kept.json` format stays at 1.
+- Personal choices preserve the private approval check. Portable format 2
+  keeps `start` (`public` or `blank`) separate from the ordered `rules`.
+  The approved identity includes a virtual `brief-choices.json` member when
+  any selection or blank start is active. It binds the ordered source IDs,
+  kinds, actions and optional labels. No such file is installed or executed.
+  A source ID binds the passage fingerprints and rule. Equivalent sources can
+  share one daily action without losing their individual removal IDs.
+  The approved record stays within 1 MiB. Migration preserves the original
+  bytes under a content-addressed backup before replacing the record.
+- Legacy format 1 keeps the original private package check with `next` set to
+  `user kept` and no studies. The local record is `brief-kept.json`.
   Each rule keeps its rendered text. Optional `kind` distinguishes wording
   (the historical default), setting, command, tool and workflow. Rebuilding
   uses the saved text verbatim. The private `test --handoff` card includes
