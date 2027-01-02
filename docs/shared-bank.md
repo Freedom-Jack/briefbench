@@ -116,6 +116,22 @@ The last command previews a narrow comparison with four worker turns at most. Re
 
 ### Select work by the likely failure
 
+Start from a concrete mistake that could change a decision. Check the original advice and the status of equivalent entries first. The site catalog and the historical command registry have different IDs. Keep a site-only ID in the private rationale, use the original URL and paragraph, and check the corresponding historical holds. A different ID cannot clear a hold.
+
+For example, if both requests already supply a belief and the underlying records, the following is a **preview** of an assumption check. Choose the real paragraph in the verified local copy. Keep the extra instruction confined to challenging that belief.
+
+```sh
+uv run --locked briefbench bench shared study assumptions --worker codex --edition core \
+  --question technique --factor prompt --primary correctness --minimum 2 \
+  --technique R08 --source "$SOURCE" --paragraph "$PARAGRAPH" \
+  --change "$CHANGE" --rationale "$NOTE" --case cycles=target --case sourcing=target \
+  --case cycles-boundary=boundary --case sourcing-guard=guard
+```
+
+One target pair can disclose a failure for two calls. A full screen needs two distinct target families with plausible room on the primary measure, a close boundary and a guard. Here the smaller correction allowance may leave the original direction settled, and zero capacity should rule out savings. The four pairs cost eight worker calls. A final-check instruction for writing could instead use the two drafts, a residence switch and a label-only handoff. Check the source's model exceptions and disclose any transfer. Keep all three masked readers. When the requested behavior needs retrieval, native tools, a setting, several exchanges or a real recipient, leave that outcome open.
+
+Before freezing, identify the strongest ordinary solution, the harmful shortcut and what result would change the recommendation. Prefer one family for diagnosis. Include neighbors only when their changed fact tests the stated boundary or protects a real obligation. Never relabel a neighbor to count it as an independent target. A useful program benchmark also needs the right traffic mix. Report single-gap and batch work separately when the deployment mix differs. For booklet layout, charge the fixed index check separately and skip layout research when only content preservation matters.
+
 Each row is a distinct family. Select the neighboring case only when the comparison needs it. Each neighbor is a related input from the same generator as its target. They never add another independent family. Use a standard CPython 3.15 checkout and the tested read-only sandbox for program replay. No worker can use tools. All decisions use inline facts.
 
 | Group and ID | Qualification | Among qualified deliveries | Neighbor to inspect |
@@ -139,11 +155,19 @@ Writing adds three reader calls per comparison. For one pair that makes five cal
 
 ### Trace, repeat and retire
 
+1. Look up close tasks and prior failures first. Ask a reader who has seen only the request and output contract to specify success, an acceptable alternative and a consequential near miss. Resolve conflicting readings before calibration.
+2. Derive a second solution or bound without consulting the key. Try both the alternative and the near miss through the delivery path. Change a decisive fact, vary an irrelevant one and inspect label patterns across draws. A generator can inadvertently reveal an answer.
+3. Separate the number of assigned products from checks inside one product. Distinguish ties at a proven optimum, avoidable cost, subthreshold differences and disputed readings. Diagnose shared failures against independent witnesses. Preserve minority votes. Demonstrate that a cheaper recipe retains the same decision before relying on it. Measure fresh usage and omitted calls separately.
+4. Reserve unseen material before development and confirm changed work in fresh sessions. If only a hidden qualification check changes, replay the stored products and retain both readings. Changes to the request, distribution or objective require fresh comparisons. Reuse old observations descriptively only after checking version, actual inputs, grader and settings. Only a verified compatible whole roster can supply new controls.
+5. Expand only for a measured gap, repeated ceiling, contamination, excessive cost or failed grading. Prefer fixing the check or replacing the weak task, then consolidate duplicates. Keep the previous checkout and results. Require independent review before admission. Nothing here changes the daily skill.
+
 The fictional materials and graders were written for this edition. Eleven families draw on the specified tasks in [SkillsBench](https://github.com/benchflow-ai/skillsbench/tree/c4fd665ad7221c9071263668fd77adf6ad3703d7/tasks) under Apache-2.0. The part after `skillsbench:` in `origin` selects that task's directory. Read its `task.md` and `verifier/test_outputs.py`. The shelf problem draws on the [irregular packing task](https://github.com/Wendystar0628/AI-All-Round-Bench/blob/c937efe37f2367308a736b211e991d15dec0e8ce/topics/十项高难/statements/NP困难算法/三维不规则排样.md) and [grading guide](https://github.com/Wendystar0628/AI-All-Round-Bench/blob/c937efe37f2367308a736b211e991d15dec0e8ce/topics/十项高难/grading/NP困难算法/三维不规则排样/说明.md) in AI All-Round Bench under MIT. Upstream files and answers are unnecessary at runtime. Claims are limited to these reduced decisions. File extraction, large datasets, interaction and production performance remain open.
 
 A private `--sample-file FILE` draws a related synthetic instance. Seal a short private seed before examining results. Keep the seed, generated inputs and preview details outside Git. An unseen draw with fresh isolated sessions can check whether a result persists. A common generator still limits independence. Separate the development screen from any confirmation and never adjust a case to recover a preferred winner.
 
 Use `bench shared author candidate --edition core --need "$NEED" --worker codex` to check overlap with the twelve public targets. The author and the independent reviewer receive the same versioned public inventory. The reviewer never receives the author's nearest ID. Only agreement on a listed target supports reuse. Preview with `--explain` privately to inspect the inventory. Adjacent cases and private draws stay out. A new proposal still needs manual review and cannot enter a core study through `--addition`.
+
+Version 10 specifies how many distinct entries each type of flag covers in the handoff, including the label-only guard. Multiple flag events could otherwise refer to one entry. The required delivery is the number of distinct entries. Preserve earlier ballots separately and check the revised materials afresh.
 
 Version 9 extends qualification to empty string IDs, signed and large minute values, and a long redirect shared by the entry and an option. The six additional cases per program carry no quality weight. Replay versions 5–8 on their sealed workloads. Passing these finite checks cannot establish correctness on every input.
 

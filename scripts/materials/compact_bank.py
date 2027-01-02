@@ -12,9 +12,9 @@ obj, string = schema["obj"], schema["string"]
 integer = dict(type="integer")
 number = dict(type="number")
 text = obj(content=string())
-EDITION = "compact-deliveries/9"
-VERSIONS = dict(citations=2, crates=2, invite=2, handoff=2, line=4, bikes=5,
-                cache=8, bills=8, cycles=8, sourcing=8)
+EDITION = "compact-deliveries/10"
+VERSIONS = dict(citations=2, crates=2, invite=2, line=4, bikes=5,
+                cache=8, bills=8, cycles=8, sourcing=8, bursts=9, dialogue=9)
 GROUPS = dict(repair=("bursts", "dialogue"), review=("cache", "line"), data=("cycles", "sourcing"),
               records=("citations", "bills"), capacity=("crates", "bikes"), writing=("invite", "handoff"))
 PARTS = {g: runpy.run_path(str(HERE/("compact_"+("plans" if g=="capacity" else g)+".py"))) for g in GROUPS}

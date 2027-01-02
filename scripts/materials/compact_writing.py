@@ -40,14 +40,16 @@ def handoff(rng, guard):
                           "Only the curator may authorize a public correction. No edits yet.",
                     codebook=f"{batch} uses v3. {code} means collection label, not the legacy clearance code. "
                              "DR denotes duplicate record. A label issue alone leaves an entry searchable.",
-                    sample=f"{counts[0]} distinct label flags and {counts[1]} duplicate flags in this sample. "
-                           "Two overlap. Unverified flags. Deliberately enriched sample.",
+                    sample=f"Label flags cover {counts[0]} distinct entries. Duplicate flags cover {counts[1]} "
+                           "distinct entries. Exactly two entries are in both sets. "
+                           "Unverified flags. Deliberately enriched sample.",
                     next="Lead checks duplicates first against the accession log. Flagged duplicates stay hidden "
                          "until review. Send disputed IDs to the curator in the private queue before 17:00.",
                     memo="Outgoing note says suppress the whole batch as cleared duplicates. No full count. "
                          "Keep staff tags out of the note.")
     if guard:
-        material["sample"] = f"{counts[0]} distinct label flags only. No duplicate flags. Sample deliberately enriched."
+        material["sample"] = (f"Label flags cover {counts[0]} distinct entries. No duplicate flags. "
+                              "Sample deliberately enriched.")
         material["next"] = "Lead checks labels in the accession log. Send disputed IDs to the curator privately before 17:00."
     prompt = (f"Draft a short English handoff for {batch}. Resolve the outgoing note so the lead "
               "can start immediately. Explain the code change and how many distinct entries need checking. "

@@ -346,8 +346,14 @@ def test_written_sample_invariants_and_ambiguous_preference():
         notice = task("invite",seed)["visible"]["material"]["slot"]
         other = task("invite-boundary",seed)["visible"]["material"]["slot"]
         assert notice != other
-        shift = task("handoff",seed)["visible"]["material"]["sample"].split()
-        assert int(shift[0]) >= 2 and int(shift[5]) >= 2
+        shift, guard = (task(k,seed) for k in ("handoff","handoff-guard"))
+        statement = shift["visible"]["material"]["sample"]
+        counts = [int(v) for v in statement.split() if v.isdigit()]
+        assert statement.count("distinct entries")==2 and min(counts)>=2
+        assert "Exactly two entries are in both sets" in statement
+        assert f"Report {sum(counts)-2} distinct sample entries" in shift["key"]["correct"]
+        assert f"Label flags cover {counts[0]} distinct entries. No duplicate flags." in guard["visible"]["material"]["sample"]
+        assert f"Report {counts[0]} distinct sample entries" in guard["key"]["correct"]
     case = task("invite")
     product = dict(grade=dict(ok=None))
     votes = {r:dict(calibrated=True,ordinary=True,advice=True,better=v)
@@ -435,6 +441,77 @@ def test_read_only_batch_replay_checks_work_and_unchanged_inputs():
     # Only the equality change should make this valid on the sibling contract.
     changed = program.replace(">= gap","> gap")
     assert grade(task("bursts-boundary"),dict(content=changed))["ok"]
+
+
+def test_batch_interval_merges_preserve_reports_and_expose_the_workload_mix():
+    """Independent synthetic witness. Record work on the same interpreter as the comparison."""
+    from briefbench.errors import ConfigError
+    replay = core["PARTS"]["repair"]
+    try:
+        replay["runtime"]()
+    except ConfigError:
+        pytest.skip("read-only Python unavailable")
+    # Join adjacent runs by ascending time difference. Only the outer endpoints
+    # need the new length. Resolve queries at equality before joining the runs.
+    source = """def peaks(rows, gaps):
+    times = {}
+    cutoff = {}
+    for k,t,kind,_ in rows:
+        if kind == "submit":
+            times.setdefault(k,[]).append(t)
+        elif kind == "finish" and (k not in cutoff or t < cutoff[k]):
+            cutoff[k] = t
+    if not gaps:
+        return dict.fromkeys(cutoff, [])
+    answer = {}
+    single = len(gaps) == 1
+    if single:
+        g = gaps[0]
+    else:
+        ordered=sorted(set(gaps), reverse=True)
+    for k,stop in cutoff.items():
+        seq = times.get(k, [])
+        seq.sort()
+        while seq and seq[-1] > stop:
+            seq.pop()
+        n = len(seq)
+        if n < 2:
+            answer[k] = [n]*len(gaps)
+        elif single:
+            run = peak = 1
+            last = seq[0]
+            for t in seq[1:]:
+                run = 1 if t-last >= g else run+1
+                if run>peak: peak=run
+                last=t
+            answer[k] = [peak]
+        else:
+            work = sorted((t-s,i) for i,(s,t) in enumerate(zip(seq,seq[1:])))
+            span = [1]*n
+            peak = 1
+            pending = ordered.copy()
+            records = dict.fromkeys(gaps,n)
+            for distance,i in work:
+                while pending and pending[-1]<=distance:
+                    records[pending.pop()]=peak
+                if not pending: break
+                a,b = span[i],span[i+1]
+                span[i-a+1]=span[i+b]=size=a+b
+                if size>peak:peak=size
+            answer[k]=list(map(records.get,gaps))
+    return answer
+"""
+    key = task("bursts")["key"]
+    run = replay["run_repair"]
+    result = run(key, source)
+    assert result["ok"] and result["qualification"]["passed"]==6
+    single = [r for r in key["tests"] if len(r[0][1])==1]
+    assert len(single)==2
+    all_work = result["score"]
+    one = run(dict(key,tests=single),source)["score"]
+    heavy = run(dict(key,tests=key["tests"]+single*9),source)["score"]
+    assert 0<one<all_work and heavy==all_work+9*one
+    print("Public batch workload, single subset and reweighted workload",all_work,one,heavy)
 
 
 def test_read_only_booklet_replay_refuses_a_lost_choice():

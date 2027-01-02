@@ -400,6 +400,25 @@ def test_fresh_families_and_matching_roles_needed_even_on_success():
     assert not rule(rows)
 
 
+def test_core_screen_can_distinguish_gain_harm_dispute_and_failure():
+    # The same four deliveries, with only one decision or measurement changing.
+    core = flow["compact"]
+    tasks = [core["task"](k) for k in ("cycles","sourcing","cycles-boundary","sourcing-guard")]
+    def decide(states,primary="correctness"):
+        def product(code):
+            return dict(grade=dict(ok=code!="x", score=int(code) if code.isdigit() else None))
+        rows = [flow["paired"](t,product(a),product(b),{}) for t,(a,b) in zip(tasks,states.split())]
+        return flow["layers"](dict(primary=primary,minimum=2,readers=0),rows)
+    assert decide("x1 x1 11 11")["rule_met"]
+    assert decide("11 11 11 11")["assessment"]=="no demonstrated increment"
+    assert decide("x1 x1 11 1x")["assessment"]=="hold for harm"
+    assert decide("x1 x1 xx 11")["assessment"]=="inspect shared failure"
+    assert decide("21 21 11 11","quality")["rule_met"]
+    assert decide("21 21 11 1?","quality")["assessment"]=="unresolved"
+    loss = decide("21 21 11 12","quality")
+    assert loss["harm"]==["sourcing-guard"] and not loss["rule_met"]
+
+
 def test_current_pin_or_original_receipts_required_for_work(host):
     p = host.freeze("same","--case","increase=target")
     home = log.data_dir(os.environ)/"shared/same"
