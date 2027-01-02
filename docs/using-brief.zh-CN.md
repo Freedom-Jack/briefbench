@@ -4,7 +4,7 @@
 
 ## 装一次
 
-[下载 Brief 1.0.0](https://github.com/Freedom-QX/briefbench/releases/download/brief--v1.0.0/brief-1.0.0.zip) 并解压，或把完整的 [`brief` 文件夹](../skills/brief)复制到常用工具的技能目录，重新打开对话。[发布说明](https://github.com/Freedom-QX/briefbench/releases/tag/brief--v1.0.0)提供 ZIP 校验值。保留文件夹里的 `SKILL.md`、`scripts/personal.py`、`agents/openai.yaml` 和 `LICENSE`。每个工具只装一份，先备份已有的本地修改。
+[下载 Brief 1.1.0](https://github.com/Freedom-QX/briefbench/releases/download/brief--v1.1.0/brief-1.1.0.zip) 并解压，或把完整的 [`brief` 文件夹](../skills/brief)复制到常用工具的技能目录。[发布说明](https://github.com/Freedom-QX/briefbench/releases/tag/brief--v1.1.0)提供 ZIP 校验值。保留文件夹里的 `SKILL.md`、`scripts/personal.py`、`agents/openai.yaml` 和 `LICENSE`。每个工具只装一份，先备份已有的本地修改。
 
 | 工具 | 安装后应能找到 | 调用 |
 | --- | --- | --- |
@@ -12,6 +12,21 @@
 | Claude Code | `~/.claude/skills/brief/SKILL.md` | 输入 `/brief` |
 
 也可以通过[插件安装](using-brief.md#install-one-copy)。Claude Code 的插件入口是 `/brief:brief`。下文用 Codex 的 `$brief` 举例，换工具时替换开头即可。
+
+## 连接本地助手
+
+Brief 1.1 在动手前会先把改写稿送回原对话。日常交稿和文章选招都可以用包内的本地助手，需要 Python 3.10 或更新版本。解压不会替你改配置。已有独立的私有标准输入通道时，也可以用它。
+
+按上表手动安装后，打开 PowerShell 或 macOS、Linux 终端，**只运行你所用工具对应的那一行**。请使用可信的 Python，必要时把 `python` 换成 `python3` 或绝对路径。插件用户请换成已核对的安装路径。如果已有名为 `brief` 的连接，核对路径并在原配置中更新参数即可。
+
+```sh
+codex mcp add brief -- python -I -B -S "$HOME/.agents/skills/brief/scripts/personal.py" serve --allow-save
+claude mcp add --scope user --transport stdio brief -- python -I -B -S "$HOME/.claude/skills/brief/scripts/personal.py" serve --allow-save
+```
+
+重开工具，问 Brief“我选了哪些技巧？”即可检查连接。上面的配置对当前用户生效。[Codex](https://developers.openai.com/codex/mcp/) 和 [Claude Code](https://code.claude.com/docs/en/mcp) 可能会询问工具权限。建议保留对 `brief_confirm` 的权限提示。去掉 `--allow-save` 仍能日用和预览，无法写入。助手会校验预览和当前记录，是否已取得你的同意由对话工具负责核实。
+
+原文随清单直接交给本地助手一次，后续只用清单和预览的编号。助手在调用之间只保留核对过的选项和来源指纹。对话工具可能保留调用记录。连接中断后需重新核对清单。遇到拒绝时，别把原文写进命令或放宽权限。
 
 ## 两种用法，始终是同一个 Brief
 
@@ -59,6 +74,12 @@ $brief --bench 这段话里有哪些提示技巧？先列出来，暂时不保�
 ## 核对实际结果
 
 保存一条规则后，可以在新对话里用平常的请求试一次，再看成品是否用上了它。要求逐字引用、固定末行或严格格式时，请核对最终文本。双端检查中，Claude Code 偶尔多加了核对要求或结尾说明。能读到已选规则，也不能证明每处修改都落实到了结果里。[查看验收范围](skill-acceptance.md#native-observations-on-1-january-2027)
+
+## 多篇文章一起选和升级
+
+把几篇文章一起交给 Brief，告诉它想学哪些，或直接说“能用的都要”。核对每项的来源、条件和例外，再确认整份清单。两个来源支持同一做法时，日常只用一次。撤销一个来源后，另一个仍然有效。适用条件不同的技巧分开保留。
+
+Brief 1.1 把已选技巧与基础指令分开保存。升级前先备份自己的记录，并让共用清单的两个客户端使用同一版本。读取 1.0 记录不会改写它。首次确认迁移或修改时会保留原文件备份。旧版无法修改新格式。[查看 100 条技巧的实测范围](skill-acceptance.md#rc3)。
 
 ## 查看和撤销
 

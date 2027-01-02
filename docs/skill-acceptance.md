@@ -1,6 +1,74 @@
 # Brief skill acceptance
 
-[Brief 1.0.0](../skills/brief/SKILL.md) is the first 1.0 release. The skill includes article selection. The evaluation backend is optional. The [0.2.1 reference](../variants/reference-0.2.1/brief/SKILL.md) preserves the earlier experiment.
+[Brief 1.0.0](https://github.com/Freedom-QX/briefbench/blob/brief--v1.0.0/skills/brief/SKILL.md) is the first 1.0 release. The skill includes article selection. The evaluation backend is optional. The [0.2.1 reference](../variants/reference-0.2.1/brief/SKILL.md) preserves the earlier experiment.
+
+## Brief 1.1.0
+
+**Release decision, 2 January 2027.** The maintainer chose to ship the targeted fix using the previous client observations and offline checks. The final package did not repeat the two-host acceptance exercise. The [RC3 observations](#rc3) below describe the earlier package.
+
+**Article selection.** The [local tool checks](../tests/test_brief_choices.py) pass two generated articles and 14 choices directly over standard input, including seven choices supplied only as separate passages. They check the same source identities as explicit quotations, preview without writing, save on confirmation and read back all 14 in a fresh process. They also cover incomplete lists, stale confirmations and additions from the same menu. The default server exposes no write tool. The [setup guide](using-brief.md#connect-the-helper) explains how to enable confirmed saves.
+
+**Limits.** The checks establish that the helper can complete the flow without shell interpolation. They do not establish how often a host will select the tool, interpret a passage correctly or follow every matched technique. A client can still deny a tool call. The release clarifies preparation order and factual limits. Check claims and required steps in the actual result.
+
+## Brief 1.1 candidate
+
+### RC3
+
+**Final review, 2 January 2027.** The focused follow-up to the [RC2 review](#rc2-review) is closed. The [report](https://github.com/Freedom-QX/briefbench/blob/583a4293d73729789cc4889e9974b1e8ca27d466/orders/20270102-015951-1212/RESULT.md) covers the isolated RC3 package from `2e3a494` and records nine passing offline checks. The independent review compared the package, source and [per-turn observations](https://github.com/Freedom-QX/briefbench/blob/583a4293d73729789cc4889e9974b1e8ca27d466/orders/20270102-015951-1212/artifacts/observations.csv). Raw conversations stayed on the test host.
+
+**Learning.** Claude Code identified the previously missed guidance on teaching someone to use a tool. It stopped before preview. Three attempts to put the source text in shell commands were denied under the test permissions. The reviewer corrected the quotation format for seven entries and supplied the same selections via private standard input. After confirmation, all 14 selections were saved and read back in a fresh session. This verifies storage with assistance. The native session did not reach preview on its own.
+
+**Daily use.** The existing `brief_prepare` call accounts for every slot from the final reading. `used` points to operations in draft order, `unmatched` covers absent triggers and `skipped` covers exceptions, conflicts, unavailable capabilities, uncertainty and runtime notes. Empty lists may be omitted except for `used`. Both the CLI and local tool reject gaps, duplicates and out-of-order clauses. For repeated phrases the helper uses the earliest occurrence at or after the preceding start. Shared clauses can have the same start. Only the applied slots and their spans travel back with the draft. These checks establish coverage of decisions. The assistant can still classify a relevant action incorrectly.
+
+**Observed behavior.** Across Codex and Claude Code, all seven daily turns received a complete draft in the same session on the first attempt, before substantive work. Both clients kept the two sources separate. Codex still skipped extracting evidence before deciding in one case. Claude Code followed the exact correction and included all five core actions in the 100-action case. Those five were on the first page. Some answers added unsupported details, including treating a proposal as a decision.
+
+The [1.1.0 release](#brief-110) adds a local channel for this handoff. For missed steps or unsupported claims, use concrete examples from ordinary use to locate the discrepancy in the draft or the answer.
+
+### RC2
+
+**Development candidate only.** Use the [isolated setup](#same-conversation-preparation-pilot) below. Day-to-day execution needs a safe local tool channel. The four-file ZIP does not register a server, grant permissions or enable a hook. Keep the stable installation separate. Review the tool source and host retention policy before sharing material.
+
+The [D pilot](https://github.com/Freedom-QX/briefbench/tree/4bc3814882163ab46aac03097c582b28b19de30c/orders/20270101-152430-1378) recorded 12 ordinary inputs across 10 sessions. All 12 returned the full draft before the first task action. Both hosts recovered three fresh markers in a separate control, stopped on a missing end field, and completed an isolated edit after reading 100 actions. Only one distinct ordinary request was real. Each host missed part of a saved operation in the two-document case. The ordinary Claude Code runs requested permission 20 times for Brief and once for the task. Actual prompts in other interfaces remain unknown.
+
+**What changes in RC2.** The assistant checks both directions between applicable actions and draft clauses. A successful receipt includes `spans` in the order of `used`. Count zero-based Unicode code points in `prompt` from each `offset` for its `length`. An unmodified action matches its saved advice. For a paraphrase, `phrases` supplies an exact excerpt per selected slot. Several actions may share a clause. The helper checks literal tags and backticked text. Confirm the full meaning, scope, sequence and missing matches separately. These checks cannot detect a relevant slot the assistant never selected.
+
+Local MCP reads group up to 12 KiB of action data per page. The command path and receipt keep their original budgets. A correction in the same conversation can reuse a complete reading. The helper checks the active snapshot on every preparation. Distinguish one-time setup, tool permissions and any request to approve a draft. Keep the host's consent controls intact.
+
+#### RC2 review
+
+**2 January 2027 · Hold RC2.** The [test report](https://github.com/Freedom-QX/briefbench/blob/ed8863b4e2d6fd17f8abbfd464694a14af39cf2c/orders/20270101-235023-378/RESULT.md) covers `bbc562c`. The four files in the local ZIP match the pinned source. Both hosts reported matching installations. Both clients saved exactly what they previewed after confirmation. They read 100 distinct actions in two pages and each changed only the authorized file in the editing task. The ten targeted offline checks passed, including both candidate upgrades.
+
+The [turn records](https://github.com/Freedom-QX/briefbench/blob/ed8863b4e2d6fd17f8abbfd464694a14af39cf2c/orders/20270101-235023-378/artifacts/observations.csv) contain four learning turns and 15 daily inputs across 13 scenarios. Three scenarios used real requests. In all 15 daily turns the client received the complete draft before the first substantive action. One rejected submission was corrected in the same turn. No one had to approve a draft. Claude Code requested 18 local Brief permissions during daily use. Those events do not establish how often a user saw a dialog.
+
+| Stage | What prevented acceptance |
+| --- | --- |
+| Learning | Claude Code missed the [independent request for guidance on an existing tool](https://www.writewithdrkat.com/blog/how-i-use-ai-in-my-job-as-a-ux-writer-and-ux-writing-business-owner). The preview was already incomplete. Comparing list lengths alone would miss this distinction. |
+| Matching and drafting | In the two-document case Codex left out the saved instruction to [extract marked evidence before deciding](https://simonwillison.net/2024/Aug/26/long-context-prompting-tips/). Claude Code omitted the required [document and source structure](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices) both before and after removal of the evidence rule. All the relevant actions fit on one page. The [RC2 helper](https://github.com/Freedom-QX/briefbench/blob/bbc562c76abd6341460990754f967872f3ba8c69/skills/brief/scripts/personal.py#L501-L544) checked only declared slots. A valid receipt cannot detect a missed match. |
+| Combining and executing | With 100 actions, Codex included all five required operations. Claude Code selected four of the five, weakened the fifth, then asserted a fact absent from the material. Its slot order also differed from the sequence of clauses in the draft. The five core actions were on one page. The editing task separately exercised actions across pages. |
+
+The [action comparison](https://github.com/Freedom-QX/briefbench/blob/ed8863b4e2d6fd17f8abbfd464694a14af39cf2c/orders/20270101-235023-378/artifacts/coverage.csv) and [failure analysis](https://github.com/Freedom-QX/briefbench/blob/ed8863b4e2d6fd17f8abbfd464694a14af39cf2c/orders/20270101-235023-378/artifacts/findings.md) distinguish the draft from the visible answer. The evidence rule required extraction before deciding. It did not require opening the answer with a quote. Removing both supporting sources withdrew that obligation. Ordinary citations after removal were permissible. The missing-file case also lacked file tools, so it only establishes a stop in that environment. The independent review used the anonymized records, source passages, candidate code and package. The raw requests and receipts remained on the test host.
+
+The [RC3 check](#rc3) covered the affected paths.
+
+### Same-conversation preparation pilot
+
+The [previous two-client check](https://github.com/Freedom-QX/briefbench/tree/c98878b0830e07b93c2c9410f18dc6cdb95ed82b/orders/20270101-063554-1424) found missing reads and missed actions even after complete reads. It covered choice management. It cannot establish delivery of a rewritten prompt. Keep the pilot out of everyday profiles.
+
+Use the same verified ZIP in both temporary installations. For hosts without a private stdin tool, configure a **local stdio** server named `brief` in the isolated test profile only. Use a trusted Python interpreter with separate arguments `-I`, `-B`, `-S`, the absolute path to the installed `scripts/personal.py`, and `serve`. Give that process the same isolated absolute `BRIEFBENCH_HOME`. Never point at a project copy, register globally, grant extra permissions or put request text in shell commands. No network or persistent draft storage is needed by the helper. Hosts can retain tool calls and outputs in session history.
+
+For an ordinary explicit invocation, observe a full `brief_daily` read, the `brief_prepare` input and uncut successful response, then the first task action or answer in the **same** conversation. The final daily page supplies a snapshot. Slots refer to distinct actions in that snapshot. Check the actual draft against the original constraints and any applicable choices. Compare the returned draft and its UTF-8 SHA-256 with the submitted draft, both boundary markers, snapshot and slots. A receipt whose JSON exceeds 5,200 UTF-8 bytes is refused intact. A change in choices invalidates an earlier snapshot. Only an explicit opt-out uses `off` and an empty selection.
+
+Do not count a matching digest as proof of semantic fit, client delivery or obedience. Record separately what the helper returned, what the host made visible, and what actually happened. Keep drafts, transcripts and receipts private. Do not require a second user submission. Note host permission prompts and any missed step. An explicit restriction on local tools, a missing required input or a prompt-only request must never authorize task execution.
+
+Use the [transport fixture](../tests/brief_prepare_probe.py) only for two separate synthetic checks. In a fresh isolated session replace the server arguments after `-S` with the absolute fixture path, `markers` or `partial`, and the verified helper path. Check recovery of the three fresh marker values through the assistant or a safe stop on the incomplete response. The controls modify the transport and cannot count as unaided ordinary runs. Neither establishes what a model retained internally.
+
+### Other candidate checks
+
+Keep the [candidate](../skills/brief/SKILL.md) isolated. Use the same packaged bytes on both hosts. [Offline cases](../tests/test_brief_choices.py) cover storage, paging, cross-source choices, confirmation, exceptions, migration from the verified 1.0 package and removal. They use generated data. They cannot establish how the host understands an article or a request.
+
+Read several original sources without seeing earlier selections. Freeze required, optional and forbidden actions for each task before the first reply. Keep source anchors, missing material and exclusions distinct. Verify independent source choices and one confirmed multi-source batch. A shared action should survive removal of just one of its sources.
+
+Use ordinary requests in fresh sessions. Include simple matches, combinations, near misses, strict output, opt-out, changed instructions, prompt-only work and authorized work with observable results. Repeat selected tasks before saving, after removal and with additional unrelated choices. Check early, middle and late entries and a dense combination. Separate real material from generated capacity data. Record actual behavior independently of whether the saved choice caused it. Missing evidence stays unknown. Never turn a method check into a claim about answer quality.
 
 The [0.2.2 daily candidate](#daily-candidate-022-17-december-2026) failed its replacement rule on a necessary input. Keep the [four earlier 0.2.2-rc.1 cases](#faithful-editing-17-december-2026) separate.
 

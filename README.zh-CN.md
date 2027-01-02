@@ -13,16 +13,16 @@
 
 ## 安装
 
-*装好[基准版 Brief](skills/brief/SKILL.md) 就能用，无需先添加技巧。*
+*可以从默认设置或空白开始，随时再加技巧。*
 
-[**下载 Brief 1.0.0**](https://github.com/Freedom-QX/briefbench/releases/download/brief--v1.0.0/brief-1.0.0.zip) 并解压，或复制 [`skills/brief`](skills/brief)。把整个 `brief` 文件夹放到下表对应的位置，重新打开工具。
+[**下载 Brief 1.1.0**](https://github.com/Freedom-QX/briefbench/releases/download/brief--v1.1.0/brief-1.1.0.zip) 并解压，或复制 [`skills/brief`](skills/brief)。把整个 `brief` 文件夹放到下表对应的位置。
 
 | 工具 | 安装目录 | 调用 |
 | --- | --- | --- |
 | Codex | `~/.agents/skills/brief/` | `$brief` |
 | Claude Code | `~/.claude/skills/brief/` | `/brief` |
 
-只装一个 Brief。跨会话记住选择需要 Python 3.10+ 和本地文件访问权限。[使用指南](docs/using-brief.zh-CN.md)
+**[一次接好本地助手 →](docs/using-brief.zh-CN.md#连接本地助手)** 使用 Python 3.10 或更新版本，接好后重开工具。Brief 会在原对话里准备好请求，选中的技巧经你确认后才保存。
 
 ## 试一下
 
