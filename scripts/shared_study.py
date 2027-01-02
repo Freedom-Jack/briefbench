@@ -314,29 +314,18 @@ def ballots(run, tasks, deliveries, detail):
 
 
 def paired(task, left, right, reviews):
-    outcomes = {}
-    for side,r in zip(a.ARMS,(left,right)):
-        outcomes[side] = r["grade"] if r else dict(ok=None)
+    outcomes = {side:r["grade"] if r else dict(ok=None) for side,r in zip(a.ARMS,(left,right))}
     row = dict(id=task["id"],role=task["role"],family=task["family"],checker=task["checker"],
                assigned=2,products=outcomes,quality="ineligible",state="unknown",reviews=reviews)
     if not left or not right:
         return row
     if task["checker"]=="blind":
         result = a.quality_result(*[dict(valid=outcomes[side]["ok"] is not False) for side in a.ARMS],reviews)
-        row.update(reader_state=result["state"],disagreement=len({
-            (r["ordinary"],r["advice"],r["better"]) for r in reviews.values()})>1)
-        for side in a.ARMS:
-            if result.get(side) is not None:
-                outcomes[side] = dict(ok=result[side])
-        if not result["complete"]:
-            if all(result.get(side) is True for side in a.ARMS):
-                row.update(state="both pass",quality="insufficient")
-            return row
+        row.update(reader_state=result["state"],review_complete=result["complete"],disagreement=len({
+            (r["ordinary"],r["advice"],r.get("better")) for r in reviews.values()})>1)
+        outcomes.update({side:dict(ok=result[side]) for side in a.ARMS if result[side] is not None})
     x, y = [outcomes[s]["ok"] for s in a.ARMS]
-    if x is None or y is None:
-        return row
-    row["state"] = {(True,True):"both pass",(False,False):"both fail",
-                    (True,False):"ordinary only",(False,True):"advice only"}[x,y]
+    row["state"] = a.qualification(x,y)
     if x and y:
         row["quality"] = "unmeasured"
         if measure:=task.get("measure"):
@@ -353,7 +342,7 @@ def paired(task, left, right, reviews):
             delta = outcomes["advice"]["points"]-outcomes["ordinary"]["points"]
             row.update(point_delta=delta,quality="advice" if delta>0 else "ordinary" if delta<0 else "tie")
         elif task["checker"]=="blind":
-            row["quality"] = result["quality"]
+            row["quality"] = result.get("quality","insufficient")
     return row
 
 
@@ -374,16 +363,13 @@ def layers(plan, rows):
                    assessor="masked development readers, same provider, no independent vendor verdict"
                    if plan["readers"] else "objective where specified")
     def win(r):
-        if r["state"]=="advice only":
-            return 1
-        if r["state"]=="ordinary only":
-            return -1
-        return 0
+        return {"advice only":1,"ordinary only":-1}.get(r["state"],0)
     def better(r):
         return {"advice":1,"ordinary":-1}.get(r["quality"],0)
     metric = win if plan["primary"]=="correctness" else better
     harms = [r["id"] for r in rows if win(r)<0 or better(r)<0]
-    unknown = correct["unknown"] or any(r["quality"] in ("insufficient","disputed") for r in rows)
+    unknown = correct["unknown"] or any(not r.get("review_complete",True) or
+                                        r["quality"] in ("insufficient","disputed") for r in rows)
     net = sum(map(metric,targets))
     families = {r["family"] for r in targets if metric(r)>0}
     guards = {"boundary","guard"} <= {r["role"] for r in rows}

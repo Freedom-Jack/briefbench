@@ -405,6 +405,8 @@ The default [compact edition](shared-bank.md#compact-tasks) records `private_sam
 
 Blind qualification is recorded per product. A pair can have `state="both pass"` and `quality="insufficient"` when joint votes or quality marks are missing. The report names these IDs in `quality.insufficient`, excludes them from `quality.eligible` and `quality.outcomes`, and blocks advancement. The reason stays in `reader_state`. Retain individual votes and the original plan and receipts.
 
+For a blind pair with both replies, `review_complete` indicates whether the panel returned and resolved the required judgments. A false value blocks advancement even if the two product grades are already known. A completed review can still have disputed preferences. These fields are derived at report time.
+
 For booklet checks in compact-deliveries/6, `planned` is the total number of replay cases. `trials` counts cases actually checked, including the first demonstrated failure. A missing result before any proven defect leaves `ok` unknown and records the number `completed`. Keep these counts separate from worker calls.
 
 From repair version 7, both functions report workload counts and separate `qualification` counts. Within each, `planned = trials + unchecked` and `trials = passed + len(failed)`. Indices are zero-based within their phase. `first_failure` locates the earliest proven defect. `interrupted` names the phase whose replay stopped. Its first unchecked index is its trial count. A proven failure survives interruption. Only a complete pass has a score. Early syntax, module-policy and interpreter errors precede replay. Retrospective reports identify any `control_source` and list unsupported cases or missing slots under `skipped`.

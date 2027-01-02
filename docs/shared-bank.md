@@ -75,6 +75,8 @@ Report net gains and harms by role and family. An ordinary ceiling can settle a 
 
 For writing, count two agreeing calibrated votes separately for each draft. Keep a known pass or failure even if the other draft remains undecided. Suppose readers 1 and 2 accept the ordinary draft and readers 1 and 3 accept the revised one. Both drafts pass, but only reader 1 can compare their quality. Report the pair under `quality.insufficient`, leave it out of quality outcomes and hold the decision. A preference dispute requires at least two usable comparisons.
 
+During a pause, two returned ballots may already agree on one or both drafts. Retain those decisions and any independent functional failure. The missing reader still blocks advancement, including on a guard. Resume only the unstarted work under the original plan.
+
 ## Reuse and migration
 
 New catalogs, studies and author reviews default to `core` (`compact-deliveries/10`). For the previous 23 assignments select `--edition standard` explicitly on those commands. For example, `briefbench bench shared catalog --edition standard` shows the earlier groups, roles, origins and gaps. Use the same edition throughout a new comparison. An old case ID never switches editions automatically.

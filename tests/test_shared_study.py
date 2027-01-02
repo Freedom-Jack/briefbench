@@ -323,8 +323,21 @@ def test_split_qualification_votes_do_not_supply_a_quality_comparison(host):
                                   better=better,evidence="Independent qualification")
         return result
     host.answer = vote
+    # Pause with two masked ballots. A third reader is required to close the comparison.
+    paused = host.run(plan,"--limit","6")
+    assert paused["phase"]=="paused" and len(host.calls)==6
+    assert paused["correctness"]["passed"]==3 and paused["correctness"]["unknown"]==1
+    assert paused["quality"]["eligible"]==0 and not paused["rule_met"]
+    assert paused["quality"]["insufficient"]==["handoff"]
+    assert all(r["reader_state"]=="missing reader" for r in paused["rows"])
     completed = host.run(plan)
+    assert completed["new_calls"]==1
+    folder = log.data_dir(os.environ)
+    def saved():
+        return {p:p.read_bytes() for p in folder.rglob("*") if p.is_file()}
+    before = saved()
     report = command("report","split")
+    assert saved()==before and report["use"]==completed["use"]
     assert completed["phase"]=="complete" and report["new_calls"]==0 and len(host.calls)==7
     for result in (completed,report):
         counts = result["correctness"]
@@ -354,6 +367,10 @@ def test_insufficient_guard_comparison_blocks_otherwise_qualifying_wins():
     assert not result["correctness"]["unknown"] and result["quality"]["insufficient"]==["handoff-guard"]
     assert not result["rule_met"] and result["assessment"]=="unresolved"
     assert assess({r:votes["forward"] for r in a.READERS})["rule_met"]
+    partial = {r:dict(votes["forward"],ordinary=False,better="advice") for r in a.READERS[:2]}
+    pending = assess(partial)
+    assert pending["correctness"]["advice"]["passed"]==4
+    assert not pending["rule_met"] and pending["assessment"]=="unresolved"
 
 
 def test_candidate_must_survive_independent_challenges():
