@@ -12,9 +12,8 @@ obj, string = schema["obj"], schema["string"]
 integer = dict(type="integer")
 number = dict(type="number")
 text = obj(content=string())
-EDITION = "compact-deliveries/7"
-VERSIONS = dict(citations=2, crates=2, invite=2, handoff=2, sourcing=3, bills=3,
-                cache=4, line=4, cycles=4, bikes=5)
+EDITION = "compact-deliveries/8"
+VERSIONS = dict(citations=2, crates=2, invite=2, handoff=2, line=4, bikes=5, bursts=7)
 GROUPS = dict(repair=("bursts", "dialogue"), review=("cache", "line"), data=("cycles", "sourcing"),
               records=("citations", "bills"), capacity=("crates", "bikes"), writing=("invite", "handoff"))
 PARTS = {g: runpy.run_path(str(HERE/("compact_"+("plans" if g=="capacity" else g)+".py"))) for g in GROUPS}
@@ -73,8 +72,10 @@ def task(name, seed=None):
             origin, risk = "econ-detrending-correlation", "Confusing common drift with positive co-movement"
         else:
             origin, risk = "shock-analysis-demand", "Discarding stock or valuing fractional purchases"
-        request, material, key = draw(part[base], rng, special,
-                                      lambda m,k: len({r["verdict"] for r in k["answers"].values()})==3)
+        def sensitive(m,k):
+            signs = [r["verdict"] for r in k["answers"].values()]
+            return "open" in signs and (base=="cycles" or len(set(signs))>=2)
+        request, material, key = draw(part[base], rng, special, sensitive)
         bounds = (dict(low=number, high=number, u=integer, v=integer) if base=="cycles" else
                   dict(baseline=integer, low=integer, high=integer))
         columns = key["answers"]

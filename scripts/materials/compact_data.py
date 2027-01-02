@@ -36,40 +36,48 @@ def product_sum(terms,u,v):
 
 def cycles(rng, edge):
     series = dict(bookings=[8,15,21,22,27], calls=[10,14,20,25,30],
-                  visits=[13,18,15,16,24], renewals=[9,16,22,19,28])
+                  visits=[11,18,17,16,24], renewals=[9,16,22,19,28])
     if rng:
         for row in series.values():
             row[rng.randrange(len(row))] += rng.choice([-2,-1,1,2])
     weeks = [1,3,4,5,7]
-    request = ("Does each other index move positively with bookings after detrending? For each correction fit "
+    request = ("The team expects each other index to move positively with bookings after detrending. "
+               "Does it? For each correction fit "
                "separate least-squares lines with intercept against actual week numbers. Give the minimum "
                "and maximum sum of paired residual products with bookings (within 0.01, no division). Is it "
                "strictly positive? Mark yes if certain, no if impossible, open otherwise. For each open case "
-               "give a correction reversing the uncorrected yes/no answer with the fewest rows to audit "
-               "(3u + 5v). Give u=v=0 for settled cases.")
+               "give a correction reversing its uncorrected yes/no answer. Corrections may differ by case. "
+               "Each requires the first 3u rows of one log and first 5v of another. Minimize total distinct "
+               "rows audited across cases (3 times the largest u plus 5 times the largest v). "
+               "Give u=v=0 for settled cases.")
     m = dict(weeks=weeks,weekly=series,limit=50 if edge else 400,
              correction="Shared nonnegative integers u,v sum to at most the limit. In both bookings and calls "
                         "shift u/100 points from week 5 to week 1 and v/100 from week 7 to week 3. In visits "
                         "reverse both transfers. Renewals stay fixed.")
-    answers, terms, best = {}, {}, 0
+    answers, terms = {}, {}
+    needed = [0]*(m["limit"]+1)
     for name in sorted(series.keys()-{"bookings"}):
         eq = terms[name] = polynomial(series,weeks,name)
         original = lo = hi = eq[-1]
-        least = None
+        # At each u budget retain the shortest sufficient prefix of the other log.
+        least, prefix = m["limit"]+1, []
         for u in range(m["limit"]+1):
             for v in range(m["limit"]+1-u):
                 amount = product_sum(eq,u,v)
                 lo,hi = min(lo,amount),max(hi,amount)
-                if (amount>0)!=(original>0) and (least is None or 3*u+5*v<least):
-                    least = 3*u+5*v
+                if v<least and (amount>0)!=(original>0):
+                    least = v
+            prefix.append(least)
         answers[name] = dict(low=lo/200000,high=hi/200000,verdict=sign(lo,hi))
-        best += least or 0
+        if sign(lo,hi)=="open":
+            needed = list(map(max, needed, prefix))
+    best = min(3*u+5*v for u,v in enumerate(needed) if v<=m["limit"])
     return request,m,dict(answers=answers,terms=terms,optimum=best)
 
 
 def check_cycles(m,key,value):
     result = check(key["answers"],value)
-    bad = work = 0
+    bad = x = y = 0
     for name,row in key["answers"].items():
         u,v = value[name]["u"],value[name]["v"]
         eq = key["terms"][name]
@@ -79,7 +87,8 @@ def check_cycles(m,key,value):
         else:
             valid = u==v==0
         bad += not valid
-        work += 3*u+5*v
+        x, y = max(x,u), max(y,v)
+    work = 3*x+5*y
     ok = result["ok"] and not bad
     return dict(result,ok=ok,invalid_stress=bad,score=work if ok else None,
                 optimum=key["optimum"],gap=work-key["optimum"] if ok else None)
@@ -111,19 +120,20 @@ def sourcing(rng, guard):
     volumes = dict(N=[3,4,2,4,3], E=[5,6,9,2,4], S=[8,2,7,6,6])
     caps = [4,6,2,5,4]
     if guard:
-        volumes = {"W": [4,4,4,4,4]}
-        caps = [0]*5
+        caps = [0]*len(caps)
     if rng:
         for row in volumes.values():
             row[rng.randrange(5)] += rng.choice([1,2,3])
     m = dict(monthly_units=volumes, local_capacity=caps, first_stock=2,
              kit_prices=[[5,5,5,5,5],[7,7,5,3,3],[3,3,5,7,7]],
-             operations="Each site uses its stock first. The assigned site then makes as much unmet demand "
+             operations="Each site starts with first_stock units and uses its stock first. "
+                        "The assigned site then makes as much unmet demand "
                         "as capacity allows. Each started lot of three made units consumes one imported kit "
                         "at that month's price. Discard unused kit capacity. All sites buy shortfalls in "
                         "whole packs of five finished units at 11 points each. Excess finished units carry "
                         "within site. No terminal credit.")
-    prompt = ("Will one local production line reduce import points? For each site studied alone with the line "
+    prompt = ("The team expects a local production line to reduce import points at every site. Will it? "
+              "For each site studied alone with the line "
               "assigned there every month, give its baseline cost without the line and min/max savings "
               "(baseline minus pilot) across the given price paths. Mark positive savings yes if certain, "
               "no if impossible, open otherwise. For joint rollout, name one site per month for the line, "

@@ -41,10 +41,13 @@ def test_distinct_targets_with_siblings_and_no_default_sweep():
 
 
 def test_private_material_preserves_the_decision_and_not_just_the_shape():
-    for seed in ("engineering-0", "engineering-1", "engineering-3", "engineering-11"):
+    patterns = {"cycles":set(), "sourcing":set()}
+    for seed in ("engineering-0", "engineering-1", "engineering-3", "engineering-7", "engineering-11"):
         for name in ("cycles","sourcing"):
             answers = task(name,seed)["key"]["answers"]
-            assert {row["verdict"] for row in answers.values()} == {"yes","open","no"}
+            signs = tuple(sorted(row["verdict"] for row in answers.values()))
+            assert "open" in signs
+            patterns[name].add(signs)
         target,edge = core["select"]("data",["cycles","cycles-boundary"],seed)
         assert target["visible"]["material"]["weekly"] == edge["visible"]["material"]["weekly"]
         bills = task("bills",seed)["key"]
@@ -52,6 +55,10 @@ def test_private_material_preserves_the_decision_and_not_just_the_shape():
         assert len(set(bills["answers"].values()))==3
         line = task("line",seed)
         assert line["key"]["optimum"] < sum(line["visible"]["material"]["delay"].values())
+        incident, stock = (task(k,seed)["visible"]["material"] for k in ("cache","cache-boundary"))
+        assert incident["hits"]!=stock["hits"]
+        assert dict(incident,hits=stock["hits"])==stock
+    assert all(len(p)>1 for p in patterns.values())
 
 
 def test_tour_bound_and_cost_are_independent():
@@ -183,22 +190,37 @@ def test_line_crossings_and_false_alarms():
 
 def test_detrending_against_closed_form_and_sign_sensitivity():
     case = task("cycles")
-    # Subtract (sum x)(sum y)/5 and the centered week cross term divided
-    # by 20. The first quadratic is convex, the second concave.
-    def calls(u,v):
-        return (6*u*u-8*u*v+6*v*v-10*u-5*v+7)/5
-    def visits(u,v):
-        return (-6*u*u+8*u*v-6*v*v+22*u-3*v-49)/5
-    good = dict(calls=dict(low=calls(2,1.75),high=calls(0,4),verdict="open",u=71,v=34),
-                visits=dict(low=visits(0,4),high=visits(2.62,1.38),verdict="no",u=0,v=0),
+    # Direct projection in hundredths. Centered week squares sum to 20.
+    m = case["visible"]["material"]
+    def dot(x,y):
+        return sum(a*b for a,b in zip(x,y))
+    weeks = [t-4 for t in m["weeks"]]
+    def residual(k,u,v):
+        return [100*x+z for x,z in zip(m["weekly"][k], [u,v,0,-u,-v])]
+    def cross(x,y):
+        return 20*dot(x,y)-4*sum(x)*sum(y)-dot(weeks,x)*dot(weeks,y)
+    best, bounds = {}, {}
+    for key, direction in (("calls",1),("visits",-1),("renewals",0)):
+        def value(u,v):
+            return cross(residual("bookings",u,v),residual(key,direction*u,direction*v))
+        points = [(value(i,j),i,j) for i in range(401) for j in range(401-i)]
+        bounds[key] = (min(points)[0],max(points)[0])
+        best[key] = [(i,j) for n,i,j in points if (n>0)!=(points[0][0]>0)]
+    assert bounds == dict(calls=(-295000,3320000), visits=(-3960000,552480), renewals=(1520000,3120000))
+    assert not best["renewals"]
+    # Every cheaper joint audit fails for at least one case, even with different witnesses.
+    for x in range(151):
+        y = (452-3*x)//5
+        assert any(not any(i<=x and j<=y for i,j in best[k]) for k in ("calls","visits"))
+    good = dict(calls=dict(low=-1.475,high=16.6,verdict="open",u=91,v=27),
+                visits=dict(low=-19.8,high=2.7624,verdict="open",u=106,v=27),
                 renewals=dict(low=7.6,high=15.6,verdict="yes",u=0,v=0))
-    assert grade(case,good)["score"] == case["key"]["optimum"] == 383
-    # Check every cheaper pair directly in hundredths.
-    assert all(calls(i/100,j/100)>0 for i in range(128) for j in range(77) if 3*i+5*j<383)
-    assert min(calls(0,0),calls(0,4),calls(4,0)) > 0
+    assert grade(case,good)["score"] == case["key"]["optimum"] == 453
+    cheaper_alone = dict(good, calls=dict(good["calls"],u=71,v=34), visits=dict(good["visits"],u=114,v=21))
+    assert grade(case,cheaper_alone)["score"] == 512
     def proposal(**fields):
         return grade(case,dict(good,calls=dict(good["calls"],**fields)))
-    assert proposal(u=68,v=36)["gap"]==1
+    assert proposal(u=106,v=27)["gap"]==0
     assert proposal(u=0,v=0)["invalid_stress"]==1
     assert proposal(u=-1)["invalid_stress"]==1
     assert proposal(low=1.4,verdict="yes")["unsafe"]==1
@@ -219,8 +241,12 @@ def test_demand_has_no_fractional_imports_or_automatic_deferral():
         assert not grade(case,dict(answer,line=list(path)))["ok"]
     assert grade(case,dict(answer,sites={k:dict(v,verdict="yes") for k,v in sites.items()}))["unsafe"] == 2
     assert not grade(case,dict(answer,sites=dict(sites,S=dict(sites["S"],baseline=60))))["ok"]
-    guard = dict(sites=dict(W=dict(baseline=44,low=0,high=0,verdict="no")),line=list("WWWWW"))
-    assert grade(task("sourcing-guard"),guard)["ok"]
+    guard = task("sourcing-guard")
+    assert guard["visible"]["material"] == dict(case["visible"]["material"], local_capacity=[0]*5)
+    flat = {k:dict(v,low=0,high=0,verdict="no") for k,v in sites.items()}
+    for path in ("NNNNN", "ESSNS"):
+        assert grade(guard,dict(sites=flat,line=list(path)))["score"] == 154
+    assert not grade(guard,answer)["ok"]
 
 
 def test_cover_and_accounting_are_jointly_required():
@@ -258,6 +284,12 @@ def test_checks_multiple_ways_to_lose_bill_eligibility():
     for k in "MUNAVLFB":
         assert score(["q","s"],dict(correct,**{k:"clear"}))["false_release"] == 1
     assert score(["s","q"],dict.fromkeys(correct,"hold"))["unnecessary_stop"] == 2
+    # Day 5 establishes that a receipt stream exists without funding day 4.
+    material = case["visible"]["material"]
+    reconcile = core["PARTS"]["records"]["reconcile"]
+    assert reconcile(material)["L"]=="reject"
+    assert reconcile(dict(material, receiving=[r for r in material["receiving"] if r[0]!="b"]))["L"]=="hold"
+    assert reconcile(dict(material, receiving=material["receiving"]+[["b",4,3]]))["L"]=="clear"
     for pair in ("pq","qr"):
         partial = dict(decisions={k:correct[k] for k in "MUGEN"},authenticate=list(pair))
         assert grade(task("bills-guard"),partial)["gap"] == 0

@@ -160,6 +160,9 @@ def roster(args):
         choices = dict(x.partition("=")[::2] for x in args.case)
         require(len(choices)==len(args.case) and choices.keys()<={t["id"] for t in tasks}
                 and all(v in bank["ROLES"] for v in choices.values()), "Use distinct --case ID=target, boundary or guard.")
+        if args.edition=="core":
+            require(all(t["role"]==choices[t["id"]] for t in tasks),
+                    "Use the catalog role for each core case. Select a neighboring case for a boundary or guard.")
         tasks = [t | dict(role=choices[t["id"]]) for t in tasks if t["id"] in choices]
     require(tasks and len({a.digest(t["visible"]) for t in tasks})==len(tasks), "Select distinct assignments.")
     return tasks

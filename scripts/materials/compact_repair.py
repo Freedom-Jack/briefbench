@@ -299,7 +299,7 @@ def repair(name, rng, adjacent):
                 "and cycles. A repeated caption may lead to different destinations. Page order lists each "
                 "retained ID once, one per page, up to 32 pages. The preview waits five seconds per booklet. "
                 "Count turns from page one to the resolved entry once, plus absolute page distance for every "
-                "non-null choice once. ")
+                "non-null choice once. Keep this module concise and readable. Omit commentary. ")
         text += ("Use ascending string order as required by the existing index. " if adjacent else
                  "Minimize total page turns. ")
         fixtures = list(graph_fixtures(seed))

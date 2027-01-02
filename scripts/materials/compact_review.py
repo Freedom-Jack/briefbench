@@ -40,8 +40,6 @@ def cache_case(rng, edge):
     ops = ["CB","EF","EAG","AGB","BEG","ECFD"]
     if rng:
         ops.append(rng.choice(["AC", "DC", "EB", "FD", "CA", "BE"]))
-    if edge:
-        ops.append("DA")
     # A verified upper bound. Enumerate every cheaper trace including repetitions.
     witness = ["EF", "AGB", "ECFD", "EAG"]
     starts = [["EF","CB"],["EF","AGB"]]

@@ -524,6 +524,8 @@ def test_compact_selectors_preserve_scope_and_block_unavailable_conditions(host)
     assert command("study","wrong",*common,"--case","bills=target",fail=True)
     assert command("study","hold",*common,"--factor","tools")["new_calls_up_to"] == 0
     assert command("study","one",*common,"--case","bikes=target")["new_calls_up_to"] == 2
+    for wrong in ("bikes-guard=target","crates-boundary=guard","crates=boundary"):
+        assert command("study","role",*common,"--case","bikes=target","--case",wrong,fail=True)
     assert command("study","two",*common)["new_calls_up_to"] == 4
     assert not command("study","quality",*common,"--group","data","--primary","quality")["gaps"]
     assert not host.probes and not host.calls
