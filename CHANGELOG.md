@@ -4,6 +4,14 @@ Versions of the `brief` skill, newest first. The bench has its own version, in `
 
 A skill version is the `metadata.version` in [SKILL.md](skills/brief/SKILL.md). [plugin.json](plugin.json) carries the same number, because Claude Code compares it to offer an update. Each entry also gives the bench's hash of the skill folder (`scripts/package_skill.py` prints it), the identity experiments record. A test checks that the newest entry matches the folder as it is, so a change to `skills/brief/` needs a new version and entry. A release is the git tag `brief--v<version>` and a GitHub release with the reproducible ZIP.
 
+## brief 1.1.0-rc.3 (2027-01-02)
+
+Bench hash: `5f442c4d2cf869a6ecb54060bebb995c9b53fc4bb9b455436fb7e0903bd72766`
+
+- [RC3](docs/skill-acceptance.md#rc3) separates requests for guidance from the work an author performs personally. Recheck excluded passages for supported techniques before presenting the numbered list.
+- Account for every saved action in the existing preparation call. Flag missing decisions and out-of-order clauses while allowing repeated text and shared clauses. The assistant still judges applicability.
+- Preserve the confirmed choices of an RC2 installation on upgrade. Final targeted native verification is pending. The stable release remains 1.0.0.
+
 ## brief 1.1.0-rc.2 (2027-01-01)
 
 Bench hash: `9874ddc57aab7216006ed98cd926dc7188cc187673a575abbbbba7b004e883cc`
@@ -11,7 +19,7 @@ Bench hash: `9874ddc57aab7216006ed98cd926dc7188cc187673a575abbbbba7b004e883cc`
 - [RC2](docs/skill-acceptance.md#rc2) keeps the draft in the same conversation. Each selected operation points to a clause of the draft. Related actions can share a clause. Explicit markers must survive paraphrasing.
 - Group more choices in each local tool read. Reuse a complete reading on a direct correction and check it again when preparing the new draft. Host permission controls still apply.
 - Choose all daily actions across articles in one preview. Show commands, settings and existing choices separately. Preserve a backup when confirming an upgrade from a verified earlier portable package.
-- Targeted native verification is pending. The stable release remains 1.0.0.
+- The [targeted review](docs/skill-acceptance.md#rc2-review) confirmed same-conversation delivery and identified omissions in learning and matching.
 
 ## brief 1.1.0-rc.1.d1 (2027-01-01)
 

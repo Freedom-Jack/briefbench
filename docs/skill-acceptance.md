@@ -4,6 +4,16 @@
 
 ## Brief 1.1 candidate · pending native acceptance
 
+### RC3
+
+This development package addresses the [RC2 findings](#rc2-review). Use the [same isolated setup](#same-conversation-preparation-pilot) with the RC3 ZIP on both clients. Keep the stable installation separate.
+
+**Learning.** Identify the requests the author makes of an assistant before filtering out steps the author performs personally. For each passage check that independently usable guidance survives, that examples stay within their demonstrated scope and that the preview never grants new permissions.
+
+**Daily use.** The existing `brief_prepare` call accounts for every slot from the final reading. `used` points to operations in draft order, `unmatched` covers absent triggers and `skipped` covers exceptions, conflicts, unavailable capabilities, uncertainty and runtime notes. Empty lists may be omitted except for `used`. Both the CLI and local tool reject gaps, duplicates and out-of-order clauses. For repeated phrases the helper uses the earliest occurrence at or after the preceding start. Shared clauses can have the same start. Only the applied slots and their spans travel back with the draft. These checks establish coverage of decisions. The assistant can still classify a relevant action incorrectly.
+
+**Final focused check.** Reuse the observations below for unchanged paths. Check the two-source task and its withdrawal variant on both clients. On Claude Code also check learning, rewriting, a strict correction and the combined task. Judge the saved operations by meaning, including required order, literal content, exceptions and authority. Accept equivalent phrasing and corrections completed before execution. Keep evidence of retries. Do not use exact list sizes, stylistic preferences, optional score targets or tool permission counts as pass thresholds. Report any remaining material gaps and stop after this round.
+
 ### RC2
 
 **Development candidate only.** Use the [isolated setup](#same-conversation-preparation-pilot) below. Day-to-day execution needs a safe local tool channel. The four-file ZIP does not register a server, grant permissions or enable a hook. Keep the stable installation separate. Review the tool source and host retention policy before sharing material.
@@ -14,7 +24,21 @@ The [D pilot](https://github.com/Freedom-QX/briefbench/tree/4bc3814882163ab46aac
 
 Local MCP reads group up to 12 KiB of action data per page. The command path and receipt keep their original budgets. A correction in the same conversation can reuse a complete reading. The helper checks the active snapshot on every preparation. Distinguish one-time setup, tool permissions and any request to approve a draft. Keep the host's consent controls intact.
 
-For targeted verification, check the previously missed combination, a nearby exception, direct all-selection with notes, correction after an earlier turn, and a representative task after a large read. Keep untouched pilot observations as historical evidence. Do not treat a checked candidate as a public release.
+#### RC2 review
+
+**2 January 2027 · Hold RC2.** The [test report](https://github.com/Freedom-QX/briefbench/blob/ed8863b4e2d6fd17f8abbfd464694a14af39cf2c/orders/20270101-235023-378/RESULT.md) covers `bbc562c`. The four files in the local ZIP match the pinned source. Both hosts reported matching installations. Both clients saved exactly what they previewed after confirmation. They read 100 distinct actions in two pages and each changed only the authorized file in the editing task. The ten targeted offline checks passed, including both candidate upgrades.
+
+The [turn records](https://github.com/Freedom-QX/briefbench/blob/ed8863b4e2d6fd17f8abbfd464694a14af39cf2c/orders/20270101-235023-378/artifacts/observations.csv) contain four learning turns and 15 daily inputs across 13 scenarios. Three scenarios used real requests. In all 15 daily turns the client received the complete draft before the first substantive action. One rejected submission was corrected in the same turn. No one had to approve a draft. Claude Code requested 18 local Brief permissions during daily use. Those events do not establish how often a user saw a dialog.
+
+| Stage | What prevented acceptance |
+| --- | --- |
+| Learning | Claude Code missed the [independent request for guidance on an existing tool](https://www.writewithdrkat.com/blog/how-i-use-ai-in-my-job-as-a-ux-writer-and-ux-writing-business-owner). The preview was already incomplete. Comparing list lengths alone would miss this distinction. |
+| Matching and drafting | In the two-document case Codex left out the saved instruction to [extract marked evidence before deciding](https://simonwillison.net/2024/Aug/26/long-context-prompting-tips/). Claude Code omitted the required [document and source structure](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices) both before and after removal of the evidence rule. All the relevant actions fit on one page. The [RC2 helper](https://github.com/Freedom-QX/briefbench/blob/bbc562c76abd6341460990754f967872f3ba8c69/skills/brief/scripts/personal.py#L501-L544) checked only declared slots. A valid receipt cannot detect a missed match. |
+| Combining and executing | With 100 actions, Codex included all five required operations. Claude Code selected four of the five, weakened the fifth, then asserted a fact absent from the material. Its slot order also differed from the sequence of clauses in the draft. The five core actions were on one page. The editing task separately exercised actions across pages. |
+
+The [action comparison](https://github.com/Freedom-QX/briefbench/blob/ed8863b4e2d6fd17f8abbfd464694a14af39cf2c/orders/20270101-235023-378/artifacts/coverage.csv) and [failure analysis](https://github.com/Freedom-QX/briefbench/blob/ed8863b4e2d6fd17f8abbfd464694a14af39cf2c/orders/20270101-235023-378/artifacts/findings.md) distinguish the draft from the visible answer. The evidence rule required extraction before deciding. It did not require opening the answer with a quote. Removing both supporting sources withdrew that obligation. Ordinary citations after removal were permissible. The missing-file case also lacked file tools, so it only establishes a stop in that environment. The independent review used the anonymized records, source passages, candidate code and package. The raw requests and receipts remained on the test host.
+
+Follow up only on the affected paths in the [RC3 check](#rc3).
 
 ### Same-conversation preparation pilot
 

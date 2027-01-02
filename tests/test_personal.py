@@ -52,7 +52,7 @@ def approve(request,script=SCRIPT):
 def test_real_zip_to_personal_choice_and_back(tmp_path,agents):
     package = runpy.run_path(str(ROOT/"scripts/package_skill.py"))["main"]
     assert package(["--out",str(tmp_path)])==0
-    with zipfile.ZipFile(tmp_path/"brief-1.1.0-rc.2.zip") as bundle:
+    with zipfile.ZipFile(tmp_path/"brief-1.1.0-rc.3.zip") as bundle:
         assert sorted(bundle.namelist())==sorted("brief/"+name for name in LIB["FILES"])
         bundle.extractall(tmp_path)
     folder = tmp_path/"brief"
@@ -292,7 +292,7 @@ def test_one_brief_after_direct_and_reviewed_picks_in_the_same_menu(tmp_path,age
     entry = runpy.run_path(str(ROOT/"scripts/user_entry.py"))
     archive = runpy.run_path(str(ROOT/"scripts/package_skill.py"))
     assert archive["main"](["--out",str(tmp_path)])==0
-    with zipfile.ZipFile(tmp_path/"brief-1.1.0-rc.2.zip") as z:
+    with zipfile.ZipFile(tmp_path/"brief-1.1.0-rc.3.zip") as z:
         z.extractall(tmp_path)
     script = tmp_path/"brief"/treatments.PERSONAL
     def invoke(*args,**kwargs):

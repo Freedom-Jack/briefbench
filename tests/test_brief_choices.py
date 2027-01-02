@@ -241,20 +241,23 @@ def test_prepare_receipt_binds_the_final_reading_without_changing_storage():
     assert slots == list(range(1,76)) and current["offset"] > 0
     assert "changed" in call("prepare",body,reject=True)
     body.update(snapshot=current["snapshot"],used=[1,38,74],prompt="操作 1。操作 38。操作 74。")
-    result = call("prepare",body)
+    decisions = dict(body,unmatched=[n for n in slots[:-1] if n not in body["used"]],skipped=[75])
+    result = call("prepare",decisions)
     assert {k:result[k] for k in body} == body and not result.get("saved")
+    assert "unmatched" not in result and "skipped" not in result
     for used in ([75],[76],[0],[True],[1,1],["1"]):
-        call("prepare",dict(body,used=used),reject=True)
+        call("prepare",dict(decisions,used=used),reject=True)
     assert before == {p:p.read_bytes() for p in home.rglob("*") if p.is_file()}
     confirm({"start":"blank"})
-    assert "changed" in call("prepare",body,reject=True)
+    assert "changed" in call("prepare",decisions,reject=True)
 
 
 def test_prepare_opt_out_skips_storage_and_never_returns_rejected_text(monkeypatch):
     monkeypatch.setenv("BRIEFBENCH_HOME","invalid-relative-path")
     body = dict(snapshot="off",used=[],prompt="Ω")
     assert call("prepare",body)["prompt"] == "Ω"
-    for change in (dict(used=[1]),dict(prompt=" "),dict(prompt="Ω"*5200),dict(prompt="Ω\x00"),
+    for change in (dict(used=[1]),dict(unmatched=[1]),dict(skipped=[1]),
+                   dict(prompt=" "),dict(prompt="Ω"*5200),dict(prompt="Ω\x00"),
                    dict(prompt="password=Ω"),dict(extra="Ω"),dict(snapshot="unknown")):
         assert "Ω" not in call("prepare",dict(body,**change),reject=True)
     for flag in (("--yes",),("--expect","unknown"),("--page","first")):
@@ -272,20 +275,22 @@ def test_prepare_stdio_only_serves_read_only_tools_and_returns_the_exact_draft()
         dict(jsonrpc="2.0",method="notifications/initialized"),
         rpc(2,"tools/list"),
         rpc(3,"tools/call",name="brief_daily"),
-        rpc(4,"tools/call",name="brief_prepare",arguments=draft),
+        rpc(4,"tools/call",name="brief_prepare",arguments=dict(draft,unmatched=[1],skipped=[2])),
         rpc(5,"tools/call",name="review",arguments=dict(yes=True)),
         rpc(6,"tools/call",name="brief_prepare",arguments=dict(draft,used=[4])),
         rpc(7,"tools/call",name="brief_daily",arguments=dict(path="Ω")),
         rpc(8,"ping"),
+        rpc(9,"tools/call",name="brief_prepare",arguments=dict(draft,unmatched=[1])),
     ]
     proc = subprocess.run([sys.executable,"-I","-B","-S",str(SCRIPT),"serve"],capture_output=True,timeout=20,
                           input=b"".join(json.dumps(m,ensure_ascii=False).encode()+b"\n" for m in messages))
     assert proc.returncode == 0 and not proc.stderr
     replies = [json.loads(line) for line in proc.stdout.splitlines()]
-    assert [r["id"] for r in replies] == list(range(1,9))
+    assert [r["id"] for r in replies] == list(range(1,10))
     assert replies[0]["result"]["protocolVersion"] == "2025-11-25"
     tools = replies[1]["result"]["tools"]
     assert [t["name"] for t in tools] == ["brief_daily","brief_prepare"]
+    assert {"used","unmatched","skipped"} <= tools[1]["inputSchema"]["properties"].keys()
     assert all(t["annotations"]["readOnlyHint"] for t in tools)
     assert json.loads(replies[2]["result"]["content"][0]["text"]) == current
     returned = json.loads(replies[3]["result"]["content"][0]["text"])
@@ -293,6 +298,9 @@ def test_prepare_stdio_only_serves_read_only_tools_and_returns_the_exact_draft()
     assert replies[4]["error"]["code"] == -32602
     assert all(r["result"]["isError"] and "Ω" not in str(r) for r in replies[5:7])
     assert replies[7]["result"] == {}
+    missed = replies[8]["result"]
+    assert missed["isError"] and "missing slots 2" in missed["content"][0]["text"]
+    assert "Ω" not in str(missed)
 
 
 def test_all_keeps_daily_actions_across_sources_but_not_runtime_notes():
@@ -339,7 +347,36 @@ def test_prepare_binds_each_operation_preserving_markers_and_shared_clauses():
         assert "literal marker" in error and wrong not in error
     for phrases in ([clause],["","ID"],[clause,"not there"],[clause,1],None,{}):
         call("prepare",dict(mixed,phrases=phrases),reject=True)
-    assert call("prepare",dict(body,used=[],prompt="原样"))["spans"] == []
+    assert call("prepare",dict(body,used=[],unmatched=[1,2],prompt="原样"))["spans"] == []
+
+
+def test_every_slot_needs_one_decision_even_when_nothing_matches():
+    data = article(1,4)
+    data["choices"][3].update(category="runtime",kind="command")
+    confirm(selection(data))
+    snap = call("daily")["snapshot"]
+    body = dict(snapshot=snap,used=[2],prompt="操作 2。",unmatched=[1],skipped=[3,4])
+    assert call("prepare",body)["used"] == [2]
+    for change in (dict(unmatched=[]),dict(skipped=[4]),dict(skipped=[3,3,4]),
+                   dict(unmatched=[1,2]),dict(unmatched=[1,4]),dict(skipped=[3,5]),
+                   dict(unmatched=[True]),dict(unmatched=["1"]),dict(skipped=None),
+                   dict(used=[4],skipped=[2,3],prompt="操作 4。")):
+        bad = dict(body,**change)
+        assert bad["prompt"] not in call("prepare",bad,reject=True)
+    none = dict(snapshot=snap,used=[],prompt="原样")
+    assert "missing slots 1, 2, 3, 4" in call("prepare",none,reject=True)
+    assert call("prepare",dict(none,unmatched=[1,2,3],skipped=[4]))["prompt"] == "原样"
+
+
+def test_draft_order_resolves_repeated_and_shared_phrases():
+    confirm(selection(article(1,3)))
+    snap = call("daily")["snapshot"]
+    body = dict(snapshot=snap,used=[3,1,2],prompt="乙。甲。",phrases=["甲","乙","乙"])
+    assert "out of draft order" in call("prepare",body,reject=True)
+    text = "乙。甲。🌿乙。"
+    receipt = call("prepare",dict(body,prompt=text))
+    assert receipt["used"] == [3,1,2] and receipt["prompt"] == text
+    assert [s["offset"] for s in receipt["spans"]] == [text.index("甲"),text.rindex("乙"),text.rindex("乙")]
 
 
 def test_local_daily_uses_fewer_calls_and_the_same_complete_snapshot():
@@ -381,6 +418,7 @@ def test_local_daily_uses_fewer_calls_and_the_same_complete_snapshot():
 @pytest.mark.parametrize("variable,identity",[
     ("BRIEF_RC1_FOLDER","6f52dd5d8f4275a26cb8671ca976cde9b69ed48a76b798e91a81a543c6beec66"),
     ("BRIEF_D_FOLDER","1c3dc66979ad613eff5159294364b25fb00c92c11dbe6f4652043fd8fc24a769"),
+    pytest.param("BRIEF_RC2_FOLDER","9874ddc57aab7216006ed98cd926dc7188cc187673a575abbbbba7b004e883cc",id="rc2"),
 ])
 def test_verified_candidate_upgrade_is_read_only_until_confirmation(variable,identity):
     if not os.environ.get(variable):

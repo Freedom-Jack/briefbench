@@ -28,6 +28,7 @@ RELEASE_1 = "979150205cfd8d55ffd7f49ad38884012f7b21cf3395225db4f56a22d7110296"
 EARLIER_CHOICES = {
     "6f52dd5d8f4275a26cb8671ca976cde9b69ed48a76b798e91a81a543c6beec66",  # rc.1
     "1c3dc66979ad613eff5159294364b25fb00c92c11dbe6f4652043fd8fc24a769",  # delivery pilot
+    "9874ddc57aab7216006ed98cd926dc7188cc187673a575abbbbba7b004e883cc",  # rc.2
 }
 VERSION = re.compile(r"^  version: [\"']?([^\"'\n]+)", re.M)
 SENSITIVE = re.compile(r"(?i)-----BEGIN .*PRIVATE KEY|\b(?:sk-|github_pat_|gh[pousr]_)[a-z0-9_-]{15,}|"
@@ -494,6 +495,22 @@ def daily_view():
     return dict(start=mode,choices=items,saved=False,snapshot=snapshot)
 
 
+def check_decisions(choices, used, unmatched, skipped):
+    """Every slot gets one decision. Only the host can assess the fit."""
+    seen = set()
+    for group in (used, unmatched, skipped):
+        check(isinstance(group,list), "Supply slot numbers in arrays.")
+        for n in group:
+            check(type(n) is int and 1<=n<=len(choices), "Use only current daily slot numbers.")
+            check(n not in seen, f"Slot {n} needs exactly one decision.")
+            seen.add(n)
+    if len(seen)!=len(choices):
+        missing = [str(n) for n in range(1,len(choices)+1) if n not in seen]
+        label = ", ".join(missing[:8]) + ("…" if len(missing)>8 else "")
+        raise Refused(f"Review missing slots {label}. Check their conditions and exceptions. "
+                      "Account for each slot in used, unmatched or skipped.")
+
+
 # A saved operation may name exact delimiters, including tags in earlier records.
 MARKER = re.compile(r"`([^`\r\n]+)`|(</?[A-Za-z][A-Za-z0-9_.:-]*>)")
 
@@ -513,29 +530,29 @@ def action_spans(choices, used, text, phrases):
               f"Slot {n} needs its operation in the draft. For a paraphrase include phrases from the draft.")
         for literal,tag in MARKER.findall(original):
             check((literal or tag) in phrase,f"Slot {n} lost a literal marker. Check the saved action.")
-        offset = text.index(phrase)
+        # A later occurrence can be the intended one. Shared clauses may start together.
+        offset = text.find(phrase, spans[-1]["offset"] if spans else 0)
+        check(offset>=0, f"Slot {n} is out of draft order. Align used and phrases without dropping actions.")
         spans.append(dict(slot=n,offset=offset,length=len(phrase),exact=phrase==original))
     return spans
 
 
 def prepared_request(request):
     """Return one exact draft without writing, executing, or certifying its meaning."""
-    check(isinstance(request,dict) and request.keys()-{"phrases"}=={"snapshot","used","prompt"}
+    check(isinstance(request,dict) and request.keys()-{"phrases","unmatched","skipped"}=={"snapshot","used","prompt"}
           and ("phrases" not in request or isinstance(request["phrases"],list)),
-          "Supply snapshot, used, prompt and optionally phrases.")
+          "Supply snapshot, used, prompt and any unmatched slots, skipped slots or phrases.")
     snap,used,text = request["snapshot"],request["used"],request["prompt"]
     check(isinstance(text,str) and len(text)<=PAGE_BYTES and text.strip() and not SENSITIVE.search(text)
           and all(c in "\r\n\t" or unicodedata.category(c) not in ("Cc","Cs") for c in text),
           "Supply a nonempty prompt without secrets or control characters.")
-    check(isinstance(used,list) and all(type(n) is int and n>0 for n in used) and len(set(used))==len(used),
-          "Use distinct daily slot numbers.")
     if snap=="off":
-        check(not used, "Opting out excludes all saved choices.")
         choices = []
     else:
         view = daily_view()
         check(snap==view["snapshot"], "Choices changed or the snapshot is missing. Read daily again.")
         choices = view["choices"]
+    check_decisions(choices,used,request.get("unmatched",[]),request.get("skipped",[]))
     spans = action_spans(choices,used,text,request.get("phrases"))
     marker = secrets.token_hex(10)
     result = dict(begin=marker,snapshot=snap,used=used,spans=spans,prompt=text,sha256=sha(text.encode()),end=marker)
@@ -605,9 +622,15 @@ def run(args):
 TOOLS = (
     ("brief_daily","For explicit Brief use only. Read one page of local daily choices. Follow next to the final snapshot.",
      {"page":{"type":"string","description":"Omit for the first page, then pass the exact next token."}},[]),
-    ("brief_prepare","For explicit Brief use only. Check selected actions and return the full draft. No storage or execution.",
+    ("brief_prepare","For explicit Brief use only. Assign every daily slot once to used, unmatched or skipped. "
+                     "Return the full draft without storing or executing it.",
      {"snapshot":{"type":"string","description":"Final brief_daily snapshot, or off for an explicit opt-out."},
-      "used":{"type":"array","items":{"type":"integer","minimum":1},"uniqueItems":True},
+      "unmatched":{"type":"array","items":{"type":"integer","minimum":1},"uniqueItems":True,
+                   "description":"Slots whose trigger does not fit the request or its materials."},
+      "skipped":{"type":"array","items":{"type":"integer","minimum":1},"uniqueItems":True,
+                 "description":"Slots withheld due to exceptions, conflicts, limits or doubt. Include runtime notes."},
+      "used":{"type":"array","items":{"type":"integer","minimum":1},"uniqueItems":True,
+              "description":"All applicable slots in draft order. A shared clause may cover more than one."},
       "phrases":{"type":"array","items":{"type":"string","minLength":1},
                  "description":"For adapted actions, one exact excerpt of the draft per used slot in order. Preserve literal markers."},
       "prompt":{"type":"string","minLength":1}},["snapshot","used","prompt"]),
