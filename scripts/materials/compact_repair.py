@@ -231,6 +231,11 @@ def qualification_cases(key, strict=False):
             yield [[rows, [10]], {"A": [int(rows[1][1] == 18)]}]
         gap = rng.randrange(3, 30)
         gaps = [gap, 1, gap + 1, gap]
+        # String IDs can be empty. Minutes need not fit a nonnegative machine clock.
+        late_time = 2**40+gap
+        clock = [["", -gap, "submit", ""], ["", -gap, "finish", ""],
+                 ["z", late_time, "finish", ""], ["z", late_time, "submit", ""]]
+        yield [[clock, gaps], {"": [1]*len(gaps), "z": [1]*len(gaps)}]
         rows = []
         for name in ("a", "b", "c"):
             end = rng.randrange(4, 12)*gap
@@ -249,6 +254,12 @@ def qualification_cases(key, strict=False):
             graph = {k: ["", [["", dest]]] for k, dest in zip(names, names[1:]+["D"])}
             graph.update(A=["Start", [["go", names[0]]]], D=["End", []])
             yield [[graph, "A"], graph_answer(graph, "A")]
+        # A long redirect reaches an empty-string ID from both the entry and a choice.
+        names = [str(i) for i in rng.sample(range(1000), rng.randrange(257, 400))]
+        graph = {k: ["", [["", d]]] for k,d in zip(names, names[1:]+[""])}
+        graph[""] = ["Start", [["read",names[0]], ["end","Z"]]]
+        graph["Z"] = ["End", []]
+        yield [[graph,names[0]], graph_answer(graph,names[0])]
         for loop in (False, True):
             graph = {"A": ["Start", [["go", "B"]]], "B": ["", [["", "C"]]],
                      "C": ["", [["", "B" if loop else "D"]]], "D": ["End", []]}

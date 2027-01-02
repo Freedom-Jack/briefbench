@@ -410,13 +410,16 @@ def test_read_only_batch_replay_checks_work_and_unchanged_inputs():
     key = case["key"]
     assert baseline["trials"] == baseline["planned"] == 12
     assert baseline["score"] == core["PARTS"]["repair"]["run_repair"](dict(key,probes=[]),program)["score"]
-    assert baseline["qualification"]["passed"] == 5
+    assert baseline["qualification"]["passed"] == 6
     first = program.replace("min(ends.get(job, t), t)","ends.get(job, t)")
     for name, code in (("bursts",first),("bursts-boundary", first.replace(">= gap","> gap"))):
         for seed in (None,"new-order"):
             lost = grade(task(name,seed),dict(content=code))
             assert lost["passed"] == 12 and lost["ok"] is False and lost["score"] is None
             assert lost["first_failure"] == dict(phase="qualification",index=0)
+    for short in (program.replace("ends.get(job, t)", "ends.get(job, 1000000000)"),
+                  program.replace("if action == 'finish'", "if job and t >= 0 and action == 'finish'")):
+        assert replay(short)["first_failure"] == dict(phase="qualification",index=3)
     # The first and only guest frame must be counted, even without nested calls.
     single = dict(function="peaks",tests=[[[[],[4]],{}]])
     run = core["PARTS"]["repair"]["run_repair"]
@@ -466,8 +469,8 @@ def test_read_only_booklet_replay_refuses_a_lost_choice():
         return grade(case,dict(content=source))
     alphabetical = read(program)
     discovery = read(program.replace("sorted(nodes)","list(nodes)"))
-    assert alphabetical["qualification"]["passed"] == discovery["qualification"]["passed"] == 5
-    for depth in (1,2,3,32):
+    assert alphabetical["qualification"]["passed"] == discovery["qualification"]["passed"] == 6
+    for depth in (1,2,3,32,64,256):
         limited = f"""    def one(k):
         for _ in range({depth}):
             if scenes[k][0]:
@@ -491,6 +494,7 @@ def test_read_only_booklet_replay_refuses_a_lost_choice():
     wrong = grade(guard,dict(content=program.replace("sorted(nodes)","list(nodes)")))
     assert wrong["ok"] is False and wrong["trials"] < wrong["planned"]
     assert not read(program.replace("scenes[k][0]:","scenes[k][0].strip():"))["ok"]
+    assert not read(program.replace("if k is None or", "if not k or"))["ok"]
 
 
 @pytest.mark.parametrize("wrong", [True,False])
