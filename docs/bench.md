@@ -7,7 +7,9 @@ as a snippet or a prompt editor as a rewriting treatment. The ordinary
 the effect of loading a plugin, executing a helper or retrieving a
 reference. [Check the comparison first](../claims/README.md#planning-a-new-screen).
 
-Start with [a no-call preview](paired-screen.md). The paired development
+Run `uv run briefbench bench` to list the [twelve default tasks](shared-bank.md#compact-tasks) without a model call. For one instruction on equal inline evidence, use `bench shared catalog` to filter by group or case. Preview the smallest relevant roster with `bench shared study`. Compare correctness across all assignments, quality when both products qualify and actual use where observed. The [previous 23 assignments](shared-bank.md#reuse-and-migration) remain available with `--edition standard`.
+
+For [paired screens](paired-screen.md), start with a no-call preview. The paired development
 path freezes its own comparison, [subscription guard](subscription-windows.md)
 and result beside the existing banks. See the [design comparison](research/paired-screen.md)
 for the smaller sample, the second control and when to stop. Earlier
@@ -16,8 +18,8 @@ describes private inputs, controls and receipt handling. Use `bench article`
 for intake, `bench screen ordinary --worker claude-code` for its controls and
 `bench receive` to review a sanitized return without starting a host.
 
-Start all backend work with **`briefbench`**. Its `bench` subcommand runs the shared
-bank; `maintenance` handles due reviews and overlap lookup; study subcommands cover
+Start all backend work with **`briefbench`**. Its `bench` subcommand opens the shared
+bank. Use `maintenance` for due reviews and overlap lookup. Study subcommands cover
 frozen task lists, fidelity review and confirmation planning. Use `--help` on any
 subcommand. These are operations of one backend. Only `brief` is a frontend skill.
 

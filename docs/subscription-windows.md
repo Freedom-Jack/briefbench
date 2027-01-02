@@ -21,6 +21,8 @@ UTC midnight and one second later. Receipts keep the raw timestamp. For
 period comparison and expiry both readings use the earlier boundary.
 All other timestamps remain exact.
 
+The [shared delivery protocol](shared-bank.md#review-and-execute) uses a distinct, explicitly selected Codex Business path. Its `--account` check verifies the confined execution profile and the finite credit period. Its `--existing-credits` matches the frozen integer limit. The owner must verify automatic recharge and any settings that the CLI cannot expose. It stops on additional applicable windows. Old personal and article approvals remain separate.
+
 ## What the hosts expose
 
 - **Codex.** The [App Server](https://learn.chatgpt.com/docs/app-server)

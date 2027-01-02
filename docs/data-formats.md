@@ -397,6 +397,22 @@ and retained behavior grades for paired retries. These two records carry no
 model usage. The private ledger stores digests in place of session transcripts
 and feedback text.
 
+## Shared delivery records
+
+[Shared deliveries](shared-bank.md) use `shared-study/1`. The private `shared/NAME/` folder contains the plan and digest, a subdirectory for each reservation with its dispatch and receipt, and any product-bound use observations. Treat the entire directory as private. Existing workflow start and finish records have `phase=shared` and `experiment=shared.NAME`. The slot is in `pair`, the role in `side`. The plan and request digests bind both events to the same input. A finish also names its start and the receipt digest. Interrupted reservations count toward cost and hold execution. Referenced control receipts contribute grades without another start. No trial or adoption record is written.
+
+The default [compact edition](shared-bank.md#compact-tasks) records `private_sample` in study plans and binds each generated task. A task's `check_version` identifies its grading contract. A numeric `measure` specifies unit, direction, minimum and scale. `score` is the measured cost for a valid answer. Where an exact optimum is available, `gap` is the excess over it. An ineligible pair has no quality winner. The report retains all assignments, each role's cost and any unknown judgments. A separate retrospective check never replaces a receipt. Reports and retrospective checks return the original plan's `edition` even if the default has changed.
+
+Blind qualification is recorded per product. A pair can have `state="both pass"` and `quality="insufficient"` when joint votes or quality marks are missing. The report names these IDs in `quality.insufficient`, excludes them from `quality.eligible` and `quality.outcomes`, and blocks advancement. The reason stays in `reader_state`. Retain individual votes and the original plan and receipts.
+
+For a blind pair with both replies, `review_complete` indicates whether the panel returned and resolved the required judgments. A false value blocks advancement even if the two product grades are already known. A completed review can still have disputed preferences. These fields are derived at report time.
+
+For booklet checks in compact-deliveries/6, `planned` is the total number of replay cases. `trials` counts cases actually checked, including the first demonstrated failure. A missing result before any proven defect leaves `ok` unknown and records the number `completed`. Keep these counts separate from worker calls.
+
+From repair version 7, both functions report workload counts and separate `qualification` counts. Within each, `planned = trials + unchecked` and `trials = passed + len(failed)`. Indices are zero-based within their phase. `first_failure` locates the earliest proven defect. `interrupted` names the phase whose replay stopped. Its first unchecked index is its trial count. A proven failure survives interruption. Only a complete pass has a score. Early syntax, module-policy and interpreter errors precede replay. Retrospective reports identify any `control_source` and list unsupported cases or missing slots under `skipped`.
+
+For a proposed reuse, keep the author's `nearest` and independent `review_nearest` with `inventory_edition` and `inventory_sha256`. Only a checked agreement returns `reuse_existing`. Preserve prior response formats in their original studies.
+
 ## Paired development records
 
 Under the private data root, `bench/interactive/paired-1.POOL/` holds

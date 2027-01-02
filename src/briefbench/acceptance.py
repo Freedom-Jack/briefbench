@@ -263,33 +263,40 @@ def order(pin, key, case, reader):
     return bool(int(digest([pin,key,case,salt])[:2],16)%2) ^ (reader=="reverse")
 
 
+def qualification(ordinary,advice):
+    """Classify the two deliveries independently of review completion and quality."""
+    return {(True,True):"both pass",(False,False):"both fail",
+            (True,False):"ordinary only",(False,True):"advice only"}.get((ordinary,advice),"unknown")
+
+
 def quality_result(left,right,reviews):
     """Reviewers already mapped back from masked orders. Never convert absence to a tie."""
+    # A failed functional check is conclusive even before the other delivery or ballots arrive.
+    sides={arm:False if p is not None and not p["valid"] else None for arm,p in zip(ARMS,(left,right))}
     if left is None or right is None:
-        return dict(state="missing side",complete=False)
+        return dict(state="missing side",complete=False,**sides)
+    calibrated=[reviews[k] for k in READERS if k in reviews and reviews[k]["calibrated"]]
+    for arm in ARMS:
+        if sides[arm] is None:
+            votes=[r[arm] for r in calibrated]
+            sides[arm]=True if votes.count(True)>=2 else False if votes.count(False)>=2 else None
+    # Two votes can settle qualification. The full panel must still return before comparison.
     if set(reviews)!=set(READERS):
-        return dict(state="missing reader",complete=False)
-    calibrated=[r for r in reviews.values() if r["calibrated"]]
+        return dict(state="missing reader",complete=False,**sides)
     if len(calibrated)<2:
-        return dict(state="unverified reader",complete=False)
-    votes=[(r["ordinary"],r["advice"]) for r in calibrated]
-    # Independent functional failures override aesthetic votes, never rescue a hidden miss.
-    ok=[]
-    for n,product in enumerate((left,right)):
-        count=sum(v[n] for v in votes)
-        ok.append(False if not product["valid"] else True if count>=2 else False if len(votes)-count>=2 else None)
-    if None in ok:
-        return dict(state="qualification disputed",complete=False)
-    if not all(ok):
-        result={(False,True):"advice only",(True,False):"ordinary only",(False,False):"both fail"}[tuple(ok)]
-        return dict(state=result,complete=True,quality="ineligible",ordinary=ok[0],advice=ok[1])
-    marks=[r["better"] for r in calibrated if r["ordinary"] and r["advice"]]
+        return dict(state="unverified reader",complete=False,**sides)
+    state=qualification(**sides)
+    if state=="unknown":
+        return dict(state="qualification disputed",complete=False,**sides)
+    if state!="both pass":
+        return dict(state=state,complete=True,quality="ineligible",**sides)
+    marks=[r.get("better") for r in calibrated if r["ordinary"] and r["advice"]]
     if len(marks)<2:
-        return dict(state="insufficient qualified comparisons",complete=False)
+        return dict(state="insufficient qualified comparisons",complete=False,**sides)
     if any(m not in (*ARMS,"tie") for m in marks):
-        return dict(state="quality missing",complete=False)
+        return dict(state="quality missing",complete=False,**sides)
     preference=next((m for m in marks if marks.count(m)>=2),"disputed")
-    return dict(state="both pass",complete=True,quality=preference,ordinary=True,advice=True)
+    return dict(state="both pass",complete=True,quality=preference,**sides)
 
 
 def summarize(required,studies,readings,deliveries,ballots):
@@ -307,7 +314,7 @@ def summarize(required,studies,readings,deliveries,ballots):
             rows[case]["role"]=next(c["role"] for c in studies[key]["cases"] if c["id"]==case)
         missing=[n for n,v in rows.items() if not v["complete"]]
         read=bool(readings.get(key,{}).get("verified"))
-        stages=collections.Counter(v["state"] for v in rows.values())
+        stages=collections.Counter(qualification(v["ordinary"],v["advice"]) for v in rows.values())
         quality=collections.Counter(v["quality"] for v in rows.values() if v["state"]=="both pass")
         target_quality=any(r["role"]=="target" and r["state"]=="both pass" for r in rows.values())
         complete=bool(read and not missing and quality)

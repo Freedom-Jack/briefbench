@@ -37,6 +37,7 @@ def test_the_guide_lists_the_agent_steps_and_flags_stay_paired():
     code, out, _ = run("--guide")
     assert code == 0 and "Never put private text" in out and "review --yes --expect HASH" in out
     assert all(s in out for s in ("one numbered list","which numbers to keep","No automatic adoption","Use Brief as usual"))
+    assert all(s in out for s in ("briefbench bench shared catalog","twelve core tasks","jointly qualified","unmeasured"))
     assert all(s not in out for s in ("--handoff","--brief-dir","private Brief","portable candidate","--rule FILE --yes"))
     assert card("--guide")["steps"]==out.splitlines()
     assert run("R07", "--yes")[0] == 2 and run("--keep", "R07", "--undo", "R07", "--yes")[0] == 2
