@@ -278,18 +278,20 @@ def quality_result(left,right,reviews):
     for n,product in enumerate((left,right)):
         count=sum(v[n] for v in votes)
         ok.append(False if not product["valid"] else True if count>=2 else False if len(votes)-count>=2 else None)
+    # A reader can establish one delivery's qualification without comparing both.
+    sides=dict(zip(ARMS,ok))
     if None in ok:
-        return dict(state="qualification disputed",complete=False)
+        return dict(state="qualification disputed",complete=False,**sides)
     if not all(ok):
         result={(False,True):"advice only",(True,False):"ordinary only",(False,False):"both fail"}[tuple(ok)]
-        return dict(state=result,complete=True,quality="ineligible",ordinary=ok[0],advice=ok[1])
+        return dict(state=result,complete=True,quality="ineligible",**sides)
     marks=[r["better"] for r in calibrated if r["ordinary"] and r["advice"]]
     if len(marks)<2:
-        return dict(state="insufficient qualified comparisons",complete=False)
+        return dict(state="insufficient qualified comparisons",complete=False,**sides)
     if any(m not in (*ARMS,"tie") for m in marks):
-        return dict(state="quality missing",complete=False)
+        return dict(state="quality missing",complete=False,**sides)
     preference=next((m for m in marks if marks.count(m)>=2),"disputed")
-    return dict(state="both pass",complete=True,quality=preference,ordinary=True,advice=True)
+    return dict(state="both pass",complete=True,quality=preference,**sides)
 
 
 def summarize(required,studies,readings,deliveries,ballots):

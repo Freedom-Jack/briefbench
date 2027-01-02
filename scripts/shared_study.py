@@ -329,6 +329,8 @@ def paired(task, left, right, reviews):
             if result.get(side) is not None:
                 outcomes[side] = dict(ok=result[side])
         if not result["complete"]:
+            if all(result.get(side) is True for side in a.ARMS):
+                row.update(state="both pass",quality="insufficient")
             return row
     x, y = [outcomes[s]["ok"] for s in a.ARMS]
     if x is None or y is None:
@@ -357,7 +359,7 @@ def paired(task, left, right, reviews):
 
 def layers(plan, rows):
     targets = [r for r in rows if r["role"]=="target"]
-    eligible = [r for r in rows if r["state"]=="both pass"]
+    eligible = [r for r in rows if r["state"]=="both pass" and r["quality"]!="insufficient"]
     marks = [r["products"][k]["ok"] for r in rows for k in a.ARMS]
     correct = dict(assignments=len(marks),passed=marks.count(True),failed=marks.count(False),unknown=marks.count(None),
                    pairs=dict(Counter(r["state"] for r in rows)),targets=len(targets),
@@ -367,6 +369,7 @@ def layers(plan, rows):
         correct[side] = dict(assigned=len(arm),passed=arm.count(True),failed=arm.count(False),unknown=arm.count(None),
                              targets=sum(r["products"][side]["ok"] is True for r in targets))
     quality = dict(eligible=len(eligible),outcomes=dict(Counter(r["quality"] for r in eligible)),
+                   insufficient=[r["id"] for r in rows if r["quality"]=="insufficient"],
                    disputes=[r["id"] for r in rows if r.get("disagreement")],
                    assessor="masked development readers, same provider, no independent vendor verdict"
                    if plan["readers"] else "objective where specified")
@@ -380,7 +383,7 @@ def layers(plan, rows):
         return {"advice":1,"ordinary":-1}.get(r["quality"],0)
     metric = win if plan["primary"]=="correctness" else better
     harms = [r["id"] for r in rows if win(r)<0 or better(r)<0]
-    unknown = correct["unknown"] or any(r["quality"]=="disputed" for r in rows)
+    unknown = correct["unknown"] or any(r["quality"] in ("insufficient","disputed") for r in rows)
     net = sum(map(metric,targets))
     families = {r["family"] for r in targets if metric(r)>0}
     guards = {"boundary","guard"} <= {r["role"] for r in rows}

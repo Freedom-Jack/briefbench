@@ -143,6 +143,33 @@ def test_qualification_and_failure_are_separate_from_quality():
     assert not a.quality_result(product,product,rows)["complete"]
 
 
+@pytest.mark.parametrize("votes,expected,state",[
+    ("11 11 00",(True,True),"both pass"),
+    ("11 10 01",(True,True),"insufficient qualified comparisons"),
+    ("01 00 --",(False,None),"qualification disputed"),
+    ("10 00 --",(None,False),"qualification disputed"),
+    ("11 10 --",(True,None),"qualification disputed"),
+    ("11 01 --",(None,True),"qualification disputed"),
+    ("10 01 --",(None,None),"qualification disputed"),
+])
+def test_each_qualification_survives_an_incomplete_pair(votes,expected,state):
+    rows = {r:dict(calibrated=v!="--",ordinary=v[0]=="1",advice=v[1]=="1",
+                   better={"10":"ordinary","01":"advice"}.get(v,"tie"))
+            for r,v in zip(a.READERS,votes.split(),strict=True)}
+    product = {"valid":True}
+    result = a.quality_result(product,product,rows)
+    assert (result["ordinary"],result["advice"])==expected and result["state"]==state
+    assert result["complete"]==(state=="both pass")
+    assert result.get("quality")==("tie" if result["complete"] else None)
+
+
+def test_missing_preference_keeps_both_qualifications_without_a_quality_result():
+    rows = {r:dict(calibrated=True,ordinary=True,advice=True,better=None) for r in a.READERS}
+    result = a.quality_result({"valid":True},{"valid":True},rows)
+    assert result["ordinary"] and result["advice"] and result["state"]=="quality missing"
+    assert not result["complete"] and "quality" not in result
+
+
 def test_zero_eligible_pairs_does_not_close_a_quality_request():
     votes = {("A01",r):{c["id"]:dict(calibrated=True,ordinary=True,advice=False,better="ordinary")
         for c in study()["cases"]} for r in a.READERS}

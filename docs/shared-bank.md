@@ -73,6 +73,8 @@ An optional private `report --use FILE` reads a separate observation set with th
 
 Report net gains and harms by role and family. An ordinary ceiling can settle a spending decision while leaving broader benefit unknown. Distinguish an unmet condition, absent activation, weak check and a measured lack of increment. Investigate a double failure before blaming either method. A loss or a shared failure blocks advancement. A possible signal needs the minimum, gains in two families, both neighboring roles and complete evidence. Stop at the frozen roster. Report where to use or skip the technique, uncertainty, cost, and what would justify fresh work. Never extend to break a tie or adopt from this result.
 
+For writing, count two agreeing calibrated votes separately for each draft. Keep a known pass or failure even if the other draft remains undecided. Suppose readers 1 and 2 accept the ordinary draft and readers 1 and 3 accept the revised one. Both drafts pass, but only reader 1 can compare their quality. Report the pair under `quality.insufficient`, leave it out of quality outcomes and hold the decision. A preference dispute requires at least two usable comparisons.
+
 ## Reuse and migration
 
 New catalogs, studies and author reviews default to `core` (`compact-deliveries/10`). For the previous 23 assignments select `--edition standard` explicitly on those commands. For example, `briefbench bench shared catalog --edition standard` shows the earlier groups, roles, origins and gaps. Use the same edition throughout a new comparison. An old case ID never switches editions automatically.

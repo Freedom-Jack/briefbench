@@ -282,6 +282,80 @@ def test_open_quality_only_after_both_qualify_and_disagreement_survives():
     assert flow["paired"](task,rec,rec,{})["state"]=="unknown"
 
 
+def test_partial_blind_qualification_counts_the_failed_delivery():
+    task = flow["compact"]["task"]("invite")
+    product = dict(grade=dict(ok=None))
+    votes = {r:dict(ordinary=False,advice=i==0,better="advice" if i==0 else "tie",calibrated=i<2)
+             for i,r in enumerate(a.READERS)}
+    row = flow["paired"](task,product,product,votes)
+    assert row["state"]=="unknown" and row["reader_state"]=="qualification disputed"
+    result = flow["layers"](dict(primary="correctness",minimum=1,readers=3),[row])
+    counts = result["correctness"]
+    assert counts["ordinary"]["failed"]==counts["advice"]["unknown"]==1
+    assert (counts["passed"],counts["failed"],counts["unknown"])==(0,1,1)
+    assert result["assessment"]=="unresolved" and not result["quality"]["eligible"]
+    assert not result["rule_met"] and result["net_target_wins"]==0
+
+
+def test_split_qualification_votes_do_not_supply_a_quality_comparison(host):
+    plan = host.freeze("split","--group","writing","--primary","quality")
+    # Each draft has two votes. Only the first reader accepts both invitations.
+    rejected = iter((None,"Draft A","Draft B"))
+    challenge = flow["compact"]["CHALLENGE"]
+    def vote(prompt):
+        if not prompt.startswith("你"):
+            material = json.loads(prompt.splitlines()[0])["material"]
+            if "slot" in material:
+                return {"content":"Draft B" if prompt.endswith("\ntask-token") else "Draft A"}
+            return {"content":"Handoff"}
+        reject = next(rejected)
+        result = {}
+        for ticket, item in json.loads(prompt.split("\n",1)[1]).items():
+            first,second = [p["content"] for p in item["products"]]
+            invalid = {challenge["bad"],reject}
+            better = "tie"
+            if first!=second:
+                if second in invalid or first==challenge["good"]:
+                    better = "first"
+                elif first in invalid or second==challenge["good"]:
+                    better = "second"
+            result[ticket] = dict(first=first not in invalid,second=second not in invalid,
+                                  better=better,evidence="Independent qualification")
+        return result
+    host.answer = vote
+    completed = host.run(plan)
+    report = command("report","split")
+    assert completed["phase"]=="complete" and report["new_calls"]==0 and len(host.calls)==7
+    for result in (completed,report):
+        counts = result["correctness"]
+        assert counts["assignments"]==counts["passed"]==4 and not counts["unknown"]
+        assert counts["pairs"]=={"both pass":2}
+        assert result["quality"]["eligible"]==1 and result["quality"]["outcomes"]=={"tie":1}
+        assert result["quality"]["insufficient"]==["invite"]
+        row = next(r for r in result["rows"] if r["id"]=="invite")
+        assert row["reader_state"]=="insufficient qualified comparisons" and row["disagreement"]
+        assert len(row["reviews"])==3 and all(r["calibrated"] for r in row["reviews"].values())
+        assert result["assessment"]=="unresolved" and not result["rule_met"]
+        assert result["use"]["unmeasured"]==4
+
+
+def test_insufficient_guard_comparison_blocks_otherwise_qualifying_wins():
+    yes,no = dict(grade=dict(ok=True,score=1)),dict(grade=dict(ok=False))
+    rows = [flow["paired"](flow["compact"]["task"](name),left,yes,{})
+            for name,left in (("cycles",no),("sourcing",no),("cycles-boundary",yes))]
+    product = dict(grade=dict(ok=None))
+    votes = {r:dict(ordinary=i!=1,advice=i!=2,calibrated=True,better=("tie","advice","ordinary")[i])
+             for i,r in enumerate(a.READERS)}
+    def assess(reviews):
+        guard = flow["paired"](flow["compact"]["task"]("handoff-guard"),product,product,reviews)
+        return flow["layers"](dict(primary="correctness",minimum=2,readers=3),rows+[guard])
+    result = assess(votes)
+    assert result["net_target_wins"]==result["winning_families"]==2 and result["has_boundary_and_guard"]
+    assert not result["correctness"]["unknown"] and result["quality"]["insufficient"]==["handoff-guard"]
+    assert not result["rule_met"] and result["assessment"]=="unresolved"
+    assert assess({r:votes["forward"] for r in a.READERS})["rule_met"]
+
+
 def test_candidate_must_survive_independent_challenges():
     draft = dict(route="new",contract="number",nearest="x",reason="gap",withdraw="resolved",loss="count",cost="one",
                  basis="addition",equivalent_method="count",
