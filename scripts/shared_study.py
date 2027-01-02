@@ -146,7 +146,8 @@ def roster(args):
         tasks = bank["panel"](args.group) if args.group else []
     if args.addition:
         original = session["load"](args.addition)
-        require(original["mode"]=="author" and original["implementation"]==session["implementation"](),
+        require(original["mode"]=="author" and original["edition"]==bank["EDITION"]
+                and original["implementation"]==session["implementation"](),
                 "Use a verified candidate from this edition.")
         verified = session["Session"](original)
         require(not session["usage"](verified.records,original)["over_limit"], "Hold an over-budget candidate.")
@@ -197,8 +198,13 @@ def proposal(args, labels):
     if args.action=="author":
         need = private(args.need).strip()
         require(need, "Explain the practical decision gap.")
+        if args.edition=="core":
+            targets = [t for group in compact["GROUPS"] for t in compact["select"](group)]
+            plan.update(edition=compact["EDITION"], inventory_versions={t["id"]:t["check_version"] for t in targets})
+        else:
+            targets = [t for g in bank["ORIGINS"] for t in bank["panel"](g)]
         plan.update(need=need,discover=args.discover,maximum=5+int(args.discover),
-                    inventory={t["id"]:t["visible"] for g in bank["ORIGINS"] for t in bank["panel"](g)},
+                    inventory={t["id"]:t["visible"] for t in targets},
                     primary="independent solution, sensitivity, invariance and omission checks",minimum="all checks")
     else:
         source_record = source(args,labels)
@@ -277,8 +283,11 @@ def preview(plan,snap,detail):
                       tasks=[{k:v for k,v in t.items() if detail or k not in ("visible","key","schema")} for t in plan["tasks"]])
     else:
         public.update(role_calls=dict(research=int(plan["discover"]),author=1,solver=3,audit=1))
+        if "inventory_versions" in plan:
+            public["inventory_sha256"] = a.digest(plan["inventory"])
         if detail:
             public["need"] = plan["need"]
+            public["inventory"] = plan["inventory"]
     return public
 
 
@@ -433,7 +442,8 @@ def use_observations(run, deliveries, path, detail, observe):
 def study(run, detail=False, observations=None, observe=None):
     plan, deliveries = run.plan, {}
     if run.execute and "grader" in plan["settings"]:
-        require(plan["settings"]["grader"]==bank["runtime"](), "Local grader changed. Preserve the original comparison.")
+        grader = compact["PARTS"]["repair"] if plan["edition"]==compact["EDITION"] else bank
+        require(plan["settings"]["grader"]==grader["runtime"](), "Local grader changed. Preserve the original comparison.")
     controls = reusable(plan) if plan["reuse"] else {}
     require({k:a.digest(v) for k,v in controls.items()}==plan.get("controls",{}), "Control receipts changed.")
     for task in plan["tasks"]:
@@ -470,19 +480,19 @@ def study(run, detail=False, observations=None, observe=None):
 
 def regrade(name):
     plan = session["load"](name)
-    require(plan["mode"]=="study" and not plan["reuse"], "Choose the original study with both products.")
+    require(plan["mode"]=="study", "Choose a delivery comparison.")
     records = session["restore"](plan)
-    results = {}
+    if plan["reuse"]:
+        controls = reusable(plan)
+        require({k:a.digest(v) for k,v in controls.items()}==plan["controls"], "Control receipts changed.")
+        records.update(controls)
+    results, skipped = {}, {}
     for t in plan["tasks"]:
         if t["checker"] not in ("counts","schedule","decision","replay","compact","python"):
+            skipped[t["id"]] = "No objective replay."
             continue
         if t["checker"]=="compact":
-            # Never substitute the public key for a private draw.
-            current = compact["task"](t["id"])
-            if plan.get("private_sample"):
-                if t["check_version"] != current["check_version"]:
-                    continue
-                current = t
+            current = compact["replay_case"](t,plan.get("private_sample"))
         else:
             current = next((c for c in bank["panel"](t["group"]) if c["id"]==t["id"]),None)
         if current and all(t[k]==current[k] for k in ("visible","schema","checker")):
@@ -490,7 +500,12 @@ def regrade(name):
                 slot = t["id"]+"-"+side
                 if (rec:=records.get(slot)) and rec["ok"]:
                     results[slot] = dict(original=rec["grade"],regraded=check(current,rec["response"]))
+                else:
+                    skipped[slot] = "No usable delivery."
+        else:
+            skipped[t["id"]] = "Changed contract or unsupported draw."
     return dict(original=a.digest(plan),current=session["implementation"](),model_calls=0,readings=results,
+                skipped=skipped,control_source=plan.get("reuse"),
                 basis="retrospective only, unchanged visible work, no control import",**BOUNDARY)
 
 
@@ -585,6 +600,7 @@ def main(argv, labels):
             p.add_argument("--share-controls",action="store_true")
             p.add_argument("--reuse",help="one complete, compatible study within this home")
         if name=="author":
+            p.add_argument("--edition",choices=("standard","core"),default="standard")
             p.add_argument("--need",type=Path,required=True)
             p.add_argument("--discover",action="store_true",help="isolate a fresh synthetic request before authoring")
         if name=="run":

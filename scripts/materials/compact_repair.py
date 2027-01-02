@@ -219,6 +219,47 @@ def book_cost(expected, answer, fixed):
     return page_work(nodes, order, expected[0])
 
 
+def qualification_cases(key, strict=False):
+    """Extra correctness checks. Draw from the frozen workload, never from a response."""
+    rng = Random(a.digest(key["tests"]))
+    if key["function"] == "peaks":
+        # The earliest finish can precede or follow another finish in file order.
+        early, late = ["A", 18, "finish", ""], ["A", 30, "finish", ""]
+        for rows in ([late, ["A", 20, "submit", "x"], early],
+                     [early, ["A", 20, "submit", "x"], late],
+                     [late, ["A", 18, "submit", "x"], early]):
+            yield [[rows, [10]], {"A": [int(rows[1][1] == 18)]}]
+        gap = rng.randrange(3, 30)
+        gaps = [gap, 1, gap + 1, gap]
+        rows = []
+        for name in ("a", "b", "c"):
+            end = rng.randrange(4, 12)*gap
+            rows.extend([name, end + offset, "finish", ""] for offset in (gap, 0, 2*gap))
+            rows.extend([name, end + offset, "submit", "t"] for offset in (-gap, 0, 0, 1))
+        rng.shuffle(rows)
+        answers = [peak_answer(rows, g + int(strict)) for g in gaps]
+        expected = {k: [answer[k] for answer in answers] for k in answers[0]}
+        for order in (rows, rows[::-1]):
+            yield [[order, gaps], expected]
+    else:
+        # Page limits apply to printed scenes. Redirects do not consume pages.
+        for size in (3, rng.randrange(34, 51)):
+            ids = rng.sample(range(500), size)
+            names = [str(i) for i in ids]
+            graph = {k: ["", [["", dest]]] for k, dest in zip(names, names[1:]+["D"])}
+            graph.update(A=["Start", [["go", names[0]]]], D=["End", []])
+            yield [[graph, "A"], graph_answer(graph, "A")]
+        for loop in (False, True):
+            graph = {"A": ["Start", [["go", "B"]]], "B": ["", [["", "C"]]],
+                     "C": ["", [["", "B" if loop else "D"]]], "D": ["End", []]}
+            yield [[graph, "A"], graph_answer(graph, "A")]
+        graph = {"in": ["", [["", "via"]]], "via": ["", [["", "root"]]],
+                 "root": [" ", [["see", "x"], ["see", "y"], ["go", "q"], ["see", "x"]]],
+                 "x": ["", [["", "z"]]], "y": ["", [["", "z"]]], "z": ["", [["", "end"]]],
+                 "end": ["Read", [["back", "in"]]], "q": ["", [["", "q"]]], "spare": ["Read", []]}
+        yield [[graph, "in"], graph_answer(graph, "in")]
+
+
 def repair(name, rng, adjacent):
     seed = rng.randrange(2**31) if rng else 3061
     if name == "bursts":
@@ -268,6 +309,7 @@ def repair(name, rng, adjacent):
     if fn=="build":
         key.update(fixed=adjacent, optimum=sum(page_work(g[1],sorted(g[1]),g[0]) if adjacent else bound
                                                for _,g,bound in fixtures))
+    key["probes"] = list(qualification_cases(key, adjacent))
     return text + LIMITS, dict(module=source), key
 
 
@@ -314,8 +356,9 @@ def run_repair(key, source):
                 isinstance(node, ast.Name) and (node.id.startswith("__") or node.id in forbidden)):
             return dict(ok=False, error="outside the module contract")
     graph = key["function"] == "build"
-    tests = key["tests"]
-    checks, work = [], 0
+    tests, probes = key["tests"], key.get("probes", [])
+    checks, extra, work = [], [], 0
+    phase, interrupted = "workload", None
     with TemporaryDirectory(prefix="compact-repair-") as temp:
         root = Path(temp).resolve()
         (root/"report.py").write_text(source, encoding="utf-8")
@@ -325,30 +368,42 @@ def run_repair(key, source):
         except (ConfigError, OSError, subprocess.SubprocessError):
             return dict(ok=None, error="read-only Python unavailable")
         try:
-            with BOX["channel_for"](cmd, root, {}) as channel:
-                for args, expected in tests:
-                    result = channel.call(key["function"], *args)
-                    passed = isinstance(result, list) and len(result)==3 and a.digest(result[1])==a.digest(args)
-                    if passed:
-                        if graph:
-                            score = book_cost(expected, result[0], key["fixed"])
-                            passed = score is not None
-                        else:
-                            passed = a.digest(result[0])==a.digest(expected)
-                            score = result[2]
-                        if passed:
+            for phase, cases, results in (("workload", tests, checks), ("qualification", probes, extra)):
+                if not cases or not all(checks):
+                    break
+                # A fresh child keeps the measured instruction stream and state unchanged.
+                with BOX["channel_for"](cmd, root, {}) as channel:
+                    for args, expected in cases:
+                        result = channel.call(key["function"], *args)
+                        score = None
+                        if isinstance(result, list) and len(result)==3 and a.digest(result[1])==a.digest(args):
+                            if graph:
+                                score = book_cost(expected, result[0], key["fixed"])
+                            elif a.digest(result[0])==a.digest(expected):
+                                score = result[2]
+                        results.append(score is not None)
+                        if score is None and (graph or phase=="qualification"):
+                            break
+                        if score is not None and phase=="workload":
                             work += score
-                    checks.append(passed)
-                    # A later timeout cannot undo a demonstrated booklet defect.
-                    if graph and not passed:
-                        break
         except (AgentError, RuntimeError, OSError, ValueError, subprocess.SubprocessError):
-            return dict(ok=None, error="incomplete replay", completed=len(checks))
-    ok = all(checks)
-    metrics = dict(optimum=key["optimum"], planned=len(tests),
-                   gap=work-key["optimum"] if ok else None) if graph else {}
-    return dict(ok=ok, passed=sum(checks), trials=len(checks), failed=[i for i,b in enumerate(checks) if not b],
-                score=work if ok and work else None, runtime=a.digest(identity), **metrics)
+            interrupted = phase
+    def counts(total, results):
+        return dict(planned=len(total), trials=len(results), unchecked=len(total)-len(results),
+                    passed=sum(results), failed=[i for i,b in enumerate(results) if not b])
+    # An observed failure takes precedence over any subsequent interruption.
+    ok = False if not all(checks + extra) else None if interrupted else True
+    result = dict(ok=ok, score=work if ok else None, runtime=a.digest(identity),
+                  **counts(tests,checks), qualification=counts(probes, extra))
+    for label, outcomes in (("workload", checks), ("qualification", extra)):
+        if False in outcomes:
+            result["first_failure"] = dict(phase=label, index=outcomes.index(False))
+            break
+    if interrupted:
+        result.update(error="incomplete replay", interrupted=interrupted, completed=len(checks))
+    if graph:
+        result.update(optimum=key["optimum"],gap=work-key["optimum"] if ok else None)
+    return result
 
 
 def runtime():

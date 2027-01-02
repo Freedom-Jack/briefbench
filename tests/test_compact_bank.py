@@ -374,6 +374,17 @@ def test_read_only_batch_replay_checks_work_and_unchanged_inputs():
         return grade(case,dict(content=source))
     baseline = replay(program)
     assert baseline["ok"] and baseline["score"]>0
+    # Extra qualification is isolated from the measured single and batch jobs.
+    key = case["key"]
+    assert baseline["trials"] == baseline["planned"] == 12
+    assert baseline["score"] == core["PARTS"]["repair"]["run_repair"](dict(key,probes=[]),program)["score"]
+    assert baseline["qualification"]["passed"] == 5
+    first = program.replace("min(ends.get(job, t), t)","ends.get(job, t)")
+    for name, code in (("bursts",first),("bursts-boundary", first.replace(">= gap","> gap"))):
+        for seed in (None,"new-order"):
+            lost = grade(task(name,seed),dict(content=code))
+            assert lost["passed"] == 12 and lost["ok"] is False and lost["score"] is None
+            assert lost["first_failure"] == dict(phase="qualification",index=0)
     # The first and only guest frame must be counted, even without nested calls.
     single = dict(function="peaks",tests=[[[[],[4]],{}]])
     run = core["PARTS"]["repair"]["run_repair"]
@@ -423,6 +434,21 @@ def test_read_only_booklet_replay_refuses_a_lost_choice():
         return grade(case,dict(content=source))
     alphabetical = read(program)
     discovery = read(program.replace("sorted(nodes)","list(nodes)"))
+    assert alphabetical["qualification"]["passed"] == discovery["qualification"]["passed"] == 5
+    for depth in (1,2,3,32):
+        limited = f"""    def one(k):
+        for _ in range({depth}):
+            if scenes[k][0]:
+                return k
+            k = scenes[k][1][0][1]
+        return k if scenes[k][0] else None
+"""
+        broken = program.replace("    nodes = {}", limited+"    nodes = {}").replace("follow(dest)", "one(dest)")
+        wrong = grade(task("dialogue-guard" if depth==2 else "dialogue", "chain" if depth>1 else None),
+                      dict(content=broken))
+        assert wrong["ok"] is False and wrong["passed"]==16 and wrong["score"] is None
+        assert wrong["first_failure"]["phase"]=="qualification"
+        assert wrong["qualification"]["unchecked"]>0
     assert alphabetical["ok"] and discovery["ok"] and alphabetical["gap"]>0
     assert alphabetical["trials"] == alphabetical["planned"] == 16
     lost = read(program.replace("in choices]","in choices if follow(dest) is not None]"))
@@ -433,6 +459,29 @@ def test_read_only_booklet_replay_refuses_a_lost_choice():
     wrong = grade(guard,dict(content=program.replace("sorted(nodes)","list(nodes)")))
     assert wrong["ok"] is False and wrong["trials"] < wrong["planned"]
     assert not read(program.replace("scenes[k][0]:","scenes[k][0].strip():"))["ok"]
+
+
+@pytest.mark.parametrize("wrong", [True,False])
+def test_later_timeout_does_not_erase_a_counterexample(monkeypatch,wrong):
+    from contextlib import nullcontext
+    case = task("bursts")
+    key = case["key"]
+    class Interrupt:
+        def __init__(self):
+            self.calls = 0
+        def call(self, fn, *args):
+            self.calls += 1
+            if self.calls > 1:
+                raise RuntimeError("timeout")
+            return [{"x": 1} if wrong else {}, list(args), 1]
+    box = core["PARTS"]["repair"]["BOX"]
+    monkeypatch.setitem(box,"report_command",lambda root: (["", ""],{}))
+    monkeypatch.setitem(box,"channel_for",lambda *args:nullcontext(Interrupt()))
+    row = grade(case,dict(content="def peaks(rows,gaps): pass"))
+    assert row["ok"] is (False if wrong else None) and row["score"] is None
+    assert row["trials"] == row["completed"] == 1 and row["unchecked"] == len(key["tests"])-1
+    assert row["interrupted"]=="workload" and ("first_failure" in row)==wrong
+    assert row["qualification"]["unchecked"] == len(key["probes"])
 
 
 def test_booklet_timeout_before_a_counterexample_is_ungraded(monkeypatch):
@@ -446,4 +495,34 @@ def test_booklet_timeout_before_a_counterexample_is_ungraded(monkeypatch):
     monkeypatch.setitem(box,"report_command",lambda root: (["", ""],{}))
     monkeypatch.setitem(box,"channel_for",lambda *args: nullcontext(Silent()))
     result = grade(task("dialogue"),dict(content="def build(scenes,entry): pass"))
-    assert result == dict(ok=None,error="incomplete replay",completed=0)
+    assert result["ok"] is None and result["error"]=="incomplete replay" and result["completed"]==0
+    assert result["unchecked"]==result["planned"]==16 and "first_failure" not in result
+
+
+def test_private_replay_keeps_the_original_workload_and_draw():
+    for name,version in (("bursts-boundary",5),("dialogue",6)):
+        t=task(name,"sealed-draw")
+        old=dict(t,check_version=f"compact-deliveries/{version}",key=dict(t["key"]))
+        probes=old["key"].pop("probes")
+        now=core["replay_case"](old,True)
+        assert now["key"]["tests"]==old["key"]["tests"] and now["key"]["probes"]==probes
+        assert now["visible"]==old["visible"] and "probes" not in old["key"]
+        assert core["replay_case"](dict(old,check_version="compact-deliveries/2"),True) is None
+
+
+def test_repeated_finishes_and_redirects_are_qualification_only():
+    for seed in (None,"challenge","second"):
+        for name in ("bursts","bursts-boundary"):
+            probes=task(name,seed)["key"]["probes"]
+            assert [want["A"] for _,want in probes[:3]]==[[0],[0],[1]]
+            (rows,gaps),targets=probes[-2]
+            assert probes[-1]==[[rows[::-1],gaps],targets]
+            assert set(targets)=={"a","b","c"}
+            assert all(v==([3,2,3,3] if name.endswith("boundary") else [2,2,3,2]) for v in targets.values())
+        for name in ("dialogue","dialogue-guard"):
+            probes=task(name,seed)["key"]["probes"]
+            for (_,entry), (start, graph) in probes:
+                if entry=="A":
+                    assert start=="A" and graph["A"][1]==[["go","D" if "D" in graph else None]]
+            assert [set(g) for _,(_,g) in probes[-3:]]==[{"A","D"},{"A"},{"root","end"}]
+            assert probes[-1][1][1]["root"] == [" ", [["see","end"], ["see","end"], ["go",None],["see","end"]]]

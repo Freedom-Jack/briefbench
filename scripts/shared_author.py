@@ -100,7 +100,10 @@ def run(session, detail=False):
         if not fresh:
             return result
         need = fresh["response"]["need"]
-    proposal = session.call("author","author",GUIDE+"\n"+json.dumps(dict(need=need,inventory=inventory)),DRAFT)
+    packet = dict(need=need,inventory=inventory)
+    if "inventory_versions" in plan:
+        packet.update(edition=plan["edition"], check_versions=plan["inventory_versions"])
+    proposal = session.call("author","author",GUIDE+"\n"+json.dumps(packet),DRAFT)
     if not proposal:
         return result
     draft = proposal["response"]
@@ -118,7 +121,7 @@ def run(session, detail=False):
             if not answer:
                 return result
             solved.append(answer["response"]["value"])
-    audit = session.call("audit","audit",AUDIT+"\n"+json.dumps(dict(need=need,inventory=inventory,proposal=variations)),AUDITOR)
+    audit = session.call("audit","audit",AUDIT+"\n"+json.dumps(dict(packet,proposal=variations)),AUDITOR)
     if not audit:
         return result
     if detail:

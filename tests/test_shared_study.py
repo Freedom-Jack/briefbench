@@ -545,6 +545,39 @@ def test_compact_costed_pair_and_private_control_matching(host):
     second = host.freeze("other",*opts,*change)
     assert second["new_calls_up_to"] == second["reused"] == 1
     assert host.run(second)["new_calls"] == 1 and len(host.calls) == 3
+    retro = command("regrade","other")
+    assert retro["control_source"]=="tour" and not retro["skipped"] and len(retro["readings"])==2
+    assert retro["model_calls"]==0 and len(host.calls)==3
+
+
+@pytest.mark.parametrize("a_id,b_id,ok", [
+    ("bills","bills",True), ("bills","bills-guard",False), ("bills-guard","bills-guard",False),
+    ("damage","damage",False), ("bills","",False), ("bills","citations",False)])
+def test_author_compares_only_public_targets_in_the_selected_core_edition(host, a_id, b_id, ok):
+    need=host.file("case","Reconcile delivery quantities.")
+    opts=["author","reuse","--worker","codex","--need",need,"--edition","core"]
+    preview=command(*opts)
+    assert not host.calls and not host.probes and "inventory" not in preview
+    assert len(preview["inventory_versions"])==12 and "bills" in preview["inventory_versions"]
+    assert command(*opts,"--sample-file",need,fail=True)
+    plan=command(*opts,"--account","--freeze")
+    def answer(prompt):
+        packet=json.loads(prompt.split("\n")[-1])
+        assert packet["edition"]==plan["edition"]==flow["compact"]["EDITION"]
+        assert packet["check_versions"]==plan["inventory_versions"]
+        assert a.digest(packet["inventory"])==plan["inventory_sha256"]
+        assert set(packet["inventory"])==set(packet["check_versions"])
+        assert all(set(t)=={"request","material","authority"} for t in packet["inventory"].values())
+        if prompt.startswith("You maintain"):
+            return dict(dict.fromkeys(author["DRAFT"]["required"],"private rationale"),
+                        nearest=a_id, route="reuse", contract="other")
+        assert packet["proposal"]=={} and "private rationale" not in prompt
+        return dict(route="reuse", nearest=b_id, reason="Independent check",supported=True,human=False,
+                    original="",changed="",invariant="",foil="")
+    host.answer=answer
+    result=host.run(plan)
+    assert result["reuse_existing"]==("bills" if ok else None) and len(host.calls)==2
+    assert not result["admitted"] and result["state"]==("reuse" if ok else "human review")
 
 
 def test_compact_draw_stays_private_and_never_changes_the_daily_selection(host):

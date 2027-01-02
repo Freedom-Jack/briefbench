@@ -12,9 +12,9 @@ obj, string = schema["obj"], schema["string"]
 integer = dict(type="integer")
 number = dict(type="number")
 text = obj(content=string())
-EDITION = "compact-deliveries/6"
+EDITION = "compact-deliveries/7"
 VERSIONS = dict(citations=2, crates=2, invite=2, handoff=2, sourcing=3, bills=3,
-                cache=4, line=4, cycles=4, bursts=5, bikes=5)
+                cache=4, line=4, cycles=4, bikes=5)
 GROUPS = dict(repair=("bursts", "dialogue"), review=("cache", "line"), data=("cycles", "sourcing"),
               records=("citations", "bills"), capacity=("crates", "bikes"), writing=("invite", "handoff"))
 PARTS = {g: runpy.run_path(str(HERE/("compact_"+("plans" if g=="capacity" else g)+".py"))) for g in GROUPS}
@@ -162,6 +162,20 @@ def catalog(group, names, factor):
         row["factor"] = "prompt"
         groups.setdefault(g, dict(tasks=[]))["tasks"].append(row)
     return dict(edition=EDITION, groups=groups, available=factor=="prompt", requested=factor)
+
+
+def replay_case(original, private):
+    """Keep sealed repair data and performance inputs, adding only compatible checks."""
+    family, version = original["family"], original["check_version"]
+    if family in GROUPS["repair"] and version in ("compact-deliveries/5", "compact-deliveries/6"):
+        # Earlier editions have different function signatures, metrics or ID rules.
+        key = original["key"]
+        probes = PARTS["repair"]["qualification_cases"](key, original["id"]=="bursts-boundary")
+        return dict(original, key=dict(key, probes=list(probes)))
+    current = task(original["id"])
+    if private:
+        return original if version==current["check_version"] else None
+    return current
 
 
 def grade(t, value):

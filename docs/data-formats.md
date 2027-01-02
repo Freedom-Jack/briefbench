@@ -405,6 +405,8 @@ In the [compact edition](shared-bank.md#compact-tasks), the plan records `privat
 
 For booklet checks in compact-deliveries/6, `planned` is the total number of replay cases. `trials` counts cases actually checked, including the first demonstrated failure. A missing result before any proven defect leaves `ok` unknown and records the number `completed`. Keep these counts separate from worker calls.
 
+From repair version 7, both functions report workload counts and separate `qualification` counts. Within each, `planned = trials + unchecked` and `trials = passed + len(failed)`. Indices are zero-based within their phase. `first_failure` locates the earliest proven defect. `interrupted` names the phase whose replay stopped. Its first unchecked index is its trial count. A proven failure survives interruption. Only a complete pass has a score. Early syntax, module-policy and interpreter errors precede replay. Retrospective reports identify any `control_source` and list unsupported cases or missing slots under `skipped`.
+
 For a proposed reuse, keep the author's `nearest` and independent `review_nearest` with `inventory_edition` and `inventory_sha256`. Only a checked agreement returns `reuse_existing`. Preserve prior response formats in their original studies.
 
 ## Paired development records
